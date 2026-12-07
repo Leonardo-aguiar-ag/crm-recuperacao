@@ -336,6 +336,7 @@
   function refreshEnhancements() {
     if (!document.getElementById('analisesTab')) return;
     getFilters(); addReportActions(); renderSourceDashboard(); renderSalesGoals(); renderCommercialProjection(); renderPostSaleAndFinance();
+    if (window.crmParcelas) { window.crmParcelas.renderPainelConfirmacao(); window.crmParcelas.renderPainelClassificacao(); }
   }
 
   function installWrappers() {
