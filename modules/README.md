@@ -18,8 +18,10 @@ Implementa a busca global por clientes/propostas, leads, tarefas e pagamentos. C
 
 ## crm-parcelas.js
 
-Painéis de confirmação de parcelas e inadimplência na aba Análises, no fim da
-aba, após o card Pós-venda/Financeiro.
+Painéis de confirmação de parcelas e inadimplência na aba própria **Parcelas**
+(botão no menu lateral, entre Análises e Importar CSV). Os dois cards ficam no
+contêiner `#crmParcelasCards` da aba, após os filtros de praça e vendedor
+próprios da aba.
 
 - **Painel 1 — Confirmação de parcelas por competência (em vidas):** a 1ª
   parcela vence no mês seguinte à venda (S+1); 2ª em S+2; 3ª em S+3; 4ª em S+4.
@@ -38,8 +40,12 @@ aba, após o card Pós-venda/Financeiro.
 - O pagamento é associado à parcela pelo mês do pagamento (o registro de
   pagamentos não tem número de parcela nem vencimento). Os painéis calculam em
   memória a partir dos clientes já carregados e obedecem aos filtros de praça e
-  vendedor da aba (o filtro de período não é aplicado: as coortes são ancoradas
-  na competência/mês de referência).
+  vendedor da própria aba Parcelas (`parcelasPraca` / `parcelasVendedor`,
+  independentes da aba Análises; o filtro de período não é aplicado: as coortes
+  são ancoradas na competência/mês de referência). A aba é aberta por
+  `switchTab('parcelasTab')`, que popula os filtros e chama
+  `window.crmParcelas.renderParcelas()`; `refreshEnhancements()` também
+  re-renderiza os painéis para manter os dados atualizados.
 - Configurações (meta personalizada, % e horizonte) ficam no `localStorage` por
   usuário, no mesmo padrão das premissas de projeção.
 - Funções puras (`calcularConfirmacao`, `calcularClassificacao`,

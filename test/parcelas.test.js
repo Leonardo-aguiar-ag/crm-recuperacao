@@ -232,6 +232,13 @@ describe('Painel 2 — calcularClassificacao', () => {
     assert.equal(m.defaultMetaVidas([]), 0);
   });
 
+  it('expõe renderParcelas para a aba Parcelas', () => {
+    const m = loadModule();
+    assert.equal(typeof m.renderParcelas, 'function');
+    assert.equal(typeof m.renderPainelConfirmacao, 'function');
+    assert.equal(typeof m.renderPainelClassificacao, 'function');
+  });
+
   it('comissão usa _getValorEfetivo quando disponível', () => {
     const m = loadModule({ getValorEfetivo: c => 1000 });
     const r = m.calcularClassificacao(
