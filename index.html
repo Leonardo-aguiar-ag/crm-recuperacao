@@ -93,6 +93,7 @@
     <div class="nav-link" data-tab="leadsTab" onclick="switchTab('leadsTab')"><i class="bi bi-funnel"></i><span class="link-text">Leads</span></div>
     <div class="nav-link" data-tab="tarefasTab" onclick="switchTab('tarefasTab')"><i class="bi bi-check2-square"></i><span class="link-text">Minhas Tarefas</span></div>
     <div class="nav-link" data-tab="analisesTab" onclick="switchTab('analisesTab')"><i class="bi bi-graph-up-arrow"></i><span class="link-text">Análises</span></div>
+    <div class="nav-link" data-tab="parcelasTab" onclick="switchTab('parcelasTab')"><i class="bi bi-cash-coin"></i><span class="link-text">Parcelas</span></div>
     <div class="nav-link" data-tab="importarTab" onclick="switchTab('importarTab')"><i class="bi bi-file-earmark-arrow-up"></i><span class="link-text">Importar CSV</span></div>
     <div class="nav-link" data-tab="perfilTab" onclick="switchTab('perfilTab')"><i class="bi bi-person-circle"></i><span class="link-text">Meu Perfil</span></div>
   </div>
@@ -510,6 +511,16 @@
           <div class="col-md-3"><div class="dashboard-card bg-info"><i class="icon bi bi-calculator"></i><h6>Saldo</h6><h2 id="fluxoSaldoLiquido">R$ 0,00</h2></div></div>
         </div>
       </div>
+    </div>
+
+    <!-- PARCELAS -->
+    <div class="tab-pane fade" id="parcelasTab">
+      <div class="row g-3 mb-3 align-items-end">
+        <div class="col-md-3"><label for="parcelasPraca">Praça</label><select id="parcelasPraca" class="form-select"><option value="">Todas</option></select></div>
+        <div class="col-md-3"><label for="parcelasVendedor">Vendedor</label><select id="parcelasVendedor" class="form-select"><option value="">Todos</option></select></div>
+        <div class="col-md-6"><p class="small text-muted mb-0">Confirmação de parcelas e inadimplência por cliente. Os filtros acima valem só para esta aba.</p></div>
+      </div>
+      <div id="crmParcelasCards"></div>
     </div>
 
     <!-- PERFIL -->
@@ -993,6 +1004,7 @@ function switchTab(id){
     if(id==='pesquisaTab'){renderTable();renderFiltrosSalvos();}
     if(id==='clientesTab'){switchInternalTab('dadosPrincipais');carregarVendedoresSelect();setTimeout(restaurarRascunho,300);}
     if(id==='analisesTab'){switchAnalisesView();popularFiltroVendedorAnalises();setTimeout(initPivotTable,100);}
+    if(id==='parcelasTab'){popularFiltrosParcelas();setTimeout(()=>{try{if(window.crmParcelas)window.crmParcelas.renderParcelas();}catch(e){console.error('renderParcelas:',e)}},80);}
     if(id==='perfilTab'){carregarPreferencias();renderLeadStatuses();renderStatuses();renderPracasList();renderAdministradorasList();renderAcomodacoesList();renderCoparticipacoesList();renderModalidadesList();renderFontesVendaList();renderPessoasList();}
     if(id==='importarTab')irParaPassoImport(1);
   } catch (error) {
@@ -1308,6 +1320,7 @@ function renderTarefasPaginadas(){
 }
 function limparFiltrosTarefa(){const s=document.getElementById('filtroTarefaStatus'),o=document.getElementById('filtroTarefaOrdenar'),b=document.getElementById('filtroTarefaBusca');if(s)s.value='todas';if(o)o.value='prazo';if(b)b.value='';renderTarefasPaginadas();}
 function popularFiltroVendedorAnalises(){const sel=document.getElementById('anVendedor');if(!sel)return;const cur=sel.value;sel.innerHTML='<option value="">Todos</option>';pessoas.forEach(p=>{sel.innerHTML+=`<option value="${p.id}">${p.nome}</option>`;});if(cur)sel.value=cur;}
+function popularFiltrosParcelas(){const selP=document.getElementById('parcelasPraca');if(selP){const cur=selP.value;selP.innerHTML='<option value="">Todas</option>';pracas.forEach(p=>{selP.innerHTML+=`<option value="${p.name}">${p.name}</option>`;});if(cur)selP.value=cur;}const selV=document.getElementById('parcelasVendedor');if(selV){const cur=selV.value;selV.innerHTML='<option value="">Todos</option>';pessoas.forEach(p=>{selV.innerHTML+=`<option value="${p.id}">${p.nome}</option>`;});if(cur)selV.value=cur;}}
 
 /* ============================================================
    FUNÇÕES DE POPULAÇÃO DE SELECTS

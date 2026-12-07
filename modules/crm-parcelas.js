@@ -10,8 +10,9 @@
  *   é alterado por estes painéis.
  *
  * Os painéis calculam em memória a partir dos clientes já carregados pelo app
- * (nenhuma query nova, nenhum índice novo) e obedecem aos filtros de praça e
- * vendedor da aba Análises.
+ * (nenhuma query nova, nenhum índice novo) e obedecem aos filtros próprios da
+ * aba Parcelas (praça e vendedor, no topo da aba). Os painéis ficam na aba
+ * Parcelas, numa seção própria do menu lateral — não na aba Análises.
  *
  * LEITURA DOS DADOS — divergência em relação ao plano: o plano assumia que os
  * dados estavam em `window.clients` / `window.pessoas`, mas no `index.html`
@@ -216,21 +217,19 @@
 
   const state = { competencia: currentMonthKey(), mesRef: currentMonthKey(), settings: loadSettings() };
 
-  /* ---------------- filtros da aba Análises (praça e vendedor) ---------------- */
+  /* ---------------- filtros da aba Parcelas (praça e vendedor) ---------------- */
   // O filtro de período (anPeriodo) NÃO é aplicado aqui: as coortes são
   // ancoradas na competência/mês de referência, e o período cortaria parcelas
-  // antigas (ex.: a 4ª parcela é de vendas de 4 meses antes).
-  function readAnFilters() {
-    if (window.crmEnhancements && typeof window.crmEnhancements.getFilters === 'function') {
-      try { return window.crmEnhancements.getFilters(); } catch (_) {}
-    }
+  // antigas (ex.: a 4ª parcela é de vendas de 4 meses antes). Os filtros são
+  // os seletores próprios da aba Parcelas, independentes da aba Análises.
+  function readParcelasFilters() {
     return {
-      praca: document.getElementById('anPraca')?.value || '',
-      vendedor: document.getElementById('anVendedor')?.value || ''
+      praca: document.getElementById('parcelasPraca')?.value || '',
+      vendedor: document.getElementById('parcelasVendedor')?.value || ''
     };
   }
   function baseClients() {
-    const f = readAnFilters();
+    const f = readParcelasFilters();
     const pessoas = readPessoas();
     return readClients().filter(c => {
       if (!c) return false;
@@ -249,8 +248,10 @@
       card = document.createElement('div');
       card.id = id;
       card.className = className;
-      const anchor = document.querySelector('#analisesTab .card-custom:last-child') || document.getElementById('analisesTab');
-      anchor?.parentNode?.insertBefore(card, anchor.nextSibling);
+      // Os cards vivem no contêiner próprio da aba Parcelas, na ordem em que
+      // são instalados (confirmação primeiro, classificação depois).
+      const container = document.getElementById('crmParcelasCards') || document.getElementById('parcelasTab');
+      container?.appendChild(card);
     }
     card.innerHTML = `<h6 class="fw-bold mb-3">${title}</h6>${html}`;
     return card;
@@ -258,7 +259,7 @@
 
   /* ---------------- Painel 1 ---------------- */
   function renderPainelConfirmacao() {
-    if (!document.getElementById('analisesTab')) return;
+    if (!document.getElementById('parcelasTab')) return;
     state.settings = loadSettings();
     const pessoas = readPessoas();
     const metaPadrao = defaultMetaVidas(pessoas);
@@ -316,7 +317,7 @@
 
   /* ---------------- Painel 2 ---------------- */
   function renderPainelClassificacao() {
-    if (!document.getElementById('analisesTab')) return;
+    if (!document.getElementById('parcelasTab')) return;
     state.settings = loadSettings();
     const r = calcularClassificacao(baseClients(), readPessoas(), state.mesRef, { comissaoPct: state.settings.comissaoPct, horizonte: state.settings.horizonte });
     const taxaTxt = r.taxaInadimplencia === null ? '—' : `${r.taxaInadimplencia.toFixed(1).replace('.', ',')}% (${r.inadimplentesDenominador}/${r.denominador})`;
@@ -377,7 +378,19 @@
     });
   }
 
+  /* Renderiza os dois painéis da aba Parcelas (chamado ao abrir a aba e ao
+   * mudar os filtros de praça/vendedor da aba). */
+  function renderParcelas() {
+    renderPainelConfirmacao();
+    renderPainelClassificacao();
+  }
+
+  // Os filtros da aba Parcelas re-renderizam os painéis ao mudar.
+  document.getElementById('parcelasPraca')?.addEventListener('change', renderParcelas);
+  document.getElementById('parcelasVendedor')?.addEventListener('change', renderParcelas);
+
   window.crmParcelas = {
+    renderParcelas,
     renderPainelConfirmacao,
     renderPainelClassificacao,
     calcularConfirmacao,
