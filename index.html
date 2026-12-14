@@ -718,7 +718,7 @@ document.documentElement.dataset.appCheckHost = appCheckHost;
 let appCheck = null; let appCheckReady = Promise.resolve(false);
 try {
   if (appCheckSiteKey && firebase.appCheck && (location.protocol === 'https:' || appCheckLocalHost)) {
-    appCheck = firebase.appCheck(firebase.app(), { provider: new firebase.appCheck.ReCaptchaEnterpriseProvider(appCheckSiteKey), isTokenAutoRefreshEnabled: true });
+    appCheck = firebase.appCheck(); appCheck.activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(appCheckSiteKey), true); appCheckReady = Promise.race([appCheck.getToken().then(() => true).catch(() => false), new Promise(r => setTimeout(() => r(false), 8000))]);
   } else {
     const appCheckMessage = 'App Check obrigatório: configure a chave pública reCAPTCHA v3 e autorize este domínio no Firebase antes de publicar.';
     console.error(appCheckMessage);
@@ -873,7 +873,7 @@ async function confirmarMfaAdmin() {
     pendingMfaEnrollmentSecret=null; mostrarMfaAdminStatus(); showToast('MFA ativado. Saia e entre novamente para validar.','success',7000);
   } catch(e) { showToast(erroMfa(e),'danger',7000); }
 }
-auth.onAuthStateChanged(async user=>{
+auth.onAuthStateChanged(async user=>{ await appCheckReady;
   if(user){
     currentUser=user;currentProfile=null;clientesPaginacao.cursorStack=[];clientesPaginacao.currentDocs=[];clientesPaginacao.nextCursor=null;clientesPaginacao.hasMore=false;clientesPaginacao.queryKey='';document.getElementById('loginScreen').style.display='none';
     try{
