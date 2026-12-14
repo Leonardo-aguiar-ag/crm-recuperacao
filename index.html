@@ -715,7 +715,7 @@ const appCheckSiteKey = document.querySelector('meta[name="firebase-app-check-si
 const appCheckHost = location.hostname.toLowerCase();
 const appCheckLocalHost = ['localhost', '127.0.0.1'].includes(appCheckHost);
 document.documentElement.dataset.appCheckHost = appCheckHost;
-let appCheck = null;
+let appCheck = null; let appCheckReady = Promise.resolve(false);
 try {
   if (appCheckSiteKey && firebase.appCheck && (location.protocol === 'https:' || appCheckLocalHost)) {
     appCheck = firebase.appCheck(firebase.app(), { provider: new firebase.appCheck.ReCaptchaEnterpriseProvider(appCheckSiteKey), isTokenAutoRefreshEnabled: true });
