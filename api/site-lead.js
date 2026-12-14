@@ -12,7 +12,9 @@ function serviceAccount(){
   if(!raw) return null;
   try { return JSON.parse(raw.trim().startsWith('{')?raw:Buffer.from(raw,'base64').toString('utf8')); } catch { return null; }
 }
+let _tokenCache=null;
 async function googleToken(sa){
+  if(_tokenCache&&_tokenCache.exp>Date.now()+60000)return _tokenCache.value;
   const now=Math.floor(Date.now()/1000);
   const unsigned=`${b64url(JSON.stringify({alg:'RS256',typ:'JWT'}))}.${b64url(JSON.stringify({iss:sa.client_email,scope:'https://www.googleapis.com/auth/datastore',aud:'https://oauth2.googleapis.com/token',iat:now,exp:now+3600}))}`;
   const signer=crypto.createSign('RSA-SHA256'); signer.update(unsigned); signer.end();
@@ -20,6 +22,7 @@ async function googleToken(sa){
   const r=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion})});
   const data=await r.json().catch(()=>({}));
   if(!r.ok||!data.access_token) throw new Error('google_auth_failed');
+  _tokenCache={value:data.access_token,exp:Date.now()+(Number(data.expires_in)||3600)*1000};
   return data.access_token;
 }
 export default async function handler(req,res){

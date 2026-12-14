@@ -915,7 +915,7 @@ async function loginWithProvider(provider, providerName) {
 async function googleLogin(){await loginWithProvider(new firebase.auth.GoogleAuthProvider(),'Google');}
 function recoverPassword(){const e=document.getElementById('loginEmail').value;if(e)auth.sendPasswordResetEmail(e).then(()=>showToast('Email enviado!','success')).catch(x=>showToast(x.message,'danger'));else showToast('Digite seu email','warning');}
 function togglePassword(){const i=document.getElementById('loginPassword');i.type=i.type==='password'?'text':'password';}
-function logout(){auth.signOut();}
+function logout(){if(_leadsUnsub){_leadsUnsub();_leadsUnsub=null;_leadsListenerUid=null;}auth.signOut();}
 function toggleSidebar(){document.getElementById('sidebar').classList.toggle('collapsed');document.getElementById('mainContent').classList.toggle('expanded');}
 function toggleMobileSidebar(){document.getElementById('sidebar').classList.toggle('mobile-open');}
 function toggleTheme(){setTheme(document.body.classList.contains('dark-mode')?'light':'dark');}
@@ -961,14 +961,26 @@ function ehErroAppCheck(e){const code=String(e?.code||'').toLowerCase(),message=
 function registrarFalhaAppCheck(e,area){if(!ehErroAppCheck(e))return false;const monitor=window.__CRM_APP_CHECK_MONITORING__||(window.__CRM_APP_CHECK_MONITORING__={rejeicoes:0});monitor.rejeicoes++;monitor.ultimaFalhaEm=new Date().toISOString();monitor.area=String(area||'firebase').slice(0,40);console.warn('Falha explícita de App Check detectada.',{code:String(e?.code||'unknown'),area:monitor.area,rejeicoes:monitor.rejeicoes});return true;}
 function mensagemErroAppCheck(){return 'A verificação de segurança do Firebase não foi concluída. Atualize a página; se o problema continuar, confirme a chave reCAPTCHA v3 e se este domínio está autorizado no Firebase App Check.';}
 function descricaoErroFirestore(e){const c=e?.code||'unknown';if(registrarFalhaAppCheck(e,'firestore'))return mensagemErroAppCheck();if(c==='permission-denied')return 'Acesso recusado pelo Firebase. Atualize a página; se o App Check foi ativado recentemente, confirme a chave reCAPTCHA v3 e o domínio autorizado.';if(c==='failed-precondition')return 'índice/configuração pendente';if(c==='unavailable')return 'Firebase indisponível ou sem conexão';if(c==='not-found')return 'banco ou documento não encontrado';if(c==='unauthenticated')return 'sessão não autenticada';return `${c}: ${e?.message||'erro desconhecido'}`;}
+let _leadsUnsub=null,_leadsListenerUid=null;
+function iniciarListenerLeads(){
+  if(!currentUser||_leadsListenerUid===currentUser.uid)return;
+  if(_leadsUnsub)_leadsUnsub();
+  _leadsListenerUid=currentUser.uid;let primeira=true;
+  _leadsUnsub=db.collection('leads').where('userId','==',currentUser.uid).onSnapshot(snap=>{
+    const novos=snap.docChanges().filter(c=>c.type==='added'&&!c.doc.metadata.hasPendingWrites);
+    leadsData=snap.docs.map(d=>({id:d.id,...d.data()}));
+    renderLeads();updateDashboard();
+    if(!primeira&&novos.length){const n=novos[0].doc.data();showToast(`Lead novo: ${n.nome||'sem nome'}${n.cidade?' · '+n.cidade:''}`,'success',8000);}
+    primeira=false;
+  },e=>console.warn('Listener leads:',e));
+}
 async function loadAll(){
   if(isLoading)return;isLoading=true;
   try {
-    let qClients=db.collection('clients'),qTarefas=db.collection('tarefas'),qLeads=db.collection('leads');
+    let qClients=db.collection('clients'),qTarefas=db.collection('tarefas'),qLeads=db.collection('leads').where('userId','==',currentUser.uid);
     if(userRole==='vendedor'){
       qClients=qClients.where('userId','==',currentUser.uid);
       qTarefas=qTarefas.where('userId','==',currentUser.uid);
-      qLeads=qLeads.where('userId','==',currentUser.uid);
     }
     const tasks=[
       ['clients',()=>loadPaged(qClients).then(docs=>clients=docs.map(d=>({id:d.id,...d.data()})))],
@@ -984,7 +996,7 @@ async function loadAll(){
     renderTable();updateDashboard();renderTarefasPaginadas();renderCalendarioTarefa();renderDashboardTarefas();renderLeads();renderFiltrosSalvos();carregarVendedoresSelect();carregarNotificacoes();if(notificationTimer)clearInterval(notificationTimer);notificationTimer=setInterval(carregarNotificacoes,60000);
     setTimeout(()=>{try{updateDashboard()}catch(e){console.warn(e)}},400);
   }catch(e){console.error('Erro pós-load:',e);}
-  finally{isLoading=false;iniciarAutosave();}
+  finally{isLoading=false;iniciarAutosave();iniciarListenerLeads();}
 }
 async function loadStatuses(){if(!currentUser)return;const s=await db.collection('statuses').where('userId','==',currentUser.uid).get();statuses=s.docs.map(d=>({id:d.id,name:d.data().name||'Status'}));}
 async function loadPracas(){if(!currentUser)return;const s=await db.collection('pracas').where('userId','==',currentUser.uid).get();pracas=s.docs.map(d=>({id:d.id,name:d.data().name||'Praça'}));}
