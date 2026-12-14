@@ -1,6 +1,6 @@
-const { put } = require('@vercel/blob');
-const { requireFirebaseUser, sendJson } = require('../lib/firebase-auth');
-const { requireHuman } = require('../lib/botid');
+import { put } from '@vercel/blob';
+import { requireFirebaseUser, sendJson } from '../lib/firebase-auth.js';
+import { requireHuman } from '../lib/botid.js';
 
 const MAX_FILE_SIZE = 4.5 * 1024 * 1024;
 const ALLOWED_TYPES = new Set([
@@ -22,7 +22,7 @@ function safeName(value) {
     .slice(-120) || 'arquivo';
 }
 
-module.exports = async function handler(req, res) {
+export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'Método não permitido.' });
 
   try {

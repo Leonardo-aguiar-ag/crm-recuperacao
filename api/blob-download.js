@@ -1,8 +1,8 @@
-const { get } = require('@vercel/blob');
-const { requireFirebaseUser, sendJson } = require('../lib/firebase-auth');
-const { requireHuman } = require('../lib/botid');
+import { get } from '@vercel/blob';
+import { requireFirebaseUser, sendJson } from '../lib/firebase-auth.js';
+import { requireHuman } from '../lib/botid.js';
 
-module.exports = async function handler(req, res) {
+export default async function handler(req, res) {
   if (req.method !== 'GET') return sendJson(res, 405, { error: 'Método não permitido.' });
 
   try {

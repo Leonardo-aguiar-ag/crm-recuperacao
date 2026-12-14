@@ -44,7 +44,7 @@ test('configura Firebase App Check com reCAPTCHA v3 e renovação automática', 
   assert.match(index, /firebase-app-check-compat\.js/);
   assert.match(index, /firebase\.appCheck\(/);
   assert.match(index, /ReCaptchaEnterpriseProvider/);
-  assert.match(index, /isTokenAutoRefreshEnabled:\s*true/);
+  assert.match(index, /ReCaptchaEnterpriseProvider\(appCheckSiteKey\), true\)/); // isTokenAutoRefreshEnabled
   assert.match(index, /location\.protocol === 'https:'/);
   assert.match(index, /dataset\.appCheckHost/);
 });
