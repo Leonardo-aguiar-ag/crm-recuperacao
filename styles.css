@@ -244,3 +244,28 @@ button:disabled,.btn:disabled{opacity:.75}
 .ranking-card .val small{opacity:.95}
 .pipeline-column h6,.config-section h6,.perfil-section h6,.timeline-item .tl-tipo,.timeline-item .tl-data{color:var(--text-secondary)}
 label{color:var(--text)}
+
+/* ===== Estetica: espacamento, icones do menu e graficos ===== */
+.main-content{padding:.75rem 1.5rem 2rem}
+.tab-pane>.row{--bs-gutter-x:1.25rem;--bs-gutter-y:1.25rem}
+.card-custom{padding:1.5rem}
+.card-custom>h5,.card-custom>h6{margin-bottom:1rem}
+.dashboard-card{min-height:132px;padding:1.5rem 1.6rem;display:flex;flex-direction:column;justify-content:center}
+.dashboard-card h6{margin-bottom:.45rem;padding-right:3.2rem}
+.dashboard-card h2{font-size:2.15rem}
+.dashboard-card .sub{margin-top:.55rem}
+.dashboard-card .icon{right:18px;top:18px;width:52px;height:52px;display:flex;align-items:center;justify-content:center;font-size:1.55rem;opacity:1;color:#fff;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.28);border-radius:16px;backdrop-filter:blur(2px)}
+.ranking-card{padding:1.5rem;height:100%}
+#gestaoDashboardMetrics{--bs-gutter-x:1rem;--bs-gutter-y:1rem}
+.sidebar .nav-items{padding:.25rem .75rem}
+.sidebar .nav-items .nav-link{gap:12px;padding:.55rem .7rem;margin-bottom:6px;font-size:.9rem}
+.sidebar .nav-items .nav-link i{width:38px;height:38px;min-width:38px;display:flex;align-items:center;justify-content:center;font-size:1.15rem;border-radius:12px;background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.16);transition:all var(--transition)}
+.sidebar .nav-items .nav-link:hover i{background:rgba(255,255,255,.24);transform:translateX(2px)}
+.sidebar .nav-items .nav-link.active i{background:#fff;color:var(--accent-dark);border-color:#fff;box-shadow:0 6px 14px rgba(0,0,0,.18)}
+.sidebar.collapsed .nav-items .nav-link{padding:.55rem 0}
+.chart-card{height:100%;padding:1.5rem}
+.chart-card h6{display:flex;align-items:center;gap:.55rem;font-size:1rem;margin-bottom:1.1rem!important}
+.chart-card h6 i{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;background:var(--primary-light);color:var(--primary);font-size:1rem}
+.chart-wrap{position:relative;height:260px}
+@media(max-width:992px){.main-content{padding:.5rem .75rem 1.5rem}}
+@media(max-width:576px){.tab-pane>.row{--bs-gutter-x:.85rem;--bs-gutter-y:.85rem}.card-custom,.chart-card{padding:1.1rem}.dashboard-card{min-height:118px;padding:1.2rem}.dashboard-card .icon{width:44px;height:44px;right:14px;top:14px}.chart-wrap{height:240px}}
