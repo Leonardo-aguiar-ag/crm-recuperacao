@@ -183,24 +183,8 @@ test('administração usa TOTP MFA real do Firebase', () => {
   assert.doesNotMatch(index, /MFA obrigatório para administradores/);assert.match(index,/auth\/operation-not-allowed/);
 });
 
-test('login oferece Facebook e Microsoft via Firebase Auth', () => {
-  assert.match(index, /FacebookAuthProvider/);
-  assert.match(index, /facebookLogin/);
-  assert.match(index, /OAuthProvider\('microsoft\.com'\)/);
-  assert.match(index, /microsoftLogin/);
-});
-
-test('cadastro solicita nome, e-mail, senha e confirmação da senha', () => {
-  assert.match(index, /id="cadastroNome"/);
-  assert.match(index, /id="cadastroEmail"/);
-  assert.match(index, /id="cadastroSenha"/);
-  assert.match(index, /id="cadastroSenhaConfirmacao"/);
-  assert.match(index, /p!==confirmacao/);
-  assert.match(index, /function fecharCadastro/);
-  assert.match(index, /modal\.style\.display='block'/);
-  assert.match(styles, /#modalCadastro\{z-index:10000/);
-  assert.match(index, /function alternarSenhaCadastro/);
-  assert.match(index, /alternarSenhaCadastro\('cadastroSenhaConfirmacao'/);
+test('login sem Facebook, Microsoft ou cadastro publico', () => {
+  assert.doesNotMatch(index, /FacebookAuthProvider|facebookLogin|microsoftLogin|modalCadastro|createUserWithEmailAndPassword/);
 });
 
 test('regras exigem segundo fator para administradores', () => {
