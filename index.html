@@ -2,7 +2,7 @@
 <html lang="pt-br">
 <head>
 <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<meta name="firebase-app-check-site-key" content="">
+<meta name="firebase-app-check-site-key" content="6LeIYkcuAAAAAGxiMVdI-4rGbQKEgBgemB0Yagd8">
 <meta name="security-policy" content="app-check-required; dynamic-content-escaped">
   <title>CRM Recupera AI</title>
 <script>
@@ -751,7 +751,7 @@ document.documentElement.dataset.appCheckHost = appCheckHost;
 let appCheck = null;
 try {
   if (appCheckSiteKey && firebase.appCheck && (location.protocol === 'https:' || appCheckLocalHost)) {
-    appCheck = firebase.appCheck(firebase.app(), { provider: new firebase.appCheck.ReCaptchaV3Provider(appCheckSiteKey), isTokenAutoRefreshEnabled: true });
+    appCheck = firebase.appCheck(firebase.app(), { provider: new firebase.appCheck.ReCaptchaEnterpriseProvider(appCheckSiteKey), isTokenAutoRefreshEnabled: true });
   } else {
     const appCheckMessage = 'App Check obrigatório: configure a chave pública reCAPTCHA v3 e autorize este domínio no Firebase antes de publicar.';
     console.error(appCheckMessage);
