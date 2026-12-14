@@ -1,6 +1,6 @@
-const crypto = require('crypto');
-const { buildLeadDocument, toFirestoreFields } = require('../lib/site-lead.cjs');
-const { sendJson } = require('../lib/firebase-auth');
+import crypto from 'node:crypto';
+import { buildLeadDocument, toFirestoreFields } from '../lib/site-lead.js';
+const sendJson=(res,status,body)=>res.status(status).setHeader('Content-Type','application/json; charset=utf-8').send(JSON.stringify(body));
 const b64url = v => Buffer.from(v).toString('base64url');
 function secretOk(req){
   const expected=process.env.CRM_SITE_LEAD_SECRET||'';
@@ -22,7 +22,7 @@ async function googleToken(sa){
   if(!r.ok||!data.access_token) throw new Error('google_auth_failed');
   return data.access_token;
 }
-module.exports=async function handler(req,res){
+export default async function handler(req,res){
   res.setHeader('Cache-Control','no-store');
   if(req.method!=='POST') return sendJson(res,405,{ok:false,error:'method_not_allowed'});
   if(!secretOk(req)) return sendJson(res,401,{ok:false,error:'unauthorized'});

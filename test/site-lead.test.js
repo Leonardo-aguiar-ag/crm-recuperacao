@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-const require=createRequire(import.meta.url);
-const {buildLeadDocument,toFirestoreFields}=require('../lib/site-lead.cjs');
+import {buildLeadDocument,toFirestoreFields} from '../lib/site-lead.js';
 const payload={nome:'Maria Teste',whatsapp:'(11) 99999-0000',cidade:'Guarulhos/SP',tipo:'Empresarial',codigo:'CALC1',consentimento_lgpd:'sim',request_id:'req-12345678'};
 test('mapeia lead do site para aba Leads',()=>{
   const r=buildLeadDocument(payload,{ownerUid:'uid-leo',now:new Date('2026-12-14T17:00:00Z')});
