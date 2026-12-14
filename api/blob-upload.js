@@ -3,16 +3,33 @@ import { requireFirebaseUser, sendJson } from '../lib/firebase-auth.js';
 import { requireHuman } from '../lib/botid.js';
 
 const MAX_FILE_SIZE = 4.5 * 1024 * 1024;
-const ALLOWED_TYPES = new Set([
-  'application/pdf',
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.ms-excel',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-]);
+const KINDS = {
+  anexo: {
+    prefix: uid => `clientes/${uid}/`,
+    types: new Set([
+      'application/pdf',
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.ms-excel',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ]),
+  },
+  foto: {
+    prefix: uid => `usuarios/${uid}/perfil/`,
+    types: new Set(['image/jpeg', 'image/png', 'image/webp']),
+  },
+  backup: {
+    prefix: uid => `backups/${uid}/`,
+    types: new Set(['application/json']),
+  },
+  teste: {
+    prefix: uid => `usuarios/${uid}/testes/`,
+    types: new Set(['text/plain']),
+  },
+};
 
 function safeName(value) {
   return String(value || 'arquivo')
@@ -28,11 +45,13 @@ export default async function handler(req, res) {
   try {
     if (!(await requireHuman(req, res, sendJson))) return;
     const user = await requireFirebaseUser(req);
+    const kind = KINDS[String(req.query.kind || 'anexo')];
+    if (!kind) return sendJson(res, 400, { error: 'Tipo de envio inválido.' });
     const filename = safeName(req.query.filename);
     const contentType = String(req.headers['content-type'] || 'application/octet-stream').split(';')[0];
     const contentLength = Number(req.headers['content-length'] || 0);
 
-    if (!ALLOWED_TYPES.has(contentType)) {
+    if (!kind.types.has(contentType)) {
       return sendJson(res, 415, { error: 'Tipo de arquivo não permitido.' });
     }
     if (contentLength > MAX_FILE_SIZE) {
@@ -48,7 +67,7 @@ export default async function handler(req, res) {
     }
     if (!total) return sendJson(res, 400, { error: 'Arquivo vazio.' });
 
-    const pathname = `clientes/${user.uid}/${Date.now()}-${safeName(filename)}`;
+    const pathname = `${kind.prefix(user.uid)}${Date.now()}-${safeName(filename)}`;
     const blob = await put(pathname, Buffer.concat(chunks), {
       access: 'private',
       contentType,

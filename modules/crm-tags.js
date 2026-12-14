@@ -1,4 +1,4 @@
-/* Etiquetas, validação real de Storage e filtros adicionais do CRM. */
+/* Etiquetas, validação real do Vercel Blob e filtros adicionais do CRM. */
 (function (window, document) {
   'use strict';
 
@@ -84,18 +84,27 @@
   window.crmMatchesTag = (client, value) => value === 'ALL' || currentNames(client).includes(value);
 
   window.crmTestStorageUpload = async function () {
-    if (!uid() || !window.storage) return window.showToast?.('Faça login para testar o Storage.', 'warning');
+    if (!uid() || !window.currentUser) return window.showToast?.('Faça login para testar o Vercel Blob.', 'warning');
     const btn = document.getElementById('btnTestarStorage');
     if (btn) { btn.disabled = true; btn.innerHTML = '<span class="loading-spinner"></span> Testando...'; }
     try {
-      const ref = window.storage.ref(`usuarios/${uid()}/testes/storage-check-${Date.now()}.txt`);
-      const blob = new Blob(['CRM Storage check ' + new Date().toISOString()], { type: 'text/plain' });
-      const snap = await ref.put(blob, { contentType: 'text/plain', customMetadata: { purpose: 'storage-check', userId: uid(), organizationId: window.crmOrganizationId?.() || uid() } });
-      const url = await snap.ref.getDownloadURL();
-      if (!url) throw new Error('O Firebase não retornou a URL do arquivo.');
-      await snap.ref.delete();
-      window.showToast?.('Storage funcionando: teste de envio, leitura e exclusão concluído.', 'success', 6000);
-    } catch (error) { window.showToast?.('Teste do Storage falhou: ' + (error.code === 'storage/unauthorized' ? 'sem permissão. Publique as regras do Storage.' : (error.message || error)), 'danger', 8000); }
+      const token = await window.currentUser.getIdToken();
+      const headers = { Authorization: `Bearer ${token}` };
+      const filename = `storage-check-${Date.now()}.txt`;
+      const upload = await fetch(`/api/blob-upload?kind=teste&filename=${encodeURIComponent(filename)}`, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'text/plain' },
+        body: new Blob(['CRM Vercel Blob check ' + new Date().toISOString()], { type: 'text/plain' }),
+      });
+      const result = await upload.json().catch(() => ({}));
+      if (!upload.ok || !result.pathname) throw new Error(result.error || `Falha no upload (${upload.status}).`);
+      const download = await fetch(`/api/blob-download?pathname=${encodeURIComponent(result.pathname)}`, { headers });
+      if (!download.ok) throw new Error('O Vercel Blob não retornou o arquivo de teste.');
+      await download.text();
+      const remove = await fetch(`/api/blob-delete?pathname=${encodeURIComponent(result.pathname)}`, { method: 'POST', headers });
+      if (!remove.ok) throw new Error('Não foi possível excluir o arquivo de teste.');
+      window.showToast?.('Vercel Blob funcionando: teste de envio, leitura e exclusão concluído.', 'success', 6000);
+    } catch (error) { window.showToast?.('Teste do Vercel Blob falhou: ' + (error.message || error), 'danger', 8000); }
     finally { if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-cloud-check"></i> Testar envio do Storage'; } }
   };
 

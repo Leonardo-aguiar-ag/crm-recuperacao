@@ -6,5 +6,6 @@ initBotId({
   protect: [
     { path: '/api/blob-upload', method: 'POST' },
     { path: '/api/blob-download', method: 'GET' },
+    { path: '/api/blob-delete', method: 'POST' },
   ],
 });

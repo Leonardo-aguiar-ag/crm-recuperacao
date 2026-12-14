@@ -10,6 +10,8 @@ const indexes = await readFile(new URL('../firebase/firestore.indexes.json', imp
 const workflow = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
 const uploadApi = await readFile(new URL('../api/blob-upload.js', import.meta.url), 'utf8');
 const downloadApi = await readFile(new URL('../api/blob-download.js', import.meta.url), 'utf8');
+const deleteApi = await readFile(new URL('../api/blob-delete.js', import.meta.url), 'utf8');
+const tagsModule = await readFile(new URL('../modules/crm-tags.js', import.meta.url), 'utf8');
 const botIdClient = await readFile(new URL('../botid-client.js', import.meta.url), 'utf8');
 const styles = await readFile(new URL('../styles.css', import.meta.url), 'utf8');
 const globalSearch = await readFile(new URL('../modules/crm-global-search.js', import.meta.url), 'utf8');
@@ -214,7 +216,7 @@ test('renders dinâmicos críticos escapam texto e uploads propagam o tenant', (
   assert.match(index, /function _esc\(s\)/);
   assert.match(index, /_esc\(p\.nome\)/);
   assert.match(index, /_esc\(n\)/);
-  assert.match(index, /customMetadata:\{userId:currentUser\.uid,organizationId:_organizationId\(\)\}/);
+  assert.match(index, /enviarArquivoBlob\(file,nomeSeguroAnexo\(file\),'anexo',tipoMimeAnexo\(file\)\)/);
   assert.match(index, /app-check-required/);
 });
 
@@ -275,6 +277,8 @@ test('endpoints de anexos exigem classificação BotID e frontend protege as mes
   assert.match(downloadApi, /requireHuman/);
   assert.match(botIdClient, /\/api\/blob-upload/);
   assert.match(botIdClient, /\/api\/blob-download/);
+  assert.match(deleteApi, /requireHuman/);
+  assert.match(botIdClient, /\/api\/blob-delete/);
   assert.match(botIdClient, /method: 'POST'/);
   assert.match(botIdClient, /method: 'GET'/);
 });
@@ -284,4 +288,19 @@ test('CSS principal fica separado do HTML', () => {
   assert.doesNotMatch(index, /<style>\s*:root/);
   assert.match(styles, /:root\{/);
   assert.match(styles, /\.login-screen\{/);
+});
+
+test('anexos, foto, backup e diagnostico usam Vercel Blob restrito ao usuario', () => {
+  assert.doesNotMatch(index, /firebase-storage-compat|firebase\.storage\(\)|storage\.ref\(/);
+  assert.doesNotMatch(tagsModule, /window\.storage|getDownloadURL/);
+  assert.match(index, /'foto',file\.type/);
+  assert.match(index, /'backup','application\/json'/);
+  assert.match(tagsModule, /kind=teste/);
+  for (const api of [uploadApi, downloadApi, deleteApi]) {
+    assert.match(api, /requireFirebaseUser/);
+    assert.match(api, /user\.uid/);
+  }
+  assert.match(uploadApi, /access: 'private'/);
+  assert.match(downloadApi, /allowedPrefixes/);
+  assert.match(deleteApi, /allowedPrefixes/);
 });

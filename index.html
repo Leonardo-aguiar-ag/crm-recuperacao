@@ -21,7 +21,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -29,7 +28,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jquery-ui@1.13.2/dist/jquery-ui.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pivottable@2.23.0/dist/pivot.min.js"></script>
 <script type="module" src="botid-client.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261214-estetica" />
+<link rel="stylesheet" href="styles.css?v=20261214-blob-contraste" />
 </head>
 <body>
 
@@ -584,7 +583,7 @@
             <div class="col-lg-4"><div class="card card-custom"><h6 class="fw-bold">Modalidades</h6><div class="input-group mb-2"><input type="text" id="novaModalidade" class="form-control"><button class="btn btn-primary btn-sm" onclick="addModalidade()">+</button></div><div id="modalidadesList"></div></div></div>
             <div class="col-lg-4"><div class="card card-custom"><h6 class="fw-bold">Fontes Venda</h6><div class="input-group mb-2"><input type="text" id="novaFonteVenda" class="form-control"><button class="btn btn-primary btn-sm" onclick="addFonteVenda()">+</button></div><div id="fontesVendaList"></div></div></div>
             <div class="col-lg-12"><div class="card card-custom"><h6 class="fw-bold"><i class="bi bi-tags me-1"></i>Etiquetas de clientes</h6><p class="small text-muted">Crie etiquetas como no WhatsApp e selecione-as na ficha do cliente.</p><div class="row g-2 mb-2"><div class="col-md-5"><input type="text" id="novaEtiqueta" class="form-control" placeholder="Ex.: Retorno hoje"></div><div class="col-md-3"><input type="color" id="novaEtiquetaCor" class="form-control form-control-color" value="#6c5ce7" title="Cor da etiqueta"></div><div class="col-md-2"><button class="btn btn-primary btn-sm" onclick="crmAddTag()"><i class="bi bi-plus"></i> Adicionar</button></div></div><div id="crmEtiquetasList"></div></div></div>
-            <div class="col-lg-12"><div class="card card-custom"><h6 class="fw-bold"><i class="bi bi-cloud-check me-1"></i>Diagnóstico de uploads</h6><p class="small text-muted">Executa um envio, leitura e exclusão reais no Firebase Storage sem manter arquivo de teste.</p><button class="btn btn-outline-primary btn-sm" id="btnTestarStorage" onclick="crmTestStorageUpload()"><i class="bi bi-cloud-check"></i> Testar envio do Storage</button></div></div>
+            <div class="col-lg-12"><div class="card card-custom"><h6 class="fw-bold"><i class="bi bi-cloud-check me-1"></i>Diagnóstico de uploads</h6><p class="small text-muted">Executa um envio, leitura e exclusão reais no Vercel Blob sem manter arquivo de teste.</p><button class="btn btn-outline-primary btn-sm" id="btnTestarStorage" onclick="crmTestStorageUpload()"><i class="bi bi-cloud-check"></i> Testar envio do Storage</button></div></div>
             <div class="col-lg-12"><div class="card card-custom"><h6 class="fw-bold">Pessoas (Vendedores)</h6><div class="row g-2 mb-2"><div class="col-md-3"><input type="text" id="novaPessoaNome" class="form-control" placeholder="Nome"></div><div class="col-md-2"><input type="text" id="novaPessoaCodigo" class="form-control" placeholder="Código"></div><div class="col-md-2"><input type="number" id="novaMetaVendas" class="form-control" placeholder="Meta vendas"></div><div class="col-md-2"><input type="number" id="novaMetaValor" class="form-control" placeholder="Meta R$"></div><div class="col-md-1"><button class="btn btn-primary btn-sm" onclick="addPessoa()"><i class="bi bi-plus"></i></button></div></div><div id="pessoasList"></div></div></div>
           </div>
         </div>
@@ -732,7 +731,7 @@ try {
     showToast('O Firebase App Check não iniciou. Verifique a chave reCAPTCHA v3, o domínio autorizado e tente recarregar a página.', 'danger', 10000);
   }
 }
-const auth = firebase.auth(); const db = firebase.firestore(); const storage = firebase.storage();
+const auth = firebase.auth(); const db = firebase.firestore();
 
 // Ativar Persistência Offline (mantém API compatível; warning de deprecation é inofensivo)
 try {
@@ -888,11 +887,11 @@ auth.onAuthStateChanged(async user=>{ await appCheckReady;
       const d=doc.exists?doc.data():{};
       currentProfile={...d,organizationId:d.organizationId||user.uid};
       userRole=currentProfile.role||'vendedor';
-      const nome=d.nome||user.displayName||'Usuário',email=user.email||'',foto=d.fotoURL||null,perfil=d.perfil||'Gerente';
+      const nome=d.nome||user.displayName||'Usuário',email=user.email||'',foto=d.fotoURL||null,fotoPathname=d.fotoPathname||null,perfil=d.perfil||'Gerente';
       const membro=user.metadata.creationTime?new Date(user.metadata.creationTime).toLocaleDateString('pt-BR'):'---';
       document.getElementById('userName').innerText=nome;document.getElementById('userEmail').innerText=email;
       document.getElementById('userAvatarTexto').innerText=(nome[0]||'U').toUpperCase();
-      if(foto){document.getElementById('userAvatarImg').src=foto;document.getElementById('userAvatarImg').style.display='block';document.getElementById('userAvatarTexto').style.display='none';document.getElementById('perfilAvatarImg').src=foto;document.getElementById('perfilAvatarImg').style.display='block';document.getElementById('perfilAvatarTexto').style.display='none';}
+      if(fotoPathname){baixarArquivoBlob(fotoPathname).then(blob=>mostrarFotoPerfil(URL.createObjectURL(blob))).catch(e=>console.warn('Foto de perfil:',e));}else if(foto){document.getElementById('userAvatarImg').src=foto;document.getElementById('userAvatarImg').style.display='block';document.getElementById('userAvatarTexto').style.display='none';document.getElementById('perfilAvatarImg').src=foto;document.getElementById('perfilAvatarImg').style.display='block';document.getElementById('perfilAvatarTexto').style.display='none';}
       document.getElementById('userRole').innerText=userRole.toUpperCase();document.getElementById('sistemaPermissao').innerText=userRole.toUpperCase();
       document.getElementById('perfilNome').value=nome;document.getElementById('perfilTelefone').value=d.telefone||'';document.getElementById('perfilCidade').value=d.cidade||'';document.getElementById('perfilInstagram').value=d.instagram||'';document.getElementById('perfilEmailAtual').value=email;document.getElementById('sistemaEmail').innerText=email;document.getElementById('sistemaMembro').innerText=membro;document.getElementById('sistemaServico').value=d.servico||"Amel's Conceito";
       
@@ -1136,26 +1135,44 @@ function tipoMimeAnexo(file){const ext=String(file?.name||'').toLowerCase().spli
 function _safeHttpUrl(value){try{const u=new URL(String(value||''),window.location.href);return ['http:','https:'].includes(u.protocol)?u.href:'';}catch(_){return '';}}
 function nomeSeguroAnexo(file){const base=String(file?.name||'arquivo').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9._-]/g,'_').slice(-120)||'arquivo';return base;}
 function aguardarComTimeout(promise,ms,mensagem){return Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>{const e=new Error(mensagem);e.code='crm/timeout';reject(e);},ms))]);}
+async function enviarArquivoBlob(arquivo,filename,kind,contentType){
+  if(!currentUser)throw Object.assign(new Error('Sessão expirada. Entre novamente.'),{code:'storage/unauthenticated'});
+  const idToken=await currentUser.getIdToken();
+  const response=await aguardarComTimeout(fetch(`/api/blob-upload?kind=${encodeURIComponent(kind)}&filename=${encodeURIComponent(filename)}`,{
+    method:'POST',
+    headers:{'Authorization':`Bearer ${idToken}`,'Content-Type':contentType},
+    body:arquivo
+  }),60000,'O envio demorou mais de 60 segundos. Verifique sua conexão e tente novamente.');
+  let result={};try{result=await response.json();}catch(_){result={};}
+  if(!response.ok)throw new Error(result.error||`Falha no upload (${response.status}).`);
+  if(!result.pathname)throw new Error('O Vercel Blob não retornou o caminho do arquivo.');
+  return result;
+}
+async function baixarArquivoBlob(pathname){
+  if(!currentUser)throw new Error('Sessão expirada. Entre novamente.');
+  const idToken=await currentUser.getIdToken();
+  const response=await fetch(`/api/blob-download?pathname=${encodeURIComponent(pathname)}`,{headers:{Authorization:`Bearer ${idToken}`}});
+  if(!response.ok){let result={};try{result=await response.json();}catch(_){}throw new Error(result.error||'Não foi possível abrir o arquivo.');}
+  return response.blob();
+}
+async function excluirArquivoBlob(pathname){
+  if(!currentUser)throw new Error('Sessão expirada. Entre novamente.');
+  const idToken=await currentUser.getIdToken();
+  const response=await fetch(`/api/blob-delete?pathname=${encodeURIComponent(pathname)}`,{method:'POST',headers:{Authorization:`Bearer ${idToken}`}});
+  if(!response.ok){let result={};try{result=await response.json();}catch(_){}throw new Error(result.error||'Não foi possível excluir o arquivo.');}
+}
+function mostrarFotoPerfil(url){['userAvatarImg','perfilAvatarImg'].forEach(id=>{const el=document.getElementById(id);if(el){el.src=url;el.style.display='block';}});['userAvatarTexto','perfilAvatarTexto'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display='none';});}
 async function enviarAnexoCliente(clientId,item,index,total){
   const file=item.file;
   if(!file)throw new Error('Arquivo não encontrado.');
   if(!currentUser)throw Object.assign(new Error('Sessão expirada. Entre novamente.'),{code:'storage/unauthenticated'});
   if(file.size>4.5*1024*1024)throw new Error('O arquivo excede o limite de 4,5 MB do upload da Vercel.');
-  const idToken=await currentUser.getIdToken();
   showToast(`Enviando anexo ${index}/${total}...`,'info',1500);
-  const response=await fetch(`/api/blob-upload?filename=${encodeURIComponent(nomeSeguroAnexo(file))}`,{
-    method:'POST',
-    headers:{'Authorization':`Bearer ${idToken}`,'Content-Type':tipoMimeAnexo(file)},
-    body:file
-  });
-  let result={};
-  try{result=await response.json();}catch(_){result={};}
-  if(!response.ok)throw new Error(result.error||`Falha no upload (${response.status}).`);
-  if(!result.pathname)throw new Error('O Vercel Blob não retornou o caminho do arquivo.');
+  const result=await enviarArquivoBlob(file,nomeSeguroAnexo(file),'anexo',tipoMimeAnexo(file));
   return {nome:String(file.name||nomeSeguroAnexo(file)),url:result.url,pathname:result.pathname,contentType:result.contentType||tipoMimeAnexo(file),size:result.size||file.size,storage:'vercel-blob'};
 }
-async function uploadFotoPerfil(event){const input=event&&event.target;const file=input&&input.files&&input.files[0];if(input)input.value='';if(!file)return;if(!currentUser)return showToast('Faça login para alterar a foto.','warning');if(!String(file.type||'').startsWith('image/'))return showToast('Escolha um arquivo de imagem.','warning');if(file.size>5*1024*1024)return showToast('A foto deve ter no máximo 5 MB.','warning');try{showToast('Enviando foto...','info',1500);const ext=(String(file.name).split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';const ref=storage.ref(`usuarios/${currentUser.uid}/perfil/foto_${Date.now()}.${ext}`);const snap=await aguardarComTimeout(ref.put(file,{contentType:file.type,customMetadata:{userId:currentUser.uid,organizationId:_organizationId()}}),60000,'O envio da foto demorou mais de 60 segundos. Verifique sua conexão e o Firebase Storage.');const url=await aguardarComTimeout(snap.ref.getDownloadURL(),20000,'A foto foi enviada, mas o Firebase não retornou a URL de acesso.');if(!url)throw new Error('O Firebase não retornou a URL da foto.');await db.collection('usuarios').doc(currentUser.uid).set({fotoURL:url},{merge:true});['userAvatarImg','perfilAvatarImg'].forEach(id=>{const el=document.getElementById(id);if(el){el.src=url;el.style.display='block';}});['userAvatarTexto','perfilAvatarTexto'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display='none';});showToast('Foto atualizada!','success');}catch(e){console.error('uploadFotoPerfil:',e);showToast(mensagemErroUpload(e),'danger',6000);}}
-function mensagemErroUpload(e){const c=e&&e.code||'';if(registrarFalhaAppCheck(e,'storage'))return mensagemErroAppCheck();if(c==='storage/unauthorized')return 'O Storage recusou este arquivo. Confirme o acesso ao cliente; se o App Check foi ativado recentemente, atualize a página e confira a chave reCAPTCHA v3 e o domínio autorizado.';if(c==='storage/unauthenticated')return 'Sessão expirada. Entre novamente.';if(c==='storage/quota-exceeded')return 'Cota do Storage excedida no Firebase.';if(c==='storage/retry-limit-exceeded'||c==='storage/canceled')return 'Falha de conexão durante o envio. Tente novamente.';if(c==='storage/bucket-not-found'||c==='storage/project-not-found')return 'Bucket do Firebase Storage não encontrado ou não ativado.';if(c==='crm/timeout')return e.message||'O Storage não respondeu no tempo esperado.';if(c==='storage/unknown')return 'O Firebase Storage recusou o envio. Verifique regras, bucket e conexão.';return 'Erro no envio: '+(e&&e.message||e);}
+async function uploadFotoPerfil(event){const input=event&&event.target;const file=input&&input.files&&input.files[0];if(input)input.value='';if(!file)return;if(!currentUser)return showToast('Faça login para alterar a foto.','warning');if(!['image/jpeg','image/png','image/webp'].includes(file.type))return showToast('Escolha uma imagem JPG, PNG ou WebP.','warning');if(file.size>4.5*1024*1024)return showToast('A foto deve ter no máximo 4,5 MB.','warning');try{showToast('Enviando foto...','info',1500);const ext=(String(file.name).split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';const result=await enviarArquivoBlob(file,`foto_${Date.now()}.${ext}`,'foto',file.type);await db.collection('usuarios').doc(currentUser.uid).set({fotoPathname:result.pathname,fotoURL:''},{merge:true});mostrarFotoPerfil(URL.createObjectURL(file));showToast('Foto atualizada!','success');}catch(e){console.error('uploadFotoPerfil:',e);showToast(mensagemErroUpload(e),'danger',6000);}}
+function mensagemErroUpload(e){const c=e&&e.code||'';if(c==='storage/unauthenticated')return 'Sessão expirada. Entre novamente.';if(c==='crm/timeout')return e.message||'O Vercel Blob não respondeu no tempo esperado.';return 'Erro no envio: '+(e&&e.message||e);}
 function crmNormalizeSearch(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim().replace(/\s+/g,' ');}
 function crmSearchDigits(value){return String(value||'').replace(/\D/g,'');}
 function crmStatusDecisionEvent(existing,newStatus,probability,em){if(!existing||existing.status===newStatus||!['Implantado','Vendido','Perdido','Desistiu'].includes(newStatus))return null;return{acao:'STATUS_DECISION',descricao:'Probabilidade registrada no encerramento da proposta',statusAnterior:existing.status||null,status:newStatus,probabilidadeFechamento:probability??null,em,usuario:currentUser?.email||currentUser?.uid||'system'};}
@@ -1246,7 +1263,7 @@ function editarPagamento(idx){const p=pagamentosTemp[idx];if(!p)return;document.
 function excluirPagamento(idx){if(!confirm('Remover pagamento?'))return;pagamentosTemp.splice(idx,1);renderPagamentos();setTimeout(renderPrevisaoPagamentos,100);}
 
 function renderAnexos(){const el=document.getElementById('anexosList');if(!el)return;if(!anexosTemp.length){el.innerHTML='<p class="text-muted small">Nenhum anexo.</p>';return;}el.innerHTML=anexosTemp.map((a,idx)=>{const isPending=a.file&&!a.url,nome=_esc(a.nome||(a.file&&a.file.name)||'arquivo'),status=a.erro?`<span class="badge bg-danger ms-1">Falhou: ${_esc(a.erro)}</span>`:isPending?'<span class="badge bg-warning ms-1">Pendente envio</span>':'<span class="badge bg-success ms-1">Enviado</span>';const safeUrl=_safeHttpUrl(a.url);const link=a.pathname?`<button class="btn btn-sm btn-outline-primary" onclick="abrirAnexo(${idx})" title="Abrir"><i class="bi bi-download"></i></button>`:safeUrl?`<a class="btn btn-sm btn-outline-primary" href="${_esc(safeUrl)}" target="_blank" rel="noopener" title="Abrir"><i class="bi bi-download"></i></a>`:'';return `<div class="status-item"><div><i class="bi bi-file-earmark${isPending?'-arrow-up':''} ${a.url?'text-primary':''}"></i><strong>${nome}</strong>${status}</div><div>${link}<button class="btn btn-sm btn-danger" onclick="excluirAnexo(${idx})"><i class="bi bi-trash"></i></button></div></div>`;}).join('');}
-async function abrirAnexo(idx){const a=anexosTemp[idx];if(!a)return;if(!a.pathname){if(a.url)window.open(a.url,'_blank','noopener');return;}if(!currentUser)return showToast('Faça login para abrir o arquivo.','warning');try{const token=await currentUser.getIdToken();const r=await fetch(`/api/blob-download?pathname=${encodeURIComponent(a.pathname)}`,{headers:{Authorization:`Bearer ${token}`}});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||'Não foi possível abrir o arquivo.');const url=URL.createObjectURL(await r.blob());window.open(url,'_blank','noopener');setTimeout(()=>URL.revokeObjectURL(url),60000);}catch(e){showToast('Erro ao abrir anexo: '+e.message,'danger',6000);}}
+async function abrirAnexo(idx){const a=anexosTemp[idx];if(!a)return;if(!a.pathname){if(a.url)window.open(a.url,'_blank','noopener');return;}if(!currentUser)return showToast('Faça login para abrir o arquivo.','warning');try{const url=URL.createObjectURL(await baixarArquivoBlob(a.pathname));window.open(url,'_blank','noopener');setTimeout(()=>URL.revokeObjectURL(url),60000);}catch(e){showToast('Erro ao abrir anexo: '+e.message,'danger',6000);}}
 function adicionarAnexos(){const input=document.getElementById('anexoFileInput');if(!input||!input.files.length){showToast('Selecione arquivo(s).','warning');return;}const files=Array.from(input.files),permitidas=['pdf','jpg','jpeg','png','doc','docx','xls','xlsx'],validos=[],invalidos=[];files.forEach(f=>{const ext=String(f.name||'').toLowerCase().split('.').pop();if(!permitidas.includes(ext)||f.size>4.5*1024*1024)invalidos.push(f.name);else validos.push(f);});validos.forEach(f=>anexosTemp.push({nome:f.name,file:f}));renderAnexos();input.value='';if(invalidos.length)showToast(`${invalidos.length} arquivo(s) ignorado(s): use PDF, imagem, Word ou Excel até 4,5 MB.`,'warning');if(validos.length)showToast(validos.length+' arquivo(s) adicionado(s). Serão enviados ao salvar.','success');}
 function excluirAnexo(idx){if(!confirm('Remover anexo?'))return;anexosTemp.splice(idx,1);renderAnexos();}
 
@@ -1508,7 +1525,7 @@ async function excluirFiltroSalvo(id){if(!confirm('Excluir filtro?'))return;try{
 
 // ADICIONADO 'lixeira' NA LISTA DE COLEÇÕES PARA BACKUP
 async function coletarDadosBackup(){if(!currentUser)throw new Error('Não logado');const uid=currentUser.uid;const cols=['clients','leads','tarefas','pessoas','statuses','leadStatuses','pracas','administradoras','acomodacoes','coparticipacoes','modalidades','fontesVenda','filtrosSalvos','configuracoes','lixeira'];const out={meta:{uid,exportadoEm:new Date().toISOString(),app:'CRM Recupera AI',versao:1},dados:{}};for(const c of cols){try{const s=await db.collection(c).where('userId','==',uid).get();out.dados[c]=s.docs.map(d=>({id:d.id,...d.data()}));}catch(e){out.dados[c]=[];}}try{const u=await db.collection('usuarios').doc(uid).get();if(u.exists)out.dados.usuario={id:u.id,...u.data()};}catch(e){}return out;}
-async function salvarBackupStorage(data){if(!currentUser)return null;const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const ref=storage.ref(`backups/${currentUser.uid}/${new Date().toISOString().replace(/[:.]/g,'-')}.json`);await ref.put(blob,{contentType:'application/json',customMetadata:{userId:currentUser.uid,organizationId:_organizationId(),backupType:'manual'}});return await ref.getDownloadURL();}
+async function salvarBackupStorage(data){if(!currentUser)return null;const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});if(blob.size>4.5*1024*1024)throw new Error('Backup maior que 4,5 MB: use Exportar backup para baixar o arquivo.');const result=await enviarArquivoBlob(blob,`${new Date().toISOString().replace(/[:.]/g,'-')}.json`,'backup','application/json');return result.pathname;}
 
 /* EXPORTAÇÃO CSV — cópia de segurança, só dados do usuário logado */
 function _csvCelula(v){let t=v==null?'':(typeof v==='object'?JSON.stringify(v):String(v));if(/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';}
@@ -1713,7 +1730,7 @@ document.addEventListener('DOMContentLoaded',function(){
 </script>
 <script src="modules/crm-enhancements.js?v=20261214"></script>
 <script src="modules/crm-parcelas.js?v=20261214"></script>
-<script src="modules/crm-tags.js?v=20261214"></script>
+<script src="modules/crm-tags.js?v=20261214-blob"></script>
 <script src="modules/crm-global-search.js?v=20261214-modais"></script>
 </body>
 </html>

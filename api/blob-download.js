@@ -9,7 +9,13 @@ export default async function handler(req, res) {
     if (!(await requireHuman(req, res, sendJson))) return;
     const user = await requireFirebaseUser(req);
     const pathname = String(req.query.pathname || '');
-    if (!pathname || pathname.includes('..') || !pathname.startsWith(`clientes/${user.uid}/`)) {
+    const allowedPrefixes = [
+      `clientes/${user.uid}/`,
+      `usuarios/${user.uid}/perfil/`,
+      `usuarios/${user.uid}/testes/`,
+      `backups/${user.uid}/`,
+    ];
+    if (!pathname || pathname.includes('..') || !allowedPrefixes.some(prefix => pathname.startsWith(prefix))) {
       return sendJson(res, 400, { error: 'Caminho de arquivo inválido.' });
     }
 

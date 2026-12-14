@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v8-20261214-estetica';
+const CACHE_NAME = 'crm-recupera-v9-20261214-blob-contraste';
 const URLS_TO_CACHE = [
   './',
   './index.html',
