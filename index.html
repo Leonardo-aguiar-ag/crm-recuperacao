@@ -87,15 +87,15 @@
 <div class="sidebar" id="sidebar">
   <div class="logo"><img src="logo.png" alt="Hapvida" style="max-height:45px;width:auto;" /></div>
   <div class="nav-items">
-    <div class="nav-link active" data-tab="dashboardTab" onclick="switchTab('dashboardTab')"><i class="bi bi-grid-1x2"></i><span class="link-text">Dashboard</span></div>
-    <div class="nav-link" data-tab="clientesTab" onclick="switchTab('clientesTab')"><i class="bi bi-person-badge"></i><span class="link-text">Ficha Cliente</span></div>
-    <div class="nav-link" data-tab="pesquisaTab" onclick="switchTab('pesquisaTab')"><i class="bi bi-search"></i><span class="link-text">Pesquisar</span></div>
-    <div class="nav-link" data-tab="leadsTab" onclick="switchTab('leadsTab')"><i class="bi bi-funnel"></i><span class="link-text">Leads</span></div>
-    <div class="nav-link" data-tab="tarefasTab" onclick="switchTab('tarefasTab')"><i class="bi bi-check2-square"></i><span class="link-text">Minhas Tarefas</span></div>
-    <div class="nav-link" data-tab="analisesTab" onclick="switchTab('analisesTab')"><i class="bi bi-graph-up-arrow"></i><span class="link-text">Análises</span></div>
-    <div class="nav-link" data-tab="parcelasTab" onclick="switchTab('parcelasTab')"><i class="bi bi-cash-coin"></i><span class="link-text">Parcelas</span></div>
-    <div class="nav-link" data-tab="importarTab" onclick="switchTab('importarTab')"><i class="bi bi-file-earmark-arrow-up"></i><span class="link-text">Importar CSV</span></div>
-    <div class="nav-link" data-tab="perfilTab" onclick="switchTab('perfilTab')"><i class="bi bi-person-circle"></i><span class="link-text">Meu Perfil</span></div>
+    <a class="nav-link active" data-tab="dashboardTab" data-route="/dashboard" href="/dashboard"><i class="bi bi-grid-1x2"></i><span class="link-text">Dashboard</span></a>
+    <a class="nav-link" data-tab="clientesTab" data-route="/ficha-cliente" href="/ficha-cliente"><i class="bi bi-person-badge"></i><span class="link-text">Ficha Cliente</span></a>
+    <a class="nav-link" data-tab="pesquisaTab" data-route="/pesquisar" href="/pesquisar"><i class="bi bi-search"></i><span class="link-text">Pesquisar</span></a>
+    <a class="nav-link" data-tab="leadsTab" data-route="/leads" href="/leads"><i class="bi bi-funnel"></i><span class="link-text">Leads</span></a>
+    <a class="nav-link" data-tab="tarefasTab" data-route="/minhas-tarefas" href="/minhas-tarefas"><i class="bi bi-check2-square"></i><span class="link-text">Minhas Tarefas</span></a>
+    <a class="nav-link" data-tab="analisesTab" data-route="/analises" href="/analises"><i class="bi bi-graph-up-arrow"></i><span class="link-text">Análises</span></a>
+    <a class="nav-link" data-tab="parcelasTab" data-route="/parcelas" href="/parcelas"><i class="bi bi-cash-coin"></i><span class="link-text">Parcelas</span></a>
+    <a class="nav-link" data-tab="importarTab" data-route="/importar-csv" href="/importar-csv"><i class="bi bi-file-earmark-arrow-up"></i><span class="link-text">Importar CSV</span></a>
+    <a class="nav-link" data-tab="perfilTab" data-route="/meu-perfil" href="/meu-perfil"><i class="bi bi-person-circle"></i><span class="link-text">Meu Perfil</span></a>
   </div>
   <div class="user-profile" id="sidebarUserProfile">
     <div class="avatar" id="userAvatar" onclick="document.getElementById('uploadFotoInput').click()"><span class="texto" id="userAvatarTexto">L</span><img id="userAvatarImg" style="display:none;" /></div>
@@ -928,7 +928,7 @@ auth.onAuthStateChanged(async user=>{
       if(userRole === 'admin') carregarUsuariosRBAC();
       
     }catch(e){console.warn(e);}
-    logAuditoria('LOGIN',{});loadAll();setTimeout(()=>{if('Notification' in window&&localStorage.getItem('notifOptIn')==='granted'&&Notification.permission==='granted')verificarTarefasVencidas();},5000);setTimeout(()=>{if(typeof iniciarBackupAutomatico==='function')iniciarBackupAutomatico();},3000);
+    logAuditoria('LOGIN',{});loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true}));setTimeout(()=>{if('Notification' in window&&localStorage.getItem('notifOptIn')==='granted'&&Notification.permission==='granted')verificarTarefasVencidas();},5000);setTimeout(()=>{if(typeof iniciarBackupAutomatico==='function')iniciarBackupAutomatico();},3000);
   }else{currentProfile=null;if(notificationTimer){clearInterval(notificationTimer);notificationTimer=null;}pararBackupAutomatico();document.getElementById('loginScreen').style.display='flex';initCaptcha();}
 });
 
@@ -991,13 +991,20 @@ function toggleMobileSidebar(){document.getElementById('sidebar').classList.togg
 function toggleTheme(){setTheme(document.body.classList.contains('dark-mode')?'light':'dark');}
 function toggleModoApresentacao(){document.body.classList.toggle('modo-apresentacao');const ativo=document.body.classList.contains('modo-apresentacao');showToast(ativo?'Modo apresentação ATIVO (ESC para sair)':'Desativado','info',3000);localStorage.setItem('modoApresentacao',ativo?'1':'0');}
 
-function switchTab(id){
+const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'}};
+const CRM_ROUTE_TO_TAB=Object.fromEntries(Object.entries(CRM_PAGES).map(([t,p])=>[p.route,t]));
+function crmTabFromLocation(){const path=location.pathname.replace(/\/+$/,'')||'/';return CRM_ROUTE_TO_TAB[path]||CRM_ROUTE_TO_TAB[path.replace(/\.html$/,'')]||'dashboardTab';}
+function crmApplyRoute(id,replace=false){const page=CRM_PAGES[id];if(!page)return;document.title=page.title+' | CRM Recupera AI';if(location.pathname!==page.route){history[replace?'replaceState':'pushState']({tab:id},'',page.route);}}
+window.addEventListener('popstate',()=>switchTab(crmTabFromLocation(),{fromRoute:true}));
+
+function switchTab(id,opts={}){
   try {
     document.querySelectorAll('.sidebar .nav-link').forEach(e=>e.classList.remove('active'));
     document.querySelector(`.sidebar .nav-link[data-tab="${id}"]`)?.classList.add('active');
     document.querySelectorAll('.tab-pane').forEach(p=>p.classList.remove('show','active'));
     const pane=document.getElementById(id);if(pane)pane.classList.add('show','active');
     document.getElementById('sidebar').classList.remove('mobile-open');
+    if(!opts.fromRoute)crmApplyRoute(id,!!opts.replaceRoute);else{document.title=(CRM_PAGES[id]?.title||'Dashboard')+' | CRM Recupera AI';}
     if(id==='dashboardTab') setTimeout(()=>{try{updateDashboard()}catch(e){console.error('updateDashboard:',e)}},20);
     if(id==='leadsTab')renderLeads();
     if(id==='tarefasTab'){renderTarefasPaginadas();renderCalendarioTarefa();renderDashboardTarefas();}
@@ -1661,7 +1668,7 @@ document.addEventListener('keydown',(e)=>{
 
 document.addEventListener('DOMContentLoaded',function(){
   carregarPreferencias();
-  document.querySelectorAll('.sidebar .nav-link').forEach(el=>{el.addEventListener('click',function(){const id=this.getAttribute('data-tab');if(id)switchTab(id);});});
+  document.querySelectorAll('.sidebar .nav-link').forEach(el=>{el.addEventListener('click',function(e){const id=this.getAttribute('data-tab');if(id){e.preventDefault();switchTab(id);}});});
   document.querySelectorAll('#pesquisaTable thead th[data-col]').forEach(th=>{th.style.cursor='pointer';th.addEventListener('click',function(){const c=this.dataset.col;if(sortColumn===c)sortDir=sortDir==='asc'?'desc':'asc';else{sortColumn=c;sortDir='asc';}renderTable();});});
   document.getElementById('periodoFiltro')?.addEventListener('change',function(){const v=this.value;document.getElementById('intervaloDiv').style.display=v==='intervalo'?'block':'none';document.getElementById('intervaloFimDiv').style.display=v==='intervalo'?'block':'none';updateDashboard();});
   document.getElementById('filtroPraca')?.addEventListener('change',updateDashboard);
@@ -1702,7 +1709,7 @@ document.addEventListener('DOMContentLoaded',function(){
   });
   _hookSubstituicoes();
   if(localStorage.getItem('modoApresentacao')==='1')document.body.classList.add('modo-apresentacao');
-  switchTab('dashboardTab');setLeadView('lista');switchTarefaView('lista');
+  switchTab(crmTabFromLocation(),{fromRoute:true});setLeadView('lista');switchTarefaView('lista');
   setInterval(atualizarInfoBackup,60000);
   setInterval(verificarTarefasVencidas,3600000);
 });

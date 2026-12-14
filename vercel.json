@@ -1,0 +1,76 @@
+{
+  "rewrites": [
+    {
+      "source": "/dashboard",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/ficha-cliente",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pesquisar",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/leads",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/minhas-tarefas",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/analises",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/parcelas",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/importar-csv",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/meu-perfil",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/dashboard.html",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/ficha-cliente.html",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/pesquisar.html",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/leads.html",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/minhas-tarefas.html",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/analises.html",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/parcelas.html",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/importar-csv.html",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/meu-perfil.html",
+      "destination": "/index.html"
+    }
+  ]
+}
