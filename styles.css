@@ -142,3 +142,8 @@ body.modo-apresentacao .sidebar{display:none}body.modo-apresentacao .main-conten
 .crm-global-search-subtitle{font-size:.7rem;overflow-wrap:anywhere}
 .crm-search-more{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--border);border-radius:0;padding:.55rem}
 .crm-search-more:focus-visible,.crm-global-search-option:focus-visible{outline:3px solid var(--info);outline-offset:-3px}
+.ficha-grupos{display:flex;flex-direction:column;gap:1rem}
+.ficha-grupo{border:1px solid var(--border);border-radius:var(--radius-sm);padding:1rem;margin:0;min-width:0}
+.ficha-grupo legend{float:none;width:auto;padding:0 .5rem;font-size:.85rem;font-weight:700;color:var(--primary)}
+.ficha-radio-row{min-height:38px;align-items:center}
+@media(max-width:575.98px){.ficha-grupo{padding:.75rem}}

@@ -165,53 +165,47 @@
         </ul>
         <div class="tab-content">
           <div class="tab-pane" id="dadosPrincipais" style="display:block;">
-            <div class="row g-3">
-              <div class="col-md-3"><label>Data</label><input type="date" id="cData" class="form-control"></div>
-              <div class="col-md-3"><label>Número Proposta</label><input type="text" id="cNumeroProposta" class="form-control"></div>
-              <div class="col-md-6"><label>Nome Titular</label><input type="text" id="cNomeTitular" class="form-control"></div>
-              <div class="col-md-4"><label>Tipo</label><input type="hidden" id="cTipoCliente" value="PF"><div class="d-flex gap-3 mt-1" style="height:38px;align-items:center;"><div class="form-check m-0"><input class="form-check-input" type="radio" name="tipoPessoaRadio" id="tipoPessoaFisica" value="PF" checked onchange="atualizarTipoPessoa()"><label class="form-check-label" for="tipoPessoaFisica">Pessoa Física</label></div><div class="form-check m-0"><input class="form-check-input" type="radio" name="tipoPessoaRadio" id="tipoPessoaJuridica" value="PJ" onchange="atualizarTipoPessoa()"><label class="form-check-label" for="tipoPessoaJuridica">Pessoa Jurídica</label></div></div></div>
-              <div class="col-md-3" id="campoCpfTitular"><label>CPF Titular</label><input type="text" id="cCpfTitular" class="form-control" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" oninput="this.value=formatarCPF(this.value)"></div>
-              <div class="col-md-3" id="campoCnpjTitular" style="display:none;"><label id="labelCnpjTitular">CNPJ</label><input type="text" id="cCnpjTitular" class="form-control" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" oninput="this.value=formatarCNPJ(this.value)"></div>
-              <div class="col-md-2" id="campoTipoDocEmp" style="display:none;"><label>Documento</label><select id="cTipoDocEmp" class="form-select" onchange="atualizarTipoPessoa()"><option value="CNPJ">CNPJ</option><option value="CAEPF">CAEPF</option></select></div>
-              <div class="col-md-3"><label>Telefone</label><input type="text" id="cTelefoneTitular" class="form-control"></div>
-              <div class="col-md-2"><label>Email</label><input type="email" id="cEmailTitular" class="form-control"></div>
-              <div class="col-md-2"><label>Qtd Vidas</label><input type="number" id="cQtdVidas" class="form-control" min="1" value="1"></div>
-              <div class="col-md-3"><label>Produto</label><select id="cProduto" class="form-select"><option value="Saúde">Saúde</option><option value="Odonto">Odonto</option><option value="Vida">Vida</option></select></div>
-              <div class="col-md-4"><label>Modalidade</label><select id="cModalidadePlano" class="form-select"></select></div>
-              <div class="col-md-3"><label>Coparticipação</label><select id="cCoparticipacao" class="form-select"></select></div>
-              <div class="col-md-3"><label>Plano Escolhido</label><input type="text" id="cPlanoEscolhido" class="form-control"></div>
-              <div class="col-md-3"><label>Acomodação</label><select id="cAcomodacao" class="form-select"></select></div>
-              <div class="col-md-3"><label>Status</label><select id="cStatus" class="form-select"></select></div>
-              <div class="col-md-2"><label>Probabilidade (%)</label><input type="number" id="cProbabilidadeFechamento" class="form-control" min="0" max="100" step="5" placeholder="Automática"></div>
-              <div class="col-md-3"><label>Implantação</label><input type="date" id="cDataImplantacao" class="form-control"></div>
-              <div class="col-md-3"><label>Pagamento</label><input type="date" id="cDataPagamento" class="form-control"></div>
-              <div class="col-md-3"><label>Data da Vigência</label><input type="date" id="cDataVigencia" class="form-control"></div>
-              <div class="col-md-3"><label>Fonte Venda</label><select id="cFonteVenda" class="form-select"></select></div>
-              
-              <!-- NOVO BOTÃO SIM/NÃO -->
-              <div class="col-md-2">
-                <label>Possui Desconto?</label>
-                <div class="d-flex gap-3 mt-1" style="height: 38px; align-items: center;">
-                    <div class="form-check m-0">
-                        <input class="form-check-input" type="radio" name="temDescontoRadio" id="temDescontoSim" value="sim" checked>
-                        <label class="form-check-label" for="temDescontoSim">Sim</label>
-                    </div>
-                    <div class="form-check m-0">
-                        <input class="form-check-input" type="radio" name="temDescontoRadio" id="temDescontoNao" value="nao">
-                        <label class="form-check-label" for="temDescontoNao">Não</label>
-                    </div>
-                </div>
-              </div>
-
-              <div class="col-md-3"><label>Valor s/ Desconto</label><input type="text" id="cValorSemDesconto" class="form-control" onblur="formatarValorInput(this)" onfocus="this.value=this.value.replace(/\./g,'').replace(',','.')"></div>
-              <div class="col-md-3"><label>Valor c/ Desconto</label><input type="text" id="cValorComDesconto" class="form-control" onblur="formatarValorInput(this)" onfocus="this.value=this.value.replace(/\./g,'').replace(',','.')"></div>
-              
-              <div class="col-md-3"><label>Praça</label><select id="cPraca" class="form-select"></select></div>
-              <div class="col-md-3"><label>Administradora</label><select id="cAdministradora" class="form-select"></select></div>
-              <div class="col-md-3"><label>Vendedor</label><select id="cVendedor" class="form-select" onchange="preencherCodigoPorVendedor()"><option value="">Selecione</option></select></div>
-              <div class="col-md-2"><label>Código</label><input type="text" id="cCodigo" class="form-control" /></div>
+            <div class="ficha-grupos">
+              <fieldset class="ficha-grupo"><legend>1 · Titular</legend><div class="row g-3">
+              <div class="col-12 col-lg-5"><label>Tipo</label><input type="hidden" id="cTipoCliente" value="PF"><div class="d-flex flex-wrap gap-3 mt-1 ficha-radio-row"><div class="form-check m-0"><input class="form-check-input" type="radio" name="tipoPessoaRadio" id="tipoPessoaFisica" value="PF" checked onchange="atualizarTipoPessoa()"><label class="form-check-label" for="tipoPessoaFisica">Pessoa Física</label></div><div class="form-check m-0"><input class="form-check-input" type="radio" name="tipoPessoaRadio" id="tipoPessoaJuridica" value="PJ" onchange="atualizarTipoPessoa()"><label class="form-check-label" for="tipoPessoaJuridica">Pessoa Jurídica</label></div></div></div>
+              <div class="col-12 col-lg-7"><label>Nome Titular</label><input type="text" id="cNomeTitular" class="form-control"></div>
+              <div class="col-12 col-md-4" id="campoCpfTitular"><label>CPF Titular</label><input type="text" id="cCpfTitular" class="form-control" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" oninput="this.value=formatarCPF(this.value)"></div>
+              <div class="col-12 col-md-4" id="campoCnpjTitular" style="display:none;"><label id="labelCnpjTitular">CNPJ</label><input type="text" id="cCnpjTitular" class="form-control" inputmode="numeric" maxlength="18" placeholder="00.000.000/0000-00" oninput="this.value=formatarCNPJ(this.value)"></div>
+              <div class="col-12 col-md-2" id="campoTipoDocEmp" style="display:none;"><label>Documento</label><select id="cTipoDocEmp" class="form-select" onchange="atualizarTipoPessoa(true)"><option value="CNPJ">CNPJ</option><option value="CAEPF">CAEPF</option></select></div>
+              <div class="col-12 col-md-4"><label>Telefone</label><input type="text" id="cTelefoneTitular" class="form-control"></div>
+              <div class="col-12 col-md-4"><label>Email</label><input type="email" id="cEmailTitular" class="form-control"></div>
+              </div></fieldset>
+              <fieldset class="ficha-grupo"><legend>2 · Proposta e plano</legend><div class="row g-3">
+              <div class="col-6 col-md-3"><label>Data</label><input type="date" id="cData" class="form-control"></div>
+              <div class="col-6 col-md-3"><label>Número Proposta</label><input type="text" id="cNumeroProposta" class="form-control"></div>
+              <div class="col-6 col-md-2"><label>Qtd Vidas</label><input type="number" id="cQtdVidas" class="form-control" min="1" value="1"></div>
+              <div class="col-6 col-md-4"><label>Produto</label><select id="cProduto" class="form-select"><option value="Saúde">Saúde</option><option value="Odonto">Odonto</option><option value="Vida">Vida</option></select></div>
+              <div class="col-12 col-md-4"><label>Modalidade</label><select id="cModalidadePlano" class="form-select"></select><div class="form-text" id="modalidadeTipoHint">Opções conforme o Tipo do titular.</div></div>
+              <div class="col-12 col-md-4"><label>Plano Escolhido</label><input type="text" id="cPlanoEscolhido" class="form-control"></div>
+              <div class="col-6 col-md-2"><label>Acomodação</label><select id="cAcomodacao" class="form-select"></select></div>
+              <div class="col-6 col-md-2"><label>Coparticipação</label><select id="cCoparticipacao" class="form-select"></select></div>
+              </div></fieldset>
+              <fieldset class="ficha-grupo"><legend>3 · Status e datas</legend><div class="row g-3">
+              <div class="col-12 col-md-4"><label>Status</label><select id="cStatus" class="form-select"></select></div>
+              <div class="col-6 col-md-2"><label>Probabilidade (%)</label><input type="number" id="cProbabilidadeFechamento" class="form-control" min="0" max="100" step="5" placeholder="Automática"></div>
+              <div class="col-6 col-md-2"><label>Implantação</label><input type="date" id="cDataImplantacao" class="form-control"></div>
+              <div class="col-6 col-md-2"><label>Pagamento</label><input type="date" id="cDataPagamento" class="form-control"></div>
+              <div class="col-6 col-md-2"><label>Data da Vigência</label><input type="date" id="cDataVigencia" class="form-control"></div>
+              </div></fieldset>
+              <fieldset class="ficha-grupo"><legend>4 · Valores</legend><div class="row g-3">
+              <div class="col-12 col-md-4"><label>Possui Desconto?</label><div class="d-flex gap-3 mt-1 ficha-radio-row"><div class="form-check m-0"><input class="form-check-input" type="radio" name="temDescontoRadio" id="temDescontoSim" value="sim" checked><label class="form-check-label" for="temDescontoSim">Sim</label></div><div class="form-check m-0"><input class="form-check-input" type="radio" name="temDescontoRadio" id="temDescontoNao" value="nao"><label class="form-check-label" for="temDescontoNao">Não</label></div></div></div>
+              <div class="col-6 col-md-4"><label>Valor s/ Desconto</label><input type="text" id="cValorSemDesconto" class="form-control" onblur="formatarValorInput(this)" onfocus="this.value=this.value.replace(/\./g,'').replace(',','.')"></div>
+              <div class="col-6 col-md-4"><label>Valor c/ Desconto</label><input type="text" id="cValorComDesconto" class="form-control" onblur="formatarValorInput(this)" onfocus="this.value=this.value.replace(/\./g,'').replace(',','.')"></div>
+              </div></fieldset>
+              <fieldset class="ficha-grupo"><legend>5 · Venda</legend><div class="row g-3">
+              <div class="col-6 col-md-3"><label>Praça</label><select id="cPraca" class="form-select"></select></div>
+              <div class="col-6 col-md-3"><label>Administradora</label><select id="cAdministradora" class="form-select"></select></div>
+              <div class="col-6 col-md-2"><label>Fonte Venda</label><select id="cFonteVenda" class="form-select"></select></div>
+              <div class="col-6 col-md-2"><label>Vendedor</label><select id="cVendedor" class="form-select" onchange="preencherCodigoPorVendedor()"><option value="">Selecione</option></select></div>
+              <div class="col-6 col-md-2"><label>Código</label><input type="text" id="cCodigo" class="form-control" /></div>
               <div class="col-12"><label>Anotações</label><textarea id="cAnotacoes" class="form-control" rows="2"></textarea></div>
               <div class="col-12"><label><i class="bi bi-tags me-1"></i>Etiquetas</label><div id="clienteEtiquetasPicker" class="pt-1"><span class="text-muted small">Carregando etiquetas...</span></div><div class="form-text">As etiquetas aparecem na lista de clientes e podem ser configuradas em Meu Perfil.</div></div>
+              </div></fieldset>
             </div>
           </div>
           <div class="tab-pane" id="dependentesTab" style="display:none;">
@@ -791,8 +785,11 @@ function _normalizarDocumento(v){const d=String(v||'').replace(/\D/g,'');return 
 function formatarCPF(v){const d=String(v||'').replace(/\D/g,'').slice(0,11);return d.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2');}
 function formatarCNPJ(v){const d=String(v||'').replace(/\D/g,'').slice(0,14);return d.replace(/(\d{2})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1/$2').replace(/(\d{4})(\d{1,2})$/,'$1-$2');}
 function formatarDocumento(v){const d=String(v||'').replace(/\D/g,'');return d.length>11?formatarCNPJ(d):formatarCPF(d);}
-function atualizarTipoPessoa(){const pj=document.getElementById('tipoPessoaJuridica')?.checked;const tipo=pj?'PJ':'PF';const h=document.getElementById('cTipoCliente');if(h)h.value=tipo;const cpf=document.getElementById('campoCpfTitular'),cnpj=document.getElementById('campoCnpjTitular'),doc=document.getElementById('campoTipoDocEmp');if(cpf)cpf.style.display=pj?'none':'';if(cnpj)cnpj.style.display=pj?'':'none';if(doc)doc.style.display=pj?'':'none';const td=document.getElementById('cTipoDocEmp')?.value||'CNPJ';const lb=document.getElementById('labelCnpjTitular');if(lb)lb.textContent=td;}
-function sincronizarTipoPessoa(tipo){const pj=tipo==='PJ';const f=document.getElementById('tipoPessoaFisica'),j=document.getElementById('tipoPessoaJuridica');if(f)f.checked=!pj;if(j)j.checked=pj;atualizarTipoPessoa();}
+const MODALIDADES_POR_TIPO={PF:['INDIVIDUAL','FAMILIAR'],PJ:['PME','PIM','EMPRESARIAL']};
+function _tipoModalidade(nome){const n=String(nome||'').trim().toUpperCase();if(/INDIVIDUAL|FAMILIAR/.test(n))return'PF';if(/\bPME\b|\bPIM\b|EMPRESARIAL|COLETIVO|\bMEI\b|CAEPF/.test(n))return'PJ';return'';}
+function atualizarModalidadesPorTipo(preservarAtual){const sel=document.getElementById('cModalidadePlano');if(!sel)return;const tipo=document.getElementById('tipoPessoaJuridica')?.checked?'PJ':'PF';const atual=sel.value;const nomes=[];const vistos=new Set();const add=n=>{const nome=String(n||'').trim();const k=nome.toUpperCase();if(nome&&!vistos.has(k)){vistos.add(k);nomes.push(nome);}};MODALIDADES_POR_TIPO[tipo].forEach(add);(modalidades||[]).forEach(m=>{const t=_tipoModalidade(m.name);if(!t||t===tipo)add(m.name);});if(preservarAtual&&atual)add(atual);sel.innerHTML='<option value="">Selecione</option>'+nomes.map(n=>`<option value="${_esc(n)}">${_esc(n)}</option>`).join('');sel.value=nomes.some(n=>n===atual)?atual:'';const hint=document.getElementById('modalidadeTipoHint');if(hint)hint.textContent=tipo==='PJ'?'Pessoa Jurídica: PME, PIM ou Empresarial.':'Pessoa Física: Individual ou Familiar.';}
+function atualizarTipoPessoa(preservarModalidade){const pj=document.getElementById('tipoPessoaJuridica')?.checked;const tipo=pj?'PJ':'PF';const h=document.getElementById('cTipoCliente');if(h)h.value=tipo;const cpf=document.getElementById('campoCpfTitular'),cnpj=document.getElementById('campoCnpjTitular'),doc=document.getElementById('campoTipoDocEmp');if(cpf)cpf.style.display=pj?'none':'';if(cnpj)cnpj.style.display=pj?'':'none';if(doc)doc.style.display=pj?'':'none';const td=document.getElementById('cTipoDocEmp')?.value||'CNPJ';const lb=document.getElementById('labelCnpjTitular');if(lb)lb.textContent=td;atualizarModalidadesPorTipo(!!preservarModalidade);}
+function sincronizarTipoPessoa(tipo){const pj=tipo==='PJ';const f=document.getElementById('tipoPessoaFisica'),j=document.getElementById('tipoPessoaJuridica');if(f)f.checked=!pj;if(j)j.checked=pj;atualizarTipoPessoa(true);}
 
 function _normalizarEmail(v){return String(v||'').trim().toLowerCase();}
 function _normalizarValor(v){if(typeof v==='number')return Number.isFinite(v)?Math.round(v*100)/100:0;const t=String(v||'').replace(/R\$\s?/g,'').trim();if(!t)return 0;const n=Number(t.includes(',')?t.replace(/\./g,'').replace(',','.'):t);return Number.isFinite(n)?Math.round(n*100)/100:0;}
@@ -1332,7 +1329,6 @@ function popularFiltroCodigo(){
 
 function preencherSelectsFicha(){
   const map = {
-    'cModalidadePlano': modalidades,
     'cCoparticipacao': coparticipacoes,
     'cAcomodacao': acomodacoes,
     'cStatus': statuses,
@@ -1348,6 +1344,7 @@ function preencherSelectsFicha(){
     list.forEach(item => { sel.innerHTML += `<option value="${item.name}">${item.name}</option>`; });
     if(cur) sel.value = cur;
   }
+  atualizarModalidadesPorTipo(true);
   carregarVendedoresSelect();
 
   const filterMap = {

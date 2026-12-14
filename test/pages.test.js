@@ -6,3 +6,4 @@ test('cada pagina tem rota propria no menu e rewrite',()=>{for(const r of routes
 test('roteamento titulo e voltar/avancar',()=>{assert.ok(html.includes('popstate'));assert.ok(html.includes('crmTabFromLocation'));});
 test('login sem facebook/microsoft/criar conta',()=>{assert.ok(!/facebookLogin|microsoftLogin|abrirCadastro|modalCadastro|createUserWithEmailAndPassword/.test(html));});
 test('exportar csv leads e clientes so do dono',()=>{assert.ok(html.includes('exportarLeadsClientesCSV'));assert.ok(html.includes('r.userId===uid'));assert.ok(html.includes('EXPORT_CSV_LEADS_CLIENTES'));});
+test('modalidade depende do tipo PF/PJ e ficha em grupos',()=>{assert.ok(html.includes("PF:['INDIVIDUAL','FAMILIAR']"));assert.ok(html.includes("PJ:['PME','PIM','EMPRESARIAL']"));assert.ok(html.includes('atualizarModalidadesPorTipo'));assert.equal((html.match(/ficha-grupo"/g)||[]).length,5);});
