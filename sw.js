@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v5-20261214-lixeira';
+const CACHE_NAME = 'crm-recupera-v6-20261214-confirmar';
 const URLS_TO_CACHE = [
   './',
   './index.html',
