@@ -149,7 +149,7 @@
           title: group.title(item),
           subtitle: group.subtitle(item),
           score,
-          open: group.open(item)
+          open: () => group.open(item)
         });
       }
     }
@@ -193,15 +193,9 @@
     const db = window.db;
     const user = window.currentUser;
     if (!db || !user?.uid) return null;
-    let query = db.collection(collection);
-    if (window.userRole === 'vendedor') query = query.where('userId', '==', user.uid);
-    else {
-      const organizationId = window.crmOrganizationId?.() || user.uid;
-      query = query.where('organizationId', '==', organizationId);
-    }
-    query = query.orderBy(field);
-    query = buildPrefixQuery(query, term, state.cursors.get(collection));
-    return query;
+    // Sem orderBy: where(userId)+orderBy(search*) exige indice composto e a
+    // busca remota falhava. Filtra o prefixo no cliente (ja feito abaixo).
+    return db.collection(collection).where('userId', '==', user.uid).limit(500);
   }
 
   function remoteSpecs(term) {
@@ -226,7 +220,7 @@
       const query = queryFor(spec.collection, spec.field, queryTerm);
       if (!query) return { spec, docs: [] };
       const snapshot = await query.get();
-      return { spec, docs: snapshot.docs, hasMore: snapshot.size === PAGE_SIZE,
+      return { spec, docs: snapshot.docs, hasMore: false,
         cursor: snapshot.docs.length ? snapshot.docs[snapshot.docs.length - 1] : null };
     }));
     if (sequence !== state.sequence) return;
