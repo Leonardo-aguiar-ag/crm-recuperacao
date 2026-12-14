@@ -147,3 +147,10 @@ body.modo-apresentacao .sidebar{display:none}body.modo-apresentacao .main-conten
 .ficha-grupo legend{float:none;width:auto;padding:0 .5rem;font-size:.85rem;font-weight:700;color:var(--primary)}
 .ficha-radio-row{min-height:38px;align-items:center}
 @media(max-width:575.98px){.ficha-grupo{padding:.75rem}}
+
+/* Leads estilo vendas-form */
+#pipelineContainer{display:grid;grid-template-columns:repeat(5,minmax(230px,1fr));gap:12px;overflow-x:auto;align-items:start;padding-bottom:12px}
+#pipelineContainer .lead-col{min-width:230px;background:var(--bg);border-radius:12px;padding:10px;border:1px solid var(--border);min-height:200px}
+#pipelineContainer .lead-card{background:var(--card);border-radius:10px;padding:10px;margin-bottom:10px;box-shadow:var(--shadow-sm)}
+#pipelineMetrics .col{flex:1 1 0;min-width:130px}
+@media(max-width:900px){#pipelineContainer{grid-template-columns:repeat(5,82vw)}}

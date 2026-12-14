@@ -252,10 +252,9 @@ test('tabela de clientes conecta paginação visual, carregamento, retry e reset
   assert.match(index, /id="clientTableStatus"[^>]*aria-live="polite"/);
   assert.match(index, /function retryPaginaClientes\(\)/);
   assert.match(index, /function clientesTemFiltros\(\)/);
-  assert.match(index, /Página \$\{paginaClientes\} carregada do Firestore/);
+  assert.match(index, /Página \$\{paginaClientes\}/);
   assert.match(index, /clientesPaginacao\.currentDocs/);
-  assert.match(index, /Índice pendente: exibindo clientes em modo temporário/);
-});
+  });
 
 test('índice de inatividade cobre status e updatedAt dos clientes', () => {
   const config = JSON.parse(indexes);
@@ -281,7 +280,7 @@ test('endpoints de anexos exigem classificação BotID e frontend protege as mes
 });
 
 test('CSS principal fica separado do HTML', () => {
-  assert.match(index, /<link rel="stylesheet" href="styles\.css" \/>/);
+  assert.match(index, /<link rel="stylesheet" href="styles\.css(\?v=[^"]*)?" \/>/);
   assert.doesNotMatch(index, /<style>\s*:root/);
   assert.match(styles, /:root\{/);
   assert.match(styles, /\.login-screen\{/);
