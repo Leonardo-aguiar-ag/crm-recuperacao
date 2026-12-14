@@ -180,7 +180,7 @@ test('administração usa TOTP MFA real do Firebase', () => {
   assert.match(index, /multiFactor\.enroll/);
   assert.match(index, /getMultiFactorResolver/);
   assert.match(index, /function isAdminMfaEnabled[\s\S]*multiFactor.*enrolledFactors/);
-  assert.match(index, /userRole === 'admin' && !isAdminMfaEnabled/);
+  assert.doesNotMatch(index, /MFA obrigatório para administradores/);assert.match(index,/auth\/operation-not-allowed/);
 });
 
 test('login oferece Facebook e Microsoft via Firebase Auth', () => {

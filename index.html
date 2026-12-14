@@ -590,7 +590,7 @@
         </div>
         <div class="perfil-section" id="adminMfaSection" style="display:none;">
           <h6>🛡️ MFA do administrador</h6>
-          <p class="small text-muted">Administradores precisam de um código TOTP (Google Authenticator, 1Password, Authy ou similar) para acessar dados administrativos.</p>
+          <p class="small text-muted">Opcional: código TOTP (Google Authenticator, 1Password, Authy ou similar), quando o provedor MFA estiver ativado no Firebase.</p>
           <div id="mfaStatus" class="alert alert-secondary py-2">Verificando segundo fator...</div>
           <div id="mfaEnrollment" style="display:none;">
             <button class="btn btn-outline-primary btn-sm" onclick="iniciarMfaAdmin()">Configurar aplicativo autenticador</button>
@@ -876,10 +876,10 @@ function mostrarMfaAdminStatus() {
   section.style.display='block';
   const enabled=isAdminMfaEnabled();
   status.className=enabled?'alert alert-success py-2':'alert alert-warning py-2';
-  status.textContent=enabled?'MFA TOTP ativo neste administrador.':'MFA obrigatório: configure um aplicativo autenticador antes de continuar.';
+  status.textContent=enabled?'MFA TOTP ativo neste administrador.':'MFA opcional: o provedor MFA não está ativado no Firebase; seu acesso continua liberado.';
   enrollment.style.display=enabled?'none':'block'; logoutHint.style.display=enabled?'none':'block';
 }
-function erroMfa(e) { return e?.code==='auth/invalid-verification-code'?'Código MFA inválido.':e?.code==='auth/multi-factor-auth-required'?'Este login exige o segundo fator.':'Não foi possível concluir o MFA: '+(e?.message||e); }
+function erroMfa(e) { return e?.code==='auth/operation-not-allowed'?'MFA não está ativado no Firebase (provedor desabilitado). Você pode continuar usando o CRM normalmente.':e?.code==='auth/invalid-verification-code'?'Código MFA inválido.':e?.code==='auth/multi-factor-auth-required'?'Este login exige o segundo fator.':'Não foi possível concluir o MFA: '+(e?.message||e); }
 async function concluirLoginComMfa(error) {
   const resolver=firebase.auth.getMultiFactorResolver(auth,error), hint=resolver.hints?.[0];
   if (!hint || !firebase.auth.TotpMultiFactorGenerator) throw new Error('Configure o autenticador TOTP antes de entrar.');
@@ -924,7 +924,7 @@ auth.onAuthStateChanged(async user=>{
       
       document.getElementById('adminRBACSection').style.display = userRole === 'admin' ? 'block' : 'none';
       mostrarMfaAdminStatus();
-      if(userRole === 'admin' && !isAdminMfaEnabled(user)){ showToast('MFA obrigatório para administradores. Configure-o no seu perfil antes de continuar.','warning',10000); return; }
+      // MFA é opcional enquanto o provedor estiver desabilitado no Firebase: não bloquear o login.
       if(userRole === 'admin') carregarUsuariosRBAC();
       
     }catch(e){console.warn(e);}
