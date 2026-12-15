@@ -3,15 +3,14 @@
 // GET ?action=list (dono): ultimas propostas com status de acesso.
 // GET ?token=... (publico): devolve a folha e registra a abertura
 // (contagem + primeiro/ultimo acesso; sem IP, sem user-agent).
-// Quota: lista le no maximo 100 resumos (sem HTML); abertura le 1 doc.
+// Armazenamento: Vercel Blob privado (snapshot + metadados/acessos),
+// sem leituras do Firestore — fora do limite diario de leituras.
 import { requireOwner, sendJson } from '../lib/firebase-auth.js';
-import { createFirestoreClient } from '../lib/firestore-rest.js';
+import { createDefaultPropostasStore } from '../lib/propostas-store.js';
 import {
   gerarToken, tokenValido, validarNovaProposta, linkWhatsapp, mensagemWhatsapp,
 } from '../lib/propostas.js';
 
-const COL_RESUMO = 'propostas';
-const COL_PUBLICA = 'propostas_publicas';
 
 function origem(req) {
   const host = req.headers['x-forwarded-host'] || req.headers.host || 'crm-recuperacao.vercel.app';
@@ -41,15 +40,14 @@ function resumoPublico(id, d, req) {
 
 function createPropostasHandler({
   requireDono = requireOwner,
-  createDb = createFirestoreClient,
+  createStore = createDefaultPropostasStore,
   agora = () => new Date().toISOString(),
   novoToken = gerarToken,
 } = {}) {
   return async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     try {
-      const db = createDb();
-      if (!db) return sendJson(res, 503, { ok: false, error: 'servico_indisponivel', message: 'Serviço indisponível agora. Tente de novo em instantes.' });
+      const store = await createStore();
       const url = new URL(req.url || '/', 'https://crm.local');
       const action = url.searchParams.get('action') || '';
 
@@ -64,13 +62,7 @@ function createPropostasHandler({
           ...validada.resumo, userId: dono.uid, criadoEm,
           aberturas: 0, primeiroAcessoEm: null, ultimoAcessoEm: null,
         };
-        await db.commit([
-          { path: `${COL_RESUMO}/${token}`, data: resumo },
-          {
-            path: `${COL_PUBLICA}/${token}`,
-            data: { html: validada.html, resumo: validada.resumo, criadoEm, aberturas: 0, primeiroAcessoEm: null, ultimoAcessoEm: null },
-          },
-        ]);
+        await store.criar(token, { html: validada.html, resumo: validada.resumo, criadoEm, userId: dono.uid });
         const link = linkPublico(req, token);
         return sendJson(res, 201, {
           ok: true, id: token, link,
@@ -82,9 +74,7 @@ function createPropostasHandler({
 
       if (req.method === 'GET' && action === 'list') {
         await requireDono(req);
-        const rows = await db.query(COL_RESUMO, {
-          orderBy: { field: 'criadoEm', direction: 'DESCENDING' }, limit: 100,
-        });
+        const rows = await store.listar(100);
         const propostas = rows.map(r => resumoPublico(r.id, r.data, req));
         return sendJson(res, 200, {
           ok: true, propostas,
@@ -99,30 +89,13 @@ function createPropostasHandler({
         if (!tokenValido(token)) {
           return sendJson(res, 404, { ok: false, error: 'proposta_nao_encontrada', message: 'Proposta não encontrada. Confira o link ou peça um novo ao consultor.' });
         }
-        const doc = await db.getDoc(`${COL_PUBLICA}/${token}`);
+        const doc = await store.obter(token);
         if (!doc || !doc.html) {
           return sendJson(res, 404, { ok: false, error: 'proposta_nao_encontrada', message: 'Proposta não encontrada. Confira o link ou peça um novo ao consultor.' });
         }
-        const agoraIso = agora();
-        const primeiro = doc.primeiroAcessoEm || agoraIso;
-        // Registra abertura nos dois docs; falha de escrita nao bloqueia
-        // o cliente de ver a proposta.
-        try {
-          await db.commit([
-            {
-              path: `${COL_PUBLICA}/${token}`,
-              data: { ultimoAcessoEm: agoraIso, primeiroAcessoEm: primeiro },
-              updateMask: ['ultimoAcessoEm', 'primeiroAcessoEm'],
-              increments: { aberturas: 1 },
-            },
-            {
-              path: `${COL_RESUMO}/${token}`,
-              data: { ultimoAcessoEm: agoraIso, primeiroAcessoEm: primeiro },
-              updateMask: ['ultimoAcessoEm', 'primeiroAcessoEm'],
-              increments: { aberturas: 1 },
-            },
-          ]);
-        } catch { /* acesso nao registrado; proposta continua visivel */ }
+        // Registra abertura nos metadados; falha nao bloqueia o cliente.
+        try { await store.registrarAcesso(token, agora()); }
+        catch { /* acesso nao registrado; proposta continua visivel */ }
         return sendJson(res, 200, {
           ok: true, html: doc.html, resumo: doc.resumo || {},
           criadoEm: doc.criadoEm || null,
@@ -131,10 +104,8 @@ function createPropostasHandler({
 
       return sendJson(res, 405, { ok: false, error: 'metodo_nao_permitido', message: 'Método não permitido.' });
     } catch (error) {
-      const status = error.statusCode || (error.status === 429 ? 503 : 500);
-      const message = error.status === 429
-        ? 'Limite diário de leituras atingido. A proposta volta a abrir após a virada do limite; avise o consultor.'
-        : (error.statusCode ? error.message : 'Não consegui processar a proposta agora. Tente de novo em instantes.');
+      const status = error.statusCode || 500;
+      const message = error.statusCode ? error.message : 'Não consegui processar a proposta agora. Tente de novo em instantes.';
       return sendJson(res, status, { ok: false, error: 'propostas_falhou', message });
     }
   };

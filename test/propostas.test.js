@@ -6,6 +6,7 @@ import {
   linkWhatsapp, telefoneWhatsapp,
 } from '../lib/propostas.js';
 import { createPropostasHandler } from '../api/propostas.js';
+import { createPropostasStore } from '../lib/propostas-store.js';
 
 const folha = '<article class="prop-folha"><img src="logo-nd-hv.svg?v=1" onerror="alert(1)">' +
   '<script>alert(2)</script><p>Leonardo Aguiar Nogueira Moreira · Corretora Amels</p></article>';
@@ -27,27 +28,22 @@ function fakeRes() {
     send(b) { this.body = JSON.parse(b); return this; },
   };
 }
-function fakeDb() {
-  const docs = new Map();
+function fakeBlob() {
+  const arquivos = new Map();
   return {
-    docs,
-    async commit(writes) {
-      for (const w of writes) {
-        const atual = docs.get(w.path) || {};
-        const novo = { ...atual, ...(w.data || {}) };
-        for (const [campo, by] of Object.entries(w.increments || {})) novo[campo] = (atual[campo] || 0) + by;
-        docs.set(w.path, novo);
-      }
+    arquivos,
+    async put(pathname, body) { arquivos.set(pathname, { body: String(body), uploadedAt: new Date().toISOString() }); },
+    async get(pathname) {
+      const a = arquivos.get(pathname);
+      if (!a) return { statusCode: 404, stream: null };
+      return { statusCode: 200, stream: new Response(a.body).body };
     },
-    async getDoc(path) { return docs.get(path) || null; },
-    async query(col) {
-      return [...docs.entries()]
-        .filter(([p]) => p.startsWith(col + '/'))
-        .map(([p, data]) => ({ id: p.split('/')[1], data }))
-        .sort((a, b) => String(b.data.criadoEm).localeCompare(String(a.data.criadoEm)));
+    async list({ prefix }) {
+      return { blobs: [...arquivos.entries()].filter(([p]) => p.startsWith(prefix)).map(([pathname, a]) => ({ pathname, uploadedAt: a.uploadedAt })) };
     },
   };
 }
+function fakeStore() { return createPropostasStore(fakeBlob()); }
 const dono = async () => ({ uid: 'dono-1' });
 const reqBase = { headers: { host: 'crm-recuperacao.vercel.app', 'x-forwarded-proto': 'https' } };
 
@@ -80,10 +76,10 @@ test('valida proposta e whatsapp do cliente', () => {
 });
 
 test('criar so dono, listar so dono, abrir com token registra acesso', async () => {
-  const db = fakeDb();
+  const store = fakeStore();
   let instante = '2026-12-15T16:00:00.000Z';
   const handler = createPropostasHandler({
-    requireDono: dono, createDb: () => db,
+    requireDono: dono, createStore: async () => store,
     agora: () => instante, novoToken: () => 'A'.repeat(32),
   });
   let res = fakeRes();
@@ -123,7 +119,7 @@ test('criar so dono, listar so dono, abrir com token registra acesso', async () 
 test('sem dono nao cria nem lista', async () => {
   const handler = createPropostasHandler({
     requireDono: async () => { const e = new Error('Acesso restrito ao dono do CRM.'); e.statusCode = 403; throw e; },
-    createDb: () => fakeDb(),
+    createStore: async () => fakeStore(),
   });
   let res = fakeRes();
   await handler({ ...reqBase, method: 'POST', url: '/api/propostas', body: corpo }, res);
