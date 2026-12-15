@@ -195,8 +195,8 @@ test('regras exigem segundo fator para administradores', () => {
   assert.match(rules, /function isManager\(\)[\s\S]*role\(\) == 'admin' && hasSecondFactor/);
 });
 
-test('regras exigem App Check e isolam dados por organização', () => {
-  assert.match(rules, /function verifiedApp\(\)[\s\S]*request\.appCheck != null/);
+test('regras isolam dados por organização sem exigir App Check (Brave aceito 15/12/2026)', () => {
+  assert.doesNotMatch(rules, /verifiedApp\(\)/);
   assert.match(rules, /function organizationId\(\)/);
   assert.match(rules, /data\.organizationId == organizationId\(\)/);
   assert.match(rules, /preservesTenant\(existing, incoming\)/);
@@ -314,8 +314,8 @@ test('CRM bloqueado só para o dono: sem perfil prévio não entra nem lê/escre
   // Regras: perfil não pode ser criado pelo cliente; leitura/escrita exigem perfil.
   assert.match(rules, /match \/usuarios\/\{userId\} \{[\s\S]*?allow create: if false;/);
   assert.match(rules, /allow delete: if false;/);
-  assert.match(rules, /function canRead\(data\) \{\s*return verifiedApp\(\) && hasProfile\(uid\(\)\) && belongsToUser\(data\);/);
-  assert.match(rules, /function canCreate\(data\) \{\s*return verifiedApp\(\) && signedIn\(\) && hasProfile\(uid\(\)\)/);
+  assert.match(rules, /function canRead\(data\) \{\s*return hasProfile\(uid\(\)\) && belongsToUser\(data\);/);
+  assert.match(rules, /function canCreate\(data\) \{\s*return signedIn\(\) && hasProfile\(uid\(\)\)/);
   // Ninguém (nem admin) cria registro para outro usuário nem muda papel alheio.
   assert.doesNotMatch(rules, /isAdmin\(\) \|\| \(data\.keys\(\)\.hasAny\(\['userId'\]\)/);
 });

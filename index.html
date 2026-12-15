@@ -1253,14 +1253,14 @@ auth.onAuthStateChanged(async user=>{ window.currentUser=user||null; await garan
 function initCaptcha(){ if(!document.getElementById('recaptcha-container')) return; if(recaptchaVerifier) return; recaptchaVerifier = new firebase.auth.RecaptchaVerifier('recaptcha-container', {'size': 'normal'}); }
 let _loginEmAndamento=false;
 async function login(){if(_loginEmAndamento)return;_loginEmAndamento=true;try{await _loginEmailSenha();}finally{_loginEmAndamento=false;}}
-async function _loginEmailSenha(){const e=document.getElementById('loginEmail').value.trim(),p=document.getElementById('loginPassword').value;document.getElementById('loginError').innerText='';if(!e||!p){mostrarErroLogin({code:'auth/invalid-email'});return;}if(!await garantirAppCheckComRetry()){mostrarErroVerificacao({code:'app-check'});return;}try{await auth.signInWithEmailAndPassword(e,p);}catch(x){try{if(x.code==='auth/multi-factor-auth-required'){await concluirLoginComMfa(x);}else throw x;}catch(e2){mostrarErroLogin(e2);}}}
+async function _loginEmailSenha(){const e=document.getElementById('loginEmail').value.trim(),p=document.getElementById('loginPassword').value;document.getElementById('loginError').innerText='';if(!e||!p){mostrarErroLogin({code:'auth/invalid-email'});return;}await garantirAppCheckComRetry();try{await auth.signInWithEmailAndPassword(e,p);}catch(x){try{if(x.code==='auth/multi-factor-auth-required'){await concluirLoginComMfa(x);}else throw x;}catch(e2){mostrarErroLogin(e2);}}}
 async function loginWithProvider(provider, providerName) {
   if(_loginEmAndamento)return;_loginEmAndamento=true;
   const btn=document.getElementById('btnLoginGoogle');
   const rotuloOriginal=btn?btn.innerHTML:'';
   document.getElementById('loginError').innerText='';
   if(btn){btn.disabled=true;btn.innerHTML='Verificando segurança…';}
-  if(!await garantirAppCheckComRetry()){mostrarErroVerificacao({code:'app-check'});_loginEmAndamento=false;if(btn){btn.disabled=false;btn.innerHTML=rotuloOriginal;}return;}
+  await garantirAppCheckComRetry(); // App Check = monitoramento (decisao 15/12/2026, Brave aceito); nao bloqueia o dono
   if(btn)btn.innerHTML='Abrindo o Google…';
   try {
     // Navegador embutido (WhatsApp/Instagram/Facebook) bloqueia popup:

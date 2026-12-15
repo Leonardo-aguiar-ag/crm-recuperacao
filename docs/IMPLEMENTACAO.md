@@ -135,3 +135,21 @@ cd functions && npm ci && node --check index.js
 - Regras devem ser testadas no Firebase Emulator Suite com pelo menos vendedor, gerente e administrador.
 - A validação de acesso nas regras é obrigatória; não confie somente nos filtros do JavaScript.
 - Antes de dados reais, defina retenção, base legal, atendimento a solicitações do titular e procedimento de exclusão.
+
+## Decisão 15/12/2026 — Brave aceito, App Check vira monitoramento
+
+Leonardo autorizou desligar a verificação extra (App Check) como exigência
+para entrar no CRM pelo Brave, que reprova o token e trancava o dono fora
+(`permission-denied` na leitura do próprio perfil, mesmo com UID, perfil,
+appId, site key e domínios conferidos).
+
+- Regras Firestore (`firebase/firestore.rules`): removida a exigência
+  `verifiedApp()` de todas as leituras/escritas.
+- Cliente: login (Google e e-mail/senha) não bloqueia mais por falha de
+  token App Check; o token continua sendo solicitado para monitoramento.
+- Enforcement do App Check no Console: desligar para Cloud Firestore
+  (e Authentication se também bloquear), mantendo o registro para métricas.
+- **Bloqueio só-dono intacto:** login + perfil pré-existente em
+  `usuarios/{uid}` + uid igual + cadastro fechado (`allow create: if false`)
+  + sem autoatribuição de papel. Estranho autenticado continua recusado
+  e deslogado; ninguém lê dados de outro usuário.

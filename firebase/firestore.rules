@@ -6,9 +6,10 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function verifiedApp() {
-      return request.appCheck != null;
-    }
+    // Decisao de Leonardo (15/12/2026): App Check vira monitoramento,
+    // nao exigencia das regras. O Brave reprova o token e trancava o
+    // dono fora. Bloqueio so-dono intacto: login + perfil pre-existente
+    // + uid igual + cadastro fechado.
 
     function uid() {
       return request.auth.uid;
@@ -79,11 +80,11 @@ service cloud.firestore {
     // Conta Google/e-mail sem perfil prévio não lê nem escreve nada, e
     // gerente/supervisor/admin não acessam registros de outro usuário.
     function canRead(data) {
-      return verifiedApp() && hasProfile(uid()) && belongsToUser(data);
+      return hasProfile(uid()) && belongsToUser(data);
     }
 
     function canCreate(data) {
-      return verifiedApp() && signedIn() && hasProfile(uid())
+      return signedIn() && hasProfile(uid())
         && ((data.keys().hasAny(['organizationId'])
           && data.organizationId == organizationId())
           || (!data.keys().hasAny(['organizationId'])
@@ -110,13 +111,13 @@ service cloud.firestore {
     }
 
     function canUpdate(existing, incoming) {
-      return verifiedApp() && canRead(existing)
+      return canRead(existing)
         && preservesTenant(existing, incoming)
         && belongsToUser(existing) && preservesOwner(existing, incoming);
     }
 
     function safeAudit() {
-      return verifiedApp() && signedIn() && hasProfile(uid())
+      return signedIn() && hasProfile(uid())
         && request.resource.data.keys().hasOnly([
           'userId', 'userEmail', 'acao', 'detalhes', 'timestamp',
           'userAgent', 'organizationId', 'createdAt'
@@ -129,13 +130,13 @@ service cloud.firestore {
       // Só o dono: perfil novo NÃO pode ser criado pelo cliente (cadastro
       // fechado de verdade). Só entra quem já tem perfil cadastrado;
       // ninguém se autoatribui papel nem cria acesso para si.
-      allow read: if verifiedApp() && signedIn() && uid() == userId;
+      allow read: if signedIn() && uid() == userId;
       allow create: if false;
       // Update do próprio perfil: organizationId/role não mudam. Perfil
       // legado do dono sem esses campos pode completá-los só com
       // organizationId == próprio uid e role ausente ou 'vendedor'
       // (nunca autoatribuição de gerente/admin).
-      allow update: if verifiedApp() && signedIn() && uid() == userId
+      allow update: if signedIn() && uid() == userId
         && ((!('organizationId' in resource.data)
               && (!('organizationId' in request.resource.data)
                   || request.resource.data.organizationId == uid()))
@@ -149,7 +150,7 @@ service cloud.firestore {
 
     match /audit_events/{eventId} {
       allow create: if safeAudit();
-      allow read: if verifiedApp() && signedIn() && resource.data.userId == uid();
+      allow read: if signedIn() && resource.data.userId == uid();
       // Eventos de auditoria são append-only; nem administradores podem alterá-los.
       allow update, delete: if false;
     }
