@@ -15,6 +15,7 @@
     published: null, draft: null, history: [], eventsStartedAt: null,
     defaults: null, defaultsError: false,
     depoimentos: [], funnel: null, meta: null, charts: {}, precosTimer: null,
+    autoTimer: null, autoAtualizando: false, ultimaAtualizacao: null,
   };
 
   function el(id) { return document.getElementById(id); }
@@ -593,13 +594,19 @@
     }
   }
 
-  window.siteHapvidaMetaCarregar = async function () {
-    el('shMetaConteudo').innerHTML = '<p class="text-muted small">Consultando a Meta Ads (somente leitura)…</p>';
+  window.siteHapvidaMetaCarregar = async function (silencioso) {
+    // Atualização automática (silenciosa) não apaga o que está na tela:
+    // só troca quando a resposta nova chega; falha mantém os números.
+    if (!silencioso || !SH.meta) {
+      el('shMetaConteudo').innerHTML = '<p class="text-muted small">Consultando a Meta Ads (somente leitura)…</p>';
+    }
     try {
       SH.meta = await apiAdmin({ action: 'metaAds', days: Number(el('shMetaPeriodo').value) });
       renderMeta();
     } catch (e) {
-      el('shMetaConteudo').innerHTML = '<div class="alert alert-warning small mb-0">' + esc(e.message) + '</div>';
+      if (!silencioso || !SH.meta) {
+        el('shMetaConteudo').innerHTML = '<div class="alert alert-warning small mb-0">' + esc(e.message) + '</div>';
+      }
     }
   };
 
@@ -1065,6 +1072,57 @@
     if (secao === 'funil') renderFunil();
   };
 
+
+  // ---------- atualização automática das métricas (30s) ----------
+  // Atualiza só funil/gráficos/leads (e Meta se a seção estiver aberta),
+  // preservando filtros e NUNCA tocando em rascunho de conteúdo/preços,
+  // modal aberto ou estado de edição. Pausa com a aba oculta e retoma ao
+  // voltar; falha mantém os números exibidos, sem toast repetido.
+  var AUTO_INTERVALO_MS = 30000;
+  function marcarAtualizado() {
+    SH.ultimaAtualizacao = new Date();
+    var alvo = el('shAoVivo');
+    if (alvo) {
+      var hora = SH.ultimaAtualizacao.toLocaleTimeString('pt-BR');
+      alvo.innerHTML = '<span style="color:#00a381;">●</span> ao vivo · atualizado às ' + hora;
+    }
+  }
+  async function atualizarMetricasAutomatico() {
+    if (!SH.loaded || SH.loading || SH.autoAtualizando) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    var pane = el('siteHapvidaTab');
+    if (!pane || pane.offsetParent === null && !pane.classList.contains('active')) return;
+    if (pane.querySelector('.modal.show')) return; // modal aberto: não mexer
+    var periodo = el('shPeriodo').value;
+    var codigo = el('shCodigoFiltro').value;
+    SH.autoAtualizando = true;
+    try {
+      var funnel = await apiAdmin({ action: 'funnel', days: Number(periodo), code: codigo });
+      // Filtro mudou durante a busca: descarta o resultado velho.
+      if (el('shPeriodo').value !== periodo || el('shCodigoFiltro').value !== codigo) return;
+      SH.funnel = funnel;
+      renderFunil();
+      renderLeadsRecentes();
+      var secaoMeta = el('shSecaoMeta');
+      if (secaoMeta && secaoMeta.style.display !== 'none' && SH.meta) {
+        try { await siteHapvidaMetaCarregar(true); } catch (e) { /* mantém o exibido */ }
+      }
+      marcarAtualizado();
+    } catch (e) {
+      var alvo = el('shAoVivo');
+      if (alvo) alvo.innerHTML = '<span style="color:#f26522;">●</span> reconectando… números mantidos';
+    } finally {
+      SH.autoAtualizando = false;
+    }
+  }
+  function iniciarAtualizacaoAutomatica() {
+    if (SH.autoTimer) return;
+    SH.autoTimer = setInterval(atualizarMetricasAutomatico, AUTO_INTERVALO_MS);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) atualizarMetricasAutomatico();
+    });
+  }
+
   window.siteHapvidaFiltroMudou = async function () {
     try {
       SH.funnel = await apiAdmin({ action: 'funnel', days: Number(el('shPeriodo').value), code: el('shCodigoFiltro').value });
@@ -1113,6 +1171,8 @@
       renderHistorico();
       renderLeadsRecentes();
       SH.loaded = true;
+      marcarAtualizado();
+      iniciarAtualizacaoAutomatica();
       try {
         SH.funnel = await apiAdmin({ action: 'funnel', days: Number(el('shPeriodo').value), code: el('shCodigoFiltro').value });
         renderFunil();

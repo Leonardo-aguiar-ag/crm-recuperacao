@@ -314,3 +314,20 @@ test('painel: leads/auth ligados ao index e falha de funil não apaga leads', as
   assert.ok(modulo.includes('<code>META_ADS_ACCESS_TOKEN</code>'));
   assert.ok(modulo.includes('<code>META_AD_ACCOUNT_ID</code>'));
 });
+
+
+test('atualização automática das métricas: 30s, pausa oculta, preserva edição', async () => {
+  const { readFileSync } = await import('node:fs');
+  const modulo = readFileSync(new URL('../modules/crm-site-hapvida.js', import.meta.url), 'utf8');
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(modulo, /AUTO_INTERVALO_MS = 30000/);
+  assert.match(modulo, /setInterval\(atualizarMetricasAutomatico, AUTO_INTERVALO_MS\)/);
+  assert.match(modulo, /document\.hidden/);
+  assert.match(modulo, /visibilitychange/);
+  assert.match(modulo, /atualizado às/);
+  assert.match(modulo, /modal\.show/); // não mexe com modal aberto
+  const auto = modulo.slice(modulo.indexOf('atualizarMetricasAutomatico'), modulo.indexOf('iniciarAtualizacaoAutomatica'));
+  assert.doesNotMatch(auto, /carregarTudo|aplicarConfigNaTela|coletarConfig/); // rascunho intocado
+  assert.match(auto, /shPeriodo/); // preserva filtros selecionados
+  assert.match(index, /id="shAoVivo"/);
+});
