@@ -59,6 +59,7 @@
     <a class="nav-link" data-tab="pesquisaTab" data-route="/pesquisar" href="/pesquisar"><i class="bi bi-search"></i><span class="link-text">Pesquisar</span></a>
     <a class="nav-link" data-tab="leadsTab" data-route="/leads" href="/leads"><i class="bi bi-funnel"></i><span class="link-text">Leads</span></a>
     <a class="nav-link" data-tab="siteHapvidaTab" data-route="/site-hapvida" href="/site-hapvida"><i class="bi bi-globe2"></i><span class="link-text">Site Hapvida</span></a>
+    <a class="nav-link" data-tab="portaisTab" data-route="/portais" href="/portais"><i class="bi bi-box-arrow-up-right"></i><span class="link-text">Portais</span></a>
     <a class="nav-link" data-tab="tarefasTab" data-route="/minhas-tarefas" href="/minhas-tarefas"><i class="bi bi-check2-square"></i><span class="link-text">Minhas Tarefas</span></a>
     <a class="nav-link" data-tab="analisesTab" data-route="/analises" href="/analises"><i class="bi bi-graph-up-arrow"></i><span class="link-text">Análises</span></a>
     <a class="nav-link" data-tab="parcelasTab" data-route="/parcelas" href="/parcelas"><i class="bi bi-cash-coin"></i><span class="link-text">Parcelas</span></a>
@@ -208,6 +209,9 @@
               <div class="col-6 col-md-2"><label>Código</label><input type="text" id="cCodigo" class="form-control" /></div>
               <div class="col-12"><label>Anotações</label><textarea id="cAnotacoes" class="form-control" rows="2"></textarea></div>
               <div class="col-12"><label><i class="bi bi-tags me-1"></i>Etiquetas</label><div id="clienteEtiquetasPicker" class="pt-1"><span class="text-muted small">Carregando etiquetas...</span></div><div class="form-text">As etiquetas aparecem na lista de clientes e podem ser configuradas em Meu Perfil.</div></div>
+              <div class="col-12 col-md-4"><label>Portal de venda</label><select id="cPortalNome" class="form-select"><option value="">Selecione</option><option>Planium GNDI</option><option>Planium Affix Benefícios</option><option>Planium Alter</option><option>Affix Parceiro</option><option>Alter Parceiro</option><option>Hapvida Portal do Corretor</option></select></div>
+              <div class="col-6 col-md-4"><label>Boleto do portal (valor)</label><input type="text" id="cPortalBoletoValor" class="form-control" placeholder="R$ 0,00"></div>
+              <div class="col-6 col-md-4"><label>Vencimento do boleto</label><input type="date" id="cPortalBoletoVencimento" class="form-control" onchange="atualizarAlertaBoletoFicha()"><div id="portalBoletoAlerta" class="mt-1"></div></div>
               </div></fieldset>
             </div>
           </div>
@@ -377,6 +381,19 @@
           <div id="pipelineMetrics" class="row g-2 mb-3"></div>
           <div class="pipeline-container" id="pipelineContainer"></div>
         </div>
+      </div>
+    </div>
+
+    <!-- PORTAIS -->
+    <div class="tab-pane fade" id="portaisTab">
+      <div class="card card-custom mb-4">
+        <h5 class="fw-bold"><i class="bi bi-box-arrow-up-right me-2"></i>Portais de venda</h5>
+        <p class="text-muted small">Links diretos, última verificação e pendências/boletos editáveis. Nenhuma senha de portal fica no CRM e nada é buscado automaticamente nos portais.</p>
+        <div class="row g-3" id="portaisLista"></div>
+      </div>
+      <div class="card card-custom">
+        <h6 class="fw-bold">Boletos registrados nas fichas</h6>
+        <div id="portaisBoletos"></div>
       </div>
     </div>
 
@@ -1299,7 +1316,7 @@ function toggleMobileSidebar(){document.getElementById('sidebar').classList.togg
 function toggleTheme(){setTheme(document.body.classList.contains('dark-mode')?'light':'dark');}
 function toggleModoApresentacao(){document.body.classList.toggle('modo-apresentacao');const ativo=document.body.classList.contains('modo-apresentacao');showToast(ativo?'Modo apresentação ATIVO (ESC para sair)':'Desativado','info',3000);localStorage.setItem('modoApresentacao',ativo?'1':'0');}
 
-const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'}};
+const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'},portaisTab:{route:'/portais',title:'Portais'}};
 const CRM_ROUTE_TO_TAB=Object.fromEntries(Object.entries(CRM_PAGES).map(([t,p])=>[p.route,t]));
 function crmTabFromLocation(){const path=location.pathname.replace(/\/+$/,'')||'/';return CRM_ROUTE_TO_TAB[path]||CRM_ROUTE_TO_TAB[path.replace(/\.html$/,'')]||'dashboardTab';}
 function crmApplyRoute(id,replace=false){const page=CRM_PAGES[id];if(!page)return;document.title=page.title+' | CRM Recupera AI';if(location.pathname!==page.route){history[replace?'replaceState':'pushState']({tab:id},'',page.route);}}
@@ -1323,6 +1340,7 @@ function switchTab(id,opts={}){
     if(id==='perfilTab'){carregarPreferencias();renderLeadStatuses();renderStatuses();renderPracasList();renderAdministradorasList();renderAcomodacoesList();renderCoparticipacoesList();renderModalidadesList();renderFontesVendaList();renderPessoasList();}
     if(id==='importarTab')irParaPassoImport(1);
     if(id==='siteHapvidaTab'&&window.siteHapvidaInit)window.siteHapvidaInit();
+    if(id==='portaisTab'&&window.renderPortais)window.renderPortais();
   } catch (error) {
     console.error('Error switching tab:', error);
     showToast('Erro ao mudar de aba. Verifique o console.', 'danger');
@@ -1569,7 +1587,7 @@ async function saveClient(){
     const historicoCliente=[...(existenteAntes?.historico||[])];
     const eventoStatus=crmStatusDecisionEvent(existenteAntes,novoStatus,probabilidadeAtual,instanteEvento);if(eventoStatus)historicoCliente.push(eventoStatus);
     historicoCliente.push({acao:'SAVE_CLIENT',descricao:existenteAntes?'Proposta atualizada':'Proposta criada',em:instanteEvento,usuario:currentUser.email||currentUser.uid});
-    const data={data:document.getElementById('cData').value||'',numeroProposta:document.getElementById('cNumeroProposta').value.trim()||'',nomeTitular:nome,cpfTitular:_normalizarDocumento(document.getElementById('cCpfTitular').value),cnpjTitular:_normalizarDocumento(document.getElementById('cCnpjTitular').value),tipoDocEmp:document.getElementById('cTipoDocEmp').value||'CNPJ',dataVigencia:document.getElementById('cDataVigencia').value||'',telefoneTitular:_normalizarTelefone(document.getElementById('cTelefoneTitular').value),telefoneNormalizado:_normalizarTelefone(document.getElementById('cTelefoneTitular').value),emailTitular:_normalizarEmail(document.getElementById('cEmailTitular').value),qtdVidas:parseInt(document.getElementById('cQtdVidas').value)||1,tipoCliente:document.getElementById('cTipoCliente').value||'',produto:document.getElementById('cProduto').value||'',modalidadePlano:document.getElementById('cModalidadePlano').value||'',coparticipacao:document.getElementById('cCoparticipacao').value||'',planoEscolhido:document.getElementById('cPlanoEscolhido').value.trim()||'',acomodacao:document.getElementById('cAcomodacao').value||'',status:novoStatus,probabilidadeFechamento:probabilidadeAtual,searchNome:crmNormalizeSearch(nome),searchTelefone:crmSearchDigits(document.getElementById('cTelefoneTitular').value),searchEmail:crmNormalizeSearch(document.getElementById('cEmailTitular').value),dataImplantacao:document.getElementById('cDataImplantacao').value||'',dataPagamento:document.getElementById('cDataPagamento').value||'',fonteVenda:document.getElementById('cFonteVenda').value||'',temDesconto:temDesconto,valorSemDesconto:_normalizarValor(document.getElementById('cValorSemDesconto').value),valorSemDescontoNum:_normalizarValor(document.getElementById('cValorSemDesconto').value),valorComDesconto:_normalizarValor(document.getElementById('cValorComDesconto').value),valorComDescontoNum:_normalizarValor(document.getElementById('cValorComDesconto').value),praca:document.getElementById('cPraca').value||'',administradora:document.getElementById('cAdministradora').value||'',vendedorId:document.getElementById('cVendedor').value||'',codigo:document.getElementById('cCodigo').value.trim()||'',anotacoes:document.getElementById('cAnotacoes').value||'',etiquetas:Array.isArray(window._crmTagSaveHook)?window._crmTagSaveHook:[],dependentes:dependentesTemp||[],pagamentos:pagamentosTemp||[],interacoes:interacoesTemp||[],historico:historicoCliente.slice(-100),userId:currentUser.uid,organizationId:_organizationId(),responsavelId:document.getElementById('cVendedor').value||currentUser.uid,updatedBy:currentUser.uid,updatedAt:instanteEvento,updatedAtTs:_serverNow()};
+    const data={data:document.getElementById('cData').value||'',numeroProposta:document.getElementById('cNumeroProposta').value.trim()||'',nomeTitular:nome,cpfTitular:_normalizarDocumento(document.getElementById('cCpfTitular').value),cnpjTitular:_normalizarDocumento(document.getElementById('cCnpjTitular').value),tipoDocEmp:document.getElementById('cTipoDocEmp').value||'CNPJ',dataVigencia:document.getElementById('cDataVigencia').value||'',telefoneTitular:_normalizarTelefone(document.getElementById('cTelefoneTitular').value),telefoneNormalizado:_normalizarTelefone(document.getElementById('cTelefoneTitular').value),emailTitular:_normalizarEmail(document.getElementById('cEmailTitular').value),qtdVidas:parseInt(document.getElementById('cQtdVidas').value)||1,tipoCliente:document.getElementById('cTipoCliente').value||'',produto:document.getElementById('cProduto').value||'',modalidadePlano:document.getElementById('cModalidadePlano').value||'',coparticipacao:document.getElementById('cCoparticipacao').value||'',planoEscolhido:document.getElementById('cPlanoEscolhido').value.trim()||'',acomodacao:document.getElementById('cAcomodacao').value||'',status:novoStatus,probabilidadeFechamento:probabilidadeAtual,searchNome:crmNormalizeSearch(nome),searchTelefone:crmSearchDigits(document.getElementById('cTelefoneTitular').value),searchEmail:crmNormalizeSearch(document.getElementById('cEmailTitular').value),dataImplantacao:document.getElementById('cDataImplantacao').value||'',dataPagamento:document.getElementById('cDataPagamento').value||'',fonteVenda:document.getElementById('cFonteVenda').value||'',temDesconto:temDesconto,valorSemDesconto:_normalizarValor(document.getElementById('cValorSemDesconto').value),valorSemDescontoNum:_normalizarValor(document.getElementById('cValorSemDesconto').value),valorComDesconto:_normalizarValor(document.getElementById('cValorComDesconto').value),valorComDescontoNum:_normalizarValor(document.getElementById('cValorComDesconto').value),praca:document.getElementById('cPraca').value||'',administradora:document.getElementById('cAdministradora').value||'',vendedorId:document.getElementById('cVendedor').value||'',codigo:document.getElementById('cCodigo').value.trim()||'',anotacoes:document.getElementById('cAnotacoes').value||'',portalNome:document.getElementById('cPortalNome')?.value||'',portalBoletoValor:document.getElementById('cPortalBoletoValor')?.value.trim()||'',portalBoletoVencimento:document.getElementById('cPortalBoletoVencimento')?.value||'',etiquetas:Array.isArray(window._crmTagSaveHook)?window._crmTagSaveHook:[],dependentes:dependentesTemp||[],pagamentos:pagamentosTemp||[],interacoes:interacoesTemp||[],historico:historicoCliente.slice(-100),userId:currentUser.uid,organizationId:_organizationId(),responsavelId:document.getElementById('cVendedor').value||currentUser.uid,updatedBy:currentUser.uid,updatedAt:instanteEvento,updatedAtTs:_serverNow()};
     const cleanData=_stripUndefined(data);
     if(!id) cleanData.createdBy=currentUser.uid; else { const existente=clients.find(c=>c.id===id); if(existente?.createdBy) cleanData.createdBy=existente.createdBy; else delete cleanData.createdBy; }
     let clientId=id;
@@ -1586,7 +1604,7 @@ async function saveClient(){
 function editarCliente(id){
   const c=clients.find(x=>x.id===id);if(!c){showToast('Cliente não encontrado.','danger');return;}
   document.getElementById('clientId').value=c.id;
-  const m={cData:'data',cNumeroProposta:'numeroProposta',cNomeTitular:'nomeTitular',cCpfTitular:'cpfTitular',cCnpjTitular:'cnpjTitular',cTipoDocEmp:'tipoDocEmp',cDataVigencia:'dataVigencia',cTelefoneTitular:'telefoneTitular',cEmailTitular:'emailTitular',cQtdVidas:'qtdVidas',cTipoCliente:'tipoCliente',cProduto:'produto',cModalidadePlano:'modalidadePlano',cCoparticipacao:'coparticipacao',cPlanoEscolhido:'planoEscolhido',cAcomodacao:'acomodacao',cStatus:'status',cProbabilidadeFechamento:'probabilidadeFechamento',cDataImplantacao:'dataImplantacao',cDataPagamento:'dataPagamento',cFonteVenda:'fonteVenda',cValorSemDesconto:'valorSemDesconto',cValorComDesconto:'valorComDesconto',cPraca:'praca',cAdministradora:'administradora',cVendedor:'vendedorId',cCodigo:'codigo',cAnotacoes:'anotacoes'};
+  const m={cData:'data',cNumeroProposta:'numeroProposta',cNomeTitular:'nomeTitular',cCpfTitular:'cpfTitular',cCnpjTitular:'cnpjTitular',cTipoDocEmp:'tipoDocEmp',cDataVigencia:'dataVigencia',cTelefoneTitular:'telefoneTitular',cEmailTitular:'emailTitular',cQtdVidas:'qtdVidas',cTipoCliente:'tipoCliente',cProduto:'produto',cModalidadePlano:'modalidadePlano',cCoparticipacao:'coparticipacao',cPlanoEscolhido:'planoEscolhido',cAcomodacao:'acomodacao',cStatus:'status',cProbabilidadeFechamento:'probabilidadeFechamento',cDataImplantacao:'dataImplantacao',cDataPagamento:'dataPagamento',cFonteVenda:'fonteVenda',cValorSemDesconto:'valorSemDesconto',cValorComDesconto:'valorComDesconto',cPraca:'praca',cAdministradora:'administradora',cVendedor:'vendedorId',cCodigo:'codigo',cAnotacoes:'anotacoes',cPortalNome:'portalNome',cPortalBoletoValor:'portalBoletoValor',cPortalBoletoVencimento:'portalBoletoVencimento'};
   
   for(const [e,k] of Object.entries(m)){
       const el=document.getElementById(e);
@@ -2107,5 +2125,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="modules/crm-tags.js?v=20261214-blob"></script>
 <script src="modules/crm-global-search.js?v=20261214-modais"></script>
 <script src="modules/crm-site-hapvida.js?v=20261215k"></script>
+<script src="modules/crm-integracoes.js?v=20261215a"></script>
 </body>
 </html>
