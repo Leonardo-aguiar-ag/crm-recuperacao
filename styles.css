@@ -851,6 +851,8 @@ body.dark-mode #calculadoraTab .calc-preco-parcial{background:#241a12}
 .cot-rotulo{display:block;text-transform:uppercase;letter-spacing:.5px;font-size:.78rem;color:#a1a1aa;font-weight:800;margin:1.1rem 0 .5rem}
 .cot-segmento{display:grid;grid-template-columns:1fr 1fr;background:#0f0f13;border:1px solid #26262f;border-radius:12px;padding:.3rem;gap:.3rem}
 .cot-segmento.cot-3{grid-template-columns:repeat(3,1fr)}
+.cot-segmento.cot-4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:560px){.cot-segmento.cot-4{grid-template-columns:repeat(2,1fr)}}
 .cot-segmento button{background:transparent;border:1px solid transparent;color:#d4d4d8;border-radius:9px;min-height:50px;font-weight:700}
 .cot-segmento button.ativo{background:#3a2a12;border-color:#f59e0b;color:#fff}
 .cot-segmento-menor{margin-top:.6rem}

@@ -57,8 +57,17 @@
       return String(a).localeCompare(String(b));
     });
   }
+  function rotuloAcomodacao(acom) {
+    if (acom === 'ambulatorial') return 'Ambulatorial (sem acomodação)';
+    if (acom === 'enfermaria') return 'Enfermaria';
+    if (acom === 'apartamento') return 'Apartamento';
+    return rotuloPlano(acom);
+  }
   function avisoAcomodacao(planos, plano) {
     var acoms = Object.keys((planos || {})[plano] || {});
+    if (acoms.length === 1 && acoms[0] === 'ambulatorial') {
+      return 'Plano ambulatorial: sem internação/acomodação, cobertura de consultas, exames e urgência até 12h.';
+    }
     if (!acoms.length || acoms.indexOf('apartamento') !== -1) return '';
     var outroTemApartamento = Object.keys(planos || {}).some(function (p) {
       return p !== plano && planos[p] && planos[p].apartamento;
@@ -122,7 +131,7 @@
     if (s.modalidade === 'pf') return 'Carências PF: urgência/emergência 24h · ' + simples + ' · internação/cirurgia 180 dias · parto 300 dias.';
     return 'Carências empresarial ' + (s.vidas >= 2 ? '2+ vidas' : '1 vida') + ': urgência/emergência 24h · ' + simples + ' · internação/cirurgia 180 dias · parto 300 dias.';
   }
-  var PLANOS_COPART_MENOR = ['nosso-medico','smart-up','smart-up-ambulatorial','smart-rio','smart-rio-ambulatorial','smart-200-rio','smart-300-rj','smart-300'];
+  var PLANOS_COPART_MENOR = ['nosso-medico','smart-up','smart-up-ambulatorial','smart-rio','smart-rio-ambulatorial','smart-up-50mais','smart-rio-50mais','smart-200-rio','smart-300-rj','smart-300'];
   var PLANOS_COPART_MAIOR = ['smart-flex','smart-prime','smart-500-rj','smart-prime-rj','smart-500'];
   function coparticipacaoPlano(s) {
     if (operadoraDoPlano(s.plano) === 'notredame') {
@@ -598,8 +607,11 @@
       return precosCache;
     });
   }
+  var ROTULOS_PLANO = { 'smart-up-50mais': 'Smart Up 50+', 'smart-rio-50mais': 'Smart Rio 50+',
+    'smart-up-ambulatorial': 'Smart Up Ambulatorial', 'smart-rio-ambulatorial': 'Smart Rio Ambulatorial' };
   function rotuloPlano(plano) {
     if (PLANOS_NOTREDAME[plano]) return PLANOS_NOTREDAME[plano];
+    if (ROTULOS_PLANO[plano]) return ROTULOS_PLANO[plano];
     return String(plano || '').split('-').map(function (p) { return p.charAt(0).toUpperCase() + p.slice(1); }).join(' ');
   }
   function atualizarPlanos() {
@@ -836,7 +848,7 @@
     btnND.classList.toggle('ativo', cot.operadora === 'notredame');
     document.getElementById('cotOperadoraAjuda').textContent = cot.operadora === 'notredame'
       ? 'Em ' + cotCidadeTxt() + ': NotreDame Linha Metais e Tradicional (Advance, Premium, Infinity).'
-      : 'Em ' + cotCidadeTxt() + ': Hapvida Linha Smart e Nosso Médico.';
+      : 'Em ' + cotCidadeTxt() + ': Hapvida Linha Smart, Nosso Médico' + (cot.tipo === 'pf' ? ', Ambulatorial e 50+.' : '.');
     document.getElementById('cotTabelaAplicada').textContent = cotCidadeTxt();
     cotSyncLegado(); cotResumo();
   }
@@ -893,14 +905,14 @@
         var menor = Math.min.apply(null, lista.map(function (c) { return c.valor; }));
         var acoms = [...new Set(lista.map(function (c) { return c.acomodacao; }))];
         return '<div class="cot-produto"><div class="cot-produto-topo"><div><strong>' + esc(rotuloPlano(plano)) + '</strong>' +
-          '<small>' + acoms.map(function (a) { return a === 'enfermaria' ? 'Enfermaria' : 'Apartamento'; }).join(' e ') +
+          '<small>' + acoms.map(function (a) { return rotuloAcomodacao(a); }).join(' e ') +
           (cot.operadora === 'notredame' ? ' · com reembolso conforme o plano' : ' · sem reembolso') + '</small></div>' +
           '<div class="cot-produto-preco"><small>a partir de</small><strong>' + moeda(menor) + '</strong></div></div>' +
           lista.map(function (c) {
             var marcada = cot.selecionadas.some(function (x) { return x.chave === c.chave; });
             return '<label class="cot-combo' + (marcada ? ' marcada' : '') + '"><input type="checkbox" ' + (marcada ? 'checked ' : '') +
               'onchange="crmCotMarcar(\'' + c.chave + '\',this.checked)"><span>' +
-              (c.acomodacao === 'enfermaria' ? 'Enfermaria' : 'Apartamento') + ', coparticipação ' + c.copart + '</span>' +
+              rotuloAcomodacao(c.acomodacao) + ', coparticipação ' + c.copart + '</span>' +
               '<strong>' + moeda(c.valor) + '</strong></label>';
           }).join('') + '</div>';
       }).join('');
@@ -916,7 +928,7 @@
       return '<div class="cot-resultado-card' + (r.valor === menor ? ' menor' : '') + '">' +
         (r.valor === menor ? '<span class="cot-selo-menor">Menor preço</span>' : '') +
         '<small>' + (cot.operadora === 'notredame' ? 'NotreDame' : 'Hapvida') + '</small><strong>' + esc(rotuloPlano(r.plano)) + '</strong>' +
-        '<span>' + (r.acomodacao === 'enfermaria' ? 'Enfermaria' : 'Apartamento') + ' · copart. ' + r.copart + '</span>' +
+        '<span>' + rotuloAcomodacao(r.acomodacao) + ' · copart. ' + r.copart + '</span>' +
         '<b>' + moeda(r.valor) + '<small>/mês</small></b><span>' + moeda(r.valor / s0.vidas) + ' por vida</span>' +
         (r.simulacao.desconto75 ? '<span>1ª mensalidade: ' + moeda(r.copart === 'total' ? r.simulacao.primeiraTotal : r.simulacao.primeiraParcial) + ' (75% OFF)</span>' : '') + '</div>';
     }).join('');
@@ -928,7 +940,7 @@
     }
     var comparativo = '<details class="cot-detalhes" open><summary><strong>Comparativo por faixa etária (subtotal · unitário)</strong></summary>' +
       '<div class="cot-tabela-wrap"><table class="cot-tabela"><thead><tr><th>Faixa</th><th>Qtd</th>' +
-      ordenados.map(function (r) { return '<th>' + esc(rotuloPlano(r.plano).toUpperCase()) + '<small>' + (r.acomodacao === 'enfermaria' ? 'Enf.' : 'Apto.') + ' · cop. ' + r.copart + '</small></th>'; }).join('') +
+      ordenados.map(function (r) { return '<th>' + esc(rotuloPlano(r.plano).toUpperCase()) + '<small>' + (r.acomodacao === 'enfermaria' ? 'Enf.' : (r.acomodacao === 'ambulatorial' ? 'Amb.' : 'Apto.')) + ' · cop. ' + r.copart + '</small></th>'; }).join('') +
       '</tr></thead><tbody>' + faixasUsadas.map(function (f) {
         return '<tr><td>' + (f === '59+' ? '59 ou mais' : f.replace('-', ' a ')) + '</td><td>' + cot.faixas[f] + '</td>' +
           ordenados.map(function (r) { var v = valorFaixa(r, f); return '<td>' + moeda(v) + '<small>' + moeda(v / cot.faixas[f]) + ' un.</small></td>'; }).join('') + '</tr>';
@@ -1062,7 +1074,7 @@
     ordenados.slice(0, 4).forEach(function (r, i) {
       ctx.font = 'bold 36px sans-serif'; ctx.fillText(rotuloPlano(r.plano), 60, 240 + i * 110);
       ctx.font = '30px sans-serif'; ctx.fillStyle = '#d4d4d8';
-      ctx.fillText((r.acomodacao === 'enfermaria' ? 'Enfermaria' : 'Apartamento') + ' · copart. ' + r.copart, 60, 285 + i * 110);
+      ctx.fillText(rotuloAcomodacao(r.acomodacao) + ' · copart. ' + r.copart, 60, 285 + i * 110);
       ctx.fillStyle = '#f59e0b'; ctx.font = 'bold 40px sans-serif';
       ctx.fillText(moeda(r.valor) + '/mês', 700, 260 + i * 110); ctx.fillStyle = '#ffffff';
     });
@@ -1513,7 +1525,7 @@
     htmlProposta: htmlProposta, carenciasPadrao: carenciasPadrao, coparticipacaoPlano: coparticipacaoPlano,
     carenciasGrupos: carenciasGrupos, redeDoPlano: redeDoPlano, eventosBoletos: eventosBoletos,
     checklistDocs: checklistDocs, PRACAS: PRACAS, rotuloPraca: rotuloPraca, TIPOS_DOC: TIPOS_DOC, dataHoraBR: dataHoraBR,
-    operadoraDoPlano: operadoraDoPlano, PLANOS_NOTREDAME: PLANOS_NOTREDAME, rotuloPlano: rotuloPlano, aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
+    operadoraDoPlano: operadoraDoPlano, PLANOS_NOTREDAME: PLANOS_NOTREDAME, rotuloPlano: rotuloPlano, rotuloAcomodacao: rotuloAcomodacao, aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
     PROP_AUTO_REFRESH_MS: PROP_AUTO_REFRESH_MS, deveAutoAtualizarPropostas: deveAutoAtualizarPropostas
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = global.crmCalcCalDocs;

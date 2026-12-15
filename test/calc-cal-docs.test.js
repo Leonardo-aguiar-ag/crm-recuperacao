@@ -337,3 +337,41 @@ test('dados do cliente visiveis etapa1/personalizar e saem texto/proposta', () =
   assert.match(html, /CNPJ 12\.345\.678\/0001-90/);
   assert.match(html, /\(11\) 99999-0000/);
 });
+
+test('ambulatorial e 50+ PF Hapvida na base e no cotador', () => {
+  const base = JSON.parse(readFileSync(new URL('../assets/data/praca-prices.json', import.meta.url), 'utf8'));
+  const prices = base.prices;
+  const amb = Object.keys(prices).filter((k) => k.includes('-ambulatorial.ambulatorial.'));
+  const mais = Object.keys(prices).filter((k) => k.includes('-50mais.'));
+  assert.equal(amb.length, 180);
+  assert.equal(mais.length, 180);
+  // SP 59+ exemplos da tabela Drive dez/2026
+  const sAmb = M.simular(prices, { modalidade: 'pf', regiao: 'sp', plano: 'smart-up-ambulatorial', acomodacao: 'ambulatorial', idades: [62] });
+  assert.equal(sAmb.mensalTotal, 860.72);
+  assert.equal(sAmb.mensalParcial, 1087.61);
+  assert.equal(sAmb.desconto75, false);
+  const s50 = M.simular(prices, { modalidade: 'pf', regiao: 'sp', plano: 'smart-up-50mais', acomodacao: 'apartamento', idades: [62] });
+  assert.equal(s50.mensalTotal, 1740.05);
+  assert.equal(s50.mensalParcial, 2053.26);
+  const sRio = M.simular(prices, { modalidade: 'pf', regiao: 'rj', plano: 'smart-rio-50mais', acomodacao: 'apartamento', idades: [55] });
+  assert.equal(sRio.mensalParcial, 1436.32);
+  // 9 pracas com os dois produtos PF; empresarial sem ambulatorial/50+
+  for (const praca of ['sp','santos','campinas','jundiai','mogi','sbc','sorocaba','americana']) {
+    const planos = M.planosDisponiveis(prices, 'pf', praca, 'hapvida');
+    assert.ok(planos['smart-up-ambulatorial'].ambulatorial, praca);
+    assert.ok(planos['smart-up-50mais'].apartamento, praca);
+  }
+  const planosRj = M.planosDisponiveis(prices, 'pf', 'rj', 'hapvida');
+  assert.ok(planosRj['smart-rio-ambulatorial'].ambulatorial);
+  assert.ok(planosRj['smart-rio-50mais'].apartamento);
+  assert.equal(M.planosDisponiveis(prices, 'pj', 'sp', 'hapvida')['smart-up-50mais'], undefined);
+  assert.equal(M.operadoraDoPlano('smart-up-50mais'), 'hapvida');
+  assert.equal(M.rotuloPlano('smart-up-50mais'), 'Smart Up 50+');
+  assert.equal(M.rotuloPlano('smart-rio-ambulatorial'), 'Smart Rio Ambulatorial');
+  assert.equal(M.rotuloAcomodacao('ambulatorial'), 'Ambulatorial (sem acomodação)');
+  assert.match(M.avisoAcomodacao({ 'smart-up-ambulatorial': { ambulatorial: true } }, 'smart-up-ambulatorial'), /sem internação/);
+  assert.ok(M.coparticipacaoPlano(s50));
+  assert.match(index, /data-cot-acom="ambulatorial"/);
+  const html = M.htmlProposta(sAmb, { nome: 'Maria', cidade: 'São Paulo/SP' }, M.rotuloPlano(sAmb.plano), 'dezembro/2026', '15/12/2026', { prices, rede: [] });
+  assert.match(html, /Smart Up Ambulatorial/);
+});
