@@ -6,7 +6,7 @@ import {
   linkWhatsapp, telefoneWhatsapp, slugCliente, cpfValido, cpfMascarado, etiquetasAutomaticas, linkQueroContratar,
 } from '../lib/propostas.js';
 import { createPropostasHandler } from '../api/propostas.js';
-import { createPropostasStore } from '../lib/propostas-store.js';
+import { createPropostasStore, createFirestorePropostasStore, createHybridPropostasStore } from '../lib/propostas-store.js';
 
 const folha = '<article class="prop-folha"><img src="logo-nd-hv.svg?v=1" onerror="alert(1)">' +
   '<script>alert(2)</script><p>Leonardo Aguiar Nogueira Moreira · Corretora Amels</p></article>';
@@ -394,4 +394,119 @@ test('resumo guarda empresa/CNPJ e slug bonito do nome', () => {
   assert.equal(v.resumo.clienteEmpresa, 'Padaria do Zé LTDA');
   assert.equal(v.resumo.clienteCnpj, '12.345.678/0001-90');
   assert.equal(v.resumo.slug, 'maria-silva');
+});
+
+
+// Firestore falso em memoria com a mesma interface do cliente REST.
+function fakeFirestore() {
+  const docs = new Map();
+  const clone = v => JSON.parse(JSON.stringify(v));
+  return {
+    docs,
+    async getDoc(path, { fields = null } = {}) {
+      const doc = docs.get(path);
+      if (!doc) return null;
+      if (!fields) return clone(doc);
+      return Object.fromEntries(fields.filter(f => f in doc).map(f => [f, clone(doc[f])]));
+    },
+    async setDoc(path, data) { docs.set(path, clone(data)); },
+    async commit(writes) {
+      for (const w of writes) {
+        if (w.delete) { docs.delete(w.path); continue; }
+        const doc = docs.get(w.path) || {};
+        for (const path of w.updateMask || []) {
+          const [pai, filho] = path.split('.');
+          doc[pai] = doc[pai] || {};
+          doc[pai][filho] = clone(w.data[pai][filho]);
+        }
+        for (const [path, by] of Object.entries(w.increments || {})) {
+          const [pai, filho] = path.split('.');
+          doc[pai] = doc[pai] || {};
+          doc[pai][filho] = (doc[pai][filho] || 0) + by;
+        }
+        docs.set(w.path, doc);
+      }
+    },
+    async query(collection, { where = null, limit = 100, select = null } = {}) {
+      return [...docs.entries()]
+        .filter(([path]) => path.startsWith(collection + '/'))
+        .filter(([, doc]) => !where || doc[where.field] === where.value)
+        .slice(0, limit)
+        .map(([path, doc]) => ({
+          id: path.split('/').pop(),
+          data: select ? Object.fromEntries(select.filter(f => f in doc).map(f => [f, clone(doc[f])])) : clone(doc),
+        }));
+    },
+  };
+}
+
+test('firestore: criar/abrir/contar/aceitar/listar dono, html comprimido', async () => {
+  const db = fakeFirestore();
+  const store = createFirestorePropostasStore(db);
+  let instante = '2026-12-15T20:00:00.000Z';
+  const handler = createPropostasHandler({
+    requireDono: dono, createStore: async () => store,
+    agora: () => instante, novoToken: () => 'F'.repeat(32),
+  });
+  let res = fakeRes();
+  await handler({ ...reqBase, method: 'POST', url: '/api/propostas', body: corpo }, res);
+  assert.equal(res.statusCode, 201);
+  const doc = db.docs.get('propostas/' + 'F'.repeat(32));
+  assert.ok(doc.htmlGzip && !doc.htmlGzip.includes('prop-folha'));
+  assert.equal(doc.userId, 'dono-1');
+
+  instante = '2026-12-15T20:05:00.000Z';
+  for (let i = 0; i < 2; i++) {
+    res = fakeRes();
+    await handler({ ...reqBase, method: 'GET', url: '/api/propostas?token=' + 'F'.repeat(32) }, res);
+    assert.equal(res.statusCode, 200);
+    assert.ok(res.body.html.includes('prop-folha'));
+  }
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'POST', url: '/api/propostas?action=aceite', body: { token: 'F'.repeat(32), nome: 'Maria Silva', cpf: '529.982.247-25' } }, res);
+  assert.equal(res.statusCode, 200);
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'GET', url: '/api/propostas?action=list' }, res);
+  assert.equal(res.body.total, 1);
+  assert.equal(res.body.propostas[0].aberturas, 2);
+  assert.equal(res.body.propostas[0].statusComercial, 'aceitou');
+  // outro dono nao lista nem apaga
+  assert.equal((await store.listar(100, 'outro')).length, 0);
+  assert.equal(await store.apagar('F'.repeat(32), 'outro'), false);
+  assert.equal(await store.apagar('F'.repeat(32), 'dono-1'), true);
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'GET', url: '/api/propostas?token=' + 'F'.repeat(32) }, res);
+  assert.equal(res.statusCode, 404);
+});
+
+test('hibrido: link legado do Blob migra p/ Firestore mesmo token', async () => {
+  const blob = fakeBlob();
+  blob.del = async (paths) => { paths.forEach(x => blob.arquivos.delete(x)); };
+  const legado = createPropostasStore(blob);
+  const token = 'G'.repeat(32);
+  await legado.criar(token, {
+    html: '<article class="prop-folha">legada</article>',
+    resumo: { clienteNome: 'Maria Silva', plano: 'Smart Up', mensalTotal: 336.56, mensalParcial: 448.73, validadeDias: 7, expiraEm: '2026-12-22T16:00:00.000Z', slug: 'maria-silva', statusComercial: 'enviada' },
+    criadoEm: '2026-12-15T16:00:00.000Z', userId: 'dono-1',
+  });
+  await legado.registrarAcesso(token, '2026-12-15T16:05:00.000Z');
+  const db = fakeFirestore();
+  const store = createHybridPropostasStore(createFirestorePropostasStore(db), legado);
+  const doc = await store.obter(token);
+  assert.ok(doc.html.includes('legada'));
+  assert.equal(doc.resumo.aberturas, 1);
+  assert.ok(db.docs.has('propostas/' + token));
+  assert.equal(db.docs.get('propostas/' + token).origem, 'blob-migrada');
+  const rows = await store.listar(100, 'dono-1');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].id, token);
+  assert.ok(db.docs.has('propostas_migracao/blob'));
+  // Blob fora do ar nao derruba lista nem abertura ja migrada
+  const quebrado = createHybridPropostasStore(createFirestorePropostasStore(db), {
+    async listar() { throw new Error('blob limits exceeded'); },
+    async obter() { throw new Error('blob limits exceeded'); },
+    async obterMeta() { throw new Error('blob limits exceeded'); },
+  });
+  assert.equal((await quebrado.listar(100, 'dono-1')).length, 1);
+  assert.ok((await quebrado.obter(token)).html.includes('legada'));
 });

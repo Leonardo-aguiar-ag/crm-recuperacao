@@ -3,8 +3,9 @@
 // GET ?action=list (dono): ultimas propostas com status de acesso.
 // GET ?token=... (publico): devolve a folha e registra a abertura
 // (contagem + primeiro/ultimo acesso; sem IP, sem user-agent).
-// Armazenamento: Vercel Blob privado (snapshot + metadados/acessos),
-// sem leituras do Firestore — fora do limite diario de leituras.
+// Armazenamento: Firestore (propostas/{token}, so servidor; regras
+// read/write false) com contadores agregados e HTML comprimido.
+// Links antigos do Vercel Blob migram na primeira leitura, mesmo token.
 import { requireOwner, sendJson } from '../lib/firebase-auth.js';
 import { createDefaultPropostasStore } from '../lib/propostas-store.js';
 import {
@@ -127,20 +128,20 @@ function createPropostasHandler({
       }
 
       if (req.method === 'PATCH' || req.method === 'DELETE') {
-        await requireDono(req);
+        const dono = await requireDono(req);
         const body = bodyReq;
         const ids = (Array.isArray(body.ids) ? body.ids : [body.id || url.searchParams.get('id') || ''])
           .filter(id => tokenValido(id)).slice(0, 100);
         if (!ids.length) return sendJson(res, 400, { ok:false, error:'id_invalido', message:'Proposta nao identificada.' });
         if (req.method === 'DELETE') {
           let apagadas = 0;
-          for (const id of ids) { if (await store.apagar(id)) apagadas++; }
+          for (const id of ids) { if (await store.apagar(id, dono.uid)) apagadas++; }
           return sendJson(res, 200, { ok:true, apagadas });
         }
         if (body.action === 'renovar') {
           const renovadas = [];
           for (const id of ids) {
-            const meta = await store.renovar(id, validadeDiasValida(body.validadeDias), agora());
+            const meta = await store.renovar(id, validadeDiasValida(body.validadeDias), agora(), dono.uid);
             if (meta) renovadas.push(resumoPublico(id, meta, req, agora()));
           }
           if (!renovadas.length) return sendJson(res, 404, { ok:false, error:'proposta_nao_encontrada', message:'Proposta nao encontrada.' });
@@ -150,7 +151,7 @@ function createPropostasHandler({
         if (validada.erro) return sendJson(res, 400, { ok:false, error:'edicao_invalida', message: validada.erro });
         const atualizadas = [];
         for (const id of ids) {
-          const meta = await store.atualizarMeta(id, validada.patch);
+          const meta = await store.atualizarMeta(id, validada.patch, dono.uid);
           if (meta) atualizadas.push(resumoPublico(id, meta, req, agora()));
         }
         if (!atualizadas.length) return sendJson(res, 404, { ok:false, error:'proposta_nao_encontrada', message:'Proposta nao encontrada.' });
@@ -158,8 +159,8 @@ function createPropostasHandler({
       }
 
       if (req.method === 'GET' && action === 'list') {
-        await requireDono(req);
-        const rows = await store.listar(100);
+        const dono = await requireDono(req);
+        const rows = await store.listar(100, dono.uid);
         const propostas = rows.map(r => resumoPublico(r.id, r.data, req, agora()));
         return sendJson(res, 200, {
           ok: true, propostas,
@@ -181,8 +182,7 @@ function createPropostasHandler({
           return sendJson(res, 404, { ok: false, error: 'proposta_nao_encontrada', message: 'Proposta não encontrada. Confira o link ou peça um novo ao consultor.' });
         }
         const doc = await store.obter(token);
-        const meta = store.obterMeta ? await store.obterMeta(token) : null;
-        const dados = meta || (doc && doc.resumo) || {};
+        const dados = (doc && doc.resumo) || {};
         if (doc && expirada(dados, agora())) {
           return sendJson(res, 410, { ok:false, error:'proposta_expirada',
             message:'Esta proposta expirou. Fale com o consultor Leonardo pelo WhatsApp (11) 93415-2666 para receber uma nova proposta.' });
@@ -214,7 +214,9 @@ function createPropostasHandler({
       console.error('propostas_falhou', error && error.message);
       const status = error.statusCode || 500;
       const message = error.statusCode ? error.message : 'Não consegui processar a proposta agora. Tente de novo em instantes.';
-      const diag = /token|unauthor|forbidden|403|401/i.test(String(error&&error.message)) ? 'blob_auth' : /not.?found|404/i.test(String(error&&error.message)) ? 'blob_not_found' : 'interno';
+      const diag = /429|quota|resource_exhausted/i.test(String(error&&error.message)) ? 'firestore_quota'
+        : /firestore_indisponivel|google_auth/i.test(String(error&&error.message)) ? 'firestore_config'
+        : /token|unauthor|forbidden|403|401/i.test(String(error&&error.message)) ? 'auth' : 'interno';
       return sendJson(res, status, { ok: false, error: 'propostas_falhou', diag, message });
     }
   };
