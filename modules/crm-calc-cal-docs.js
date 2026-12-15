@@ -2172,14 +2172,21 @@
   function htmlFiltros(lista,f){
     var etiquetas=[...new Set(lista.flatMap(function(p){return p.etiquetas||[];}))];
     var fontes=[...new Set(lista.map(function(p){return p.fonte||'Calculadora';}))];
-    return '<div class="prop-filtros">'+
-      campoFiltro('🔍 Busca Geral','busca',inputF('busca','text','Nome, telefone, proposta...',f.busca))+
+    var pracas=[...new Set(lista.map(function(p){return String(p.regiao||'').toLowerCase();}).filter(Boolean))]
+      .map(function(k){return [k,rotuloPraca(k)];});
+    var avancadoAtivo=['codigo','corretora','tipo','vmin','vmax','inicio','fim','mes','fonte','semAcessoDias','desconto','etiqueta']
+      .some(function(k){return f[k];});
+    return '<div class="prop-busca-barra">'+
+      '<div class="prop-busca-campo"><i class="bi bi-search"></i>'+
+      '<input id="propF_busca" type="text" placeholder="🔍 Busca Geral — nome, telefone, código ou plano…" value="'+esc(f.busca||'')+'" oninput="crmPropFiltrar()" onchange="crmPropFiltrar()" aria-label="Busca Geral"></div>'+
+      selectF('status',opcoes([['acessou','Acessou'],['nao-acessou','Não acessou'],['expirada','Expirada'],['quente','🔥 Quente'],['frio','❄️ Frio']].concat(PROP_STATUS),f.status,'Status: Todos'))+
+      selectF('modalidade',opcoes([['pf','PF'],['mei','MEI'],['pj','Empresarial']],f.modalidade,'Modalidade: Todas'))+
+      selectF('praca',opcoes(pracas,f.praca,'Praça: Todas'))+
+      '<button class="btn btn-outline-secondary" onclick="crmPropLimparFiltros()">⌫ Limpar</button></div>'+
+      '<details class="prop-filtros-avancados"'+(avancadoAtivo?' open':'')+'><summary>Mais filtros</summary><div class="prop-filtros">'+
       campoFiltro('🔑 Código','codigo',inputF('codigo','text','Código',f.codigo))+
-      campoFiltro('📌 Status','status',selectF('status',opcoes([['acessou','Acessou'],['nao-acessou','Não acessou'],['expirada','Expirada'],['quente','🔥 Quente'],['frio','❄️ Frio']].concat(PROP_STATUS),f.status,'Todos')))+
-      campoFiltro('📋 Modalidade','modalidade',selectF('modalidade',opcoes([['pf','PF'],['mei','MEI'],['pj','Demais empresas']],f.modalidade,'Todas')))+
-      campoFiltro('📍 Praça','praca',selectF('praca',opcoes([['sp','SP'],['rj','RJ']],f.praca,'Todas')))+
       campoFiltro('🏢 Admin./Corretora','corretora',selectF('corretora',opcoes(['Amels'],f.corretora,'Todas')))+
-      campoFiltro('👤 Tipo','tipo',selectF('tipo',opcoes(['PF','MEI','Demais empresas'],f.tipo,'Todos')))+
+      campoFiltro('👤 Tipo','tipo',selectF('tipo',opcoes(['PF','MEI','Demais empresas','Empresarial'],f.tipo,'Todos')))+
       campoFiltro('🔥 Valor min','vmin',inputF('vmin','number','',f.vmin))+
       campoFiltro('🔥 Valor max','vmax',inputF('vmax','number','',f.vmax))+
       campoFiltro('📅 Data início','inicio',inputF('inicio','date','',f.inicio))+
@@ -2189,10 +2196,9 @@
       campoFiltro('⏰ Sem acesso há mais de (dias)','semAcessoDias',inputF('semAcessoDias','number','dias',f.semAcessoDias))+
       campoFiltro('🏷️ Possui Desconto 75%?','desconto',selectF('desconto',opcoes([['sim','Sim'],['nao','Não']],f.desconto,'Todos')))+
       campoFiltro('🏷️ Etiqueta','etiqueta',selectF('etiqueta',opcoes(etiquetas,f.etiqueta,'Todas')))+
-      '<div class="prop-filtro prop-filtro-acoes"><button class="btn btn-outline-secondary" onclick="crmPropLimparFiltros()">⌫ Limpar</button>'+
-      '<button class="btn btn-success" onclick="crmPropSalvarFiltro()">Salvar Filtro</button>'+
+      '<div class="prop-filtro prop-filtro-acoes"><button class="btn btn-success" onclick="crmPropSalvarFiltro()">Salvar Filtro</button>'+
       '<select id="propFiltrosSalvos" class="form-select" onchange="crmPropAplicarFiltroSalvo(this.value)"><option value="">Filtros ▾</option>'+
-      filtrosSalvos().map(function(x,i){return '<option value="'+i+'">'+esc(x.nome)+'</option>';}).join('')+'</select></div></div>';
+      filtrosSalvos().map(function(x,i){return '<option value="'+i+'">'+esc(x.nome)+'</option>';}).join('')+'</select></div></div></details>';
   }
   function filtrosSalvos(){try{return JSON.parse(localStorage.getItem('crmPropFiltros')||'[]');}catch(e){return[];}}
   global.crmPropSalvarFiltro=function(){
@@ -2207,6 +2213,23 @@
   global.crmPropLimparFiltros=function(){propEstado.filtros=filtrosPadrao();renderPropTela();};
   global.crmPropFiltrar=function(){lerFiltrosUI();renderPropResultados();};
   global.crmPropModo=function(m){propEstado.modo=m;renderPropTela();};
+  global.crmPropAbaStatus=function(status){
+    if(!propEstado.filtros)propEstado.filtros=filtrosPadrao();
+    lerFiltrosUI();propEstado.filtros.status=status;renderPropTela();
+  };
+  function htmlAbasStatus(lista,f){
+    var abas=[['','Todas',lista.length],
+      ['acessou','Acessaram',lista.filter(function(p){return p.acessou;}).length],
+      ['nao-acessou','Não acessaram',lista.filter(function(p){return !p.acessou;}).length],
+      ['negociando','Negociando',lista.filter(function(p){return p.statusComercial==='negociando';}).length],
+      ['aceitou','Aceitaram',lista.filter(function(p){return p.statusComercial==='aceitou';}).length],
+      ['fechada','Fechadas',lista.filter(function(p){return p.statusComercial==='fechada';}).length],
+      ['perdida','Perdidas',lista.filter(function(p){return p.statusComercial==='perdida';}).length],
+      ['expirada','Expiradas',lista.filter(function(p){return p.expirada;}).length]];
+    return '<nav class="prop-abas-status" aria-label="Filtrar por status">'+abas.map(function(a){
+      return '<button type="button" class="'+((f.status||'')===a[0]?'ativo':'')+'" onclick="crmPropAbaStatus(\''+a[0]+'\')">'+a[1]+' <span>'+a[2]+'</span></button>';
+    }).join('')+'</nav>';
+  }
   global.crmPropostasCopiar=function(link){
     if(navigator.clipboard)navigator.clipboard.writeText(link).then(function(){toastCalc('Link copiado.','success');});
     else global.prompt('Copie o link da proposta:',link);
@@ -2358,25 +2381,29 @@
     var m=Math.floor(seg/60),r=seg%60;
     return m+'min'+(r?' '+r+'s':'');
   }
+  function iniciaisProp(nome){
+    var partes=String(nome||'?').trim().split(/\s+/).filter(Boolean);
+    return ((partes[0]||'?')[0]+(partes.length>1?partes[partes.length-1][0]:'')).toUpperCase();
+  }
   function badgeAcesso(p){
     var base=p.acessou
-      ? '<span class="badge bg-success">Acessou '+p.aberturas+(p.aberturas===1?' vez':' vezes')+'</span><br><small>1º: '+dataHoraBR(p.primeiroAcessoEm)+'<br>Último: '+dataHoraBR(p.ultimoAcessoEm)+
+      ? '<span class="prop-olho acessou">👁 Acessou '+p.aberturas+(p.aberturas===1?' vez':' vezes')+'</span><br><small>1º: '+dataHoraBR(p.primeiroAcessoEm)+'<br>Último: '+dataHoraBR(p.ultimoAcessoEm)+
         '<br>⏱️ Leu '+tempoLeituraTxt(p.tempoLeituraSegundos)+(p.paginaMaxima?' · até a página '+p.paginaMaxima:'')+'</small>'
-      : '<span class="badge bg-warning text-dark">Não acessou · 0 vezes</span>';
+      : '<span class="prop-olho nao-acessou">👁 Não acessou · 0 vezes</span>';
     if(p.expiraEm)base+='<br><small>'+(p.expirada?'⛔ Expirada em ':'⏳ Válida até ')+dataHoraBR(p.expiraEm)+'</small>';
     if(p.aceite)base+='<br><span class="badge bg-primary">Aceitou</span><br><small>'+esc(p.aceite.nome)+' · CPF '+esc(p.aceite.cpfMascarado)+'<br>'+dataHoraBR(p.aceite.aceitoEm)+'</small>';
     return base;
   }
   function acoesProp(p){
     return '<div class="prop-lista-acoes">'+
-      '<a class="btn btn-sm btn-outline-secondary" href="'+esc(p.link)+'" target="_blank" rel="noopener">Ver</a>'+
-      '<a class="btn btn-sm calc-btn-whats" href="'+esc(p.whatsapp)+'" target="_blank" rel="noopener">WhatsApp</a>'+
-      '<button class="btn btn-sm btn-outline-primary" onclick="crmPropostasCopiar(\''+esc(p.link)+'\')">Copiar</button>'+
-      '<button class="btn btn-sm btn-outline-dark" onclick="crmPropEditar(\''+p.id+'\')">Editar</button>'+
-      '<button class="btn btn-sm btn-outline-info" onclick="crmPropNovaVersao(\''+p.id+'\')">Nova versão</button>'+
-       '<button class="btn btn-sm btn-outline-warning" onclick="crmPropRenovar(\''+p.id+'\')">Renovar</button>'+
+      '<a class="btn btn-sm btn-outline-secondary" href="'+esc(p.link)+'" target="_blank" rel="noopener"><i class="bi bi-eye"></i> Ver</a>'+
+      '<a class="btn btn-sm calc-btn-whats" href="'+esc(p.whatsapp)+'" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> WhatsApp</a>'+
+      '<button class="btn btn-sm btn-outline-primary" onclick="crmPropostasCopiar(\''+esc(p.link)+'\')"><i class="bi bi-link-45deg"></i> Copiar</button>'+
+      '<button class="btn btn-sm btn-outline-dark" onclick="crmPropEditar(\''+p.id+'\')"><i class="bi bi-pencil"></i> Editar</button>'+
+      '<button class="btn btn-sm btn-outline-info" onclick="crmPropNovaVersao(\''+p.id+'\')"><i class="bi bi-files"></i> Nova versão</button>'+
+       '<button class="btn btn-sm btn-outline-warning" onclick="crmPropRenovar(\''+p.id+'\')"><i class="bi bi-calendar-plus"></i> Renovar</button>'+
       (p.aceite?'<button class="btn btn-sm btn-success" onclick="crmPropLigarCadastro(\''+p.id+'\')">Ligar aceite ao cadastro</button>':'')+
-      '<button class="btn btn-sm btn-outline-danger" onclick="crmPropApagar(\''+p.id+'\')">Apagar</button></div>';
+      '<button class="btn btn-sm btn-outline-danger" onclick="crmPropApagar(\''+p.id+'\')"><i class="bi bi-trash"></i> Apagar</button></div>';
   }
   function htmlTabela(lista){
     if(!lista.length)return '<p class="text-muted">Nenhuma proposta com esses filtros.</p>';
@@ -2386,7 +2413,7 @@
       lista.map(function(p){
         return '<tr><td><input type="checkbox" '+(propEstado.selecionadas[p.id]?'checked':'')+' onchange="crmPropSelecionar(\''+p.id+'\',this.checked)"></td>'+
          '<td data-label="Proposta" class="pc-proposta"><strong>'+esc(p.plano)+'</strong>'+(p.planoComparado?'<br><small>× '+esc(p.planoComparado)+'</small>':'')+'<br><small>'+esc(p.acomodacao)+' · '+dataHoraBR(p.criadoEm)+(p.desconto75?' · 75% OFF':'')+'</small></td>'+
-        '<td data-label="Titular" class="pc-titular"><strong>'+esc(p.clienteNome)+'</strong>'+(p.observacao?'<br><small>'+esc(p.observacao)+'</small>':'')+'</td>'+
+        '<td data-label="Titular" class="pc-titular"><span class="prop-avatar">'+esc(iniciaisProp(p.clienteNome))+'</span><strong>'+esc(p.clienteNome)+'</strong>'+(p.clienteCidade?'<br><small>'+esc(p.clienteCidade)+'</small>':'')+(p.observacao?'<br><small>'+esc(p.observacao)+'</small>':'')+'</td>'+
         '<td data-label="Telefone" class="pc-telefone">'+esc(p.clienteTelefone||'—')+'</td><td data-label="Modalidade" class="pc-modalidade">'+esc(propTipo(p))+'</td>'+
         '<td data-label="Status" class="pc-status">'+badgeAcesso(p)+'<br><select class="form-select form-select-sm prop-status-select" onchange="crmPropStatus(\''+p.id+'\',this.value)">'+
           PROP_STATUS.map(function(s){return '<option value="'+s[0]+'"'+(p.statusComercial===s[0]?' selected':'')+'>'+s[1]+'</option>';}).join('')+'</select></td>'+
@@ -2434,13 +2461,10 @@
     var lista=propEstado.lista;
     var valorAberto=lista.filter(function(p){return p.statusComercial!=='fechada'&&p.statusComercial!=='perdida';})
       .reduce(function(a,p){return a+propValor(p);},0);
-    el.innerHTML='<div class="prop-lista-resumo">'+
-      '<div><strong>'+lista.length+'</strong><span>enviadas</span></div>'+
-      '<div><strong>'+lista.filter(function(p){return p.acessou;}).length+'</strong><span>acessaram</span></div>'+
-      '<div><strong>'+lista.filter(function(p){return p.statusComercial==='negociando';}).length+'</strong><span>negociando</span></div>'+
-      '<div><strong>'+lista.filter(function(p){return p.statusComercial==='aceitou';}).length+'</strong><span>aceitaram</span></div>'+
-      '<div><strong>'+lista.filter(function(p){return p.statusComercial==='fechada';}).length+'</strong><span>fechadas</span></div>'+
-      '<div><strong>'+moeda(valorAberto)+'</strong><span>valor em aberto/mês</span></div></div>'+
+    el.innerHTML=htmlAbasStatus(lista,propEstado.filtros)+
+      '<div class="prop-resumo-linha"><span><strong>'+lista.length+'</strong> propostas enviadas</span>'+
+      '<span><strong>'+lista.filter(function(p){return p.acessou;}).length+'</strong> acessaram</span>'+
+      '<span>valor em aberto: <strong>'+moeda(valorAberto)+'/mês</strong></span></div>'+
       htmlFiltros(lista,propEstado.filtros)+'<div id="propResultados"></div>'+
       (lista.length?'':'<p class="text-muted">Nenhuma proposta com link ainda. Na Calculadora, simule e toque em “Enviar link no WhatsApp do cliente”.</p>');
     renderPropResultados();

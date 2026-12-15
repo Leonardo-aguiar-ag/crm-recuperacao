@@ -992,3 +992,34 @@ body.dark-mode #calculadoraTab .calc-preco-parcial{background:#241a12}
 .cot-cidade-opcao small{color:#54687c;font-size:.8rem}
 .cot-cidade-opcao:hover,.cot-cidade-opcao.ativa{background:#fff4ea;outline:1px solid #f0c9a8}
 .cot-cidade-vazia{color:#54687c;font-size:.88rem;padding:.7rem .8rem}
+
+/* CRM Propostas estilo NotreOne (15/12/2026): abas de status, busca em
+   destaque, filtros avancados recolhidos, avatar, pilula de visualizacoes. */
+#propostasTab .calc-card{background:#fff;border:1px solid #dbe5ef;border-radius:16px;padding:1.1rem}
+.prop-abas-status{display:flex;gap:.45rem;flex-wrap:wrap;margin-bottom:.8rem}
+.prop-abas-status button{background:#eef4fa;color:#33506e;border:1px solid #d3dde7;border-radius:999px;padding:.45rem .95rem;font-weight:700;font-size:.88rem;min-height:40px}
+.prop-abas-status button span{background:#fff;border:1px solid #d3dde7;border-radius:999px;padding:.05rem .5rem;margin-left:.35rem;font-size:.8rem;color:#0f3355}
+.prop-abas-status button.ativo{background:#0f3355;color:#fff;border-color:#0f3355}
+.prop-abas-status button.ativo span{background:#f59e0b;border-color:#f59e0b;color:#181207}
+.prop-resumo-linha{display:flex;gap:1.4rem;flex-wrap:wrap;color:#54687c;font-size:.92rem;margin-bottom:.9rem}
+.prop-resumo-linha strong{color:#0f3355}
+.prop-busca-barra{display:grid;grid-template-columns:minmax(240px,1fr) 190px 190px 190px auto;gap:.6rem;align-items:center}
+@media(max-width:992px){.prop-busca-barra{grid-template-columns:1fr 1fr}.prop-busca-campo{grid-column:1/-1}}
+@media(max-width:576px){.prop-busca-barra{grid-template-columns:1fr}}
+.prop-busca-campo{display:flex;align-items:center;gap:.55rem;border:2px solid #0b5cad;border-radius:999px;padding:.15rem 1rem;background:#fff;min-height:48px}
+.prop-busca-campo i{color:#0b5cad}
+.prop-busca-campo input{border:0;outline:0;flex:1;min-width:0;background:transparent;font-size:.95rem;color:#21384f}
+.prop-busca-barra .form-select{border-radius:999px;min-height:48px}
+.prop-busca-barra .btn{border-radius:999px;min-height:48px;padding:0 1.1rem;font-weight:700}
+.prop-filtros-avancados{margin:.7rem 0 .2rem}
+.prop-filtros-avancados summary{cursor:pointer;font-weight:700;color:#0b5cad;font-size:.9rem;padding:.35rem 0}
+.prop-avatar{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:#0f3355;color:#fff;font-weight:800;font-size:.8rem;margin-bottom:.3rem}
+.prop-olho{display:inline-block;border-radius:999px;padding:.22rem .65rem;font-weight:800;font-size:.78rem;white-space:nowrap}
+.prop-olho.acessou{background:#dcf5e3;color:#146c2e}
+.prop-olho.nao-acessou{background:#fdf0d5;color:#8a5a00}
+.prop-crm-tabela tbody tr:hover{background:#f4f8fc}
+.prop-crm-tabela thead th{background:#0f3355;text-transform:uppercase;font-size:.72rem;letter-spacing:.05em}
+.prop-crm-tabela .prop-lista-acoes .btn{border-radius:999px}
+.prop-toolbar{background:#eef4fa;border:1px solid #d3dde7;border-radius:12px;padding:.55rem .8rem}
+.prop-coluna{background:#f4f8fc;border:1px solid #dbe5ef}
+.prop-cartao{border-radius:14px;box-shadow:0 1px 4px rgba(15,51,85,.08)}

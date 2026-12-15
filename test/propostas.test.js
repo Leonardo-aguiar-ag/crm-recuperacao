@@ -243,6 +243,12 @@ test('CRM cotacoes: editar/apagar/lote dono, link apagado 404, filtros', async (
   assert.match(css, /\.prop-crm-tabela\{table-layout:fixed/);
   assert.match(css, /\.prop-crm-tabela col\.pc-acoes\{width:12%\}/);
   assert.match(css, /@media\(max-width:768px\)\{[\s\S]*\.prop-crm-tabela tbody tr\{display:grid/);
+  // CRM Propostas estilo NotreOne: abas de status, busca, avatar, olho
+  for (const trecho of ['prop-abas-status','crmPropAbaStatus','prop-busca-barra','Mais filtros','prop-avatar','prop-olho','rotuloPraca(k)']) {
+    assert.ok(calc.includes(trecho), trecho);
+  }
+  assert.match(css, /\.prop-abas-status button\.ativo\{/);
+  assert.match(css, /\.prop-busca-campo\{/);
 });
 
 
