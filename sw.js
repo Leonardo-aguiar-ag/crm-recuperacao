@@ -1,7 +1,6 @@
-const CACHE_NAME = 'crm-recupera-v20-20261215-login-appcheck';
+const CACHE_NAME = 'crm-recupera-v21-20261215-login-cache';
+// Nunca cachear index.html/navegação: HTML velho prende login/App Check velhos.
 const URLS_TO_CACHE = [
-  './',
-  './index.html',
   './logo.png',
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css',
   'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css'
@@ -24,7 +23,13 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
-  // Estratégia Network First para permitir sincronização offline do Firestore
+  const url = new URL(event.request.url);
+  const isNavigation = event.request.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html');
+  if (isNavigation || event.request.method !== 'GET') {
+    // Navegação sempre da rede, sem fallback para HTML velho em cache.
+    event.respondWith(fetch(event.request));
+    return;
+  }
   event.respondWith(
     fetch(event.request).catch(() => caches.match(event.request))
   );

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 await import('../modules/crm-login.js');
-const { mensagemErroLogin, deveUsarRedirect, navegadorEmbutido, acessoPermitido, MENSAGEM_SEM_ACESSO, MENSAGEM_VERIFICACAO, classificarAcesso, codigoDiagnostico } = globalThis.CRMLogin;
+const { mensagemErroLogin, deveUsarRedirect, navegadorEmbutido, acessoPermitido, MENSAGEM_SEM_ACESSO, MENSAGEM_VERIFICACAO, classificarAcesso, codigoDiagnostico, diagnosticoAcesso } = globalThis.CRMLogin;
 
 test('erro de MFA/internal-error nao mostra mensagem tecnica crua', () => {
   const msg = mensagemErroLogin({ code: 'auth/internal-error', message: 'Firebase: Error (auth/internal-error).' });
@@ -61,7 +61,7 @@ test('falha App Check/permission-denied nao vira conta errada nem desloga dono',
   assert.equal(classificarAcesso(undefined, 'permission-denied'), 'verificacao');
   assert.equal(classificarAcesso(true, 'app-check'), 'verificacao');
   assert.match(MENSAGEM_VERIFICACAO, /verificação de segurança/);
-  assert.match(MENSAGEM_VERIFICACAO, /Tentar de novo/);
+  assert.match(MENSAGEM_VERIFICACAO, /Limpar cache e tentar de novo/);
   assert.ok(!MENSAGEM_VERIFICACAO.includes('@'));
 });
 
@@ -80,4 +80,39 @@ test('fluxo aguarda App Check antes do signIn e nao desloga em permission-denied
   assert.ok(!index.includes("if(e&&e.code==='permission-denied') auth.signOut()"));
   assert.match(index, /mostrarErroVerificacao\(e\)/);
   assert.match(index, /btnTentarNovamenteLogin/);
+});
+
+test('diagnostico distingue token ausente x regra negou x sem perfil x dono legado', () => {
+  assert.equal(diagnosticoAcesso(undefined, 'permission-denied', 'ausente').tipo, 'token-ausente');
+  assert.equal(diagnosticoAcesso(undefined, 'permission-denied', 'timeout').tipo, 'token-ausente');
+  assert.equal(diagnosticoAcesso(undefined, 'permission-denied', 'ok').tipo, 'regra-negou');
+  assert.match(diagnosticoAcesso(undefined, 'permission-denied', 'ok').rotulo, /token ok/);
+  assert.equal(diagnosticoAcesso(false, null, 'ok').tipo, 'sem-perfil');
+  // Dono com perfil legado (existe, sem role/organizationId) entra.
+  assert.equal(diagnosticoAcesso(true, null, 'ok').tipo, 'permitido');
+  assert.equal(acessoPermitido(true), true);
+});
+
+test('limpar cache, SW sem index velho e leitura de perfil do servidor com retry', async () => {
+  const fs = await import('node:fs');
+  const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.match(index, /btnLimparCacheLogin/);
+  assert.match(index, /Limpar cache e tentar de novo/);
+  assert.match(index, /getRegistrations\(\)[\s\S]{0,120}unregister/);
+  assert.match(index, /caches\.delete/);
+  assert.match(index, /get\(\{source:'server'\}\)/);
+  assert.match(index, /appCheckTokenStatus/);
+  assert.ok(!sw.includes("'./index.html'"));
+  assert.match(sw, /isNavigation/);
+  assert.match(sw, /crm-recupera-v21/);
+});
+
+test('regra de update aceita perfil legado do dono sem autoatribuicao', async () => {
+  const fs = await import('node:fs');
+  const rules = fs.readFileSync(new URL('../firebase/firestore.rules', import.meta.url), 'utf8');
+  assert.match(rules, /allow create: if false;/);
+  assert.match(rules, /request\.resource\.data\.organizationId == uid\(\)/);
+  assert.match(rules, /request\.resource\.data\.role == 'vendedor'/);
+  assert.ok(!rules.includes("role == 'admin'") || rules.includes('hasSecondFactor'));
 });

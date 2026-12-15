@@ -60,7 +60,7 @@
   // Falha de verificação de segurança (App Check/regras) NÃO é conta errada:
   // o dono não pode ser deslogado por isso. Só perfil confirmado inexistente
   // (leitura concluída, documento ausente) recusa e desloga o estranho.
-  var MENSAGEM_VERIFICACAO = 'A verificação de segurança do CRM falhou neste navegador e não consegui confirmar seu acesso. Toque em "Tentar de novo"; se persistir, limpe os dados/cache deste site e abra o CRM pelo endereço oficial no Chrome.';
+  var MENSAGEM_VERIFICACAO = 'A verificação de segurança do CRM falhou neste navegador e não consegui confirmar seu acesso. Toque em "Limpar cache e tentar de novo"; se persistir, abra o CRM pelo endereço oficial no Chrome.';
   function classificarAcesso(perfilExiste, erroCode) {
     if (erroCode) return 'verificacao';
     return perfilExiste === true ? 'permitido' : 'sem-acesso';
@@ -71,5 +71,16 @@
     return /^[a-z0-9/_-]{1,60}$/i.test(code) ? code : 'sem-codigo';
   }
 
-  return { mensagemErroLogin: mensagemErroLogin, deveUsarRedirect: deveUsarRedirect, navegadorEmbutido: navegadorEmbutido, acessoPermitido: acessoPermitido, MENSAGEM_SEM_ACESSO: MENSAGEM_SEM_ACESSO, MENSAGEM_VERIFICACAO: MENSAGEM_VERIFICACAO, classificarAcesso: classificarAcesso, codigoDiagnostico: codigoDiagnostico };
+  // Diagnóstico discreto distinguindo as três causas, com status do token.
+  // tokenStatus: 'ok' | 'ausente' | 'erro' | 'timeout' | 'desconhecido'
+  function diagnosticoAcesso(perfilExiste, erroCode, tokenStatus) {
+    var token = ['ok','ausente','erro','timeout'].indexOf(tokenStatus) >= 0 ? tokenStatus : 'desconhecido';
+    if (token !== 'ok' && token !== 'desconhecido') return { tipo: 'token-ausente', rotulo: 'token de segurança ' + token };
+    if (erroCode === 'permission-denied') return { tipo: 'regra-negou', rotulo: 'token ok, acesso negado pela regra (permission-denied)' };
+    if (erroCode) return { tipo: 'verificacao', rotulo: 'token ' + token + ', erro ' + codigoDiagnostico({ code: erroCode }) };
+    if (perfilExiste === true) return { tipo: 'permitido', rotulo: 'token ' + token + ', perfil encontrado' };
+    return { tipo: 'sem-perfil', rotulo: 'token ' + token + ', perfil não encontrado' };
+  }
+
+  return { mensagemErroLogin: mensagemErroLogin, deveUsarRedirect: deveUsarRedirect, navegadorEmbutido: navegadorEmbutido, acessoPermitido: acessoPermitido, MENSAGEM_SEM_ACESSO: MENSAGEM_SEM_ACESSO, MENSAGEM_VERIFICACAO: MENSAGEM_VERIFICACAO, classificarAcesso: classificarAcesso, codigoDiagnostico: codigoDiagnostico, diagnosticoAcesso: diagnosticoAcesso };
 });

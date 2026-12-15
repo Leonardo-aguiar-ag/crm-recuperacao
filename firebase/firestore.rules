@@ -131,9 +131,19 @@ service cloud.firestore {
       // ninguém se autoatribui papel nem cria acesso para si.
       allow read: if verifiedApp() && signedIn() && uid() == userId;
       allow create: if false;
+      // Update do próprio perfil: organizationId/role não mudam. Perfil
+      // legado do dono sem esses campos pode completá-los só com
+      // organizationId == próprio uid e role ausente ou 'vendedor'
+      // (nunca autoatribuição de gerente/admin).
       allow update: if verifiedApp() && signedIn() && uid() == userId
-        && request.resource.data.organizationId == resource.data.organizationId
-        && request.resource.data.role == resource.data.role;
+        && ((!('organizationId' in resource.data)
+              && (!('organizationId' in request.resource.data)
+                  || request.resource.data.organizationId == uid()))
+            || request.resource.data.organizationId == resource.data.organizationId)
+        && ((!('role' in resource.data)
+              && (!('role' in request.resource.data)
+                  || request.resource.data.role == 'vendedor'))
+            || request.resource.data.role == resource.data.role);
       allow delete: if false;
     }
 
