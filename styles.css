@@ -531,6 +531,43 @@ body.dark-mode .calc-btn-salvar:hover{background:#0b5cad;color:#fff}
 }
 @media (max-width:400px){.calc-campos{grid-template-columns:1fr}}
 
+/* Proposta/print estilo NotreOne (15/12/2026) */
+.calc-btn-proposta{min-height:54px;border:none;border-radius:14px;background:#0b5cad;color:#fff;font-size:1rem;font-weight:800;box-shadow:0 8px 20px rgba(11,92,173,.25)}
+.calc-btn-proposta:hover,.calc-btn-proposta:focus{background:#084a8a;color:#fff}
+.calc-proposta-area{margin-top:1.25rem}
+.prop-folha{background:#fff;color:#22384d;border:1px solid #d3dde7;border-top:6px solid #c85414;border-radius:16px;padding:1.6rem;box-shadow:0 12px 32px rgba(15,51,85,.14);max-width:860px;margin:0 auto}
+.prop-cab{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;border-bottom:2px solid #e3ebf3;padding-bottom:1rem}
+.prop-marca{font-size:1.5rem;color:#0f3355;display:block;line-height:1.1}
+.prop-marca span{color:#c85414}
+.prop-cab small{color:#54687c}
+.prop-cab-dir{text-align:right;color:#54687c}
+.prop-cab-dir span{display:block;font-size:.72rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.prop-cab-dir strong{color:#0f3355}
+.prop-cliente{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.9rem;background:#eef4fa;border-radius:12px;padding:1rem;margin:1.1rem 0}
+.prop-cliente span{display:block;font-size:.7rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#54687c}
+.prop-cliente strong{color:#0f3355;overflow-wrap:anywhere}
+.prop-plano h6{font-size:1.25rem;font-weight:800;color:#0f3355;margin:0}
+.prop-plano p{color:#54687c;margin:.15rem 0 1rem;text-transform:capitalize}
+.prop-tabela{width:100%;border-collapse:collapse;font-size:.95rem}
+.prop-tabela th{background:#0f3355;color:#fff;text-align:left;padding:.65rem .7rem}
+.prop-tabela td{padding:.65rem .7rem;border-bottom:1px solid #e3ebf3}
+.prop-tabela tbody tr:nth-child(even){background:#f4f8fc}
+.prop-tabela tfoot td{font-weight:800;color:#0f3355;background:#e8f0f8;border-top:2px solid #0f3355}
+.prop-tabela .prop-primeira-linha td{background:#e2f3ea;color:#0b5c40}
+.prop-num{text-align:right;white-space:nowrap}
+.prop-nota{color:#3d5268;font-size:.88rem;margin:.9rem 0 0}
+.prop-rodape{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;border-top:2px solid #e3ebf3;margin-top:1.1rem;padding-top:1rem;color:#54687c;font-size:.85rem}
+.prop-rodape strong{color:#0f3355}
+.prop-acoes{max-width:860px;margin:1rem auto 0}
+@media (max-width:576px){.prop-folha{padding:1rem}.prop-tabela{font-size:.82rem}.prop-tabela th,.prop-tabela td{padding:.5rem .4rem}}
+@media print{
+  body *{visibility:hidden}
+  #calcPropostaArea,#calcPropostaArea *{visibility:visible}
+  #calcPropostaArea{position:absolute;inset:0;margin:0}
+  .prop-acoes{display:none!important}
+  .prop-folha{box-shadow:none;border:none;border-radius:0;max-width:none}
+}
+
 /* Barra lateral organizada por uso (15/12/2026) */
 .sidebar .nav-group-title{padding:.85rem .75rem .3rem;font-size:.68rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#9fc2e2;white-space:nowrap}
 .sidebar .nav-group-title:first-child{padding-top:.25rem}

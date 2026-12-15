@@ -507,6 +507,9 @@
           <section class="calc-card calc-form" aria-label="Dados da simulação">
             <h6 class="calc-card-titulo"><span class="calc-passo">1</span> Monte a simulação</h6>
             <div class="calc-campos">
+              <div class="calc-campo calc-campo-largo"><label for="calcClienteNome">Nome do cliente</label><input id="calcClienteNome" class="form-control" placeholder="Ex.: Maria Silva" autocomplete="name"></div>
+              <div class="calc-campo"><label for="calcClienteCidade">Cidade/UF</label><input id="calcClienteCidade" class="form-control" placeholder="Ex.: Guarulhos/SP"></div>
+              <div class="calc-campo"><label for="calcClienteTelefone">Telefone (opcional)</label><input id="calcClienteTelefone" class="form-control" inputmode="tel" placeholder="(11) 9 9999-9999" autocomplete="tel"></div>
               <div class="calc-campo"><label for="calcModalidade">Modalidade</label><select id="calcModalidade" class="form-select" onchange="renderCalculadora()"><option value="pf">PF</option><option value="mei">MEI</option><option value="pj">Demais empresas</option></select></div>
               <div class="calc-campo"><label for="calcRegiao">Região</label><select id="calcRegiao" class="form-select" onchange="renderCalculadora()"><option value="sp">SP</option><option value="rj">RJ</option></select></div>
               <div class="calc-campo calc-campo-largo"><label for="calcPlano">Plano</label><select id="calcPlano" class="form-select" onchange="window.crmCalcAcom&&crmCalcAcom()"></select></div>
@@ -520,6 +523,7 @@
             <div id="calcResultado"><div class="calc-vazio"><i class="bi bi-clipboard2-pulse"></i><p>Preencha as idades e toque em <strong>Simular agora</strong> para ver total, parcial e a 1ª mensalidade.</p></div></div>
           </section>
         </div>
+        <div id="calcPropostaArea" class="calc-proposta-area" hidden></div>
       </div>
     </div>
 
@@ -2166,6 +2170,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="modules/crm-site-hapvida.js?v=20261215k"></script>
 <script src="modules/crm-integracoes.js?v=20261215-sem-portais"></script>
 <script src="modules/crm-funil-meta-aniv.js?v=20261215a"></script>
-<script src="modules/crm-calc-cal-docs.js?v=20261215b"></script>
+<script src="modules/crm-calc-cal-docs.js?v=20261215c"></script>
 </body>
 </html>

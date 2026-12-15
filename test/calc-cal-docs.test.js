@@ -99,3 +99,33 @@ test('calculadora redesenhada: hero, cards, precos em destaque e mobile', () => 
   assert.match(css, /\.calc-precos\{grid-template-columns:1fr\}/);
   assert.match(css, /body\.dark-mode \.calc-preco-parcial/);
 });
+
+test('proposta estilo NotreOne com cliente, milhar pt-BR e carencias rotuladas', () => {
+  const prices = {
+    'mei.sp.2-29.smart-up.enfermaria.total.49-53': 372.30,
+    'mei.sp.2-29.smart-up.enfermaria.parcial.49-53': 496.38,
+    'mei.sp.2-29.smart-up.enfermaria.total.59+': 697.58,
+    'mei.sp.2-29.smart-up.enfermaria.parcial.59+': 930.07
+  };
+  const s = M.simular(prices, { modalidade: 'mei', regiao: 'sp', plano: 'smart-up', acomodacao: 'enfermaria', idades: [50, 60, 70] });
+  const cliente = { nome: 'Maria <Silva>', cidade: 'Guarulhos/SP', telefone: '(11) 99999-0000' };
+  const texto = M.textoProposta(s, cliente, 'Smart Up', '14/12/2026');
+  assert.match(texto, /Cliente: Maria <Silva>/);
+  assert.match(texto, /Guarulhos\/SP/);
+  assert.match(texto, /R\$ 1\.767,46/);
+  assert.match(texto, /75% OFF/);
+  assert.match(texto, /Carências padrão empresarial 2\+ vidas/);
+  assert.match(texto, /\(11\) 93415-2666/);
+  const html = M.htmlProposta(s, cliente, 'Smart Up', '14/12/2026', '15/12/2026');
+  assert.match(html, /prop-folha/);
+  assert.match(html, /Maria &lt;Silva&gt;/);
+  assert.doesNotMatch(html, /Maria <Silva>/);
+  assert.match(html, /Beneficiário 1/);
+  assert.match(html, /1ª mensalidade com 75% OFF/);
+  assert.match(html, /crmCalcImprimir/);
+  assert.match(index, /id="calcClienteNome"/);
+  assert.match(index, /id="calcClienteCidade"/);
+  assert.match(index, /id="calcClienteTelefone"/);
+  assert.match(index, /id="calcPropostaArea"/);
+  assert.match(src, /Gerar proposta\/print/);
+});

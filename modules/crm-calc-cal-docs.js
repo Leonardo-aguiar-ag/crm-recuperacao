@@ -72,6 +72,47 @@
     if (s.desconto75) t += '\n1ª mensalidade com 75% OFF: total ' + moeda(s.primeiraTotal) + ' | parcial ' + moeda(s.primeiraParcial);
     return t;
   }
+  function carenciasPadrao(s) {
+    if (s.modalidade === 'pf') return 'Carências padrão PF: urgência/emergência 24h · consultas e exames simples 90 dias · internação/cirurgia 180 dias · parto 300 dias.';
+    if (s.vidas >= 2) return 'Carências padrão empresarial 2+ vidas: urgência/emergência 24h · consultas e exames simples 60 dias · internação/cirurgia 180 dias · parto 300 dias.';
+    return 'Carências: confirmar no fechamento conforme modalidade e vigência (empresarial 1 vida pode variar).';
+  }
+  function textoProposta(s, cliente, rotuloPlano, referencia) {
+    cliente = cliente || {};
+    var t = 'Proposta Hapvida NotreDame — ' + (rotuloPlano || s.plano) + '\n';
+    if (cliente.nome) t += 'Cliente: ' + cliente.nome + '\n';
+    if (cliente.cidade) t += 'Cidade: ' + cliente.cidade + '\n';
+    t += textoSimulacao(s, rotuloPlano) + '\n' + carenciasPadrao(s);
+    if (referencia) t += '\nTabela ref. ' + referencia + '. Valores sujeitos a confirmação no fechamento.';
+    t += '\nLeonardo Aguiar · Consultor Hapvida NotreDame · (11) 93415-2666';
+    return t;
+  }
+  function htmlProposta(s, cliente, rotuloPlano, referencia, data) {
+    cliente = cliente || {};
+    var linhas = s.linhas.map(function (l, i) {
+      return '<tr><td>Beneficiário ' + (i + 1) + '</td><td>' + l.idade + ' anos</td><td>' + l.faixa + '</td><td class="prop-num">' + moeda(l.total) + '</td><td class="prop-num">' + moeda(l.parcial) + '</td></tr>';
+    }).join('');
+    return '<article class="prop-folha" aria-label="Proposta de cotação">' +
+      '<header class="prop-cab"><div><strong class="prop-marca">Hapvida <span>NotreDame</span></strong><small>Proposta de plano de saúde</small></div>' +
+      '<div class="prop-cab-dir"><span>Cotação</span><strong>' + esc(data || '') + '</strong></div></header>' +
+      '<section class="prop-cliente">' +
+      '<div><span>Cliente</span><strong>' + esc(cliente.nome || '—') + '</strong></div>' +
+      '<div><span>Cidade/UF</span><strong>' + esc(cliente.cidade || '—') + '</strong></div>' +
+      (cliente.telefone ? '<div><span>Telefone</span><strong>' + esc(cliente.telefone) + '</strong></div>' : '') +
+      '<div><span>Consultor</span><strong>Leonardo Aguiar · (11) 93415-2666</strong></div></section>' +
+      '<section class="prop-plano"><h6>' + esc(rotuloPlano || s.plano) + '</h6><p>' +
+      esc(s.modalidade.toUpperCase()) + ' · ' + esc(s.regiao.toUpperCase()) + ' · ' + esc(s.acomodacao) + ' · ' + s.vidas + (s.vidas === 1 ? ' vida' : ' vidas') + '</p></section>' +
+      '<table class="prop-tabela"><thead><tr><th>Beneficiário</th><th>Idade</th><th>Faixa</th><th class="prop-num">Copart. total</th><th class="prop-num">Copart. parcial</th></tr></thead><tbody>' + linhas + '</tbody>' +
+      '<tfoot><tr><td colspan="3">Mensalidade</td><td class="prop-num">' + moeda(s.mensalTotal) + '</td><td class="prop-num">' + moeda(s.mensalParcial) + '</td></tr>' +
+      (s.desconto75 ? '<tr class="prop-primeira-linha"><td colspan="3">1ª mensalidade com 75% OFF (empresarial SP/RJ)</td><td class="prop-num">' + moeda(s.primeiraTotal) + '</td><td class="prop-num">' + moeda(s.primeiraParcial) + '</td></tr>' : '') +
+      '</tfoot></table>' +
+      '<p class="prop-nota"><strong>Coparticipação total:</strong> paga em consultas, exames e urgência. <strong>Parcial:</strong> só em terapias especiais.</p>' +
+      '<p class="prop-nota">' + esc(carenciasPadrao(s)) + '</p>' +
+      '<footer class="prop-rodape"><span>Tabela ref. ' + esc(referencia || '') + ' · valores sujeitos a confirmação no fechamento · fidelidade de 12 meses</span>' +
+      '<strong>Leonardo Aguiar · Hapvida NotreDame · (11) 93415-2666</strong></footer></article>' +
+      '<div class="calc-acoes prop-acoes"><button class="btn calc-btn-proposta" onclick="crmCalcImprimir()"><i class="bi bi-printer-fill me-2"></i>Imprimir / salvar PDF</button>' +
+      '<button class="btn calc-btn-whats" onclick="crmCalcCopiar()"><i class="bi bi-whatsapp me-2"></i>Copiar p/ WhatsApp</button></div>';
+  }
   function dataStr(v) { return String(v || '').slice(0, 10); }
   function valorNum(c) {
     var bv = c && (c.boletoValor != null && c.boletoValor !== '' ? c.boletoValor : c.portalBoletoValor);
@@ -121,7 +162,11 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>\"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' }[c]; }); }
 
   // ---------- UI calculadora ----------
-  var precosCache = null, ultimaSimulacao = null;
+  var precosCache = null, ultimaSimulacao = null, ultimoCliente = {}, ultimaReferencia = '';
+  function dadosCliente() {
+    var v = function (id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; };
+    return { nome: v('calcClienteNome'), cidade: v('calcClienteCidade'), telefone: v('calcClienteTelefone') };
+  }
   function carregarPrecos() {
     if (precosCache) return Promise.resolve(precosCache);
     return Promise.all([
@@ -170,7 +215,7 @@
       });
       var el = document.getElementById('calcResultado');
       if (s.erro) { el.innerHTML = '<div class="calc-erro"><i class="bi bi-exclamation-triangle-fill"></i><span>' + esc(s.erro) + '</span></div>'; ultimaSimulacao = null; return; }
-      ultimaSimulacao = s;
+      ultimaSimulacao = s; ultimoCliente = dadosCliente(); ultimaReferencia = t.referenceDate || '';
       el.innerHTML =
         '<div class="calc-resumo"><span class="calc-resumo-plano">' + esc(rotuloPlano(s.plano)) + '</span>' +
         '<span class="calc-chip">' + esc(s.modalidade.toUpperCase()) + ' · ' + esc(s.regiao.toUpperCase()) + '</span>' +
@@ -191,23 +236,38 @@
         s.linhas.map(function (l) {
           return '<div class="calc-pessoa"><span class="calc-pessoa-idade">' + l.idade + ' anos</span><span class="calc-pessoa-faixa">faixa ' + l.faixa + '</span><span class="calc-pessoa-valor">total <strong>' + moeda(l.total) + '</strong></span><span class="calc-pessoa-valor">parcial <strong>' + moeda(l.parcial) + '</strong></span></div>';
         }).join('') + '</div>' +
-        '<div class="calc-acoes"><button class="btn calc-btn-whats" onclick="crmCalcCopiar()"><i class="bi bi-whatsapp me-2"></i>Copiar p/ WhatsApp</button>' +
+        '<div class="calc-acoes"><button class="btn calc-btn-proposta" onclick="crmCalcProposta()"><i class="bi bi-file-earmark-text-fill me-2"></i>Gerar proposta/print</button>' +
+        '<button class="btn calc-btn-whats" onclick="crmCalcCopiar()"><i class="bi bi-whatsapp me-2"></i>Copiar p/ WhatsApp</button>' +
         '<div class="calc-salvar"><select id="calcSalvarCliente" class="form-select" aria-label="Salvar na ficha de"><option value="">Salvar na ficha de...</option>' +
         (global.clients || []).map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.nomeTitular || c.nome || c.id) + '</option>'; }).join('') + '</select>' +
         '<button class="btn calc-btn-salvar" onclick="crmCalcSalvar()"><i class="bi bi-folder-check me-2"></i>Salvar simulação</button></div></div>';
     });
   }
+  global.crmCalcProposta = function () {
+    if (!ultimaSimulacao) return;
+    ultimoCliente = dadosCliente();
+    var area = document.getElementById('calcPropostaArea');
+    if (!area) return;
+    area.innerHTML = htmlProposta(ultimaSimulacao, ultimoCliente, rotuloPlano(ultimaSimulacao.plano), ultimaReferencia,
+      new Date().toLocaleDateString('pt-BR'));
+    area.hidden = false;
+    area.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  global.crmCalcImprimir = function () { global.print(); };
   global.crmCalcCopiar = function () {
     if (!ultimaSimulacao) return;
-    var texto = textoSimulacao(ultimaSimulacao, rotuloPlano(ultimaSimulacao.plano));
+    ultimoCliente = dadosCliente();
+    var texto = textoProposta(ultimaSimulacao, ultimoCliente, rotuloPlano(ultimaSimulacao.plano), ultimaReferencia);
     if (navigator.clipboard) navigator.clipboard.writeText(texto).then(function () { if (global.showToast) global.showToast('Simulação copiada.', 'success'); });
   };
   global.crmCalcSalvar = function () {
     var sel = document.getElementById('calcSalvarCliente');
     if (!ultimaSimulacao || !sel || !sel.value) { if (global.showToast) global.showToast('Escolha a ficha para salvar.', 'warning'); return; }
     var cliente = (global.clients || []).find(function (c) { return c.id === sel.value; });
+    ultimoCliente = dadosCliente();
     var simulacoes = ((cliente && cliente.simulacoes) || []).concat([{
-      data: new Date().toISOString(), texto: textoSimulacao(ultimaSimulacao, rotuloPlano(ultimaSimulacao.plano)),
+      data: new Date().toISOString(), cliente: ultimoCliente,
+      texto: textoProposta(ultimaSimulacao, ultimoCliente, rotuloPlano(ultimaSimulacao.plano), ultimaReferencia),
       mensalTotal: ultimaSimulacao.mensalTotal, mensalParcial: ultimaSimulacao.mensalParcial
     }]);
     global.db.collection('clients').doc(sel.value).update({ simulacoes: simulacoes }).then(function () {
@@ -245,7 +305,8 @@
 
   global.crmCalcCalDocs = {
     faixaEtaria: faixaEtaria, chavePreco: chavePreco, planosDisponiveis: planosDisponiveis,
-    simular: simular, textoSimulacao: textoSimulacao, eventosBoletos: eventosBoletos,
+    simular: simular, textoSimulacao: textoSimulacao, textoProposta: textoProposta,
+    htmlProposta: htmlProposta, carenciasPadrao: carenciasPadrao, eventosBoletos: eventosBoletos,
     checklistDocs: checklistDocs, TIPOS_DOC: TIPOS_DOC
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = global.crmCalcCalDocs;
