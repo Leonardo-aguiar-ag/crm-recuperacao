@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v57-20261215-propostas-notreone';
+const CACHE_NAME = 'crm-recupera-v58-20261215-propostas-cache';
 // Nunca cachear index.html/navegação: HTML velho prende login/App Check velhos.
 const URLS_TO_CACHE = [
   './logo.png',

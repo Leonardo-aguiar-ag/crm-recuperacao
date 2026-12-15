@@ -160,7 +160,7 @@ function createPropostasHandler({
 
       if (req.method === 'GET' && action === 'list') {
         const dono = await requireDono(req);
-        const rows = await store.listar(100, dono.uid);
+        const rows = await store.listar(100, dono.uid, { force: url.searchParams.get('force') === '1' });
         const propostas = rows.map(r => resumoPublico(r.id, r.data, req, agora()));
         return sendJson(res, 200, {
           ok: true, propostas,

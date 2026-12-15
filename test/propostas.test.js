@@ -516,3 +516,33 @@ test('hibrido: link legado do Blob migra p/ Firestore mesmo token', async () => 
   assert.equal((await quebrado.listar(100, 'dono-1')).length, 1);
   assert.ok((await quebrado.obter(token)).html.includes('legada'));
 });
+
+test('lista: cache 5min sem reler, force rele, cota serve ultima lista', async () => {
+  const db = fakeFirestore();
+  let queries = 0; let estourar = false;
+  const queryOriginal = db.query.bind(db);
+  db.query = async (...a) => { queries++; if (estourar) { const e = new Error('quota 429'); e.status = 429; throw e; } return queryOriginal(...a); };
+  const store = createFirestorePropostasStore(db);
+  await store.criar('H'.repeat(32), {
+    html: '<article class="prop-folha">cache</article>',
+    resumo: { clienteNome: 'Cache', plano: 'Smart Up', mensalTotal: 100, mensalParcial: 130, validadeDias: 7, expiraEm: '2026-12-22T16:00:00.000Z', statusComercial: 'enviada' },
+    criadoEm: '2026-12-15T16:00:00.000Z', userId: 'dono-cache',
+  });
+  assert.equal((await store.listar(100, 'dono-cache')).length, 1);
+  assert.equal(queries, 1);
+  // auto-refresh de 30s: servido do cache de 5 min, sem leitura nova
+  assert.equal((await store.listar(100, 'dono-cache')).length, 1);
+  assert.equal(queries, 1);
+  // botao Atualizar (force=1) relê
+  assert.equal((await store.listar(100, 'dono-cache', { force: true })).length, 1);
+  assert.equal(queries, 2);
+  // cota estourada: nao zera, serve a ultima lista boa
+  estourar = true;
+  assert.equal((await store.listar(100, 'dono-cache', { force: true })).length, 1);
+  const calc = fs.readFileSync(new URL('../modules/crm-calc-cal-docs.js', import.meta.url), 'utf8');
+  for (const trecho of ['crmPropostasUltimaLista', 'lerUltimaListaPropostas', 'salvarUltimaListaPropostas', 'Tentar de novo', 'force=1', 'última lista carregada']) {
+    assert.ok(calc.includes(trecho), trecho);
+  }
+  const storeSrc = fs.readFileSync(new URL('../lib/propostas-store.js', import.meta.url), 'utf8');
+  assert.ok(storeSrc.includes('CACHE_LISTA_MS = 5 * 60 * 1000'));
+});

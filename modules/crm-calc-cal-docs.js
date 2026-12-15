@@ -2054,6 +2054,9 @@
   // ---------- Link publico da proposta + controle de acesso ----------
   var propostaLinkCache = { assinatura: '', dados: null, promessa: null };
   var propostasListaCache = { em: 0, dados: null };
+  var PROP_ULTIMA_LISTA_KEY='crmPropostasUltimaLista';
+  function salvarUltimaListaPropostas(d){try{if(typeof localStorage!=='undefined'&&d&&Array.isArray(d.propostas))localStorage.setItem(PROP_ULTIMA_LISTA_KEY,JSON.stringify({em:Date.now(),dados:d}));}catch(e){}}
+  function lerUltimaListaPropostas(){try{if(typeof localStorage==='undefined')return null;var bruto=localStorage.getItem(PROP_ULTIMA_LISTA_KEY);if(!bruto)return null;var salvo=JSON.parse(bruto);return salvo&&salvo.dados&&Array.isArray(salvo.dados.propostas)?salvo:null;}catch(e){return null;}}
   function toastCalc(msg, tipo) { if (global.showToast) global.showToast(msg, tipo || 'info'); }
   function assinaturaProposta(cliente) {
     return JSON.stringify([ultimaSimulacao, ultimaComparacao, validadeDiasUI(), cliente, ultimaReferencia]);
@@ -2249,6 +2252,7 @@
     propostasListaCache={em:Date.now(),dados:{propostas:propEstado.lista,total:propEstado.lista.length,
       acessaram:propEstado.lista.filter(function(p){return p.acessou;}).length,
       naoAcessaram:propEstado.lista.filter(function(p){return !p.acessou;}).length}};
+    salvarUltimaListaPropostas(propostasListaCache.dados);
   }
   global.crmPropStatus=function(id,status){
     apiPropostas('PATCH',{id:id,patch:{statusComercial:status}}).then(function(d){
@@ -2469,21 +2473,21 @@
       (lista.length?'':'<p class="text-muted">Nenhuma proposta com link ainda. Na Calculadora, simule e toque em “Enviar link no WhatsApp do cliente”.</p>');
     renderPropResultados();
   }
-  function renderPropostasDados(d){
+  function renderPropostasDados(d,em){
     propEstado.lista=d.propostas||[];
-    propEstado.atualizadoEm=new Date();
+    propEstado.atualizadoEm=em?new Date(em):new Date();
     var ids={};propEstado.lista.forEach(function(p){ids[p.id]=true;});
     Object.keys(propEstado.selecionadas).forEach(function(id){if(!ids[id])delete propEstado.selecionadas[id];});
     renderPropTela();
   }
-  function buscarPropostas(){
+  function buscarPropostas(forcar){
     var user=global.currentUser;
     if(!user||!user.getIdToken)return Promise.reject(new Error('Entre novamente para ver as propostas.'));
     return user.getIdToken().then(function(token){
-      return fetch('/api/propostas?action=list',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+      return fetch('/api/propostas?action=list'+(forcar?'&force=1':''),{headers:{Authorization:'Bearer '+token},cache:'no-store'});
     }).then(function(r){return r.json().then(function(d){
       if(!r.ok)throw new Error(d.message||'Não consegui carregar as propostas.');
-      propostasListaCache={em:Date.now(),dados:d};return d;
+      propostasListaCache={em:Date.now(),dados:d};salvarUltimaListaPropostas(d);return d;
     });});
   }
   function atualizarPropostasAutomatico(){
@@ -2506,14 +2510,23 @@
   global.renderPropostasCRM = function (forcar) {
     var el = document.getElementById('propostasConteudo');
     if (!el) return;
-    // Sem cache de lista: acesso/aceite do cliente tem que aparecer ao abrir a aba.
-    void forcar;
     iniciarAutoAtualizacaoPropostas();
-    if(!propEstado.lista.length)el.innerHTML = '<p class="text-muted">Carregando propostas…</p>';
+    // Abre com a ultima lista boa guardada no aparelho enquanto busca;
+    // cota estourada nao pode deixar a aba vazia.
+    if(!propEstado.lista.length){
+      var ultima=lerUltimaListaPropostas();
+      if(ultima){propostasListaCache={em:ultima.em||0,dados:ultima.dados};renderPropostasDados(ultima.dados,ultima.em);}
+      else el.innerHTML = '<p class="text-muted">Carregando propostas…</p>';
+    }
     propEstado.carregando=true;
-    buscarPropostas().then(function(d){renderPropostasDados(d);}).catch(function (e) {
-      if (propostasListaCache.dados) { renderPropostasDados(propostasListaCache.dados); toastCalc(e.message, 'warning'); }
-      else el.innerHTML = '<div class="alert alert-warning">' + esc(e.message) + '</div>';
+    buscarPropostas(!!forcar).then(function(d){renderPropostasDados(d);}).catch(function (e) {
+      var ultima=lerUltimaListaPropostas();
+      var dados=propostasListaCache.dados||(ultima&&ultima.dados);
+      if (dados) { renderPropostasDados(dados,propostasListaCache.em||(ultima&&ultima.em)); toastCalc(e.message+' Mostrando a última lista carregada.', 'warning'); }
+      else {
+        propEstado.lista=[];renderPropTela();
+        el.insertAdjacentHTML('afterbegin','<div class="alert alert-warning">'+esc(e.message)+' <button class="btn btn-sm btn-outline-dark ms-2" onclick="renderPropostasCRM(true)">Tentar de novo</button></div>');
+      }
     }).then(function(){propEstado.carregando=false;});
   };
 
