@@ -536,3 +536,25 @@ test('mapa comercializacao PDF: cidade -> filial -> tabela, sem presumir', () =>
   assert.match(M.alertaCidadeCliente('Mauá/SP', null, sSP), /tabela São Bernardo do Campo\/SP.*praça São Paulo\/SP/);
   assert.match(index, /cotCidadeMapa/);
 });
+
+
+test('autocomplete cidade NotreOne: digitar filtra, selecionar aplica filial/tabela', () => {
+  const maua = M.buscarCidadesComercializacao('maua');
+  assert.equal(maua[0].rotulo, 'Mauá/SP'); assert.equal(maua[0].praca, 'sbc');
+  assert.match(maua[0].tabela, /São Bernardo/);
+  assert.equal(M.buscarCidadesComercializacao('guarul')[0].rotulo, 'Guarulhos/SP');
+  assert.equal(M.buscarCidadesComercializacao('forta')[0].praca, 'fortaleza');
+  assert.equal(M.buscarCidadesComercializacao('aparecida')[0].praca, 'goiania');
+  const anapolis = M.buscarCidadesComercializacao('anapolis');
+  assert.equal(anapolis[0].rotulo, 'Anápolis/GO'); assert.equal(anapolis[0].praca, null);
+  // Homonimas aparecem com UF/filial para escolher, sem presumir.
+  const vera = M.buscarCidadesComercializacao('vera cruz');
+  assert.ok(vera.some(c => c.rotulo === 'Vera Cruz/BA'));
+  assert.ok(vera.some(c => c.rotulo === 'Vera Cruz/SP'));
+  assert.equal(M.buscarCidadesComercializacao('m').length, 0);
+  assert.equal(M.buscarCidadesComercializacao('cidade inventada').length, 0);
+  assert.match(index, /id="cotCidadeBusca"[^>]*oninput="crmCotClienteSync\(this\);crmCotCidadeBusca\(this\)"/);
+  assert.match(index, /id="calcClienteCidade"[^>]*crmCotCidadeBusca/);
+  assert.match(index, /id="calcClienteCidade2"[^>]*crmCotCidadeBusca/);
+  assert.match(index, /escolha a cidade na lista/);
+});

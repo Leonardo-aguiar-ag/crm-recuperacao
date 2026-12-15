@@ -448,6 +448,35 @@
         ' — não cotar pela tabela de outra praça; confirmar valores, planos e rede no NotreOne antes de propor.';
     return a;
   }
+
+  // Autocomplete de cidade igual ao NotreOne: digitar filtra as cidades da
+  // area de comercializacao (sem acento), selecionar aplica filial/tabela.
+  function buscarCidadesComercializacao(termo, limite) {
+    var t = normTexto(termo).replace(/\s*[\/\-]\s*[a-z]{2}$/, '').trim();
+    if (t.length < 2) return [];
+    var max = Math.max(1, Math.min(30, Number(limite) || 12));
+    var vistos = {}, achados = [];
+    FILIAIS_COMERCIALIZACAO.forEach(function (f) {
+      f[3].split('|').forEach(function (cidade) {
+        var chave = normTexto(cidade) + '/' + f[2] + '/' + f[0];
+        if (vistos[chave]) return; vistos[chave] = true;
+        var n = normTexto(cidade), score = -1;
+        if (n === t) score = 0;
+        else if (n.indexOf(t) === 0) score = 1;
+        else if (n.split(/\s+/).some(function (w) { return w.indexOf(t) === 0; })) score = 2;
+        else if (n.indexOf(t) !== -1) score = 3;
+        if (score < 0) return;
+        achados.push({ cidade: cidade, uf: f[2], filial: f[0], praca: f[1],
+          tabela: f[1] ? rotuloPraca(f[1]) : null, nota: f[4] || '',
+          rotulo: cidade + '/' + f[2], _score: score });
+      });
+    });
+    achados.sort(function (a, b) {
+      return a._score - b._score || (b.praca ? 1 : 0) - (a.praca ? 1 : 0) ||
+        a.cidade.localeCompare(b.cidade, 'pt-BR') || a.uf.localeCompare(b.uf);
+    });
+    return achados.slice(0, max).map(function (a) { delete a._score; return a; });
+  }
   var AREAS_COMERCIALIZACAO = {};
   FILIAIS_COMERCIALIZACAO.forEach(function (f) {
     if (f[1]) AREAS_COMERCIALIZACAO[f[1]] = (AREAS_COMERCIALIZACAO[f[1]] || []).concat(f[3].split('|'));
@@ -884,7 +913,7 @@
     if (!el || !el.id) return;
     var outro = document.getElementById(el.id.endsWith('2') ? el.id.slice(0, -1) : el.id + '2');
     if (outro && outro.value !== el.value) outro.value = el.value;
-    if (/calcClienteCidade/.test(el.id)) aplicarMapaCidade(el.value);
+    if (/calcClienteCidade/.test(el.id)) { var busca = document.getElementById('cotCidadeBusca'); if (busca && busca.value !== el.value) busca.value = el.value; aplicarMapaCidade(el.value); }
   };
   // Cidade do cliente -> filial (PDF) -> tabela da praca, automatico.
   // Filial sem tabela no cotador: so alerta, nao troca nem presume preco.
@@ -901,6 +930,84 @@
     }
     return mapa;
   }
+
+  // Dropdown de cidades (NotreOne): aparece ao digitar, clique/teclado seleciona.
+  function fecharListaCidades(el) {
+    var lista = el && el.parentNode && el.parentNode.querySelector('.cot-cidade-lista');
+    if (lista) lista.hidden = true;
+    if (el) { el.setAttribute('aria-expanded', 'false'); el._cidadeAtiva = -1; }
+  }
+  function selecionarCidadeCotador(el, item) {
+    if (!el || !item) return;
+    el.value = item.rotulo;
+    ['calcClienteCidade', 'calcClienteCidade2', 'cotCidadeBusca'].forEach(function (id) {
+      var campo = document.getElementById(id);
+      if (campo) campo.value = item.rotulo;
+    });
+    fecharListaCidades(el);
+    aplicarMapaCidade(item.rotulo);
+  }
+  global.crmCotCidadeBusca = function (el) {
+    if (!el || !el.parentNode) return;
+    el.parentNode.classList.add('cot-cidade-wrap');
+    var lista = el.parentNode.querySelector('.cot-cidade-lista');
+    if (!lista) {
+      lista = document.createElement('div');
+      lista.className = 'cot-cidade-lista'; lista.setAttribute('role', 'listbox');
+      el.parentNode.appendChild(lista);
+    }
+    var itens = buscarCidadesComercializacao(el.value, 12);
+    el._cidades = itens; el._cidadeAtiva = itens.length ? 0 : -1;
+    if (!itens.length) {
+      lista.innerHTML = String(el.value || '').trim().length >= 2
+        ? '<div class="cot-cidade-vazia">Nenhuma cidade da área de comercialização com esse nome — confira a grafia ou a elegibilidade no NotreOne.</div>' : '';
+      lista.hidden = !lista.innerHTML;
+      el.setAttribute('aria-expanded', lista.hidden ? 'false' : 'true');
+      return;
+    }
+    lista.innerHTML = itens.map(function (item, i) {
+      return '<button type="button" role="option" class="cot-cidade-opcao' + (i === 0 ? ' ativa' : '') +
+        '" data-i="' + i + '"><strong>' + esc(item.rotulo) + '</strong><small>Filial ' + esc(item.filial) +
+        (item.tabela ? ' · tabela ' + esc(item.tabela) : ' · sem tabela no cotador — confirmar no NotreOne') +
+        (item.nota ? ' · ' + esc(item.nota) : '') + '</small></button>';
+    }).join('');
+    lista.hidden = false;
+    el.setAttribute('aria-expanded', 'true');
+    Array.prototype.forEach.call(lista.querySelectorAll('.cot-cidade-opcao'), function (botao) {
+      botao.addEventListener('mousedown', function (ev) {
+        ev.preventDefault();
+        selecionarCidadeCotador(el, itens[Number(botao.getAttribute('data-i'))]);
+      });
+    });
+  };
+  global.crmCotCidadeTecla = function (ev, el) {
+    if (!el) return;
+    var lista = el.parentNode && el.parentNode.querySelector('.cot-cidade-lista');
+    var itens = el._cidades || [];
+    if (ev.key === 'Escape') { fecharListaCidades(el); return; }
+    if (!lista || lista.hidden || !itens.length) return;
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      el._cidadeAtiva = (el._cidadeAtiva + (ev.key === 'ArrowDown' ? 1 : -1) + itens.length) % itens.length;
+      Array.prototype.forEach.call(lista.querySelectorAll('.cot-cidade-opcao'), function (b, i) {
+        b.classList.toggle('ativa', i === el._cidadeAtiva);
+        if (i === el._cidadeAtiva) b.scrollIntoView({ block: 'nearest' });
+      });
+    } else if (ev.key === 'Enter' && el._cidadeAtiva >= 0) {
+      ev.preventDefault();
+      selecionarCidadeCotador(el, itens[el._cidadeAtiva]);
+    }
+  };
+  global.crmCotCidadeBlur = function (el) {
+    setTimeout(function () {
+      fecharListaCidades(el);
+      var itens = buscarCidadesComercializacao(el.value, 30).filter(function (i) {
+        return normTexto(i.rotulo) === normTexto(el.value) || normTexto(i.cidade) === normTexto(el.value);
+      });
+      if (itens.length === 1) selecionarCidadeCotador(el, itens[0]);
+      else if (String(el.value || '').trim()) aplicarMapaCidade(el.value);
+    }, 150);
+  };
   function preencherCliente(cliente) {
     cliente = cliente || {};
     var valores = { Nome: cliente.nome, Telefone: cliente.telefone, Cidade: cliente.cidade, Empresa: cliente.empresa, Cnpj: cliente.cnpj };
@@ -2160,7 +2267,7 @@
     operadoraDoPlano: operadoraDoPlano, operadoraDisponivelNaPraca: operadoraDisponivelNaPraca, PRACAS_NOTREDAME: PRACAS_NOTREDAME, PLANOS_NOTREDAME: PLANOS_NOTREDAME, rotuloPlano: rotuloPlano, rotuloAcomodacao: rotuloAcomodacao, aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
     PROP_AUTO_REFRESH_MS: PROP_AUTO_REFRESH_MS, deveAutoAtualizarPropostas: deveAutoAtualizarPropostas,
     avisoValidadeTabela: avisoValidadeTabela, alertaCidadeCliente: alertaCidadeCliente, AREAS_COMERCIALIZACAO: AREAS_COMERCIALIZACAO,
-    FILIAIS_COMERCIALIZACAO: FILIAIS_COMERCIALIZACAO, mapearCidadeComercializacao: mapearCidadeComercializacao, buscarHospital: buscarHospital,
+    FILIAIS_COMERCIALIZACAO: FILIAIS_COMERCIALIZACAO, mapearCidadeComercializacao: mapearCidadeComercializacao, buscarCidadesComercializacao: buscarCidadesComercializacao, buscarHospital: buscarHospital,
     exemploUsoCopart: exemploUsoCopart, reajusteProximaFaixa: reajusteProximaFaixa, vigenciaVencimento: vigenciaVencimento,
     textosObjecoes: textosObjecoes, odontoInfo: odontoInfo
   };
