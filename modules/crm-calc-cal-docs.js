@@ -231,7 +231,7 @@
         '<div class="prop-topo-dir"><strong>Proposta Comercial</strong><small>' + resumoCab + '</small></div></header>' +
         conteudo +
         '<footer class="prop-rodape"><span>Hapvida · ANS nº 359017</span>' +
-        '<span>Consultor: Leonardo Aguiar Nogueira Moreira · (11) 93415-2666 · Página ' + num + ' de ' + totalPaginas + '</span></footer></section>';
+        '<span>Consultor: Leonardo Aguiar Nogueira Moreira · Corretora: Amels · (11) 93415-2666 · Página ' + num + ' de ' + totalPaginas + '</span></footer></section>';
     }
     function tabela(cabecalho, linhasHtml, classe) {
       return '<div class="prop-tabela-wrap"><table class="prop-tabela ' + (classe || '') + '"><thead><tr>' +
@@ -250,7 +250,7 @@
       '<p class="prop-capa-cliente">' + esc(cliente.nome || (empresarial ? 'Empresa' : 'Cliente')) + '</p>' +
       '<div class="prop-chips">' + chips.map(function (c) { return '<span class="prop-chip">' + esc(c) + '</span>'; }).join('') + '</div>' +
       '<div class="prop-capa-cards">' +
-      '<div><strong>Leonardo Aguiar Nogueira Moreira</strong><span>Consultor responsável · (11) 93415-2666</span></div>' +
+      '<div><strong>Leonardo Aguiar Nogueira Moreira</strong><span>Consultor responsável · Corretora: Amels · (11) 93415-2666</span></div>' +
       '<div><strong>' + esc(data || '') + '</strong><span>Data da proposta</span></div>' +
       '<div><strong>Confirmados na contratação</strong><span>Valores</span></div>' +
       '<div><strong>Total e parcial</strong><span>Modalidades cotadas</span></div></div></section>';
@@ -279,7 +279,7 @@
       ['Modalidade', modalidadeRotulo],
       ['Tabela', porte + ' · ' + s.regiao.toUpperCase()],
       ['Total de vidas', String(s.vidas)],
-      ['Consultor', 'Leonardo Aguiar Nogueira Moreira · (11) 93415-2666']
+      ['Consultor', 'Leonardo Aguiar Nogueira Moreira · Corretora: Amels · (11) 93415-2666']
     ];
     if (cliente.telefone) dados.splice(2, 0, ['Telefone', cliente.telefone]);
     var p2 = pagina(2,
