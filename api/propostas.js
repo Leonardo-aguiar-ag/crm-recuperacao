@@ -214,7 +214,8 @@ function createPropostasHandler({
       console.error('propostas_falhou', error && error.message);
       const status = error.statusCode || 500;
       const message = error.statusCode ? error.message : 'Não consegui processar a proposta agora. Tente de novo em instantes.';
-      return sendJson(res, status, { ok: false, error: 'propostas_falhou', message });
+      const diag = /token|unauthor|forbidden|403|401/i.test(String(error&&error.message)) ? 'blob_auth' : /not.?found|404/i.test(String(error&&error.message)) ? 'blob_not_found' : 'interno';
+      return sendJson(res, status, { ok: false, error: 'propostas_falhou', diag, message });
     }
   };
 }
