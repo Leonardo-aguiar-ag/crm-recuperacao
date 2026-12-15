@@ -433,3 +433,28 @@ test('melhorias cotador: familia, validade, cidade, hospital, exemplo, reajuste,
   assert.match(src, /crmCotCompararOperadoras/); assert.match(src, /crmPropLigarCadastro/);
   assert.match(src, /cotacoesHistorico/);
 });
+
+test('coparticipacao grupos Ouro/Diamante/Smart300 conforme tabela', () => {
+  const tetos = (plano) => Array.from(M.coparticipacaoPlano({ plano, modalidade: 'pj', acomodacao: 'enfermaria' }).tetos);
+  assert.deepEqual(tetos('nd-ouro'), [30, 90, 25, 110, 79, 42, 220]);
+  assert.deepEqual(tetos('nd-diamante'), [55, 165, 35, 130, 129, 66, 400]);
+  assert.deepEqual(tetos('nd-ouro-max'), [55, 165, 35, 130, 129, 66, 400]);
+  assert.deepEqual(tetos('nd-diamante-max'), [166, 355, 84, 150, 129, 66, 570]);
+  assert.deepEqual(tetos('nd-prata'), [30, 90, 25, 110, 79, 42, 220]);
+  assert.equal(M.coparticipacaoPlano({ plano: 'smart-300', modalidade: 'pj', acomodacao: 'enfermaria' }).grupo, 'maior');
+  assert.equal(M.coparticipacaoPlano({ plano: 'smart-300-rj', modalidade: 'pj', acomodacao: 'enfermaria' }).grupo, 'menor');
+});
+
+test('carencias PME30 zero, trava dezembro e NotreDame sem isencao presumida', () => {
+  const pme30 = { plano: 'smart-up', modalidade: 'pj', vidas: 30, acomodacao: 'enfermaria' };
+  assert.match(M.carenciasPadrao(pme30), /carência zero/);
+  assert.ok(M.carenciasGrupos(pme30).every((g) => /Sem carência/.test(g[3])));
+  const pf = { plano: 'smart-up', modalidade: 'pf', vidas: 1, acomodacao: 'enfermaria' };
+  assert.equal(M.isencaoDezembro(pf, new Date(2026, 11, 15)), true);
+  assert.equal(M.isencaoDezembro(pf, new Date(2027, 0, 5)), false);
+  assert.match(M.carenciasPadrao(pf, new Date(2027, 0, 5)), /90 dias/);
+  const nd = { plano: 'nd-ouro', modalidade: 'pj', vidas: 2, acomodacao: 'enfermaria' };
+  assert.equal(M.isencaoDezembro(nd, new Date(2026, 11, 15)), false);
+  assert.match(M.carenciasPadrao(nd, new Date(2026, 11, 15)), /a confirmar/);
+  assert.doesNotMatch(M.carenciasPadrao(nd, new Date(2026, 11, 15)), /Super Simples/);
+});

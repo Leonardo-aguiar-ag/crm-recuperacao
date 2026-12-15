@@ -142,29 +142,41 @@
     if (s.desconto75) t += '\n1ª mensalidade com 75% OFF: total ' + moeda(s.primeiraTotal) + ' | parcial ' + moeda(s.primeiraParcial);
     return t;
   }
-  function isencaoDezembro(s) {
-    // Dezembro/2026: Individual/Familiar e Super Simples 1 a 29 vidas sem
-    // carencia em consultas e exames simples (propostas ate 31/12/2026).
+  function isencaoDezembro(s, hoje) {
+    // Dezembro/2026 (Hapvida): Individual/Familiar e Super Simples 1 a 29
+    // vidas sem carencia em consultas/exames simples, propostas ate
+    // 31/12/2026. NotreDame nao presume a isencao (confirmar no fechamento).
+    if (operadoraDoPlano(s.plano) === 'notredame') return false;
+    var d = hoje ? new Date(hoje) : new Date();
+    if (d > new Date(2026, 11, 31, 23, 59, 59)) return false;
     return s.modalidade === 'pf' || s.vidas <= 29;
   }
-  function carenciasPadrao(s) {
-    var simples = isencaoDezembro(s)
+  function carenciaZeroPME(s) { return s.modalidade !== 'pf' && s.vidas >= 30; }
+  function carenciasPadrao(s, hoje) {
+    if (carenciaZeroPME(s)) return 'Carências empresarial 30+ vidas: carência zero (tabela PME 30+).';
+    var simples = isencaoDezembro(s, hoje)
       ? 'consultas e exames simples sem carência em dezembro (24h, propostas até 31/12/2026)'
-      : 'consultas e exames simples 60 dias';
+      : 'consultas e exames simples ' + (s.modalidade === 'pf' ? '90' : '60') + ' dias';
+    var ressalvaND = operadoraDoPlano(s.plano) === 'notredame'
+      ? ' Isenção de dezembro a confirmar no fechamento (não presumida para NotreDame).' : '';
     if (s.modalidade === 'pf') return 'Carências PF: urgência/emergência 24h · ' + simples + ' · internação/cirurgia 180 dias · parto 300 dias.';
-    return 'Carências empresarial ' + (s.vidas >= 2 ? '2+ vidas' : '1 vida') + ': urgência/emergência 24h · ' + simples + ' · internação/cirurgia 180 dias · parto 300 dias.';
+    return 'Carências empresarial ' + (s.vidas >= 2 ? '2+ vidas' : '1 vida') + ': urgência/emergência 24h · ' + simples + ' · internação/cirurgia 180 dias · parto 300 dias.' + ressalvaND;
   }
-  var PLANOS_COPART_MENOR = ['nosso-medico','smart-up','smart-up-ambulatorial','smart-rio','smart-rio-ambulatorial','smart-up-50mais','smart-rio-50mais','smart-200-rio','smart-300-rj','smart-300'];
-  var PLANOS_COPART_MAIOR = ['smart-flex','smart-prime','smart-500-rj','smart-prime-rj','smart-500'];
+  var PLANOS_COPART_MENOR = ['nosso-medico','smart-up','smart-up-ambulatorial','smart-rio','smart-rio-ambulatorial','smart-up-50mais','smart-rio-50mais','smart-200-rio','smart-300-rj'];
+  var PLANOS_COPART_MAIOR = ['smart-flex','smart-prime','smart-500-rj','smart-prime-rj','smart-500','smart-300']; // Smart 300 interior = grupo maior; Smart 300 RJ = menor
   function coparticipacaoPlano(s) {
     if (operadoraDoPlano(s.plano) === 'notredame') {
       // Tabelas Linha Metais/Tradicional dez/2026: grupo por plano.
-      var premium = /ouro|diamante|premium|infinity/.test(s.plano);
-      var tetosND = premium ? ['R$ 55,00','R$ 165,00','R$ 35,00','R$ 130,00','R$ 129,00','R$ 66,00','Valor fixo R$ 400,00']
+      // Grupos tabela Metais/Tradicional: base Advance/Prata/Prata Max/Ouro;
+      // premium Ouro Max/Diamante/Premium 900; maximo Diamante Max/Infinity.
+      var grupoND = /diamante-max|infinity/.test(s.plano) ? 'maximo'
+        : /ouro-max|diamante|premium/.test(s.plano) ? 'premium' : 'base';
+      var premium = grupoND !== 'base';
+      var tetosND = grupoND === 'maximo' ? ['R$ 166,00','R$ 355,00','R$ 84,00','R$ 150,00','R$ 129,00','R$ 66,00','Valor fixo R$ 570,00']
+        : grupoND === 'premium' ? ['R$ 55,00','R$ 165,00','R$ 35,00','R$ 130,00','R$ 129,00','R$ 66,00','Valor fixo R$ 400,00']
         : ['R$ 30,00','R$ 90,00','R$ 25,00','R$ 110,00','R$ 79,00','R$ 42,00','Valor fixo R$ 220,00'];
-      if (/diamante|infinity/.test(s.plano)) tetosND = ['R$ 166,00','R$ 355,00','R$ 84,00','R$ 150,00','R$ 129,00','R$ 66,00','Valor fixo R$ 570,00'];
       function pctND(t) { return '30% limitado a ' + t; }
-      return { grupo: premium ? 'notredame-premium' : 'notredame', tetos: tetosND.map(function (t) { return Number(String(t).replace(/[^0-9,]/g, '').replace(',', '.')) || 0; }),
+      return { grupo: 'notredame-' + grupoND, tetos: tetosND.map(function (t) { return Number(String(t).replace(/[^0-9,]/g, '').replace(',', '.')) || 0; }),
         total: [['Consultas eletivas', pctND(tetosND[0])],['Consultas de urgência', pctND(tetosND[1])],
           ['Exames simples', pctND(tetosND[2])],['Exames complexos', pctND(tetosND[3])],
           ['Terapias especiais', 'Valor fixo ' + tetosND[4]],['Demais terapias', 'Valor fixo ' + tetosND[5]],
@@ -205,19 +217,22 @@
       ]
     };
   }
-  function carenciasGrupos(s) {
+  function carenciasGrupos(s, hoje) {
     var ambulatorial = /ambulatorial/.test(s.plano) || s.acomodacao === 'ambulatorial';
-    var prazoB = isencaoDezembro(s)
+    var zero = carenciaZeroPME(s);
+    var prazoB = zero ? 'Sem carência (PME 30+ vidas)'
+      : isencaoDezembro(s, hoje)
       ? '24 horas (sem carência em dezembro, propostas até 31/12/2026)'
-      : '60 dias';
+      : (s.modalidade === 'pf' ? '90 dias' : '60 dias');
+    var prazo = function (normal) { return zero ? 'Sem carência (PME 30+ vidas)' : normal; };
     return [
-      ['A', 'Urgência e emergência', 'Acidentes pessoais e complicações gestacionais (ref. CONSU nº 13/98).', '24 horas'],
+      ['A', 'Urgência e emergência', 'Acidentes pessoais e complicações gestacionais (ref. CONSU nº 13/98).', prazo('24 horas')],
       ['B', 'Consultas e exames simples', 'Consultas, exames laboratoriais simples e raio-X simples, conforme rol e regras do plano.', prazoB],
-      ['C', 'Outros exames', 'Exames cardiológicos, oftalmológicos e de otorrino simples, raio-X contrastado, ultrassom e similares.', '180 dias'],
+      ['C', 'Outros exames', 'Exames cardiológicos, oftalmológicos e de otorrino simples, raio-X contrastado, ultrassom e similares.', prazo('180 dias')],
       ['D', ambulatorial ? 'Terapias e exames especiais' : 'Internações, cirurgias, terapias e exames especiais',
-        'Inclui tomografia, ressonância, endoscopia, colonoscopia e medicina nuclear, conforme cobertura do plano.', '180 dias'],
-      ['E', 'Parto a termo', 'Somente planos com obstetrícia.', ambulatorial ? 'Não se aplica' : '300 dias'],
-      ['F', 'Doenças e lesões preexistentes (CPT)', 'Cobertura parcial temporária para alta complexidade, cirurgias e leitos de alta tecnologia.', '730 dias']
+        'Inclui tomografia, ressonância, endoscopia, colonoscopia e medicina nuclear, conforme cobertura do plano.', prazo('180 dias')],
+      ['E', 'Parto a termo', 'Somente planos com obstetrícia.', ambulatorial ? 'Não se aplica' : prazo('300 dias')],
+      ['F', 'Doenças e lesões preexistentes (CPT)', 'Cobertura parcial temporária para alta complexidade, cirurgias e leitos de alta tecnologia.', prazo('730 dias')]
     ];
   }
   function rotuloRede(s) {
@@ -373,8 +388,8 @@
     if (cliente.cidade) t += 'Cidade: ' + cliente.cidade + '\n';
     t += textoSimulacao(s, rotuloPlano) + '\n' + carenciasPadrao(s);
     var cop = coparticipacaoPlano(s);
-    if (cop) t += '\nCoparticipação total: consultas/exames 30% com teto por procedimento; terapias especiais R$ 79,00 e demais terapias R$ 42,00.' +
-      '\nCoparticipação parcial: consultas e exames sem coparticipação; só terapias (R$ 79,00/R$ 42,00).';
+    if (cop) t += '\nCoparticipação total: consultas/exames 30% com teto por procedimento; terapias especiais ' + moeda(cop.tetos[4]) + ' e demais terapias ' + moeda(cop.tetos[5]) + '.' +
+      '\nCoparticipação parcial: consultas e exames sem coparticipação; só terapias (' + moeda(cop.tetos[4]) + '/' + moeda(cop.tetos[5]) + ').';
     var rede = redeDoPlano(extras.rede, s);
     if (rede) t += '\nRede ' + rede.rotulo + ': ' + rede.total + ' unidades em ' + rede.cidades.length + ' cidades (lista completa na proposta em PDF).';
     if (extras.comparacao && extras.comparacao.simulacao) {
@@ -507,7 +522,7 @@
       var cop1 = coparticipacaoPlano(s), cop2 = coparticipacaoPlano(s2);
       var rede1 = redeDoPlano(extras.rede, s), rede2 = redeDoPlano(extras.rede, s2);
       function resumoCop(cop) {
-        return cop ? (cop.grupo === 'maior' ? 'Tetos maiores (30/80/20/100) e internação com coparticipação na total' : 'Tetos menores (20/55/15/55), internação sem coparticipação') : 'Confirmar com o consultor';
+        return cop ? ('Tetos consulta/urgência/exame simples/complexo: ' + cop.tetos.slice(0, 4).map(moeda).join(' / ') + '; terapias ' + moeda(cop.tetos[4]) + '/' + moeda(cop.tetos[5])) : 'Confirmar com o consultor';
       }
       function resumoRede(rede) { return rede ? rede.total + ' unidades em ' + rede.cidades.length + ' cidades' : 'Confirmar na contratação'; }
       pComparacao = pagina(3,
@@ -562,6 +577,7 @@
       (isencaoDezembro(s) ? ' Em dezembro de 2026, consultas e exames simples sem carência (24h) para ' +
         (empresarial ? 'empresarial Super Simples de 1 a 29 vidas' : 'Individual/Familiar') +
         ', em propostas fechadas até 31/12/2026.' : '') +
+      (operadoraTxt === 'NotreDame' && !carenciaZeroPME(s) ? ' Isenção de carência de dezembro a confirmar no fechamento, sem presunção nesta proposta.' : '') +
       ' Redução ou aproveitamento de carências de plano anterior depende de análise da operadora e não é confirmado nesta proposta.']);
     if (extras.odonto !== false) condicoes.push(['Plano odontológico', 'Odonto Premium ' + (empresarial ? '(ANS 495.614/23-1) a R$ 0,00 quando contratado junto com o plano médico, em contrato separado, com taxa de implantação de R$ 25,00.' : '(ANS 495.617/23-6) a R$ 0,00 quando contratado junto com o plano médico.')]);
     if (extras.vigenciaTexto) condicoes.push(['Vigência e vencimento', extras.vigenciaTexto]);
@@ -1942,7 +1958,7 @@
     faixaEtaria: faixaEtaria, chavePreco: chavePreco, planosDisponiveis: planosDisponiveis, ajustarParaOperadora: ajustarParaOperadora,
     ordenarAcomodacoes: ordenarAcomodacoes, avisoAcomodacao: avisoAcomodacao,
     simular: simular, textoSimulacao: textoSimulacao, textoProposta: textoProposta,
-    htmlProposta: htmlProposta, carenciasPadrao: carenciasPadrao, coparticipacaoPlano: coparticipacaoPlano,
+    htmlProposta: htmlProposta, carenciasPadrao: carenciasPadrao, coparticipacaoPlano: coparticipacaoPlano, isencaoDezembro: isencaoDezembro,
     carenciasGrupos: carenciasGrupos, redeDoPlano: redeDoPlano, eventosBoletos: eventosBoletos,
     checklistDocs: checklistDocs, PRACAS: PRACAS, rotuloPraca: rotuloPraca, TIPOS_DOC: TIPOS_DOC, dataHoraBR: dataHoraBR,
     operadoraDoPlano: operadoraDoPlano, PLANOS_NOTREDAME: PLANOS_NOTREDAME, rotuloPlano: rotuloPlano, rotuloAcomodacao: rotuloAcomodacao, aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,

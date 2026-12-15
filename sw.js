@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v41-20261215-notredame-fix';
+const CACHE_NAME = 'crm-recupera-v42-20261215-copart-carencia';
 // Nunca cachear index.html/navegação: HTML velho prende login/App Check velhos.
 const URLS_TO_CACHE = [
   './logo.png',
