@@ -82,7 +82,7 @@ test('index tem calculadora boletos e anexos por tipo sem polling novo', () => {
   assert.match(index, /id="anexoTipo"/);
   assert.match(index, /id="anexoFiltroTipo"/);
   assert.match(index, /crm-calc-cal-docs\.js/);
-  assert.doesNotMatch(src, /setInterval/);
+  assert.equal((src.match(/setInterval/g)||[]).length,1); // só auto-refresh Propostas 30s aba visível
 });
 
 test('calculadora redesenhada: hero, cards, precos em destaque e mobile', () => {
@@ -256,4 +256,16 @@ test('proposta completa 7 paginas estilo NotreOne por plano', () => {
   assert.match(css, /\.prop-capa \.prop-logo-capa\{background:#fff/);
   // placa da logo do tamanho da logo, sem esticar na capa flex
   assert.match(css, /\.prop-logo\{[^}]*width:fit-content[^}]*align-self:flex-start/);
+});
+
+test('propostas recarrega automaticamente 30s so aba visivel sem modal/edicao', () => {
+  assert.equal(M.PROP_AUTO_REFRESH_MS, 30000);
+  const base={visivel:true,abaAtiva:true,modalAberto:false,editando:false,carregando:false};
+  assert.equal(M.deveAutoAtualizarPropostas(base), true);
+  for (const k of ['visivel','abaAtiva']) assert.equal(M.deveAutoAtualizarPropostas({...base,[k]:false}), false);
+  for (const k of ['modalAberto','editando','carregando']) assert.equal(M.deveAutoAtualizarPropostas({...base,[k]:true}), false);
+  assert.match(src, /setInterval\(atualizarPropostasAutomatico,PROP_AUTO_REFRESH_MS\)/);
+  assert.match(src, /Atualizado às/);
+  const publica = readFileSync(new URL('../proposta.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(publica, /location\.reload/);
 });

@@ -734,7 +734,11 @@
     var d = new Date(iso);
     return isNaN(d) ? '—' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
-  var propEstado = { lista: [], modo: 'lista', selecionadas: {}, filtros: null };
+  var propEstado = { lista: [], modo: 'lista', selecionadas: {}, filtros: null, atualizadoEm: null, carregando: false };
+  var PROP_AUTO_REFRESH_MS = 30000;
+  var propAutoTimer = null;
+  function deveAutoAtualizarPropostas(e){return !!(e&&e.visivel&&e.abaAtiva&&!e.modalAberto&&!e.editando&&!e.carregando);}
+  function horaProp(d){return d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});}
   var PROP_STATUS = [['enviada','Enviada'],['acessou','Acessou'],['negociando','Negociando'],['aceitou','Aceitou'],['fechada','Fechada'],['perdida','Perdida']];
   function propStatusRotulo(s){var f=PROP_STATUS.filter(function(x){return x[0]===s;})[0];return f?f[1]:s;}
   function propTipo(p){var m=String(p.modalidade||'').toLowerCase();return m==='pf'?'PF':m==='mei'?'MEI':'Demais empresas';}
@@ -994,7 +998,7 @@
       PROP_STATUS.map(function(s){return '<option value="'+s[0]+'">'+s[1]+'</option>';}).join('')+'</select> '+
       '<button class="btn btn-sm btn-outline-secondary" onclick="crmPropLoteEtiqueta()">Etiqueta</button> '+
       '<button class="btn btn-sm btn-outline-danger" onclick="crmPropLoteApagar()">Apagar</button></span></span>'+
-      '<button class="btn btn-sm btn-outline-secondary" onclick="renderPropostasCRM(true)">↻ Atualizar</button>'+'<span class="btn-group"><button class="btn btn-sm '+(propEstado.modo==='lista'?'btn-primary':'btn-outline-primary')+'" onclick="crmPropModo(\'lista\')">☰ Lista</button>'+
+      '<span class="text-muted small" id="propAtualizadoEm">'+(propEstado.atualizadoEm?'Atualizado às '+horaProp(propEstado.atualizadoEm)+' · auto 30s':'Atualização automática a cada 30s')+'</span>'+'<button class="btn btn-sm btn-outline-secondary" onclick="renderPropostasCRM(true)">↻ Atualizar</button>'+'<span class="btn-group"><button class="btn btn-sm '+(propEstado.modo==='lista'?'btn-primary':'btn-outline-primary')+'" onclick="crmPropModo(\'lista\')">☰ Lista</button>'+
       '<button class="btn btn-sm '+(propEstado.modo==='pipeline'?'btn-primary':'btn-outline-primary')+'" onclick="crmPropModo(\'pipeline\')">▦ Pipeline</button></span></div>'+
       (propEstado.modo==='pipeline'?htmlPipeline(lista):htmlTabela(lista));
   }
@@ -1017,28 +1021,50 @@
   }
   function renderPropostasDados(d){
     propEstado.lista=d.propostas||[];
+    propEstado.atualizadoEm=new Date();
+    var ids={};propEstado.lista.forEach(function(p){ids[p.id]=true;});
+    Object.keys(propEstado.selecionadas).forEach(function(id){if(!ids[id])delete propEstado.selecionadas[id];});
     renderPropTela();
+  }
+  function buscarPropostas(){
+    var user=global.currentUser;
+    if(!user||!user.getIdToken)return Promise.reject(new Error('Entre novamente para ver as propostas.'));
+    return user.getIdToken().then(function(token){
+      return fetch('/api/propostas?action=list',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+    }).then(function(r){return r.json().then(function(d){
+      if(!r.ok)throw new Error(d.message||'Não consegui carregar as propostas.');
+      propostasListaCache={em:Date.now(),dados:d};return d;
+    });});
+  }
+  function atualizarPropostasAutomatico(){
+    var aba=document.getElementById('propostasTab');
+    var ativo=document.activeElement;
+    var conteudo=document.getElementById('propostasConteudo');
+    var editando=!!(ativo&&conteudo&&conteudo.contains(ativo)&&/INPUT|SELECT|TEXTAREA/.test(ativo.tagName));
+    if(!deveAutoAtualizarPropostas({visivel:!document.hidden,abaAtiva:!!(aba&&aba.classList.contains('active')),
+      modalAberto:!!document.querySelector('.modal.show'),editando:editando,carregando:propEstado.carregando}))return;
+    lerFiltrosUI(); // preserva filtros digitados; modo/seleção vivem em propEstado
+    propEstado.carregando=true;
+    buscarPropostas().then(function(d){renderPropostasDados(d);})
+      .catch(function(){/* silencioso: mantém a lista atual */})
+      .then(function(){propEstado.carregando=false;});
+  }
+  function iniciarAutoAtualizacaoPropostas(){
+    if(propAutoTimer||typeof document==='undefined')return;
+    propAutoTimer=setInterval(atualizarPropostasAutomatico,PROP_AUTO_REFRESH_MS);
   }
   global.renderPropostasCRM = function (forcar) {
     var el = document.getElementById('propostasConteudo');
     if (!el) return;
     // Sem cache de lista: acesso/aceite do cliente tem que aparecer ao abrir a aba.
     void forcar;
-    el.innerHTML = '<p class="text-muted">Carregando propostas…</p>';
-    var user = global.currentUser;
-    if (!user || !user.getIdToken) { el.innerHTML = '<p class="text-muted">Entre novamente para ver as propostas.</p>'; return; }
-    user.getIdToken().then(function (token) {
-      return fetch('/api/propostas?action=list', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
-    }).then(function (r) {
-      return r.json().then(function (d) {
-        if (!r.ok) throw new Error(d.message || 'Não consegui carregar as propostas.');
-        propostasListaCache = { em: Date.now(), dados: d };
-        renderPropostasDados(d);
-      });
-    }).catch(function (e) {
+    iniciarAutoAtualizacaoPropostas();
+    if(!propEstado.lista.length)el.innerHTML = '<p class="text-muted">Carregando propostas…</p>';
+    propEstado.carregando=true;
+    buscarPropostas().then(function(d){renderPropostasDados(d);}).catch(function (e) {
       if (propostasListaCache.dados) { renderPropostasDados(propostasListaCache.dados); toastCalc(e.message, 'warning'); }
       else el.innerHTML = '<div class="alert alert-warning">' + esc(e.message) + '</div>';
-    });
+    }).then(function(){propEstado.carregando=false;});
   };
 
   global.renderCalculadora = function () { atualizarPlanos(); };
@@ -1077,7 +1103,8 @@
     htmlProposta: htmlProposta, carenciasPadrao: carenciasPadrao, coparticipacaoPlano: coparticipacaoPlano,
     carenciasGrupos: carenciasGrupos, redeDoPlano: redeDoPlano, eventosBoletos: eventosBoletos,
     checklistDocs: checklistDocs, TIPOS_DOC: TIPOS_DOC, dataHoraBR: dataHoraBR,
-    aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS
+    aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
+    PROP_AUTO_REFRESH_MS: PROP_AUTO_REFRESH_MS, deveAutoAtualizarPropostas: deveAutoAtualizarPropostas
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = global.crmCalcCalDocs;
 })(typeof window !== 'undefined' ? window : globalThis);
