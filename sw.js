@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v43-20261215-fortaleza';
+const CACHE_NAME = 'crm-recupera-v44-20261215-fortaleza-goiania';
 // Nunca cachear index.html/navegação: HTML velho prende login/App Check velhos.
 const URLS_TO_CACHE = [
   './logo.png',

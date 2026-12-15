@@ -307,7 +307,7 @@ test('propostas recarrega automaticamente 30s so aba visivel sem modal/edicao', 
 test('praças têm tabela própria PF/MEI/PJ e rede local por plano', () => {
   const base = JSON.parse(readFileSync(new URL('../assets/data/praca-prices.json', import.meta.url), 'utf8'));
   const prices = base.prices;
-  assert.equal(Object.keys(M.PRACAS).length, 10);
+  assert.equal(Object.keys(M.PRACAS).length, 11);
   assert.ok(Object.keys(prices).length >= 6000);
   const sp = M.simular(prices, { modalidade: 'pf', regiao: 'sp', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40] });
   const santos = M.simular(prices, { modalidade: 'pf', regiao: 'santos', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40] });
@@ -461,7 +461,7 @@ test('carencias PME30 zero, trava dezembro e NotreDame sem isencao presumida', (
 
 test('Fortaleza tabelas SS/PME sem 75 rede copart proprios', () => {
   const base = JSON.parse(readFileSync(new URL('../assets/data/fortaleza-prices.json', import.meta.url), 'utf8'));
-  assert.equal(Object.keys(base.prices).length, 640); // 320 valores x MEI/PJ
+  assert.equal(Object.keys(base.prices).length, 720); // 640 PJ (320 x MEI/PJ) + 80 PF NotreOne
   const um = M.simular(base.prices,{modalidade:'pj',regiao:'fortaleza',plano:'nosso-medico-fortaleza',acomodacao:'enfermaria',idades:[50]});
   assert.equal(um.mensalTotal,487.23); assert.equal(um.mensalParcial,623.58); assert.equal(um.desconto75,false);
   const tres = M.simular(base.prices,{modalidade:'pj',regiao:'fortaleza',plano:'nosso-medico-fortaleza',acomodacao:'enfermaria',idades:[8,11,40]});
@@ -471,4 +471,28 @@ test('Fortaleza tabelas SS/PME sem 75 rede copart proprios', () => {
   assert.match(M.carenciasPadrao(tres),/Sem 75% OFF/); assert.equal(M.coparticipacaoPlano(tres).tetos[0],40);
   const rede=M.redeDoPlano([],tres); assert.equal(rede.total,16); assert.match(rede.cidades.join(' '),/Maracanaú/);
   assert.match(index,/Fortaleza - CE/);
+});
+
+test('Fortaleza PF e Goiania PF/PJ2+ NotreOne sem 75, PJ1 Goiania sem tabela', () => {
+  const fort = JSON.parse(readFileSync(new URL('../assets/data/fortaleza-prices.json', import.meta.url), 'utf8'));
+  const pf = M.simular(fort.prices,{modalidade:'pf',regiao:'fortaleza',plano:'nosso-plano-fortaleza',acomodacao:'enfermaria',idades:[30]});
+  assert.equal(pf.mensalTotal,381.34); assert.equal(pf.mensalParcial,466.54); assert.equal(pf.desconto75,false);
+  const mix = M.simular(fort.prices,{modalidade:'pf',regiao:'fortaleza',plano:'nosso-plano-mix-fortaleza',acomodacao:'apartamento',idades:[30]});
+  assert.equal(mix.mensalParcial,998.98); assert.equal(mix.mensalTotal,0);
+  assert.match(M.textoSimulacao(mix,'Nosso Plano Mix Fortaleza'),/não ofertada/);
+  const goi = JSON.parse(readFileSync(new URL('../assets/data/goiania-prices.json', import.meta.url), 'utf8'));
+  assert.equal(Object.keys(goi.prices).length, 200); // 80 PF + 60x2 MEI/PJ 2-29
+  const gpf = M.simular(goi.prices,{modalidade:'pf',regiao:'goiania',plano:'nosso-medico-goiania',acomodacao:'enfermaria',idades:[30]});
+  assert.equal(gpf.mensalTotal,315.55); assert.equal(gpf.mensalParcial,410.23); assert.equal(gpf.desconto75,false);
+  const gpj = M.simular(goi.prices,{modalidade:'pj',regiao:'goiania',plano:'nosso-medico-goiania',acomodacao:'enfermaria',idades:[30,30]});
+  assert.equal(gpj.mensalTotal,413.22); assert.equal(gpj.mensalParcial,551.50); assert.equal(gpj.desconto75,false);
+  const g1 = M.simular(goi.prices,{modalidade:'pj',regiao:'goiania',plano:'nosso-medico-goiania',acomodacao:'enfermaria',idades:[30]});
+  assert.ok(g1.erro);
+  assert.equal(M.coparticipacaoPlano(gpj).tetos[0],40);
+  assert.match(M.carenciasPadrao(gpj),/Sem 75% OFF em Goiânia/);
+  const rede=M.redeDoPlano([],gpj); assert.equal(rede.total,18); assert.match(rede.aviso,/18 unidades/);
+  assert.match(index,/Goiânia - GO/);
+  assert.match(M.alertaCidadeCliente('Anápolis/GO',rede,gpj),/área de comercialização/);
+  assert.match(M.alertaCidadeCliente('Brasília/DF',rede,gpj),/não consta na área de comercialização/);
+  assert.match(M.alertaCidadeCliente('Juazeiro do Norte/CE',M.redeDoPlano([],pf),pf),/área de comercialização/);
 });
