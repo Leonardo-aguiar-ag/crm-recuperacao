@@ -375,3 +375,46 @@ test('ambulatorial e 50+ PF Hapvida na base e no cotador', () => {
   const html = M.htmlProposta(sAmb, { nome: 'Maria', cidade: 'São Paulo/SP' }, M.rotuloPlano(sAmb.plano), 'dezembro/2026', '15/12/2026', { prices, rede: [] });
   assert.match(html, /Smart Up Ambulatorial/);
 });
+
+test('melhorias cotador: familia, validade, cidade, hospital, exemplo, reajuste, vigencia, objecoes, odonto', () => {
+  const base = JSON.parse(readFileSync(new URL('../assets/data/praca-prices.json', import.meta.url), 'utf8'));
+  const prices = base.prices;
+  const pf2 = M.simular(prices, { modalidade: 'pf', regiao: 'sp', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40, 38] });
+  assert.equal(pf2.descontoFamiliaPct, 7);
+  assert.equal(pf2.mensalParcialFamilia, Math.round(pf2.mensalParcial * 0.93 * 100) / 100);
+  const pf1 = M.simular(prices, { modalidade: 'pf', regiao: 'sp', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40] });
+  assert.equal(pf1.descontoFamiliaPct, 0);
+  const av = M.avisoValidadeTabela('14/12/2026', '31/12/2026', '2026-12-15T12:00:00');
+  assert.equal(av.diasRestantes, 16); assert.equal(av.expirada, false);
+  assert.equal(M.avisoValidadeTabela('14/12/2026', '31/12/2026', '2027-01-02T12:00:00').expirada, true);
+  const rede = [{ name: 'Hospital Frei Galvão', city: 'Santos/SP', address: 'Rua X', type: 'Hospital', plans: ['Smart Flex'] }];
+  const achados = M.buscarHospital(rede, 'frei galvao');
+  assert.equal(achados.length, 1); assert.deepEqual(achados[0].planos, ['Smart Flex']);
+  assert.equal(M.buscarHospital(rede, 'inexistente').length, 0);
+  const sFlex = M.simular(prices, { modalidade: 'pj', regiao: 'santos', plano: 'smart-flex', acomodacao: 'enfermaria', idades: [40, 10] });
+  const info = M.redeDoPlano(rede, sFlex);
+  assert.match(M.alertaCidadeCliente('Praia Grande/SP', info, sFlex), /nenhuma unidade/);
+  assert.equal(M.alertaCidadeCliente('Santos/SP', info, sFlex), '');
+  const exemplos = M.exemploUsoCopart(sFlex);
+  assert.equal(exemplos.length, 3);
+  assert.ok(exemplos[0].copartTotal > 0); assert.equal(exemplos[0].copartParcial, 0);
+  assert.ok(exemplos[2].copartParcial > 0);
+  const reaj = M.reajusteProximaFaixa(prices, pf1, 'parcial');
+  assert.equal(reaj[0].faixa, '39-43'); assert.equal(reaj[0].proximaFaixa, '44-48');
+  assert.ok(reaj[0].percentual > 0);
+  const vv = M.vigenciaVencimento('2026-12-20', 10);
+  assert.equal(vv.vencimento, '2027-01-10'); assert.match(vv.texto, /estimad/);
+  assert.match(M.vigenciaVencimento('', '').texto, /a definir/);
+  const obj = M.textosObjecoes(sFlex, { nome: 'Maria Silva' }, 'Smart Flex');
+  assert.equal(obj.length, 5); assert.match(obj[0][1], /Maria/);
+  assert.match(M.odontoInfo(sFlex, true).texto, /R\$ 25,00/);
+  assert.equal(M.odontoInfo(sFlex, false), null);
+  // UI presente
+  for (const id of ['cotValidadeTabela', 'cotBuscaHospital', 'cotSalvas', 'calcOdonto', 'calcVigenciaInicio', 'calcDiaVencimento']) {
+    assert.ok(index.includes('id="' + id + '"'), id);
+  }
+  assert.match(index, /vendor\/qrcode\.js/);
+  assert.match(src, /crmCotSalvarCotacao/); assert.match(src, /crmCotDuplicar/);
+  assert.match(src, /crmCotCompararOperadoras/); assert.match(src, /crmPropLigarCadastro/);
+  assert.match(src, /cotacoesHistorico/);
+});

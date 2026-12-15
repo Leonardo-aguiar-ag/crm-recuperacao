@@ -32,7 +32,7 @@ function resumoPublico(id, d, req, agoraIso) {
   return {
     id, link, slug: d.slug || slugCliente(d.clienteNome),
     clienteNome: d.clienteNome || '', clienteCidade: d.clienteCidade || '',
-    clienteTelefone: d.clienteTelefone || '', plano: d.plano || '',
+    clienteTelefone: d.clienteTelefone || '', clienteEmpresa: d.clienteEmpresa || '', clienteCnpj: d.clienteCnpj || '', plano: d.plano || '',
     planoComparado: d.planoComparado || '',
     mensalTotalComparado: d.mensalTotalComparado || 0,
     mensalParcialComparado: d.mensalParcialComparado || 0,

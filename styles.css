@@ -973,3 +973,12 @@ body.dark-mode #calculadoraTab .calc-preco-parcial{background:#241a12}
 .cot-tabela .cot-total td{color:#b84a10}
 .cot-detalhe-corpo{color:#33475c}
 .cot-nota{color:#54687c}
+
+/* Cotador melhorias 15/12/2026 */
+.cot-validade{background:#eef6ff;border:1px solid #bcd6f2;color:#0f3355;border-radius:10px;padding:.6rem .8rem;font-size:.88rem;margin:.6rem 0}
+.cot-validade.expirada{background:#fff1f2;border-color:#fecdd3;color:#881337}
+.cot-alerta{background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;border-radius:10px;padding:.6rem .8rem}
+.cot-busca-linha{display:flex;gap:.6rem;flex-wrap:wrap;margin:.6rem 0}.cot-busca-linha .cot-input{flex:1 1 260px}
+.cot-salva{display:flex;justify-content:space-between;align-items:center;gap:.8rem;flex-wrap:wrap;border-top:1px dashed #d3dde7;padding:.7rem .2rem;color:#33475c}
+.cot-salva-acoes{display:flex;gap:.4rem;flex-wrap:wrap}
+.cot-objecao{border-top:1px dashed #d3dde7;padding:.7rem 0}.cot-objecao p{margin:.4rem 0}

@@ -97,6 +97,8 @@
       linhas.push(linha);
     }
     var empresarial = opts.modalidade === 'mei' || opts.modalidade === 'pj';
+    // Desconto familia PF 2+ vidas (tabela dez/2026): Smart/Nosso Medico 7%.
+    var descontoFamiliaPct = (opts.modalidade === 'pf' && vidas >= 2 && operadoraDoPlano(opts.plano) === 'hapvida') ? 7 : 0;
     var desconto75 = empresarial && !!PRACAS[opts.regiao] && operadoraDoPlano(opts.plano) === 'hapvida' && vidas <= 29;
     return {
       linhas: linhas, vidas: vidas, modalidade: opts.modalidade, regiao: opts.regiao, operadora: operadoraDoPlano(opts.plano),
@@ -105,7 +107,10 @@
       mensalParcial: Math.round(total.parcial * 100) / 100,
       primeiraTotal: desconto75 ? Math.round(total.total * 0.25 * 100) / 100 : Math.round(total.total * 100) / 100,
       primeiraParcial: desconto75 ? Math.round(total.parcial * 0.25 * 100) / 100 : Math.round(total.parcial * 100) / 100,
-      desconto75: desconto75
+      desconto75: desconto75,
+      descontoFamiliaPct: descontoFamiliaPct,
+      mensalTotalFamilia: descontoFamiliaPct ? Math.round(total.total * (1 - descontoFamiliaPct / 100) * 100) / 100 : Math.round(total.total * 100) / 100,
+      mensalParcialFamilia: descontoFamiliaPct ? Math.round(total.parcial * (1 - descontoFamiliaPct / 100) * 100) / 100 : Math.round(total.parcial * 100) / 100
     };
   }
   function moeda(v) { return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/ /g, ' '); }
@@ -116,6 +121,7 @@
     var t = 'Simulação ' + (rotuloPlano || s.plano) + ' (' + s.modalidade.toUpperCase() + ' ' + rotuloPraca(s.regiao) + ', ' + s.acomodacao + ')\n' + linhas +
       '\nCoparticipação total: ' + moeda(s.mensalTotal) + '/mês' +
       '\nCoparticipação parcial: ' + moeda(s.mensalParcial) + '/mês';
+    if (s.descontoFamiliaPct) t += '\nCom desconto família de ' + s.descontoFamiliaPct + '% (PF 2+ vidas): total ' + moeda(s.mensalTotalFamilia) + '/mês | parcial ' + moeda(s.mensalParcialFamilia) + '/mês';
     if (s.desconto75) t += '\n1ª mensalidade com 75% OFF: total ' + moeda(s.primeiraTotal) + ' | parcial ' + moeda(s.primeiraParcial);
     return t;
   }
@@ -141,7 +147,7 @@
         : ['R$ 30,00','R$ 90,00','R$ 25,00','R$ 110,00','R$ 79,00','R$ 42,00','Valor fixo R$ 220,00'];
       if (/diamante|infinity/.test(s.plano)) tetosND = ['R$ 166,00','R$ 355,00','R$ 84,00','R$ 150,00','R$ 129,00','R$ 66,00','Valor fixo R$ 570,00'];
       function pctND(t) { return '30% limitado a ' + t; }
-      return { grupo: premium ? 'notredame-premium' : 'notredame',
+      return { grupo: premium ? 'notredame-premium' : 'notredame', tetos: tetosND.map(function (t) { return Number(String(t).replace(/[^0-9,]/g, '').replace(',', '.')) || 0; }),
         total: [['Consultas eletivas', pctND(tetosND[0])],['Consultas de urgência', pctND(tetosND[1])],
           ['Exames simples', pctND(tetosND[2])],['Exames complexos', pctND(tetosND[3])],
           ['Terapias especiais', 'Valor fixo ' + tetosND[4]],['Demais terapias', 'Valor fixo ' + tetosND[5]],
@@ -161,6 +167,7 @@
     function pct(teto) { return '30% limitado a ' + teto; }
     return {
       grupo: menor ? 'menor' : 'maior',
+      tetos: tetos.concat(['R$ 79,00', 'R$ 42,00']).map(function (t) { return Number(String(t).replace(/[^0-9,]/g, '').replace(',', '.')) || 0; }),
       total: [
         ['Consultas eletivas', pct(tetos[0])],
         ['Consultas de urgência', pct(tetos[1])],
@@ -218,12 +225,12 @@
     var rotulo = rotuloRede(s);
     if (!rotulo || !Array.isArray(unidades)) return null;
     var uf = s.regiao === 'rj' ? 'RJ' : 'SP';
-    function normCidade(x) { return String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
-    var cidadePraca = normCidade(rotuloPraca(s.regiao)).replace('/', ' - ');
+    function normCidade(x) { return String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+    var cidadePraca = normCidade(String(rotuloPraca(s.regiao)).split('/')[0]);
     var vistos = {};
     var filtradas = unidades.filter(function (u) {
       if (!u || !Array.isArray(u.plans) || u.plans.indexOf(rotulo) === -1) return false;
-      var cidade = normCidade(u.city);
+      var cidade = normCidade(String(u.city || '').split('/')[0].split('-')[0]);
       var naPraca = (s.regiao === 'sp' || s.regiao === 'rj')
         ? String(u.city || '').slice(-2) === uf
         : cidade === cidadePraca;
@@ -246,6 +253,99 @@
     var v = prices[chavePreco(s.modalidade, s.regiao, s.vidas, s.plano, s.acomodacao, copart, faixa)];
     return typeof v === 'number' && v > 0 ? v : null;
   }
+
+  function normTexto(x) { return String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+  function avisoValidadeTabela(referencia, campanhaFim, hoje) {
+    var h = hoje ? new Date(hoje) : new Date(); h = new Date(h.getFullYear(), h.getMonth(), h.getDate());
+    var fim = null;
+    var m = String(campanhaFim || '31/12/2026').match(/(\d{2})\/(\d{2})\/(\d{4})/);
+    if (m) fim = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+    var dias = fim ? Math.round((fim - h) / 86400000) : null;
+    return { referencia: referencia || '', campanhaFim: campanhaFim || '31/12/2026', diasRestantes: dias,
+      expirada: dias != null && dias < 0,
+      texto: 'Tabela ref. ' + (referencia || 'dezembro/2026') + ' · campanha até ' + (campanhaFim || '31/12/2026') +
+        (dias == null ? '' : dias < 0 ? ' — campanha encerrada, confirmar condições atuais no NotreOne' :
+          dias === 0 ? ' — último dia da campanha' : ' — faltam ' + dias + ' dia(s)') };
+  }
+  function alertaCidadeCliente(clienteCidade, rede, s) {
+    var cidade = normTexto(String(clienteCidade || '').split('/')[0]);
+    if (!cidade) return '';
+    if (!rede) return 'Cidade do cliente (' + clienteCidade + '): rede deste plano nesta cidade não consta na base do cotador — confirmar unidade mais próxima na contratação, sem presumir atendimento local.';
+    var atende = rede.cidades.some(function (c) { return normTexto(String(c).split('/')[0].split('-')[0]) === cidade; });
+    return atende ? '' : 'Atenção: nenhuma unidade deste plano em ' + clienteCidade + ' na base da praça ' + rotuloPraca(s.regiao) +
+      ' (cidades com rede: ' + rede.cidades.join(', ') + '). Confirmar deslocamento com o cliente.';
+  }
+  function buscarHospital(unidades, termo) {
+    var t = normTexto(termo);
+    if (!t || !Array.isArray(unidades)) return [];
+    return unidades.filter(function (u) {
+      return u && normTexto([u.name, u.city, u.address, u.type, u.category].join(' ')).indexOf(t) !== -1;
+    }).slice(0, 30).map(function (u) {
+      return { nome: u.name || '', cidade: u.city || '', endereco: u.address || '', tipo: u.type || u.category || '',
+        rede: u.network || '', planos: Array.isArray(u.plans) ? u.plans.slice() : [] };
+    });
+  }
+  function exemploUsoCopart(s) {
+    var cop = coparticipacaoPlano(s);
+    if (!cop || !cop.tetos) return null;
+    // tetos: [consulta eletiva, urgencia, exame simples, exame complexo, terapia esp., demais terapias]
+    var cenarios = [
+      ['Uso leve no mês (1 consulta + 2 exames simples)', cop.tetos[0] + 2 * cop.tetos[2], 0],
+      ['Uso moderado (1 urgência + 1 exame complexo + 1 consulta)', cop.tetos[1] + cop.tetos[3] + cop.tetos[0], 0],
+      ['Terapias (4 sessões de demais terapias)', 4 * cop.tetos[5], 4 * cop.tetos[5]]
+    ];
+    return cenarios.map(function (c) {
+      return { cenario: c[0], copartTotal: Math.round(c[1] * 100) / 100, copartParcial: Math.round(c[2] * 100) / 100,
+        custoMesTotal: Math.round((s.mensalTotal + c[1]) * 100) / 100,
+        custoMesParcial: Math.round((s.mensalParcial + c[2]) * 100) / 100 };
+    });
+  }
+  function reajusteProximaFaixa(prices, s, copart) {
+    var usadas = {};
+    s.linhas.forEach(function (l) { usadas[l.faixa] = (usadas[l.faixa] || 0) + 1; });
+    return FAIXAS.filter(function (f) { return usadas[f]; }).map(function (f) {
+      var i = FAIXAS.indexOf(f), prox = FAIXAS[i + 1] || null;
+      var atual = precoFaixa(prices, s, copart, f);
+      var novo = prox ? precoFaixa(prices, s, copart, prox) : null;
+      return { faixa: f, vidas: usadas[f], proximaFaixa: prox, valorAtual: atual, valorProxima: novo,
+        percentual: atual && novo ? Math.round((novo / atual - 1) * 10000) / 100 : null };
+    });
+  }
+  function vigenciaVencimento(inicioIso, diaVencimento) {
+    if (!inicioIso) return { vigencia: '', vencimento: '', texto: 'Vigência e vencimento a definir na contratação (regra confirmada no fechamento).' };
+    var d = new Date(inicioIso + 'T12:00:00');
+    if (isNaN(d)) return { vigencia: '', vencimento: '', texto: 'Data de vigência inválida.' };
+    var dia = Math.min(28, Math.max(1, Math.trunc(Number(diaVencimento)) || d.getDate()));
+    var venc = new Date(d.getFullYear(), d.getMonth(), dia);
+    if (venc <= d) venc = new Date(d.getFullYear(), d.getMonth() + 1, dia);
+    function br(x) { return x.toLocaleDateString('pt-BR'); }
+    return { vigencia: inicioIso, vencimento: venc.toISOString().slice(0, 10),
+      texto: 'Vigência estimada a partir de ' + br(d) + ' · 1º vencimento estimado em ' + br(venc) +
+        ' (dia ' + dia + '), a confirmar na contratação.' };
+  }
+  function textosObjecoes(s, cliente, rotulo) {
+    var nome = cliente && cliente.nome ? String(cliente.nome).split(' ')[0] : '';
+    var plano = rotulo || s.plano;
+    return [
+      ['Achou caro', (nome ? nome + ', ' : '') + 'na coparticipação total o ' + plano + ' fica ' + moeda(s.mensalTotal) +
+        '/mês' + (s.desconto75 ? ' e a 1ª mensalidade sai ' + moeda(s.primeiraTotal) + ' com 75% OFF' : '') +
+        '. Quer que eu compare com uma opção mais enxuta ou prefere manter a rede deste plano?'],
+      ['Vou pensar', 'Sem problema. Só reforçando: as condições de dezembro valem para propostas fechadas até 31/12/2026. ' +
+        'Posso te chamar amanhã para saber o que pesou mais: valor, rede ou carência?'],
+      ['Rede / hospital', 'Me fala o hospital ou bairro que você mais usa que eu confirmo se o ' + plano +
+        ' atende lá antes de fechar — não quero te vender rede que não serve para você.'],
+      ['Carência', carenciasPadrao(s) + ' Se você já tem plano, o aproveitamento depende de análise da operadora — eu confirmo antes de prometer qualquer redução.'],
+      ['Falar com cônjuge/família', 'Claro. Te mando a proposta completa com valores por pessoa, rede e carências para vocês verem juntos. ' +
+        'Se surgir dúvida de qualquer um, me chama aqui que explico ponto a ponto.']
+    ];
+  }
+  function odontoInfo(s, incluir) {
+    if (!incluir) return null;
+    var empresarial = s.modalidade !== 'pf';
+    return { nome: 'Odonto Premium', mensal: 0,
+      texto: 'Odonto Premium R$ 0,00/mês junto com o plano médico (contrato separado)' +
+        (empresarial ? ' + taxa de implantação de R$ 25,00' : '') + '.' };
+  }
   function textoProposta(s, cliente, rotuloPlano, referencia, extras) {
     cliente = cliente || {}; extras = extras || {};
     var t = 'Proposta ' + (operadoraDoPlano(s.plano) === 'notredame' ? 'NotreDame' : 'Hapvida') + ' — ' + (rotuloPlano || s.plano) + '\n';
@@ -266,6 +366,11 @@
         '/mês | parcial ' + moeda(c2.mensalParcial) + '/mês' +
         (c2.desconto75 ? ' | 1ª mensalidade total ' + moeda(c2.primeiraTotal) + ' | parcial ' + moeda(c2.primeiraParcial) : '');
     }
+    var od = odontoInfo(s, extras.odonto !== false);
+    if (od) t += '\n' + od.texto;
+    if (extras.vigenciaTexto) t += '\n' + extras.vigenciaTexto;
+    var alertaCid = alertaCidadeCliente(cliente.cidade, rede, s);
+    if (alertaCid) t += '\n' + alertaCid;
     if (extras.validadeDias) t += '\nLink da proposta válido por ' + extras.validadeDias + ' dias.';
     if (referencia) t += '\nTabela ref. ' + referencia + '. Valores sujeitos a confirmação no fechamento.';
     t += '\nLeonardo Aguiar Nogueira Moreira · Consultor Hapvida NotreDame · Corretora: Amels · (11) 93415-2666';
@@ -312,7 +417,8 @@
     var chips = [vidasTxt, plano, 'Coparticipação total e parcial', acomTxt];
     if (s.desconto75) chips.push('75% OFF na 1ª mensalidade');
     if (comparacao) chips.push('Comparando com ' + (comparacao.rotulo || comparacao.simulacao.plano));
-    chips.push('Odonto Premium incluso', 'Clube de Vantagens + TotalPass');
+    if (extras.odonto !== false) chips.push('Odonto Premium incluso');
+    chips.push('Clube de Vantagens + TotalPass');
     var capa = '<section class="prop-pagina prop-capa">' +
       logoHtml('prop-logo-capa') +
       '<p class="prop-sobretitulo">PROPOSTA COMERCIAL</p><h5 class="prop-capa-titulo">' + titulo + '</h5>' +
@@ -330,7 +436,7 @@
       '<div><strong>Total e parcial</strong><span>Modalidades cotadas</span></div></div></section>';
     // Página 2 — resumo do investimento
     function linhaResumo(copart, mensal, primeira) {
-      return '<tr><td>' + esc(plano) + ' <span class="prop-selo">Odonto Premium grátis</span></td>' +
+      return '<tr><td>' + esc(plano) + (extras.odonto !== false ? ' <span class="prop-selo">Odonto Premium grátis</span>' : '') + '</td>' +
         '<td>' + esc(acomTxt) + '</td><td>' + copart + '</td>' +
         '<td class="prop-num">' + moeda(mensal) + '</td>' +
         '<td class="prop-num">' + (s.desconto75 ? moeda(primeira) : '—') + '</td></tr>';
@@ -357,6 +463,8 @@
       ['Consultor', 'Leonardo Aguiar Nogueira Moreira · (11) 93415-2666'],
       ['Corretora', 'Amels']
     ];
+    if (extras.vigenciaTexto) dados.push(['Vigência/vencimento', extras.vigenciaTexto]);
+    if (s.descontoFamiliaPct) dados.push(['Desconto família PF', s.descontoFamiliaPct + '% aplicado: total ' + moeda(s.mensalTotalFamilia) + '/mês · parcial ' + moeda(s.mensalParcialFamilia) + '/mês']);
     if (cliente.telefone) dados.splice(2, 0, ['Telefone', cliente.telefone]);
     if (cliente.empresa) dados.splice(1, 0, ['Empresa', cliente.empresa]);
     if (cliente.cnpj) dados.splice(cliente.empresa ? 2 : 1, 0, ['CNPJ', cliente.cnpj]);
@@ -438,7 +546,9 @@
         (empresarial ? 'empresarial Super Simples de 1 a 29 vidas' : 'Individual/Familiar') +
         ', em propostas fechadas até 31/12/2026.' : '') +
       ' Redução ou aproveitamento de carências de plano anterior depende de análise da operadora e não é confirmado nesta proposta.']);
-    condicoes.push(['Plano odontológico', 'Odonto Premium ' + (empresarial ? '(ANS 495.614/23-1) a R$ 0,00 quando contratado junto com o plano médico, em contrato separado, com taxa de implantação de R$ 25,00.' : '(ANS 495.617/23-6) a R$ 0,00 quando contratado junto com o plano médico.')]);
+    if (extras.odonto !== false) condicoes.push(['Plano odontológico', 'Odonto Premium ' + (empresarial ? '(ANS 495.614/23-1) a R$ 0,00 quando contratado junto com o plano médico, em contrato separado, com taxa de implantação de R$ 25,00.' : '(ANS 495.617/23-6) a R$ 0,00 quando contratado junto com o plano médico.')]);
+    if (extras.vigenciaTexto) condicoes.push(['Vigência e vencimento', extras.vigenciaTexto]);
+    condicoes.push(['Validade da tabela/campanha', avisoValidadeTabela(referencia, fimCampanha).texto + '.']);
     condicoes.push(['Clube de Vantagens', 'parceiros com descontos em medicamentos, faculdades e cursos, cinema, academias e TotalPass, conforme regras do clube.']);
     condicoes.push(['Fidelidade', '12 meses' + (empresarial ? '; cancelamento empresarial antes do prazo sujeito a multa contratual.' : '.')]);
     condicoes.push(['Rede de atendimento', 'pode mudar e deve ser confirmada na contratação.']);
@@ -727,10 +837,18 @@
         return redeCache;
       }).catch(function () { return []; });
   }
+  function extrasUI() {
+    var od = document.getElementById('calcOdonto');
+    var vig = document.getElementById('calcVigenciaInicio');
+    var dia = document.getElementById('calcDiaVencimento');
+    var vv = vigenciaVencimento(vig ? vig.value : '', dia ? dia.value : '');
+    return { odonto: !od || od.value !== 'nao', vigenciaInicio: vig ? vig.value : '',
+      diaVencimento: dia ? dia.value : '', vigenciaTexto: vv.texto, vencimento: vv.vencimento };
+  }
   function extrasProposta() {
     return carregarRede().then(function (rede) {
-      return { prices: precosCache ? precosCache.prices : null, rede: rede, comparacao: ultimaComparacao,
-        validadeDias: validadeDiasUI(), campanhaFim: precosCache ? precosCache.campanhaFim : '' };
+      return Object.assign({ prices: precosCache ? precosCache.prices : null, rede: rede, comparacao: ultimaComparacao,
+        validadeDias: validadeDiasUI(), campanhaFim: precosCache ? precosCache.campanhaFim : '' }, extrasUI());
     });
   }
   global.crmCalcProposta = function () {
@@ -749,7 +867,7 @@
   global.crmCalcCopiar = function () {
     if (!ultimaSimulacao) return;
     ultimoCliente = dadosCliente();
-    var texto = textoProposta(ultimaSimulacao, ultimoCliente, rotuloPlano(ultimaSimulacao.plano), ultimaReferencia, { rede: redeCache, comparacao: ultimaComparacao, validadeDias: validadeDiasUI() });
+    var texto = textoProposta(ultimaSimulacao, ultimoCliente, rotuloPlano(ultimaSimulacao.plano), ultimaReferencia, Object.assign({ rede: redeCache, comparacao: ultimaComparacao, validadeDias: validadeDiasUI() }, extrasUI()));
     if (navigator.clipboard) navigator.clipboard.writeText(texto).then(function () { if (global.showToast) global.showToast('Simulação copiada.', 'success'); });
   };
   global.crmCalcSalvar = function () {
@@ -759,7 +877,7 @@
     ultimoCliente = dadosCliente();
     var simulacoes = ((cliente && cliente.simulacoes) || []).concat([{
       data: new Date().toISOString(), cliente: ultimoCliente,
-      texto: textoProposta(ultimaSimulacao, ultimoCliente, rotuloPlano(ultimaSimulacao.plano), ultimaReferencia, { rede: redeCache, comparacao: ultimaComparacao, validadeDias: validadeDiasUI() }),
+      texto: textoProposta(ultimaSimulacao, ultimoCliente, rotuloPlano(ultimaSimulacao.plano), ultimaReferencia, Object.assign({ rede: redeCache, comparacao: ultimaComparacao, validadeDias: validadeDiasUI() }, extrasUI())),
       mensalTotal: ultimaSimulacao.mensalTotal, mensalParcial: ultimaSimulacao.mensalParcial
     }]);
     global.db.collection('clients').doc(sel.value).update({ simulacoes: simulacoes }).then(function () {
@@ -948,28 +1066,85 @@
       ordenados.map(function (r) { return '<td>' + moeda(r.valor) + '</td>'; }).join('') + '</tr>' +
       '<tr><td>Média por vida</td><td></td>' + ordenados.map(function (r) { return '<td>' + moeda(r.valor / s0.vidas) + '</td>'; }).join('') + '</tr>' +
       '</tbody></table></div></details>';
-    var cop = coparticipacaoPlano(s0);
-    function detalhe(titulo, corpo) { return '<details class="cot-detalhes"><summary><strong>' + titulo + '</strong></summary><div class="cot-detalhe-corpo">' + corpo + '</div></details>'; }
+    function detalhe(titulo, corpo, aberto) { return '<details class="cot-detalhes"' + (aberto ? ' open' : '') + '><summary><strong>' + titulo + '</strong></summary><div class="cot-detalhe-corpo">' + corpo + '</div></details>'; }
     var tabelaFaixas = FAIXAS.map(function (f) {
       var v = precoFaixa(precosCache.prices, s0, ordenados[0].copart, f);
       return '<tr><td>' + (f === '59+' ? '59 ou mais' : f.replace('-', ' a ')) + ' anos</td><td>' + (v == null ? '—' : moeda(v)) + '</td></tr>';
     }).join('');
+    var cliRes = dadosCliente(), exUI = extrasUI();
+    var odRes = odontoInfo(s0, exUI.odonto);
+    var avisoVal = avisoValidadeTabela(precosCache.referenceDate, precosCache.campanhaFim);
+    // Coparticipacao detalhada de cada plano selecionado (total e parcial)
+    var copDetalhe = ordenados.map(function (r) {
+      var cop = coparticipacaoPlano(r.simulacao);
+      if (!cop) return '<p><strong>' + esc(rotuloPlano(r.plano)) + ':</strong> confirmar coparticipação no fechamento.</p>';
+      function tab(titulo, linhas) {
+        return '<p><strong>' + esc(rotuloPlano(r.plano)) + ' — ' + titulo + '</strong></p><div class="cot-tabela-wrap"><table class="cot-tabela"><tbody>' +
+          linhas.map(function (l) { return '<tr><td>' + esc(l[0]) + '</td><td>' + esc(l[1]) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+      }
+      return tab('coparticipação total', cop.total) + tab('coparticipação parcial', cop.parcial);
+    }).join('');
+    var exemplos = exemploUsoCopart(s0);
+    var exemploHtml = exemplos ? '<p>Exemplo com tetos máximos de coparticipação do ' + esc(rotuloPlano(s0.plano)) +
+      ' (não é previsão de uso):</p><div class="cot-tabela-wrap"><table class="cot-tabela"><thead><tr><th>Cenário</th><th>Copart. total</th><th>Custo do mês (total)</th><th>Copart. parcial</th><th>Custo do mês (parcial)</th></tr></thead><tbody>' +
+      exemplos.map(function (e) { return '<tr><td>' + esc(e.cenario) + '</td><td>' + moeda(e.copartTotal) + '</td><td>' + moeda(e.custoMesTotal) + '</td><td>' + moeda(e.copartParcial) + '</td><td>' + moeda(e.custoMesParcial) + '</td></tr>'; }).join('') +
+      '</tbody></table></div>' : '<p>Confirmar coparticipação no fechamento.</p>';
+    var reajustes = reajusteProximaFaixa(precosCache.prices, s0, ordenados[0].copart);
+    var reajusteHtml = '<div class="cot-tabela-wrap"><table class="cot-tabela"><thead><tr><th>Faixa atual</th><th>Vidas</th><th>Valor/vida</th><th>Próxima faixa</th><th>Valor/vida</th><th>Reajuste</th></tr></thead><tbody>' +
+      reajustes.map(function (r) {
+        return '<tr><td>' + r.faixa + '</td><td>' + r.vidas + '</td><td>' + (r.valorAtual == null ? '—' : moeda(r.valorAtual)) + '</td><td>' +
+          (r.proximaFaixa || '— (última faixa)') + '</td><td>' + (r.valorProxima == null ? '—' : moeda(r.valorProxima)) + '</td><td>' +
+          (r.percentual == null ? '—' : r.percentual.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) + '%') + '</td></tr>';
+      }).join('') + '</tbody></table></div><p>Quando o beneficiário muda de faixa no aniversário. Não inclui reajuste anual do contrato.</p>';
+    var objecoesHtml = textosObjecoes(s0, cliRes, rotuloPlano(s0.plano)).map(function (o, i) {
+      return '<div class="cot-objecao"><strong>' + esc(o[0]) + '</strong><p>' + esc(o[1]) + '</p>' +
+        '<button class="cot-btn-secundario" type="button" onclick="crmCotCopiarObjecao(' + i + ')">Copiar texto</button></div>';
+    }).join('');
     area.innerHTML = '<h6 class="cot-titulo"><span>4</span> Resultado · ' + s0.vidas + (s0.vidas === 1 ? ' vida' : ' vidas') + '</h6>' +
       '<p class="cot-ajuda">' + (cot.operadora === 'notredame' ? 'NotreDame' : 'Hapvida') + ' · ' + esc(cotCidadeTxt()) + ' · ' + ordenados.length + ' opções</p>' +
+      '<p class="cot-validade' + (avisoVal.expirada ? ' expirada' : '') + '">⏳ ' + esc(avisoVal.texto) + '</p>' +
+      (s0.descontoFamiliaPct ? '<p class="cot-validade">👨‍👩‍👧 Desconto família PF de ' + s0.descontoFamiliaPct + '% já calculado: total <strong>' +
+        moeda(s0.mensalTotalFamilia) + '/mês</strong> · parcial <strong>' + moeda(s0.mensalParcialFamilia) + '/mês</strong> (tabela: ' +
+        moeda(s0.mensalTotal) + ' / ' + moeda(s0.mensalParcial) + ').</p>' : '') +
       '<div class="cot-resultado-cards">' + cards + '</div>' + comparativo +
+      '<div id="cotCompararOperadoras"></div>' +
+      '<div class="cot-acoes-rapidas"><button class="cot-btn-secundario" type="button" onclick="crmCotCompararOperadoras()">Comparar Hapvida x NotreDame</button>' +
+      '<button class="cot-btn-secundario" type="button" onclick="crmCotSalvarCotacao()">Salvar cotação</button>' +
+      '<button class="cot-btn-secundario" type="button" onclick="crmCotDuplicar()">Duplicar cotação</button></div>' +
+      '<div class="cot-busca-linha"><select id="cotSalvarFicha" class="cot-input" aria-label="Salvar no histórico da ficha de"><option value="">Histórico: escolher ficha do cliente…</option>' +
+      (global.clients || []).map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.nomeTitular || c.nome || c.id) + '</option>'; }).join('') +
+      '</select><button class="cot-btn-secundario" type="button" onclick="crmCotSalvarHistorico()">Salvar no histórico</button></div>' +
+      detalhe('Rede de atendimento por plano e praça', '<div id="cotRedeResumo">Carregando rede…</div>', true) +
       detalhe('Tabela de valores por faixa etária (valor unitário)', '<table class="cot-tabela"><tbody>' + tabelaFaixas + '</tbody></table>') +
-      detalhe('Coparticipação — cobrada por procedimento realizado, somente quando há utilização',
-        cop ? '<table class="cot-tabela"><tbody>' + cop[ordenados[0].copart].map(function (l) { return '<tr><td>' + esc(l[0]) + '</td><td>' + esc(l[1]) + '</td></tr>'; }).join('') + '</tbody></table>'
-          : '<p>Confirmar com o consultor no fechamento.</p>') +
+      detalhe('Coparticipação detalhada por procedimento (total e parcial)', copDetalhe) +
+      detalhe('Total x parcial — exemplo de uso no mês', exemploHtml) +
+      detalhe('Reajuste por mudança de faixa (aniversário)', reajusteHtml) +
+      detalhe('Odonto, vigência e vencimento', '<p>' + esc(odRes ? odRes.texto : 'Odonto não incluído nesta cotação (ative em Personalizar proposta).') +
+        '</p><p>' + esc(exUI.vigenciaTexto) + '</p>') +
       detalhe('Carências — ' + (cot.tipo === 'pf' ? 'Pessoa Física' : 'Empresarial'), '<p>' + esc(carenciasPadrao(s0)) + '</p>') +
+      detalhe('Textos prontos para objeções', objecoesHtml) +
       detalhe('Observações', '<p>Valores confirmados na contratação. ' + (s0.desconto75 ? '75% OFF na 1ª mensalidade empresarial até 31/12/2026. ' : '') +
-        'Aproveitamento de carência depende de análise da operadora.</p>') +
-      detalhe('Rede de atendimento', '<p id="cotRedeResumo">Carregando rede…</p>');
+        'Aproveitamento de carência depende de análise da operadora.</p>');
     carregarRede().then(function (rede) {
       var el = document.getElementById('cotRedeResumo'); if (!el) return;
-      var info = redeDoPlano(rede, s0);
-      el.textContent = info ? info.rotulo + ': ' + info.total + ' unidades em ' + info.cidades.length + ' cidades (lista completa na proposta).'
-        : 'Rede própria e credenciada do plano em ' + cotCidadeTxt() + ' — lista completa confirmada na contratação, sem unidade presumida.';
+      el.innerHTML = ordenados.map(function (r) {
+        var info = redeDoPlano(rede, r.simulacao);
+        var alerta = alertaCidadeCliente(cliRes.cidade, info, r.simulacao);
+        if (!info) return '<p><strong>' + esc(rotuloPlano(r.plano)) + ' (' + (r.simulacao.operadora === 'notredame' ? 'NotreDame' : 'Hapvida') +
+          ' · ' + esc(rotuloPraca(r.simulacao.regiao)) + '):</strong> rede própria e credenciada do plano — lista completa confirmada na contratação, sem unidade presumida.</p>' +
+          (alerta ? '<p class="cot-alerta">⚠️ ' + esc(alerta) + '</p>' : '');
+        var unidades = [];
+        info.cidades.forEach(function (cidade) { info.porCidade[cidade].forEach(function (u) { unidades.push({ cidade: cidade, u: u }); }); });
+        return '<p><strong>' + esc(rotuloPlano(r.plano)) + ' · ' + esc(info.rotulo) + ' · praça ' + esc(info.praca) + ':</strong> ' +
+          info.total + ' unidades em ' + info.cidades.length + ' cidades (' + info.cidades.map(esc).join(', ') + ').</p>' +
+          (alerta ? '<p class="cot-alerta">⚠️ ' + esc(alerta) + '</p>' : '') +
+          '<div class="cot-tabela-wrap"><table class="cot-tabela"><thead><tr><th>Cidade</th><th>Unidade</th><th>Tipo</th><th>Endereço</th></tr></thead><tbody>' +
+          unidades.slice(0, 30).map(function (x) {
+            return '<tr><td>' + esc(x.cidade) + '</td><td>' + esc(x.u.name || '—') + '</td><td>' + esc(x.u.type || x.u.category || '—') +
+              '</td><td>' + esc(x.u.address || '—') + '</td></tr>';
+          }).join('') + '</tbody></table></div>' +
+          (unidades.length > 30 ? '<p>Mostrando 30 de ' + unidades.length + ' unidades — lista completa na proposta.</p>' : '');
+      }).join('');
     });
     cotResumo();
   }
@@ -1060,36 +1235,201 @@
   };
   global.crmCotImagem = function () {
     if (!cot.resultados.length) { toastCalc('Calcule primeiro.', 'warning'); return; }
+    // QR da proposta na imagem: gera o link (se houver nome) e desenha o QR
+    // localmente (vendor/qrcode.js, MIT) — link nao vai para terceiros.
+    var gerar = dadosCliente().nome && ultimaSimulacao
+      ? criarLinkProposta().catch(function () { return null; }) : Promise.resolve(null);
+    gerar.then(function (linkDados) {
     var ordenados = cot.resultados.slice().sort(function (a, b) { return a.valor - b.valor; });
-    var canvas = document.createElement('canvas'); canvas.width = 1080; canvas.height = 720;
+    var canvas = document.createElement('canvas'); canvas.width = 1080; canvas.height = 860;
     var ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#101014'; ctx.fillRect(0, 0, 1080, 720);
-    ctx.fillStyle = '#f59e0b'; ctx.font = 'bold 44px sans-serif';
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 1080, 860);
+    ctx.fillStyle = '#0f3355'; ctx.font = 'bold 44px sans-serif';
     ctx.fillText('Cotação ' + (cot.operadora === 'notredame' ? 'NotreDame' : 'Hapvida'), 60, 90);
-    ctx.fillStyle = '#ffffff'; ctx.font = '32px sans-serif';
+    ctx.fillStyle = '#22384d'; ctx.font = '32px sans-serif';
     var cliImg = dadosCliente();
     var linhaCliente = [cliImg.nome, cliImg.empresa, cliImg.cnpj ? 'CNPJ ' + cliImg.cnpj : '', cliImg.telefone].filter(Boolean).join(' · ');
     ctx.fillText(cotCidadeTxt() + (cliImg.cidade ? ' · ' + cliImg.cidade : '') + ' · ' + cotVidas() + ' vidas', 60, 150);
-    if (linhaCliente) { ctx.font = '28px sans-serif'; ctx.fillStyle = '#d4d4d8'; ctx.fillText(linhaCliente.slice(0, 62), 60, 195); ctx.fillStyle = '#ffffff'; }
+    if (linhaCliente) { ctx.font = '28px sans-serif'; ctx.fillStyle = '#54687c'; ctx.fillText(linhaCliente.slice(0, 62), 60, 195); ctx.fillStyle = '#22384d'; }
     ordenados.slice(0, 4).forEach(function (r, i) {
-      ctx.font = 'bold 36px sans-serif'; ctx.fillText(rotuloPlano(r.plano), 60, 240 + i * 110);
-      ctx.font = '30px sans-serif'; ctx.fillStyle = '#d4d4d8';
-      ctx.fillText(rotuloAcomodacao(r.acomodacao) + ' · copart. ' + r.copart, 60, 285 + i * 110);
-      ctx.fillStyle = '#f59e0b'; ctx.font = 'bold 40px sans-serif';
-      ctx.fillText(moeda(r.valor) + '/mês', 700, 260 + i * 110); ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 36px sans-serif'; ctx.fillStyle = '#0f3355'; ctx.fillText(rotuloPlano(r.plano), 60, 240 + i * 100);
+      ctx.font = '30px sans-serif'; ctx.fillStyle = '#54687c';
+      ctx.fillText(rotuloAcomodacao(r.acomodacao) + ' · copart. ' + r.copart, 60, 282 + i * 100);
+      ctx.fillStyle = '#b84a10'; ctx.font = 'bold 40px sans-serif';
+      ctx.fillText(moeda(r.valor) + '/mês', 660, 258 + i * 100); ctx.fillStyle = '#22384d';
     });
+    var rodapeY = 660;
+    if (linkDados && linkDados.link && typeof global.qrcode === 'function') {
+      try {
+        var qr = global.qrcode(0, 'M'); qr.addData(linkDados.link); qr.make();
+        var n = qr.getModuleCount(), cell = Math.floor(170 / n), tam = cell * n, x0 = 60, y0 = rodapeY;
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(x0 - 10, y0 - 10, tam + 20, tam + 20);
+        ctx.fillStyle = '#000000';
+        for (var r2 = 0; r2 < n; r2++) for (var c2 = 0; c2 < n; c2++) if (qr.isDark(r2, c2)) ctx.fillRect(x0 + c2 * cell, y0 + r2 * cell, cell, cell);
+        ctx.fillStyle = '#0f3355'; ctx.font = 'bold 30px sans-serif';
+        ctx.fillText('Aponte a câmera para ver a proposta completa', x0 + tam + 40, y0 + 60);
+        ctx.font = '24px sans-serif'; ctx.fillStyle = '#54687c';
+        ctx.fillText('Valores, rede, carências e aceite no link.', x0 + tam + 40, y0 + 105);
+      } catch (e) { /* sem QR: imagem sai so com valores */ }
+    } else {
+      ctx.font = '26px sans-serif'; ctx.fillStyle = '#54687c';
+      ctx.fillText('Informe o nome do cliente para incluir o QR da proposta na imagem.', 60, rodapeY + 40);
+    }
     var a = document.createElement('a');
     var slugImg = String(cliImg.nome || cliImg.empresa || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
     a.download = 'cotacao-' + cot.operadora + (slugImg ? '-' + slugImg : '') + '.png';
     a.href = canvas.toDataURL('image/png');
     a.click();
+    });
+  };
+  global.crmCotCopiarObjecao = function (i) {
+    if (!ultimaSimulacao) return;
+    var o = textosObjecoes(ultimaSimulacao, dadosCliente(), rotuloPlano(ultimaSimulacao.plano))[i];
+    if (o && navigator.clipboard) navigator.clipboard.writeText(o[1]).then(function () { toastCalc('Texto de objeção copiado.', 'success'); });
+  };
+  function menorDaOperadora(operadora, acom, cop) {
+    var reg = document.getElementById('calcRegiao').value;
+    var planos = planosDisponiveis(precosCache.prices, cot.modalidade, reg, operadora);
+    var melhor = null;
+    Object.keys(planos).forEach(function (plano) {
+      Object.keys(planos[plano]).forEach(function (a) {
+        if (acom && a !== acom) return;
+        var sim = simular(precosCache.prices, { modalidade: cot.modalidade, regiao: reg, plano: plano, acomodacao: a, idades: cotIdades() });
+        if (sim.erro) return;
+        var valor = cop === 'total' ? sim.mensalTotal : sim.mensalParcial;
+        if (valor > 0 && (!melhor || valor < melhor.valor)) melhor = { plano: plano, acomodacao: a, copart: cop, valor: valor, simulacao: sim };
+      });
+    });
+    return melhor;
+  }
+  global.crmCotCompararOperadoras = function () {
+    var el = document.getElementById('cotCompararOperadoras'); if (!el || !precosCache) return;
+    if (cot.modalidade !== 'pj' || cotVidas() < 2) {
+      el.innerHTML = '<p class="cot-alerta">⚠️ Hapvida x NotreDame: nesta tabela a NotreDame cota Demais empresas a partir de 2 vidas. ' +
+        'Para PF, MEI ou 1 vida, cote Hapvida ou confirme NotreDame no NotreOne — sem preço presumido.</p>';
+      return;
+    }
+    var ref = cot.resultados[0] || {};
+    var hap = menorDaOperadora('hapvida', ref.acomodacao, ref.copart || 'parcial');
+    var nd = menorDaOperadora('notredame', ref.acomodacao, ref.copart || 'parcial');
+    function cel(x) {
+      return x ? '<strong>' + esc(rotuloPlano(x.plano)) + '</strong><br>' + rotuloAcomodacao(x.acomodacao) + ' · copart. ' + x.copart +
+        '<br><strong>' + moeda(x.valor) + '/mês</strong>' +
+        (x.simulacao.desconto75 ? '<br>1ª mensalidade: ' + moeda(x.copart === 'total' ? x.simulacao.primeiraTotal : x.simulacao.primeiraParcial) + ' (75% OFF)' : '') : 'Sem preço nesta combinação.';
+    }
+    el.innerHTML = '<details class="cot-detalhes" open><summary><strong>Hapvida x NotreDame — menor preço de cada operadora (mesmas vidas)</strong></summary>' +
+      '<div class="cot-detalhe-corpo"><div class="cot-tabela-wrap"><table class="cot-tabela"><thead><tr><th>Hapvida</th><th>NotreDame</th></tr></thead>' +
+      '<tbody><tr><td>' + cel(hap) + '</td><td>' + cel(nd) + '</td></tr></tbody></table></div>' +
+      '<p>75% OFF é só Hapvida empresarial nesta praça; na NotreDame não é presumido. Rede NotreDame confirmada na contratação.</p>' +
+      (hap && nd ? '<button class="cot-btn-secundario" type="button" onclick="crmCotUsarComparativoOperadora()">Usar a outra operadora como comparativo na proposta</button>' : '') +
+      '</div></details>';
+    cot._comparativoOperadoras = { hapvida: hap, notredame: nd };
+  };
+  global.crmCotUsarComparativoOperadora = function () {
+    var c = cot._comparativoOperadoras; if (!c || !ultimaSimulacao) return;
+    var outra = ultimaSimulacao.operadora === 'notredame' ? c.hapvida : c.notredame;
+    if (!outra) return;
+    ultimaComparacao = { simulacao: outra.simulacao, rotulo: rotuloPlano(outra.plano) };
+    propostaLinkCache = { assinatura: '', dados: null, promessa: null };
+    toastCalc('Comparativo ' + rotuloPlano(outra.plano) + ' incluído na proposta.', 'success');
+  };
+  // ---- Salvar / reabrir / duplicar (neste aparelho, sem gastar Firestore) ----
+  var COT_SALVAS_KEY = 'crmCotacoesSalvasV1';
+  function cotSalvas() { try { return JSON.parse(localStorage.getItem(COT_SALVAS_KEY) || '[]'); } catch (e) { return []; } }
+  function cotSnapshot() {
+    return { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), salvoEm: new Date().toISOString(),
+      tipo: cot.tipo, modalidade: cot.modalidade, operadora: cot.operadora,
+      regiao: document.getElementById('calcRegiao').value, faixas: Object.assign({}, cot.faixas),
+      acom: cot.acom, cop: cot.cop, selecionadas: cot.selecionadas.slice(), cliente: dadosCliente(),
+      validadeDias: validadeDiasUI(), extras: extrasUI(),
+      resultados: cot.resultados.map(function (r) { return { plano: rotuloPlano(r.plano), acomodacao: r.acomodacao, copart: r.copart, valor: r.valor }; }) };
+  }
+  function cotRenderSalvas() {
+    var el = document.getElementById('cotSalvas'); if (!el) return;
+    var lista = cotSalvas();
+    if (!lista.length) { el.innerHTML = '<p class="cot-ajuda">Nenhuma cotação salva ainda. No Resultado, toque em “Salvar cotação”.</p>'; return; }
+    var porCliente = {};
+    lista.forEach(function (c) { var k = (c.cliente && (c.cliente.nome || c.cliente.telefone)) || 'Sem cliente'; (porCliente[k] = porCliente[k] || []).push(c); });
+    el.innerHTML = Object.keys(porCliente).map(function (nome) {
+      return '<p class="cot-ajuda"><strong>Histórico de ' + esc(nome) + '</strong> (' + porCliente[nome].length + ')</p>' +
+        porCliente[nome].map(function (c) {
+          var menor = c.resultados && c.resultados.length ? Math.min.apply(null, c.resultados.map(function (r) { return r.valor; })) : null;
+          return '<div class="cot-salva"><span>' + dataHoraBR(c.salvoEm) + ' · ' + (c.operadora === 'notredame' ? 'NotreDame' : 'Hapvida') +
+            ' · ' + esc(rotuloPraca(c.regiao)) + (menor != null ? ' · menor ' + moeda(menor) + '/mês' : '') + '</span>' +
+            '<span class="cot-salva-acoes"><button class="cot-btn-secundario" type="button" onclick="crmCotReabrir(\'' + c.id + '\')">Reabrir</button>' +
+            '<button class="cot-btn-secundario" type="button" onclick="crmCotDuplicarSalva(\'' + c.id + '\')">Duplicar</button>' +
+            '<button class="cot-btn-secundario" type="button" onclick="crmCotApagarSalva(\'' + c.id + '\')">Apagar</button></span></div>';
+        }).join('');
+    }).join('');
+  }
+  global.crmCotSalvarCotacao = function () {
+    if (!cotVidas()) { toastCalc('Informe as vidas antes de salvar.', 'warning'); return; }
+    var lista = cotSalvas(); lista.unshift(cotSnapshot());
+    try { localStorage.setItem(COT_SALVAS_KEY, JSON.stringify(lista.slice(0, 100))); } catch (e) { toastCalc('Não consegui salvar neste aparelho.', 'danger'); return; }
+    cotRenderSalvas(); toastCalc('Cotação salva. Reabra em Dados > Cotações salvas.', 'success');
+  };
+  function cotAplicarSnapshot(c, duplicar) {
+    cot.tipo = c.tipo || 'empresa'; cot.modalidade = c.modalidade || 'pj'; cot.operadora = c.operadora || 'hapvida';
+    cot.acom = c.acom || 'ambas'; cot.cop = c.cop || 'ambas';
+    FAIXAS.forEach(function (f) { cot.faixas[f] = (c.faixas && c.faixas[f]) || 0; });
+    cot.selecionadas = (c.selecionadas || []).slice(); cot.resultados = [];
+    document.getElementById('calcRegiao').value = c.regiao || 'sp';
+    preencherCliente(duplicar ? Object.assign({}, c.cliente, { nome: (c.cliente && c.cliente.nome ? c.cliente.nome + ' (cópia)' : '') }) : c.cliente);
+    var vd = document.getElementById('calcValidadeDias'); if (vd && c.validadeDias) vd.value = c.validadeDias;
+    if (c.extras) {
+      var od = document.getElementById('calcOdonto'); if (od) od.value = c.extras.odonto === false ? 'nao' : 'sim';
+      var vig = document.getElementById('calcVigenciaInicio'); if (vig) vig.value = c.extras.vigenciaInicio || '';
+      var dia = document.getElementById('calcDiaVencimento'); if (dia) dia.value = c.extras.diaVencimento || '';
+    }
+    cot.etapa = 1; cotRenderDados(); cotRenderFaixas(); cotRenderEtapa();
+    toastCalc(duplicar ? 'Cotação duplicada — ajuste idade/praça e recalcule.' : 'Cotação reaberta sem refazer.', 'success');
+  }
+  global.crmCotReabrir = function (id) { var c = cotSalvas().find(function (x) { return x.id === id; }); if (c) cotAplicarSnapshot(c, false); };
+  global.crmCotDuplicarSalva = function (id) { var c = cotSalvas().find(function (x) { return x.id === id; }); if (c) cotAplicarSnapshot(c, true); };
+  global.crmCotDuplicar = function () { cotAplicarSnapshot(cotSnapshot(), true); };
+  global.crmCotApagarSalva = function (id) {
+    localStorage.setItem(COT_SALVAS_KEY, JSON.stringify(cotSalvas().filter(function (x) { return x.id !== id; })));
+    cotRenderSalvas(); toastCalc('Cotação salva apagada.', 'success');
+  };
+  global.crmCotSalvarHistorico = function () {
+    var sel = document.getElementById('cotSalvarFicha');
+    if (!ultimaSimulacao || !sel || !sel.value) { toastCalc('Escolha a ficha do cliente para o histórico.', 'warning'); return; }
+    var cliente = (global.clients || []).find(function (c) { return c.id === sel.value; });
+    var registro = { data: new Date().toISOString(), cliente: dadosCliente(), snapshot: cotSnapshot(),
+      texto: textoProposta(ultimaSimulacao, dadosCliente(), rotuloPlano(ultimaSimulacao.plano), ultimaReferencia,
+        Object.assign({ rede: redeCache, comparacao: ultimaComparacao, validadeDias: validadeDiasUI() }, extrasUI())),
+      mensalTotal: ultimaSimulacao.mensalTotal, mensalParcial: ultimaSimulacao.mensalParcial };
+    var historico = ((cliente && cliente.cotacoesHistorico) || []).concat([registro]);
+    var simulacoes = ((cliente && cliente.simulacoes) || []).concat([registro]);
+    global.db.collection('clients').doc(sel.value).update({ cotacoesHistorico: historico, simulacoes: simulacoes }).then(function () {
+      if (cliente) { cliente.cotacoesHistorico = historico; cliente.simulacoes = simulacoes; }
+      toastCalc('Cotação salva no histórico da ficha.', 'success');
+    }).catch(function (e) { toastCalc('Erro ao salvar histórico: ' + e.message, 'danger'); });
+  };
+  global.crmCotBuscarHospital = function () {
+    var termo = (document.getElementById('cotBuscaHospital') || {}).value || '';
+    var el = document.getElementById('cotHospitalResultado'); if (!el) return;
+    if (!termo.trim()) { el.innerHTML = '<p class="cot-ajuda">Digite o nome do hospital, clínica ou cidade.</p>'; return; }
+    el.innerHTML = '<p class="cot-ajuda">Buscando na base de rede…</p>';
+    carregarRede().then(function (rede) {
+      var achados = buscarHospital(rede, termo);
+      el.innerHTML = achados.length ? achados.map(function (u) {
+        return '<div class="cot-salva"><span><strong>' + esc(u.nome) + '</strong> · ' + esc(u.cidade) +
+          (u.endereco ? '<br><small>' + esc(u.endereco) + '</small>' : '') +
+          '<br><small>Planos que atendem: ' + (u.planos.length ? u.planos.map(esc).join(', ') : 'confirmar na contratação') + '</small></span></div>';
+      }).join('') : '<p class="cot-alerta">⚠️ Nenhuma unidade com “' + esc(termo) + '” na base de rede Hapvida do cotador. ' +
+        'Não significa que não atende — confirmar no NotreOne antes de responder ao cliente.</p>';
+    });
   };
   function cotInit() {
     if (!document.getElementById('cotFaixas')) return;
     cotRenderDados(); cotRenderFaixas(); cotRenderEtapa();
     carregarPrecos().then(function (t) {
       document.getElementById('calcFonte').textContent = 'Tabela ref. ' + t.referenceDate;
+      var vb = document.getElementById('cotValidadeTabela');
+      if (vb) { var av = avisoValidadeTabela(t.referenceDate, t.campanhaFim); vb.textContent = '⏳ ' + av.texto; vb.classList.toggle('expirada', av.expirada); }
+      cotRenderSalvas();
       cotResumo();
     }).catch(function () {});
   }
@@ -1123,7 +1463,7 @@
           body: JSON.stringify({
             cliente: ultimoCliente, simulacao: ultimaSimulacao,
             planoRotulo: rotuloPlano(ultimaSimulacao.plano),
-            referencia: ultimaReferencia, html: folha, validadeDias: validadeDiasUI(), comparativo: ultimaComparacao
+            referencia: ultimaReferencia, html: folha, validadeDias: validadeDiasUI(), comparativo: ultimaComparacao, cotacao: cotSnapshot()
           })
         });
       }).then(function (r) {
@@ -1349,6 +1689,53 @@
     ev.preventDefault();var id=ev.dataTransfer.getData('text/plain');
     if(id)crmPropStatus(id,status);
   };
+
+  global.crmPropLigarCadastro = function (id) {
+    var p = propEstado.lista.find(function (x) { return x.id === id; });
+    if (!p || !p.aceite) { toastCalc('Esta proposta ainda não tem aceite.', 'warning'); return; }
+    if (!global.db || !global.currentUser) { toastCalc('Entre novamente para ligar ao cadastro.', 'warning'); return; }
+    var tel = String(p.clienteTelefone || '').replace(/\D/g, '');
+    var nomeNorm = normTexto(p.aceite.nome || p.clienteNome);
+    var existente = (global.clients || []).find(function (c) {
+      var ct = String(c.telefoneTitular || '').replace(/\D/g, '');
+      return (tel && ct && (ct === tel || ct.slice(-11) === tel.slice(-11))) || normTexto(c.nomeTitular || c.nome) === nomeNorm;
+    });
+    var agoraIso = new Date().toISOString();
+    var interacao = { tipo: 'Aceite de proposta', data: agoraIso,
+      desc: 'Cliente aceitou a proposta ' + p.plano + ' (' + moeda(p.mensalParcial) + '/mês parcial) pelo link. Código ' + p.codigo + '.' };
+    var dados = {
+      nomeTitular: p.aceite.nome || p.clienteNome, telefoneTitular: p.clienteTelefone || '',
+      cnpjTitular: p.clienteCnpj || '', qtdVidas: p.vidas || 1,
+      tipoCliente: String(p.modalidade || '').toLowerCase() === 'pf' ? 'PF' : 'PJ',
+      produto: p.plano || '', planoEscolhido: p.plano || '', acomodacao: p.acomodacao || '',
+      modalidadePlano: p.modalidade || '', praca: rotuloPraca(p.regiao), administradora: 'Amels',
+      valorComDesconto: p.mensalParcial || p.mensalTotal || 0, valorComDescontoNum: p.mensalParcial || p.mensalTotal || 0,
+      propostaAceitaId: p.id, propostaAceitaEm: p.aceite.aceitoEm || agoraIso,
+      anotacoes: 'Aceite pelo link da proposta (' + p.codigo + '). CPF do aceite: ' + (p.aceite.cpfMascarado || 'mascarado') + '.',
+      updatedAt: agoraIso
+    };
+    var promessa;
+    if (existente) {
+      dados.interacoes = ((existente.interacoes) || []).concat([interacao]);
+      promessa = global.db.collection('clients').doc(existente.id).update(dados).then(function () {
+        Object.assign(existente, dados); return existente.id;
+      });
+    } else {
+      dados.data = agoraIso.slice(0, 10); dados.status = 'Aguardando pagamento';
+      dados.interacoes = [interacao]; dados.dependentes = []; dados.pagamentos = []; dados.anexos = [];
+      dados.userId = global.currentUser.uid;
+      dados.organizationId = global.crmOrganizationId ? global.crmOrganizationId() : global.currentUser.uid;
+      dados.responsavelId = global.currentUser.uid; dados.createdAt = agoraIso;
+      promessa = global.db.collection('clients').add(dados).then(function (ref) {
+        if (global.clients) global.clients.unshift(Object.assign({ id: ref.id }, dados));
+        return ref.id;
+      });
+    }
+    promessa.then(function () {
+      toastCalc(existente ? 'Aceite ligado à ficha existente de ' + dados.nomeTitular + '.' :
+        'Cadastro criado para ' + dados.nomeTitular + ' a partir do aceite.', 'success');
+    }).catch(function (e) { toastCalc('Erro ao ligar ao cadastro: ' + e.message, 'danger'); });
+  };
   function tempoLeituraTxt(seg){
     seg=Number(seg)||0; if(!seg)return '0s';
     if(seg<60)return seg+'s';
@@ -1372,6 +1759,7 @@
       '<button class="btn btn-sm btn-outline-dark" onclick="crmPropEditar(\''+p.id+'\')">Editar</button>'+
       '<button class="btn btn-sm btn-outline-info" onclick="crmPropNovaVersao(\''+p.id+'\')">Nova versão</button>'+
        '<button class="btn btn-sm btn-outline-warning" onclick="crmPropRenovar(\''+p.id+'\')">Renovar</button>'+
+      (p.aceite?'<button class="btn btn-sm btn-success" onclick="crmPropLigarCadastro(\''+p.id+'\')">Ligar aceite ao cadastro</button>':'')+
       '<button class="btn btn-sm btn-outline-danger" onclick="crmPropApagar(\''+p.id+'\')">Apagar</button></div>';
   }
   function htmlTabela(lista){
@@ -1526,7 +1914,10 @@
     carenciasGrupos: carenciasGrupos, redeDoPlano: redeDoPlano, eventosBoletos: eventosBoletos,
     checklistDocs: checklistDocs, PRACAS: PRACAS, rotuloPraca: rotuloPraca, TIPOS_DOC: TIPOS_DOC, dataHoraBR: dataHoraBR,
     operadoraDoPlano: operadoraDoPlano, PLANOS_NOTREDAME: PLANOS_NOTREDAME, rotuloPlano: rotuloPlano, rotuloAcomodacao: rotuloAcomodacao, aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
-    PROP_AUTO_REFRESH_MS: PROP_AUTO_REFRESH_MS, deveAutoAtualizarPropostas: deveAutoAtualizarPropostas
+    PROP_AUTO_REFRESH_MS: PROP_AUTO_REFRESH_MS, deveAutoAtualizarPropostas: deveAutoAtualizarPropostas,
+    avisoValidadeTabela: avisoValidadeTabela, alertaCidadeCliente: alertaCidadeCliente, buscarHospital: buscarHospital,
+    exemploUsoCopart: exemploUsoCopart, reajusteProximaFaixa: reajusteProximaFaixa, vigenciaVencimento: vigenciaVencimento,
+    textosObjecoes: textosObjecoes, odontoInfo: odontoInfo
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = global.crmCalcCalDocs;
 })(typeof window !== 'undefined' ? window : globalThis);

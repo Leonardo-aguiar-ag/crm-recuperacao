@@ -28,7 +28,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jquery-ui@1.13.2/dist/jquery-ui.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pivottable@2.23.0/dist/pivot.min.js"></script>
 <script type="module" src="botid-client.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261215-ambulatorial-50mais" />
+<link rel="stylesheet" href="styles.css?v=20261215-cotador-melhorias" />
 </head>
 <body>
 
@@ -517,6 +517,7 @@
           <button type="button" data-cot-passo="4" onclick="crmCotIr(4)"><b>4</b><span>Resultado</span></button>
         </nav>
         <p class="cot-fonte" id="calcFonte"></p>
+        <p class="cot-validade" id="cotValidadeTabela" role="status"></p>
 
         <section class="cot-card" data-cot-etapa="1">
           <h6 class="cot-titulo"><span>1</span> Tipo de cotação e dados</h6>
@@ -543,6 +544,16 @@
               <div><label for="calcClienteCnpj">CNPJ (opcional)</label><input id="calcClienteCnpj" class="cot-input" inputmode="numeric" placeholder="00.000.000/0001-00" oninput="crmCotClienteSync(this)"></div>
             </div>
             <p class="cot-ajuda">Nome, telefone, cidade, empresa e CNPJ aparecem na proposta em PDF, no link, no texto do WhatsApp e na imagem da cotação.</p>
+          </div>
+          <div class="cot-cliente">
+            <label class="cot-rotulo" for="cotBuscaHospital">Buscar hospital / unidade</label>
+            <div class="cot-busca-linha"><input id="cotBuscaHospital" class="cot-input" placeholder="Ex.: Frei Galvão, Gonzaga, Santos" onkeydown="if(event.key==='Enter'){event.preventDefault();crmCotBuscarHospital();}">
+            <button class="cot-btn-secundario" type="button" onclick="crmCotBuscarHospital()">Buscar</button></div>
+            <div id="cotHospitalResultado"><p class="cot-ajuda">Mostra quais planos da base de rede atendem na unidade. Rede NotreDame: confirmar na contratação.</p></div>
+          </div>
+          <div class="cot-cliente">
+            <label class="cot-rotulo">Cotações salvas neste aparelho</label>
+            <div id="cotSalvas"><p class="cot-ajuda">Nenhuma cotação salva ainda. No Resultado, toque em “Salvar cotação”.</p></div>
           </div>
           <div class="cot-rodape"><span id="cotResumo1"></span><button class="cot-btn-principal" type="button" onclick="crmCotIr(2)">Prosseguir</button></div>
         </section>
@@ -584,6 +595,9 @@
               <div><label for="calcClienteEmpresa2">Empresa (opcional)</label><input id="calcClienteEmpresa2" class="cot-input" placeholder="Ex.: Padaria do Zé LTDA" autocomplete="organization" oninput="crmCotClienteSync(this)"></div>
               <div><label for="calcClienteCnpj2">CNPJ (opcional)</label><input id="calcClienteCnpj2" class="cot-input" inputmode="numeric" placeholder="00.000.000/0001-00" oninput="crmCotClienteSync(this)"></div>
               <div><label for="calcValidadeDias">Validade do link (dias)</label><input id="calcValidadeDias" class="cot-input" type="number" min="1" max="90" value="7" inputmode="numeric"></div>
+              <div><label for="calcOdonto">Odonto Premium junto</label><select id="calcOdonto" class="cot-input"><option value="sim" selected>Sim — R$ 0,00/mês com o médico</option><option value="nao">Não incluir</option></select></div>
+              <div><label for="calcVigenciaInicio">Início da vigência (estimado)</label><input id="calcVigenciaInicio" class="cot-input" type="date"></div>
+              <div><label for="calcDiaVencimento">Dia do vencimento</label><input id="calcDiaVencimento" class="cot-input" type="number" min="1" max="28" placeholder="Ex.: 10" inputmode="numeric"></div>
             </div>
             <p class="cot-ajuda">Os mesmos dados da etapa 1 — editar aqui atualiza lá e sai na proposta, no link, no texto e na imagem.</p>
           </div>
@@ -2253,6 +2267,7 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="modules/crm-site-hapvida.js?v=20261215k"></script>
 <script src="modules/crm-integracoes.js?v=20261215-sem-portais"></script>
 <script src="modules/crm-funil-meta-aniv.js?v=20261215a"></script>
-<script src="modules/crm-calc-cal-docs.js?v=20261215-ambulatorial-50mais"></script>
+<script src="vendor/qrcode.js?v=1.4.4"></script>
+<script src="modules/crm-calc-cal-docs.js?v=20261215-cotador-melhorias"></script>
 </body>
 </html>
