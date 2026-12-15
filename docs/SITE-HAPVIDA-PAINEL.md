@@ -57,6 +57,17 @@ HTML, com limites de tamanho.
   anterior inteiro; senão a tela mostra "sem base anterior".
 - Observability (CDN Requests, Function Invocations, Error Rate) fica na
   Vercel: o painel mostra card honesto com link, sem token e sem inventar.
+- Atualização automática a cada 30s (só métricas/gráficos/leads, preservando
+  filtros e rascunho; pausa com a aba oculta).
+- **Zerar métricas** (botão na seção Funil e gráficos, confirmação digitando
+  `ZERAR`): grava um marcador de corte (`site_meta/events.metricsResetAt` +
+  auditoria em `site_metrics_resets/`) e as métricas passam a contar só
+  eventos depois do corte, em todos os períodos (24h/7/30/90) e códigos.
+  Não apaga eventos antigos, leads, clientes, propostas, vendas, conteúdo,
+  preços nem histórico. Com corte na janela, o funil usa os eventos brutos
+  filtrados (contadores diários contariam o dia do zeramento parcial). O
+  cruzamento Meta custo/lead conta só leads abertos depois do corte e rotula
+  isso na tela (gasto da Meta segue o período inteiro).
 
 ## Limitações conhecidas
 

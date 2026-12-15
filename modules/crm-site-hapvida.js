@@ -15,7 +15,7 @@
     published: null, draft: null, history: [], eventsStartedAt: null,
     defaults: null, defaultsError: false,
     depoimentos: [], funnel: null, meta: null, charts: {}, precosTimer: null,
-    autoTimer: null, autoAtualizando: false, ultimaAtualizacao: null,
+    autoTimer: null, autoAtualizando: false, ultimaAtualizacao: null, metricsResetAt: null,
   };
 
   function el(id) { return document.getElementById(id); }
@@ -220,6 +220,13 @@
     if (!f) { if (aviso) aviso.textContent = 'Carregando eventos do site…'; return; }
     var codigo = el('shCodigoFiltro').value;
     var coletando = !!f.eventsStartedAt;
+    SH.metricsResetAt = f.metricsResetAt || SH.metricsResetAt || null;
+    var infoZeradas = el('shMetricasZeradasInfo');
+    if (infoZeradas) {
+      infoZeradas.textContent = SH.metricsResetAt
+        ? 'Métricas zeradas em ' + dataHora(SH.metricsResetAt) + ' — contando só depois disso.'
+        : '';
+    }
     if (aviso) {
       aviso.textContent = f.eventsUnavailable && !coletando
         ? 'Ainda sem eventos para mostrar — a coleta começa quando o site atualizado entrar no ar. Por enquanto, só os leads abaixo são reais.'
@@ -485,7 +492,7 @@
 
 
   // ---------- campanhas Meta (somente leitura) ----------
-  function leadsComCodigoNoPeriodo(inicio, fim) {
+  function leadsComCodigoNoPeriodo(inicio, fim, resetAt) {
     // Cruzamento com o CRM: leads com codigo de anuncio no periodo.
     // Proposta/venda usam o status ATUAL do lead (o CRM nao guarda a data
     // da mudanca de status) — rotulado na tela como limitacao.
@@ -493,8 +500,12 @@
     leadsAtuais().forEach(function (l) {
       var codigo = String(l.codigoAnuncio || '').trim().toUpperCase();
       if (['SM1', 'NT1', 'CALC1', 'RMKT1'].indexOf(codigo) < 0) return;
-      var dia = String(l.abertura || l.createdAt || '').slice(0, 10);
+      var abertura = String(l.abertura || l.createdAt || '');
+      var dia = abertura.slice(0, 10);
       if (!dia || dia < inicio || dia > fim) return;
+      // Custo por lead pós-corte: lead aberto antes do zeramento não entra
+      // no cruzamento (o lead em si nunca é apagado, só sai desta conta).
+      if (resetAt && abertura <= resetAt) return;
       var item = porCodigo[codigo] || (porCodigo[codigo] = { leads: 0, propostas: 0, vendas: 0 });
       item.leads++;
       var status = String(l.status || '');
@@ -555,9 +566,12 @@
           }).join('') + '</tbody></table></div>'
         : '<p class="text-muted small mb-0">Nenhuma campanha com entrega no período.</p>') + '</div>';
 
-    var cruzamento = leadsComCodigoNoPeriodo(m.since, m.until);
+    var corteMeta = m.metricsResetAt && m.metricsResetAt.slice(0, 10) >= m.since ? m.metricsResetAt : null;
+    var cruzamento = leadsComCodigoNoPeriodo(m.since, m.until, corteMeta);
     html += '<div class="card card-custom"><h6 class="fw-bold mb-2">Custo por lead / proposta / venda (cruzamento com o CRM)</h6>' +
-      '<p class="small text-muted">Gasto da Meta por código (nome da campanha contendo SM1, NT1, CALC1 ou RMKT1) dividido pelos leads do CRM com o mesmo código abertos no período. Proposta/venda usam o <strong>status atual</strong> do lead — o CRM não guarda a data da mudança de status, então trate como aproximação.</p>' +
+      '<p class="small text-muted">Gasto da Meta por código (nome da campanha contendo SM1, NT1, CALC1 ou RMKT1) dividido pelos leads do CRM com o mesmo código abertos no período.' +
+      (corteMeta ? ' Métricas zeradas em <strong>' + dataHora(corteMeta) + '</strong>: o cruzamento conta só leads abertos <strong>depois do corte</strong> (o gasto da Meta é o do período inteiro).' : '') +
+      ' Proposta/venda usam o <strong>status atual</strong> do lead — o CRM não guarda a data da mudança de status, então trate como aproximação.</p>' +
       '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Código</th><th>Gasto Meta</th><th>Conversas</th><th>Leads CRM</th><th>Custo/lead</th><th>Propostas</th><th>Custo/proposta</th><th>Vendas</th><th>Custo/venda</th></tr></thead><tbody>' +
       m.codes.map(function (c) {
         var crm = c.code ? (cruzamento[c.code] || { leads: 0, propostas: 0, vendas: 0 }) : null;
@@ -1058,6 +1072,64 @@
     } catch (e) { toast(e.message, 'danger'); }
   };
 
+  // ---------- zerar métricas (marcador de corte, sem apagar nada) ----------
+  window.siteHapvidaZerarMetricas = function () {
+    var antigo = el('shModalZerarMetricas');
+    if (antigo) antigo.remove();
+    var wrap = document.createElement('div');
+    wrap.innerHTML =
+      '<div class="modal fade" id="shModalZerarMetricas" tabindex="-1" style="z-index:10020!important">' +
+      '<div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="background:var(--card)">' +
+      '<div class="modal-header"><h5 class="modal-title"><i class="bi bi-eraser me-2"></i>Zerar métricas do site</h5>' +
+      '<button type="button" class="btn-close" data-sh-zerar-cancelar aria-label="Fechar"></button></div>' +
+      '<div class="modal-body">' +
+      '<p class="small">As métricas do site voltam a contar do zero a partir de agora: visitas, page views, simulações, cliques no WhatsApp, visitantes/bounce/online, páginas, referrers, UTM, países, dispositivos, navegadores, sistemas, funil e comparativo por código.</p>' +
+      '<p class="small"><strong>Não apaga nada:</strong> leads, clientes, propostas, vendas, conteúdo, preços e histórico de versões ficam exatamente como estão. Os eventos antigos também não são destruídos — só deixam de entrar nas contas.</p>' +
+      '<label class="form-label small" for="shZerarConfirmacao">Para confirmar, digite <strong>ZERAR</strong>:</label>' +
+      '<input type="text" class="form-control" id="shZerarConfirmacao" autocomplete="off" placeholder="ZERAR">' +
+      '</div><div class="modal-footer">' +
+      '<button class="btn btn-secondary" data-sh-zerar-cancelar>Cancelar</button>' +
+      '<button class="btn btn-danger" id="shBtnZerarConfirmar" disabled>Zerar métricas</button>' +
+      '</div></div></div></div>';
+    document.body.appendChild(wrap.firstElementChild);
+    var modalEl = el('shModalZerarMetricas');
+    var modal = new bootstrap.Modal(modalEl, { backdrop: 'static' });
+    var input = el('shZerarConfirmacao');
+    var btn = el('shBtnZerarConfirmar');
+    input.addEventListener('input', function () { btn.disabled = input.value !== 'ZERAR'; });
+    modalEl.querySelectorAll('[data-sh-zerar-cancelar]').forEach(function (b) {
+      b.addEventListener('click', function () { modal.hide(); });
+    });
+    modalEl.addEventListener('hidden.bs.modal', function () {
+      modalEl.remove();
+      document.querySelectorAll('.modal-backdrop').forEach(function (b, i, a) {
+        if (i < a.length - 1 || !document.querySelector('.modal.show')) b.remove();
+      });
+      if (document.querySelector('.modal.show')) document.body.classList.add('modal-open');
+    });
+    btn.addEventListener('click', async function () {
+      if (input.value !== 'ZERAR') return;
+      btn.disabled = true;
+      try {
+        var r = await apiAdmin({ action: 'resetMetrics', confirmText: 'ZERAR' });
+        SH.metricsResetAt = r.metricsResetAt;
+        modal.hide();
+        toast('Métricas zeradas em ' + dataHora(r.metricsResetAt) + '. Leads e vendas não foram tocados.', 'success');
+        await siteHapvidaFiltroMudou();
+        marcarAtualizado();
+      } catch (e) {
+        toast(e.message, 'danger');
+        btn.disabled = input.value !== 'ZERAR';
+      }
+    });
+    modal.show();
+    setTimeout(function () {
+      var bd = document.querySelectorAll('.modal-backdrop');
+      if (bd.length) bd[bd.length - 1].style.setProperty('z-index', '10015', 'important');
+      input.focus();
+    }, 50);
+  };
+
   // ---------- navegação / filtros / carga ----------
   window.siteHapvidaSecao = function (secao) {
     document.querySelectorAll('#shSubNav .nav-link').forEach(function (b) {
@@ -1092,7 +1164,7 @@
     if (typeof document !== 'undefined' && document.hidden) return;
     var pane = el('siteHapvidaTab');
     if (!pane || pane.offsetParent === null && !pane.classList.contains('active')) return;
-    if (pane.querySelector('.modal.show')) return; // modal aberto: não mexer
+    if (document.querySelector('.modal.show')) return; // modal aberto (inclusive o de zerar, no body): não mexer
     var periodo = el('shPeriodo').value;
     var codigo = el('shCodigoFiltro').value;
     SH.autoAtualizando = true;
@@ -1162,6 +1234,7 @@
       SH.draft = estado.draft;
       SH.history = estado.history || [];
       SH.eventsStartedAt = estado.eventsStartedAt;
+      SH.metricsResetAt = estado.metricsResetAt || null;
       await carregarPrecosPadrao();
       if (!manterEdicao) {
         aplicarConfigNaTela((SH.draft && SH.draft.config) || SH.published.config);

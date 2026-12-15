@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v11-20261215-painel-fix';
+const CACHE_NAME = 'crm-recupera-v12-20261215-zerar-metricas';
 const URLS_TO_CACHE = [
   './',
   './index.html',

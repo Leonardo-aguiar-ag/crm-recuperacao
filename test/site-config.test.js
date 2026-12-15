@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  aggregateAnalytics, aggregateFunnel, countConfigChanges, dailySeries,
-  defaultConfig, funnelRowsFromRaw, siteAdminErrorMessage, validateConfig, validateEvent,
+  aggregateAnalytics, aggregateFunnel, applyMetricsReset, countConfigChanges, dailySeries,
+  defaultConfig, funnelRowsFromRaw, metricsResetConfirmationOk, metricsResetCutoff,
+  siteAdminErrorMessage, validateConfig, validateEvent,
 } from '../lib/site-config.js';
 import { decodeFields, encodeFields } from '../lib/firestore-rest.js';
 
@@ -330,4 +331,84 @@ test('atualização automática das métricas: 30s, pausa oculta, preserva ediç
   assert.doesNotMatch(auto, /carregarTudo|aplicarConfigNaTela|coletarConfig/); // rascunho intocado
   assert.match(auto, /shPeriodo/); // preserva filtros selecionados
   assert.match(index, /id="shAoVivo"/);
+});
+
+
+test('zerar métricas: confirmação exige digitar ZERAR e corte valida ISO', () => {
+  assert.equal(metricsResetConfirmationOk('ZERAR'), true);
+  for (const v of ['zerar', 'ZERAR ', ' ZERAR', '', null, undefined, true]) {
+    assert.equal(metricsResetConfirmationOk(v), false, String(v));
+  }
+  assert.equal(metricsResetCutoff({ metricsResetAt: '2026-12-15T12:00:00.000Z' }), '2026-12-15T12:00:00.000Z');
+  assert.equal(metricsResetCutoff({ metricsResetAt: 'lixo' }), null);
+  assert.equal(metricsResetCutoff({}), null);
+  assert.equal(metricsResetCutoff(null), null);
+  assert.match(siteAdminErrorMessage('reset_confirmation_required'), /ZERAR/);
+});
+
+test('zerar métricas: corte zera eventos antigos e novos voltam a contar', () => {
+  const corte = '2026-12-15T12:00:00.000Z';
+  const base = { date: '2026-12-15', code: 'CALC1', page: '/planos.html', referrer: 'google.com', utm: {}, device: 'mobile', browser: 'Chrome', os: 'Android', country: 'BR' };
+  const docs = [
+    { ...base, ts: '2026-12-15T10:00:00.000Z', type: 'pageview', vidHash: 'v1', sidHash: 's1' },
+    { ...base, ts: '2026-12-15T11:00:00.000Z', type: 'simulation', vidHash: 'v1', sidHash: 's1' },
+    { ...base, ts: corte, type: 'pageview', vidHash: 'v2', sidHash: 's2' }, // no instante do corte: fora
+    { ...base, ts: '2026-12-15T12:30:00.000Z', type: 'pageview', vidHash: 'v3', sidHash: 's3' },
+    { ...base, ts: '2026-12-15T12:31:00.000Z', type: 'whatsapp_click', vidHash: 'v3', sidHash: 's3' },
+    { ...base, ts: '2026-12-15T12:32:00.000Z', type: 'heartbeat', vidHash: 'v3', sidHash: 's3' },
+  ];
+  // Sem corte: tudo conta (comportamento anterior preservado).
+  assert.equal(applyMetricsReset(docs, null).length, docs.length);
+  assert.deepEqual(applyMetricsReset(docs, corte).map(d => d.ts), [
+    '2026-12-15T12:30:00.000Z', '2026-12-15T12:31:00.000Z', '2026-12-15T12:32:00.000Z',
+  ]);
+  const janela = {
+    fromTs: '2026-12-15T00:00:00.000Z', toTs: '2026-12-15T23:59:59.999Z',
+    prevFromTs: '2026-12-14T00:00:00.000Z', prevToTs: '2026-12-14T23:59:59.999Z',
+    now: '2026-12-15T12:33:00.000Z',
+  };
+  const a = aggregateAnalytics(docs, { ...janela, resetAt: corte });
+  assert.equal(a.visitors, 1);
+  assert.equal(a.pageViews, 1);
+  assert.equal(a.onlineNow, 1);
+  assert.equal(a.previous.visitors, 0);
+  assert.deepEqual(a.dimensions.pages, [{ value: '/planos.html', visitors: 1, pct: 100 }]);
+  const { rows, totals } = funnelRowsFromRaw(docs, { ...janela, resetAt: corte });
+  assert.deepEqual(rows.find(r => r.code === 'CALC1'),
+    { code: 'CALC1', pageview: 1, simulation: 0, whatsapp_click: 1 });
+  assert.deepEqual(totals, { pageview: 1, simulation: 0, whatsapp_click: 1 });
+  // Janelas 7/30/90 (mesma função bruta quando há corte): período anterior
+  // ao corte fica zerado, atual conta só depois do corte.
+  for (const dias of [7, 30, 90]) {
+    const inicio = new Date('2026-12-15T00:00:00.000Z');
+    inicio.setUTCDate(inicio.getUTCDate() - (dias - 1));
+    const r = funnelRowsFromRaw(docs, {
+      fromTs: inicio.toISOString(), toTs: janela.toTs, resetAt: corte,
+    });
+    assert.deepEqual(r.totals, { pageview: 1, simulation: 0, whatsapp_click: 1 }, `dias=${dias}`);
+  }
+});
+
+test('zerar métricas: botão/modal no painel e ação no servidor sem tocar leads', async () => {
+  const { readFileSync } = await import('node:fs');
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const modulo = readFileSync(new URL('../modules/crm-site-hapvida.js', import.meta.url), 'utf8');
+  const api = readFileSync(new URL('../api/site-admin.js', import.meta.url), 'utf8');
+  assert.match(index, /id="shBtnZerarMetricas"/);
+  assert.match(index, /Zerar métricas/);
+  assert.match(modulo, /siteHapvidaZerarMetricas/);
+  assert.match(modulo, /input\.value !== 'ZERAR'/); // botão só libera digitando ZERAR
+  assert.match(modulo, /Não apaga nada/);
+  assert.match(modulo, /leads, clientes, propostas, vendas, conteúdo, preços e histórico/);
+  assert.match(modulo, /action: 'resetMetrics', confirmText: 'ZERAR'/);
+  assert.match(modulo, /Métricas zeradas em/);
+  // Servidor: confirmação obrigatória, só marcador + auditoria, sem delete.
+  assert.match(api, /action === 'resetMetrics'/);
+  assert.match(api, /metricsResetConfirmationOk\(payload\.confirmText\)/);
+  assert.match(api, /site_metrics_resets\//);
+  const trecho = api.slice(api.indexOf("action === 'resetMetrics'"), api.indexOf("return fail(res, 400, 'unknown_action')"));
+  assert.doesNotMatch(trecho, /delete|leads|clients/i);
+  // Funnel e Meta expõem o corte para a tela rotular.
+  assert.match(api, /metricsResetAt, eventsUnavailable/);
+  assert.match(modulo, /depois do corte/);
 });

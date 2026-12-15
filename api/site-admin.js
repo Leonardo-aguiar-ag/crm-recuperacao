@@ -1,6 +1,6 @@
 // POST /api/site-admin — painel administrativo do site Hapvida (autenticado).
 // Exige ID token Firebase válido E uid === CRM_LEAD_OWNER_UID (só o Leonardo).
-// Ações: getState | saveDraft | publish | restore | funnel.
+// Ações: getState | saveDraft | publish | restore | funnel | metaAds | resetMetrics.
 // Publicar/restaurar exigem confirm:true e validam a config no servidor;
 // preços só publicam como tabela completa conferida contra o
 // price-defaults.json do site (sem conseguir conferir, recusa os preços).
@@ -8,7 +8,8 @@ import { requireFirebaseUser, sendJson } from '../lib/firebase-auth.js';
 import { createFirestoreClient } from '../lib/firestore-rest.js';
 import {
   EVENT_CODES, PRICE_DEFAULTS_URL, aggregateAnalytics, aggregateFunnel,
-  countConfigChanges, dailySeries, defaultConfig, funnelRowsFromRaw,
+  applyMetricsReset, countConfigChanges, dailySeries, defaultConfig,
+  funnelRowsFromRaw, metricsResetConfirmationOk, metricsResetCutoff,
   siteAdminErrorMessage, summarizeChanges, validateConfig,
 } from '../lib/site-config.js';
 import {
@@ -118,6 +119,7 @@ export default async function handler(req, res) {
           publishedBy: r.data.publishedBy, summary: r.data.summary || '',
         })),
         eventsStartedAt: meta?.startedAt || null,
+        metricsResetAt: metricsResetCutoff(meta),
       });
     }
 
@@ -201,17 +203,23 @@ export default async function handler(req, res) {
           settled.filter(r => r.status === 'rejected').map(r => r.reason?.message).join('; '));
       }
       const rawDocs = (rawRows || []).map(r => r.data);
+      // Zerar métricas = marcador de corte: só contam eventos após ele.
+      // Leads não passam por aqui (vêm da coleção leads, intocada).
+      const metricsResetAt = metricsResetCutoff(meta);
       const analytics = aggregateAnalytics(rawDocs, {
         fromTs, toTs, prevFromTs, prevToTs, now: toTs, code,
-        granularity: days === 1 ? 'hour' : 'day',
+        granularity: days === 1 ? 'hour' : 'day', resetAt: metricsResetAt,
       });
       let current, previous, series;
-      if (days === 1) {
-        // Contadores diários não recortam 24h móveis: usa os eventos brutos.
-        current = funnelRowsFromRaw(rawDocs, { fromTs, toTs });
-        previous = funnelRowsFromRaw(rawDocs, { fromTs: prevFromTs, toTs: prevToTs });
-        series = dailySeries([...rawDocs
-          .filter(d => d.ts >= fromTs && d.type !== 'heartbeat')
+      // Com corte dentro da janela consultada, contadores diários contariam
+      // o dia do zeramento parcial: usa os eventos brutos filtrados.
+      const corteNaJanela = metricsResetAt && metricsResetAt >= prevFromTs;
+      if (days === 1 || corteNaJanela) {
+        // Contadores diários não recortam 24h móveis nem o corte: usa brutos.
+        current = funnelRowsFromRaw(rawDocs, { fromTs, toTs, resetAt: metricsResetAt });
+        previous = funnelRowsFromRaw(rawDocs, { fromTs: prevFromTs, toTs: prevToTs, resetAt: metricsResetAt });
+        series = dailySeries([...applyMetricsReset(rawDocs, metricsResetAt)
+          .filter(d => d.ts >= fromTs && d.ts <= toTs && d.type !== 'heartbeat')
           .reduce((acc, d) => {
             const key = `${d.date}_${d.code}`;
             const row = acc.get(key) || { date: d.date, code: d.code, pageview: 0, simulation: 0, whatsapp_click: 0 };
@@ -227,7 +235,7 @@ export default async function handler(req, res) {
       }
       return sendJson(res, 200, {
         ok: true, days, code, startDate, endDate,
-        eventsStartedAt: meta?.startedAt || null, eventsUnavailable,
+        eventsStartedAt: meta?.startedAt || null, metricsResetAt, eventsUnavailable,
         ...current, previous, series,
         visitors: analytics.visitors, pageViews: analytics.pageViews,
         bounceRate: analytics.bounceRate, onlineNow: analytics.onlineNow,
@@ -242,8 +250,9 @@ export default async function handler(req, res) {
       const days = Number(payload.days);
       if (![1, 7, 30, 90].includes(days)) return fail(res, 400, 'invalid_days');
       const cfg = metaConfigFromEnv(process.env);
+      const metricsResetAt = metricsResetCutoff(await db.getDoc('site_meta/events').catch(() => null));
       if (!cfg.configured) {
-        return sendJson(res, 200, { ok: true, configured: false, missing: cfg.missing, days });
+        return sendJson(res, 200, { ok: true, configured: false, missing: cfg.missing, days, metricsResetAt });
       }
       const until = new Date();
       const since = new Date(until);
@@ -258,16 +267,37 @@ export default async function handler(req, res) {
           console.error('meta-ads:', data.error?.code || r.status);
           return sendJson(res, 200, {
             ok: true, configured: true, days, ...range,
-            error: 'meta_error', message: metaErrorMessage(data.error),
+            error: 'meta_error', message: metaErrorMessage(data.error), metricsResetAt,
           });
         }
         rows.push(...(Array.isArray(data.data) ? data.data : []));
         url = data.paging?.next || null;
       }
       return sendJson(res, 200, {
-        ok: true, configured: true, days, ...range,
+        ok: true, configured: true, days, ...range, metricsResetAt,
         ...aggregateMetaInsights(rows),
       });
+    }
+
+    if (action === 'resetMetrics') {
+      // Zerar métricas: grava só o marcador de corte + auditoria. Nenhum
+      // evento, lead, cliente, proposta, venda, conteúdo ou preço é apagado.
+      if (!metricsResetConfirmationOk(payload.confirmText)) {
+        return fail(res, 400, 'reset_confirmation_required');
+      }
+      const metricsResetAt = new Date().toISOString();
+      const metaAtual = await db.getDoc('site_meta/events').catch(() => null);
+      await db.commit([
+        {
+          path: 'site_meta/events',
+          data: { ...(metaAtual || {}), metricsResetAt, metricsResetBy: actor },
+        },
+        {
+          path: `site_metrics_resets/${metricsResetAt.replace(/[:.]/g, '-')}`,
+          data: { resetAt: metricsResetAt, resetBy: actor, scope: 'site_events_only' },
+        },
+      ]);
+      return sendJson(res, 200, { ok: true, metricsResetAt });
     }
 
     return fail(res, 400, 'unknown_action');
