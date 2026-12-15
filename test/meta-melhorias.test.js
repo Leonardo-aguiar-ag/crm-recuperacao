@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   DEFAULT_ALERT_THRESHOLDS, aggregateMetaAds, buildFullFunnel, compareMetaTotals,
-  compareMetric, crmCountsByCode, evaluateMetaAlerts, metaAdInsightsUrl,
-  metaAdsListUrl, safeThumbnailUrl, sortMetaAds, validateAlertThresholds,
+  compareMetric, creativeThumbnail, crmCountsByCode, evaluateMetaAlerts,
+  metaAdImagesUrl, metaAdInsightsUrl, metaAdsListUrl, metaVideoThumbnailUrl,
+  safeThumbnailUrl, sortMetaAds, validateAlertThresholds, videoThumbnailFromResponse,
 } from '../lib/meta-ads.js';
 
 const conta = (over = {}) => ({
@@ -72,6 +73,82 @@ test('alertas: gasto sem conversa dispara; tudo certo não gera alerta; limiar 0
   assert.deepEqual(desligado, []);
 });
 
+test('alertas: custo por conversa por campanha, com a conta identificada', () => {
+  // Total dentro do limiar (R$ 25/conversa), mas campanhas a R$ 33,61 e
+  // R$ 62,61 com limiar R$ 30 têm que alertar individualmente.
+  const alerts = evaluateMetaAlerts([conta({
+    current: {
+      totals: { spend: 250, conversations: 10, costPerConversation: 25, ctr: 2 },
+      campaigns: [
+        { campaignName: 'PME Smart Up', spend: 134.44, conversations: 4, costPerConversation: 33.61 },
+        { campaignName: 'Vendas Dez', spend: 62.61, conversations: 1, costPerConversation: 62.61 },
+        { campaignName: 'Engajamento Dez', spend: 52.95, conversations: 5, costPerConversation: 10.59 },
+        { campaignName: 'Calculadora Site', spend: 25, conversations: 0, costPerConversation: null },
+      ],
+    },
+    previous: { totals: { conversations: 10, ctr: 2 } },
+  })]);
+  const porCampanha = alerts.filter(a => a.type === 'campanha-custo-conversa-alto');
+  assert.deepEqual(porCampanha.map(a => a.campaignName), ['Vendas Dez', 'PME Smart Up']); // alta primeiro
+  assert.equal(porCampanha[0].severity, 'alta'); // 62,61 > 1,5x o limiar
+  assert.equal(porCampanha[1].severity, 'media');
+  assert.equal(alerts.some(a => a.type === 'custo-conversa-alto'), false); // total ok, sem alerta duplicado
+  // Todo alerta de campanha identifica a conta de anúncios.
+  for (const a of alerts.filter(x => x.campaignName)) {
+    assert.equal(a.accountName, 'Conta Hapvida');
+    assert.match(a.detail, /Conta Conta Hapvida/);
+  }
+  const semConversa = alerts.find(a => a.type === 'campanha-sem-conversa');
+  assert.equal(semConversa.campaignName, 'Calculadora Site');
+  // Limiar 0 desliga também a regra por campanha.
+  const desligado = evaluateMetaAlerts([conta({
+    current: {
+      totals: { spend: 62.61, conversations: 1, costPerConversation: 62.61, ctr: 2 },
+      campaigns: [{ campaignName: 'Vendas Dez', spend: 62.61, conversations: 1, costPerConversation: 62.61 }],
+    },
+    previous: { totals: { conversations: 1, ctr: 2 } },
+  })], { costPerConversationMax: 0 });
+  assert.deepEqual(desligado, []);
+});
+
+test('thumbnail do criativo: campos alternativos, vídeo e hash', () => {
+  assert.equal(creativeThumbnail({ thumbnail_url: 'https://x.fbcdn.net/a.jpg' }).url,
+    'https://x.fbcdn.net/a.jpg');
+  assert.equal(creativeThumbnail({ object_story_spec: { link_data: { picture: 'https://x.fbcdn.net/b.jpg' } } }).url,
+    'https://x.fbcdn.net/b.jpg');
+  assert.equal(creativeThumbnail({ object_story_spec: { photo_data: { url: 'https://x.fbcdn.net/c.jpg' } } }).url,
+    'https://x.fbcdn.net/c.jpg');
+  assert.equal(creativeThumbnail({ object_story_spec: { video_data: { image_url: 'https://x.fbcdn.net/d.jpg' } } }).url,
+    'https://x.fbcdn.net/d.jpg');
+  assert.equal(creativeThumbnail({ asset_feed_spec: { images: [{ url: 'https://x.fbcdn.net/e.jpg' }] } }).url,
+    'https://x.fbcdn.net/e.jpg');
+  assert.equal(creativeThumbnail({ asset_feed_spec: { videos: [{ thumbnail_url: 'https://x.fbcdn.net/f.jpg' }] } }).url,
+    'https://x.fbcdn.net/f.jpg');
+  // Sem URL: devolve video_id/hash para a busca complementar; http fora.
+  const video = creativeThumbnail({ video_id: '123', thumbnail_url: 'http://inseguro/a.jpg' });
+  assert.equal(video.url, null);
+  assert.equal(video.videoId, '123');
+  assert.equal(creativeThumbnail({ image_hash: 'abc' }).imageHash, 'abc');
+  assert.equal(creativeThumbnail(null).url, null);
+  // Capa do vídeo: preferida primeiro, picture como reserva.
+  assert.equal(videoThumbnailFromResponse({
+    picture: 'https://x.fbcdn.net/p.jpg',
+    thumbnails: { data: [{ uri: 'https://x.fbcdn.net/t1.jpg' }, { uri: 'https://x.fbcdn.net/t2.jpg', is_preferred: true }] },
+  }), 'https://x.fbcdn.net/t2.jpg');
+  assert.equal(videoThumbnailFromResponse({ picture: 'https://x.fbcdn.net/p.jpg' }),
+    'https://x.fbcdn.net/p.jpg');
+  assert.equal(videoThumbnailFromResponse({}), null);
+  // URLs complementares somente leitura, sem token.
+  assert.match(metaVideoThumbnailUrl('123'), /\/123\?fields=picture/);
+  assert.match(metaAdImagesUrl('111', ['abc']), /act_111\/adimages/);
+  assert.ok(!metaAdImagesUrl('111', ['abc']).includes('access_token'));
+  // A lista de anúncios pede os campos alternativos do criativo.
+  const lista = decodeURIComponent(metaAdsListUrl('111'));
+  for (const campo of ['object_story_spec', 'asset_feed_spec', 'video_id', 'image_hash']) {
+    assert.ok(lista.includes(campo), campo);
+  }
+});
+
 test('comparativo: variação, custo menor é melhor, sem dividir por zero', () => {
   assert.equal(compareMetric(120, 100, false).trend, 'melhor');
   assert.equal(compareMetric(80, 100, false).trend, 'pior');
@@ -121,7 +198,21 @@ test('funil completo: etapas, conversões e custos por código e total', () => {
   assert.equal(funil.total.spend, 150);
   assert.equal(funil.total.visits, 130);
   assert.equal(funil.total.leads, 12); // lead contado uma única vez
-  assert.equal(funil.total.costs.perLead, 12.5);
+  // TOTAL com gasto sem código mistura origens: custo de site/CRM vira
+  // null (— na tela), nunca um custo/visita ou custo/lead enganoso.
+  assert.equal(funil.total.mixedOrigins, true);
+  assert.equal(funil.total.costs.perVisit, null);
+  assert.equal(funil.total.costs.perLead, null);
+  assert.equal(funil.total.costs.perConversation, 12.5); // só Meta, válido
+  // Sem gasto sem código, o TOTAL volta a ser atribuição real.
+  const semMistura = buildFullFunnel({
+    metaCodes: [{ code: 'CALC1', spend: 100, impressions: 10000, clicks: 200, conversations: 10 }],
+    siteRows: [{ code: 'CALC1', pageview: 100, simulation: 40, whatsapp_click: 20 }],
+    crmByCode: { CALC1: { leads: 10, proposals: 4, sales: 1 } },
+  });
+  assert.equal(semMistura.total.mixedOrigins, false);
+  assert.equal(semMistura.total.costs.perVisit, 1);
+  assert.equal(semMistura.total.costs.perLead, 10);
   // Sem base: conversão/custo viram null, nunca Infinity/NaN.
   const sm1 = funil.rows.find(r => r.code === 'SM1');
   assert.equal(sm1.conversions.visitToSimulation, null);
@@ -198,6 +289,13 @@ test('tela: seletor de contas, alertas, funil, comparativo e ranking ligados', (
   assert.ok(modulo.includes('Comparativo: período atual x anterior'));
   assert.ok(modulo.includes('Ranking de criativos'));
   assert.ok(modulo.includes('saveMetaAlertThresholds'));
+  // Alerta mostra a conta; funil tem valor nas barras e TOTAL honesto.
+  assert.ok(modulo.includes('Conta de anúncios:'));
+  assert.ok(modulo.includes('shValoresFunil'));
+  assert.ok(modulo.includes('mixedOrigins'));
+  assert.ok(api.includes('creativeThumbnail'));
+  assert.ok(api.includes('metaVideoThumbnailUrl'));
+  assert.ok(api.includes('metaAdImagesUrl'));
   // Editando limiares, a atualização automática não re-renderiza por cima.
   assert.ok(modulo.includes('silencioso && SH.editandoLimiares'));
   // Servidor: período anterior, ranking e funil sem expor token.

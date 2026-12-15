@@ -729,7 +729,9 @@
       (alertas.length
         ? alertas.map(function (a) {
             return '<div class="border rounded p-2 mb-2 small">' + seloSeveridade(a.severity) +
-              ' <strong>' + esc(a.title) + '</strong><br>' + esc(a.detail) +
+              ' <strong>' + esc(a.title) + '</strong>' +
+              (a.accountName ? '<br><span class="text-muted">Conta de anúncios: <strong>' + esc(a.accountName) + '</strong></span>' : '') +
+              '<br>' + esc(a.detail) +
               '<br><span class="text-muted">Sugestão: ' + esc(a.suggestion) + '</span></div>';
           }).join('')
         : '<p class="small mb-2"><span class="badge bg-success">tudo certo</span> Nenhum alerta no período com os limiares atuais.</p>') +
@@ -759,6 +761,9 @@
         '<p class="small text-muted">Gasto/impressões/cliques/conversas da Meta, visitas/simulações/cliques no WhatsApp do site e leads/propostas/vendas do CRM, por código do anúncio.' +
         (corteMeta ? ' Métricas zeradas em <strong>' + dataHora(corteMeta) + '</strong>: site e leads contam só depois do corte (gasto da Meta é o do período inteiro).' : '') +
         ' Campanha <strong>sem código</strong> tem gasto real, mas visita/lead não é atribuível a ela. Proposta/venda usam o <strong>status atual</strong> do lead (aproximação).' +
+        (funil.total && funil.total.mixedOrigins
+          ? ' No <strong>TOTAL</strong>, custo/visita, custo/simulação, custo/clique WhatsApp e custo/lead/proposta/venda ficam <strong>—</strong>: o gasto sem código não gera visita/lead atribuível e a visita orgânica/CALC1 não veio desse gasto, então dividir um pelo outro enganaria. Veja o custo por código nas linhas acima.'
+          : '') +
         (m.siteUnavailable || m.crmUnavailable ? ' <strong>Aviso:</strong> parte dos dados do site/CRM não carregou agora; os números podem estar incompletos.' : '') + '</p>' +
         '<div class="sh-chart-wrap mb-2"><canvas id="shMetaFunilChart"></canvas></div>' +
         '<p class="text-muted small mb-0 sh-vazio" id="shMetaFunilVazio" style="display:none;"></p>' +
@@ -893,6 +898,24 @@
         mostrarVazio('shMetaFunilChart', 'shMetaFunilVazio', null);
         desenharGrafico('shMetaFunilChart', {
           type: 'bar',
+          // Valor real escrito no fim de cada barra (a barra usa raiz
+          // quadrada; sem o número, a etapa pequena some ao lado das
+          // impressões e o gráfico não diz nada sozinho).
+          plugins: [{
+            id: 'shValoresFunil',
+            afterDatasetsDraw: function (chart) {
+              var ctx = chart.ctx;
+              ctx.save();
+              ctx.font = '600 11px sans-serif';
+              ctx.fillStyle = corTick();
+              ctx.textBaseline = 'middle';
+              chart.getDatasetMeta(0).data.forEach(function (barra, i) {
+                var valor = etapas[i][1] || 0;
+                ctx.fillText(valor.toLocaleString('pt-BR'), barra.x + 6, barra.y);
+              });
+              ctx.restore();
+            },
+          }],
           data: {
             labels: etapas.map(function (e) { return e[0]; }),
             datasets: [{
@@ -904,6 +927,7 @@
           },
           options: {
             indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+            layout: { padding: { right: 64 } },
             plugins: { legend: { display: false }, tooltip: Object.assign({}, TOOLTIP, { callbacks: { label: function (ctx) { return ' ' + etapas[ctx.dataIndex][1].toLocaleString('pt-BR'); } } }) },
             scales: {
               x: Object.assign({}, eixo(), { beginAtZero: true, ticks: { color: corTick(), callback: function (v) { return Math.round(v * v).toLocaleString('pt-BR'); } } }),

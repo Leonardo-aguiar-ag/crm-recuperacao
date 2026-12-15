@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v18-20261215-login-bloqueio';
+const CACHE_NAME = 'crm-recupera-v19-20261215-meta-ajustes';
 const URLS_TO_CACHE = [
   './',
   './index.html',

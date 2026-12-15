@@ -16,9 +16,10 @@ import {
 } from '../lib/site-config.js';
 import {
   aggregateMetaAds, aggregateMetaInsights, buildFullFunnel, compareMetaTotals,
-  crmCountsByCode, evaluateMetaAlerts, metaAccountsFromEnv, metaAdInsightsUrl,
-  metaAdsListUrl, metaErrorMessage, metaInsightsUrl, metaAccountUrl,
-  validateAlertThresholds, DEFAULT_ALERT_THRESHOLDS,
+  creativeThumbnail, crmCountsByCode, evaluateMetaAlerts, metaAccountsFromEnv,
+  metaAdImagesUrl, metaAdInsightsUrl, metaAdsListUrl, metaErrorMessage,
+  metaInsightsUrl, metaAccountUrl, metaVideoThumbnailUrl, safeThumbnailUrl,
+  validateAlertThresholds, videoThumbnailFromResponse, DEFAULT_ALERT_THRESHOLDS,
 } from '../lib/meta-ads.js';
 
 // Cache em memória das chaves/valores padrão de preços do site (5 min).
@@ -398,6 +399,7 @@ function createSiteAdminHandler({
         try {
           const adRows = await fetchInsights(cfg, headers, name, metaAdInsightsUrl(cfg.accountId, range));
           const thumbs = new Map();
+          const pendentes = []; // {adId, videoId, imageHash} sem URL direta
           try {
             let url = metaAdsListUrl(cfg.accountId);
             for (let page = 0; page < 10 && url; page++) {
@@ -405,11 +407,43 @@ function createSiteAdminHandler({
               const data = await r.json().catch(() => ({}));
               if (!r.ok || data.error) break;
               for (const ad of (Array.isArray(data.data) ? data.data : [])) {
-                const thumb = ad.creative?.thumbnail_url || ad.creative?.image_url;
-                if (ad.id && thumb) thumbs.set(String(ad.id), thumb);
+                if (!ad.id) continue;
+                const { url: thumb, videoId, imageHash } = creativeThumbnail(ad.creative);
+                if (thumb) thumbs.set(String(ad.id), thumb);
+                else if (videoId || imageHash) pendentes.push({ adId: String(ad.id), videoId, imageHash });
               }
               url = data.paging?.next || null;
             }
+          } catch { /* sem thumbnail: placeholder na tela */ }
+          // Busca complementar (somente leitura, teto de consultas): capa
+          // do vídeo e imagem por hash, só para anúncio com entrega e sem
+          // URL direta. Falha aqui mantém o placeholder honesto.
+          try {
+            const comEntrega = new Set(adRows.map(row => String(row.ad_id || '')));
+            const alvo = pendentes.filter(p => comEntrega.has(p.adId)).slice(0, 30);
+            const hashes = [...new Set(alvo.map(p => p.imageHash).filter(Boolean))];
+            if (hashes.length) {
+              const r = await fetch(metaAdImagesUrl(cfg.accountId, hashes), { headers });
+              const data = await r.json().catch(() => ({}));
+              if (r.ok && !data.error) {
+                const porHash = new Map((Array.isArray(data.data) ? data.data : [])
+                  .map(img => [String(img.hash || ''), safeThumbnailUrl(img.url) || safeThumbnailUrl(img.permalink_url)]));
+                for (const p of alvo) {
+                  const thumb = p.imageHash && porHash.get(p.imageHash);
+                  if (thumb && !thumbs.has(p.adId)) thumbs.set(p.adId, thumb);
+                }
+              }
+            }
+            await Promise.all(alvo
+              .filter(p => p.videoId && !thumbs.has(p.adId))
+              .map(async p => {
+                try {
+                  const r = await fetch(metaVideoThumbnailUrl(p.videoId), { headers });
+                  const data = await r.json().catch(() => ({}));
+                  const thumb = r.ok && !data.error ? videoThumbnailFromResponse(data) : null;
+                  if (thumb) thumbs.set(p.adId, thumb);
+                } catch { /* placeholder */ }
+              }));
           } catch { /* sem thumbnail: placeholder na tela */ }
           ads = aggregateMetaAds(adRows.map(row => ({
             ...row, __thumbnailUrl: thumbs.get(String(row.ad_id || '')) || null,
