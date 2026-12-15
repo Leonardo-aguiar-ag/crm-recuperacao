@@ -121,7 +121,7 @@ test('proposta estilo NotreOne com cliente, milhar pt-BR e carencias rotuladas',
   assert.match(html, /Maria &lt;Silva&gt;/);
   assert.doesNotMatch(html, /Maria <Silva>/);
   assert.match(html, /Beneficiário 1/);
-  assert.match(html, /1ª mensalidade com 75% OFF/);
+  assert.match(html, /1ª mensalidade \(75% OFF\)/);
   assert.match(html, /crmCalcImprimir/);
   assert.match(index, /id="calcClienteNome"/);
   assert.match(index, /id="calcClienteCidade"/);
@@ -150,4 +150,78 @@ test('acomodacao: enfermaria antes de apartamento, aviso so-enfermaria e preserv
   assert.match(src, /acoms\.indexOf\(anterior\) !== -1\) sel\.value = anterior/);
   assert.match(src, /calcAcomodacaoAviso/);
   assert.match(index, /id="calcAcomodacaoAviso"/);
+});
+
+test('proposta completa 7 paginas estilo NotreOne por plano', () => {
+  const faixas = ['00-18','19-23','24-28','29-33','34-38','39-43','44-48','49-53','54-58','59+'];
+  const precos = {};
+  faixas.forEach((f, i) => {
+    precos[`mei.sp.2-29.smart-up.enfermaria.total.${f}`] = 100 + i * 50;
+    precos[`mei.sp.2-29.smart-up.enfermaria.parcial.${f}`] = 140 + i * 60;
+    precos[`pj.rj.2-29.smart-500-rj.apartamento.total.${f}`] = 200 + i * 80;
+    precos[`pj.rj.2-29.smart-500-rj.apartamento.parcial.${f}`] = 260 + i * 90;
+  });
+  const rede = [
+    { city: 'São Paulo - SP', network: 'Própria', type: 'Hospital', name: 'Hospital Exemplo', address: 'Rua A, 1', plans: ['Smart UP'] },
+    { city: 'Guarulhos - SP', network: 'Credenciada', type: 'Clínica', name: 'Clínica Exemplo', address: 'Rua B, 2', plans: ['Smart UP'] },
+    { city: 'Rio de Janeiro - RJ', network: 'Própria', type: 'Hospital', name: 'Hospital Rio', address: 'Rua C, 3', plans: ['Smart 500', 'Smart UP'] }
+  ];
+  const s = M.simular(precos, { modalidade: 'mei', regiao: 'sp', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40, 8] });
+  const html = M.htmlProposta(s, { nome: 'Empresa <X>', cidade: 'Guarulhos/SP' }, 'Smart Up', '14/12/2026', '15/12/2026',
+    { prices: precos, rede });
+  assert.equal((html.match(/prop-pagina/g) || []).length >= 7, true);
+  assert.match(html, /PROPOSTA COMERCIAL/);
+  assert.match(html, /Plano de Saúde Empresarial/);
+  assert.match(html, /Empresa &lt;X&gt;/);
+  assert.match(html, /75% OFF na 1ª mensalidade/);
+  assert.match(html, /Resumo do investimento mensal/);
+  assert.match(html, /Investimento por faixa etária/);
+  assert.match(html, /Tabela de valores por faixa etária/);
+  assert.match(html, /59 ou mais anos/);
+  assert.match(html, /prop-destaque/);
+  // coparticipacao grupo menor Smart Up
+  assert.match(html, /30% limitado a R\$ 20,00/);
+  assert.match(html, /Terapias especiais<\/td><td>Valor fixo R\$ 79,00/);
+  assert.match(html, /Internações \(rede credenciada\)<\/td><td>Sem coparticipação/);
+  // carencias A-F empresarial 2 vidas
+  assert.match(html, /<strong>B<\/strong>/);
+  assert.match(html, /60 dias/);
+  assert.match(html, /730 dias/);
+  assert.match(html, /Condições gerais/);
+  assert.match(html, /Odonto Premium \(ANS 495\.614\/23-1\)/);
+  assert.match(html, /Reajuste por mudança de faixa etária/);
+  assert.match(html, /00-18 → 19-23/);
+  assert.match(html, /50,00%/);
+  // rede agrupada so SP, sem unidade RJ
+  assert.match(html, /Rede de atendimento — Hapvida/);
+  assert.match(html, /2 unidades/);
+  assert.match(html, /Hospital Exemplo/);
+  assert.doesNotMatch(html, /Hospital Rio/);
+  assert.match(html, /ANS nº 359017/);
+  assert.match(html, /Página 7 de 7/);
+  assert.match(html, /\(11\) 93415-2666/);
+
+  // segundo plano: Smart 500 RJ apartamento, grupo maior, internacao R$ 180
+  const s2 = M.simular(precos, { modalidade: 'pj', regiao: 'rj', plano: 'smart-500-rj', acomodacao: 'apartamento', idades: [40, 35] });
+  const html2 = M.htmlProposta(s2, { nome: 'Empresa Rio', cidade: 'Rio de Janeiro/RJ' }, 'Smart 500 Rj', '14/12/2026', '15/12/2026',
+    { prices: precos, rede });
+  assert.match(html2, /30% limitado a R\$ 30,00/);
+  assert.match(html2, /Internações \(rede credenciada\)<\/td><td>Valor fixo R\$ 180,00/);
+  assert.match(html2, /Hospital Rio/);
+  assert.doesNotMatch(html2, /Hospital Exemplo/);
+
+  // PF: sem 75, carencia B 90 dias, internacao total sem coparticipacao
+  const precosPf = { 'pf.sp.smart-up.enfermaria.total.39-43': 358.98, 'pf.sp.smart-up.enfermaria.parcial.39-43': 453.60 };
+  const spf = M.simular(precosPf, { modalidade: 'pf', regiao: 'sp', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40] });
+  const htmlPf = M.htmlProposta(spf, { nome: 'Maria' }, 'Smart Up', '14/12/2026', '15/12/2026', { prices: precosPf, rede: [] });
+  assert.match(htmlPf, /Plano de Saúde Individual\/Familiar/);
+  assert.doesNotMatch(htmlPf, /75% OFF na 1ª mensalidade/);
+  assert.match(htmlPf, /90 dias/);
+  assert.match(htmlPf, /lista completa e atualizada de unidades/);
+  // plano desconhecido: nao inventa coparticipacao
+  assert.equal(M.coparticipacaoPlano({ plano: 'plano-x', modalidade: 'pj', acomodacao: 'enfermaria' }), null);
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.prop-capa\{/);
+  assert.match(css, /page-break-after:always/);
+  assert.match(src, /network-data\.js/);
 });

@@ -578,3 +578,51 @@ body.dark-mode .calc-btn-salvar:hover{background:#0b5cad;color:#fff}
 .sidebar .user-profile .name,.sidebar .user-profile .email{max-width:100%}
 .sidebar .sidebar-footer .btn{min-height:36px}
 @media (max-width:992px){.sidebar .nav-group-title{display:block}.sidebar{width:min(280px,86vw)}}
+
+/* Proposta completa estilo NotreOne — 7 paginas (15/12/2026) */
+.prop-folha{background:transparent;border:none;box-shadow:none;padding:0;max-width:860px}
+.prop-pagina{background:#fff;color:#22384d;border:1px solid #d3dde7;border-radius:16px;padding:1.6rem;box-shadow:0 12px 32px rgba(15,51,85,.14);margin:0 auto 1.25rem}
+.prop-capa{background:linear-gradient(160deg,#041e52,#0b5cad);color:#fff;border:none;min-height:520px;display:flex;flex-direction:column}
+.prop-marca-capa{color:#fff;font-size:1.7rem}
+.prop-marca-capa span{color:#ffb27a}
+.prop-sobretitulo{letter-spacing:.18em;font-weight:800;font-size:.78rem;margin:2.2rem 0 .4rem;color:#bcd8f5}
+.prop-capa-titulo{font-size:2.1rem;font-weight:800;line-height:1.15;margin:0}
+.prop-capa-contexto{color:#d7e8f8;margin:.8rem 0 0}
+.prop-capa-cliente{font-size:1.5rem;font-weight:800;margin:1.6rem 0 0;overflow-wrap:anywhere}
+.prop-chips{display:flex;flex-wrap:wrap;gap:.5rem;margin:1.1rem 0}
+.prop-chip{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:.35rem .8rem;font-size:.85rem;font-weight:700}
+.prop-capa-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.8rem;margin-top:auto}
+.prop-capa-cards div{background:rgba(255,255,255,.12);border-radius:12px;padding:.9rem}
+.prop-capa-cards strong{display:block;overflow-wrap:anywhere}
+.prop-capa-cards span{color:#d7e8f8;font-size:.8rem}
+.prop-topo{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;border-bottom:3px solid #0b5cad;padding-bottom:.8rem;margin-bottom:1.1rem}
+.prop-topo-dir{text-align:right}
+.prop-topo-dir strong{display:block;color:#0f3355}
+.prop-topo-dir small{color:#54687c}
+.prop-secao{font-size:1.15rem;font-weight:800;color:#0b5cad;margin:1.3rem 0 .6rem}
+.prop-secao:first-of-type{margin-top:0}
+.prop-subsecao{font-weight:800;color:#0f3355;margin:1.1rem 0 .5rem}
+.prop-texto{color:#3d5268}
+.prop-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.9rem;background:#eef4fa;border-radius:12px;padding:1rem}
+.prop-grade span{display:block;font-size:.7rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#54687c}
+.prop-grade strong{color:#0f3355;overflow-wrap:anywhere}
+.prop-tabela-wrap{overflow-x:auto}
+.prop-tabela th{background:#dcebf8;color:#0f3355}
+.prop-tabela tr.prop-destaque td{background:#fdeee2;font-weight:700}
+.prop-tabela tr.prop-total td{background:#e8f0f8;font-weight:800;color:#0f3355;border-top:2px solid #0f3355}
+.prop-selo{background:#e2f3ea;color:#0b5c40;border-radius:999px;padding:.1rem .55rem;font-size:.72rem;font-weight:800;white-space:nowrap}
+.prop-condicoes{color:#3d5268;padding-left:1.2rem}
+.prop-condicoes li{margin:.45rem 0}
+.prop-tabela-rede{font-size:.85rem}
+.prop-rodape{margin-top:1.4rem;padding-top:.7rem}
+@media (max-width:576px){.prop-pagina{padding:1rem}.prop-capa{min-height:0}.prop-capa-titulo{font-size:1.6rem}.prop-topo-dir{text-align:left}}
+@media print{
+  @page{margin:12mm}
+  #calcPropostaArea{position:static}
+  .prop-pagina{box-shadow:none;border:none;border-radius:0;margin:0;padding:0;page-break-after:always;break-after:page}
+  .prop-pagina:last-child{page-break-after:auto;break-after:auto}
+  .prop-capa{min-height:240mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .prop-chip,.prop-capa-cards div,.prop-tabela th,.prop-grade,.prop-tabela tr.prop-destaque td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .prop-tabela-wrap{overflow:visible}
+  .prop-tabela tr{page-break-inside:avoid}
+}
