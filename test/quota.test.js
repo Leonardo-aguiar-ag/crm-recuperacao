@@ -1,5 +1,4 @@
-// Quota Firestore Spark (15/12/2026: 50k/50k leituras, 429): cache de
-// 5 min nas leituras do painel/site-config e ultimo dado bom em erro.
+// Quota Firestore Spark (15/12/2026: 50k/50k leituras, 429): cache nas leituras do painel/site-config e ultimo dado bom em erro.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,13 +14,13 @@ function fakeRes() {
     send(b) { this.body = b; return this; }, json() { return JSON.parse(this.body); } };
 }
 
-test('auto-refresh do painel e 5 min, nao 30s', () => {
+test('auto-refresh do painel e 1 min', () => {
   const modulo = readFileSync(new URL('../modules/crm-site-hapvida.js', import.meta.url), 'utf8');
-  assert.match(modulo, /AUTO_INTERVALO_MS = 5 \* 60 \* 1000/);
+  assert.match(modulo, /AUTO_INTERVALO_MS = 60 \* 1000/);
   assert.match(SITE_CONFIG_CACHE_CONTROL, /s-maxage=300/);
 });
 
-test('funnel repetido usa cache: 1 leitura por fonte em 5 min', async () => {
+test('funnel repetido usa cache: 1 leitura por fonte no TTL', async () => {
   let leituras = 0;
   const db = {
     async getDoc() { leituras++; return null; },

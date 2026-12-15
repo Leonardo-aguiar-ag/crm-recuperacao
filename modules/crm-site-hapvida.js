@@ -618,7 +618,7 @@
   }
 
   // Seletor Todas/cada conta renderizado com os dados (seleção em
-  // SH.metaConta sobrevive à atualização automática de 5 min).
+  // SH.metaConta sobrevive à atualização automática de 1 min).
   function metaSeletorContasHtml() {
     var contas = (SH.meta && SH.meta.accounts) || [];
     var existe = SH.metaConta === 'todas' ||
@@ -1644,12 +1644,12 @@
   };
 
 
-  // ---------- atualização automática das métricas (5 min, quota Firestore) ----------
+  // ---------- atualização automática das métricas (1 min, quota Firestore) ----------
   // Atualiza só funil/gráficos/leads (e Meta se a seção estiver aberta),
   // preservando filtros e NUNCA tocando em rascunho de conteúdo/preços,
   // modal aberto ou estado de edição. Pausa com a aba oculta e retoma ao
   // voltar; falha mantém os números exibidos, sem toast repetido.
-  var AUTO_INTERVALO_MS = 5 * 60 * 1000;
+  var AUTO_INTERVALO_MS = 60 * 1000;
   function marcarAtualizado() {
     SH.ultimaAtualizacao = new Date();
     var alvo = el('shAoVivo');

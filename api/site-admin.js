@@ -27,17 +27,20 @@ import {
 let priceDefaultsCache = null;
 // Cache curto da consulta Meta Ads (45s), sem token na chave nem no valor.
 let metaAdsCache = null;
-// Quota Spark 15/12/2026: leituras Firestore com cache de 5 min e
-// ultimo dado bom em erro (429 nao derruba painel nem zera numeros).
-const LEITURA_TTL_MS = 5 * 60 * 1000;
+// Quota Spark 15/12/2026: painel atualiza a cada 1 min (pedido de
+// Leonardo); leituras leves com cache de 60s, consultas pesadas
+// (eventos brutos/leads/historico) com cache de 5 min, e ultimo dado
+// bom em erro (429 nao derruba painel nem zera numeros).
+const LEITURA_TTL_MS = 60 * 1000;
+const LEITURA_PESADA_TTL_MS = 5 * 60 * 1000;
 const leituraCaches = new WeakMap();
 let leituraCacheAtual = new Map();
-async function leituraCacheada(chave, buscar) {
+async function leituraCacheada(chave, buscar, ttlMs = LEITURA_TTL_MS) {
   const hit = leituraCacheAtual.get(chave);
   if (hit && hit.exp > Date.now()) return hit.value;
   try {
     const value = await buscar();
-    leituraCacheAtual.set(chave, { value, exp: Date.now() + LEITURA_TTL_MS });
+    leituraCacheAtual.set(chave, { value, exp: Date.now() + ttlMs });
     return value;
   } catch (error) {
     if (hit) return hit.value; // ultimo dado bom
@@ -45,8 +48,8 @@ async function leituraCacheada(chave, buscar) {
   }
 }
 const docCacheado = (db, path) => leituraCacheada('doc:' + path, () => db.getDoc(path));
-const queryCacheada = (db, col, opts) =>
-  leituraCacheada('q:' + col + ':' + JSON.stringify(opts), () => db.query(col, opts));
+const queryCacheada = (db, col, opts, ttlMs) =>
+  leituraCacheada('q:' + col + ':' + JSON.stringify(opts), () => db.query(col, opts), ttlMs);
 function limparCachesLeitura() { leituraCacheAtual.clear(); metaAdsCache = null; limparCacheSiteConfig(); }
 async function fetchPriceDefaults() {
   if (priceDefaultsCache && priceDefaultsCache.exp > Date.now()) return priceDefaultsCache.value;
@@ -147,7 +150,7 @@ function createSiteAdminHandler({
       const settled = await Promise.allSettled([
         leituraCacheada('published', () => readPublished(db)),
         docCacheado(db, 'site_config/draft'),
-        queryCacheada(db, 'site_config_history', { orderBy: { field: 'version', direction: 'DESCENDING' }, limit: 30 }),
+        queryCacheada(db, 'site_config_history', { orderBy: { field: 'version', direction: 'DESCENDING' }, limit: 30 }, LEITURA_PESADA_TTL_MS),
         docCacheado(db, 'site_meta/events'),
       ]);
       const [published, draftDoc, historyRows, meta] = settled.map((r,i)=>
@@ -242,7 +245,7 @@ function createSiteAdminHandler({
       // tela, nao erro. Cada fonte degrada sozinha para vazio.
       const settled = await Promise.allSettled([
         queryCacheada(db, 'site_events_daily', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: queryFromDate }, limit: 1000 }),
-        queryCacheada(db, 'site_events_raw', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: queryFromDate }, limit: 20000 }),
+        queryCacheada(db, 'site_events_raw', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: queryFromDate }, limit: 20000 }, LEITURA_PESADA_TTL_MS),
         docCacheado(db, 'site_meta/events'),
       ]);
       const [dailyRows, rawRows, meta] = settled.map(r => (r.status === 'fulfilled' ? r.value : null));
@@ -326,7 +329,7 @@ function createSiteAdminHandler({
         until: prevUntil.toISOString().slice(0, 10),
       };
 
-      // Cache curto em memória (45s): a atualização automática de 30s não
+      // Cache curto em memória (60s): a atualização automática de 1 min não
       // martela a Meta a cada ciclo. Chave sem token; valor sem token.
       const cacheKey = `${days}:${accounts.map(a => `${a.slot}:${a.configured ? a.accountId : 'off'}`).join('|')}`;
       if (metaAdsCache && metaAdsCache.key === cacheKey && metaAdsCache.exp > Date.now()) {
@@ -339,10 +342,10 @@ function createSiteAdminHandler({
         Promise.allSettled([
           queryCacheada(db, 'site_events_raw', {
             where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: previousRange.since }, limit: 20000,
-          }),
+          }, LEITURA_PESADA_TTL_MS),
         ]).then(([r]) => r),
         Promise.allSettled([
-          queryCacheada(db, 'leads', { where: { field: 'userId', op: 'EQUAL', value: donoUid }, limit: 5000 }),
+          queryCacheada(db, 'leads', { where: { field: 'userId', op: 'EQUAL', value: donoUid }, limit: 5000 }, LEITURA_PESADA_TTL_MS),
         ]).then(([r]) => r),
       ]);
       const metricsResetAt = metricsResetCutoff(metaDoc);

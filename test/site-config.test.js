@@ -331,11 +331,11 @@ test('painel: leads/auth ligados ao index e falha de funil não apaga leads', as
 });
 
 
-test('atualização automática das métricas: 5 min (quota), pausa oculta, preserva edição', async () => {
+test('atualização automática das métricas: 1 min (quota), pausa oculta, preserva edição', async () => {
   const { readFileSync } = await import('node:fs');
   const modulo = readFileSync(new URL('../modules/crm-site-hapvida.js', import.meta.url), 'utf8');
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(modulo, /AUTO_INTERVALO_MS = 5 \* 60 \* 1000/);
+  assert.match(modulo, /AUTO_INTERVALO_MS = 60 \* 1000/);
   assert.match(modulo, /setInterval\(atualizarMetricasAutomatico, AUTO_INTERVALO_MS\)/);
   assert.match(modulo, /document\.hidden/);
   assert.match(modulo, /visibilitychange/);
