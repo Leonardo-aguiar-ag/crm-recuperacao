@@ -351,7 +351,7 @@ test('propostas recarrega automaticamente 30s so aba visivel sem modal/edicao', 
 test('praças têm tabela própria PF/MEI/PJ e rede local por plano', () => {
   const base = JSON.parse(readFileSync(new URL('../assets/data/praca-prices.json', import.meta.url), 'utf8'));
   const prices = base.prices;
-  assert.equal(Object.keys(M.PRACAS).length, 15);
+  assert.equal(Object.keys(M.PRACAS).length, 16);
   assert.ok(Object.keys(prices).length >= 6000);
   const sp = M.simular(prices, { modalidade: 'pf', regiao: 'sp', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40] });
   const santos = M.simular(prices, { modalidade: 'pf', regiao: 'santos', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40] });
@@ -624,4 +624,24 @@ test('filiais Anapolis RioVerde Quirinopolis Juazeiro NotreOne so Hapvida sem 75
   assert.match(index,/Quirinópolis - GO/); assert.match(index,/Juazeiro do Norte - CE/);
   assert.match(src,/filiais-prices\.json/);
   assert.match(src,/não cota PF no NotreOne/);
+});
+
+test('SJC Pleno Vale do Paraiba empresarial pelo PDF, PF sem tabela', () => {
+  const praca = JSON.parse(readFileSync(new URL('../assets/data/praca-prices.json', import.meta.url), 'utf8'));
+  const sjc = Object.keys(praca.prices).filter(k => k.includes('.sjc.'));
+  assert.equal(sjc.length, 240);
+  const sim = (modalidade,idades,acom='enfermaria') => M.simular(praca.prices,{modalidade,regiao:'sjc',plano:'pleno-vale-do-paraiba',acomodacao:acom,idades});
+  const um = sim('pj',[30]); assert.equal(um.mensalTotal,198.60); assert.equal(um.mensalParcial,303.67);
+  assert.equal(um.desconto75,true); assert.equal(um.primeiraTotal,49.65);
+  const dois = sim('mei',[30,30]); assert.equal(dois.mensalTotal,345.36); assert.equal(dois.mensalParcial,528.12);
+  const trinta = sim('pj',Array(30).fill(30)); assert.equal(trinta.mensalTotal,5184.60);
+  assert.ok(sim('pf',[30]).erro);
+  assert.equal(M.rotuloPlanosPraca('sjc','empresa'),'Pleno Vale do Paraíba');
+  assert.equal(M.operadoraDisponivelNaPraca('sjc','notredame'),false);
+  assert.equal(M.buscarCidadesComercializacao('jacarei')[0].praca,'sjc');
+  assert.equal(M.buscarCidadesComercializacao('taubate')[0].praca,'sjc');
+  assert.equal(M.buscarCidadesComercializacao('sao jose dos campos')[0].praca,'sjc');
+  assert.match(M.redeDoPlano([],um).aviso,/a confirmar na contratação/);
+  assert.match(index,/São José dos Campos - SP/);
+  assert.match(src,/não tem tabela PF no cotador/);
 });

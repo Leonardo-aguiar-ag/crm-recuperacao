@@ -8,7 +8,7 @@
   var PRACAS = {
     sp: 'São Paulo/SP', santos: 'Santos/SP', campinas: 'Campinas/SP', jundiai: 'Jundiaí/SP',
     mogi: 'Mogi das Cruzes/SP', sbc: 'São Bernardo do Campo/SP', sorocaba: 'Sorocaba/SP',
-    americana: 'Americana/SP', rj: 'Rio de Janeiro/RJ', fortaleza: 'Fortaleza/CE', goiania: 'Goiânia/GO',
+    americana: 'Americana/SP', sjc: 'São José dos Campos/SP', rj: 'Rio de Janeiro/RJ', fortaleza: 'Fortaleza/CE', goiania: 'Goiânia/GO',
     anapolis: 'Anápolis/GO', 'rio-verde': 'Rio Verde/GO', quirinopolis: 'Quirinópolis/GO', juazeiro: 'Juazeiro do Norte/CE'
   };
   // Filiais regionais Hapvida (NotreOne 15/12/2026): sem NotreDame, sem
@@ -62,6 +62,7 @@
   function rotuloPlanosPraca(regiao, tipo) {
     if (regiao === 'goiania' || regiao === 'anapolis' || regiao === 'juazeiro') return 'Nosso Médico e Nosso Plano';
     if (regiao === 'rio-verde' || regiao === 'quirinopolis') return 'Integrado e Pleno';
+    if (regiao === 'sjc') return 'Pleno Vale do Paraíba';
     if (regiao === 'fortaleza') return tipo === 'pf' ? 'Nosso Plano e Mix' : 'Nosso Médico e Nosso Plano';
     if (regiao === 'rj') return 'Linha Smart Rio';
     if (PRACAS_NOTREDAME[regiao]) return 'Linha Smart e Nosso Médico';
@@ -204,7 +205,7 @@
     return 'Carências empresarial ' + (s.vidas >= 2 ? '2+ vidas' : '1 vida') + ': urgência/emergência 24h · ' + simples + ' · internação/cirurgia 180 dias · parto 300 dias.' + ressalvaND;
   }
   var PLANOS_COPART_MENOR = ['nosso-medico','smart-up','smart-up-ambulatorial','smart-rio','smart-rio-ambulatorial','smart-up-50mais','smart-rio-50mais','smart-200-rio','smart-300-rj'];
-  var PLANOS_COPART_MAIOR = ['smart-flex','smart-prime','smart-500-rj','smart-prime-rj','smart-500','smart-300']; // Smart 300 interior = grupo maior; Smart 300 RJ = menor
+  var PLANOS_COPART_MAIOR = ['pleno-vale-do-paraiba','smart-flex','smart-prime','smart-500-rj','smart-prime-rj','smart-500','smart-300']; // Smart 300 interior = grupo maior; Smart 300 RJ = menor
   function coparticipacaoPlano(s) {
     if (operadoraDoPlano(s.plano) === 'notredame') {
       // Tabelas Linha Metais/Tradicional dez/2026: grupo por plano.
@@ -338,6 +339,7 @@
             : 'Rede própria Fortaleza no NotreOne (15/12/2026): 33 unidades na cidade (40 em 4 cidades da região). Confirmar lista vigente na contratação.' };
       }
     }
+    if (s.regiao === 'sjc') return { rotulo: rotuloPlano(s.plano), praca: rotuloPraca(s.regiao), total: 0, cidades: [], porCidade: {}, aviso: 'Rede Pleno Vale do Paraíba (São José dos Campos e cidades da filial no PDF de comercialização) a confirmar na contratação — sem unidade presumida.' };
     var rotulo = rotuloRede(s);
     if (!rotulo || !Array.isArray(unidades)) return null;
     var uf = s.regiao === 'rj' ? 'RJ' : 'SP';
@@ -440,7 +442,7 @@
     ['Limeira/SP',null,'SP','Limeira|Cordeirópolis|Engenheiro Coelho|Iracemápolis'],
     ['Lins/SP',null,'SP','Lins|Cafelândia|Getulina|Guaiçara|Sabino'],
     ['Marília/SP',null,'SP','Marília|Álvaro de Carvalho|Campos Novos Paulista|Echaporã|Guaimbê|Júlio Mesquita|Ocauçu|Oriente|Pompeia|Vera Cruz'],
-    ['São José dos Campos/SP',null,'SP','São José dos Campos|Caçapava|Igaratá|Jacareí|Monteiro Lobato|Santa Branca|Paraibuna|Taubaté'],
+    ['São José dos Campos/SP','sjc','SP','São José dos Campos|Caçapava|Igaratá|Jacareí|Monteiro Lobato|Santa Branca|Paraibuna|Taubaté'],
     ['Franca/SP',null,'SP','Franca|Cristais Paulista|Patrocínio Paulista|Restinga|Ribeirão Corrente|São José da Bela Vista'],
     ['Piracicaba/SP',null,'SP','Piracicaba|Capivari|Charqueada|Ipeúna|Laranjal Paulista|Rio Claro|Rio das Pedras|Saltinho|Santa Maria da Serra|São Pedro|Tietê'],
     ['Pirassununga/SP',null,'SP','Pirassununga|Aguaí|Analândia|Porto Ferreira|Santa Cruz da Conceição|Santa Cruz das Palmeiras|Santa Rita do Passa Quatro'],
@@ -1093,6 +1095,7 @@
     'nosso-medico-anapolis': 'Nosso Médico Anápolis', 'nosso-plano-anapolis': 'Nosso Plano Anápolis',
     'integrado-rio-verde': 'Integrado Rio Verde', 'pleno-rio-verde': 'Pleno Rio Verde',
     'integrado-quirinopolis': 'Integrado Quirinópolis', 'pleno-quirinopolis': 'Pleno Quirinópolis',
+    'pleno-vale-do-paraiba': 'Pleno Vale do Paraíba',
     'nosso-medico-juazeiro': 'Nosso Médico Juazeiro do Norte', 'nosso-plano-juazeiro': 'Nosso Plano Juazeiro do Norte' };
   function rotuloPlano(plano) {
     if (PLANOS_NOTREDAME[plano]) return PLANOS_NOTREDAME[plano];
@@ -1353,6 +1356,7 @@
       ? 'Em ' + cotCidadeTxt() + ': NotreDame Linha Metais e Tradicional (Advance, Premium, Infinity).'
       : regiaoAtual === 'fortaleza' ? 'Em Fortaleza/CE: Hapvida ' + rotuloPlanosPraca(regiaoAtual, cot.tipo) + ' (sem 75% OFF).'
       : (regiaoAtual === 'goiania' || regiaoAtual === 'anapolis' || regiaoAtual === 'juazeiro') ? 'Em ' + cotCidadeTxt() + ': Hapvida Nosso Médico e Nosso Plano — PF e empresarial a partir de 2 vidas (PJ 1 vida sem tabela; sem 75% OFF).'
+      : regiaoAtual === 'sjc' ? 'Em ' + cotCidadeTxt() + ': Hapvida Pleno Vale do Paraíba — só empresarial (1 vida, 2–29 e 30–99; PF sem tabela, confirmar no NotreOne).'
       : (regiaoAtual === 'rio-verde' || regiaoAtual === 'quirinopolis') ? 'Em ' + cotCidadeTxt() + ': Hapvida Integrado e Pleno — só empresarial a partir de 2 vidas (PF e PJ 1 vida sem tabela; sem 75% OFF).'
       : 'Em ' + cotCidadeTxt() + ': Hapvida ' + rotuloPlanosPraca(regiaoAtual, cot.tipo) + (cot.tipo === 'pf' && regiaoAtual !== 'rj' ? ', Ambulatorial e 50+.' : '.'));
     document.getElementById('cotTabelaAplicada').textContent = cotCidadeTxt();
@@ -1400,6 +1404,9 @@
       area.innerHTML = '<p class="cot-ajuda">NotreDame nesta tabela é Demais empresas a partir de 2 vidas. Para 1 vida, cote Hapvida ou confirme no NotreOne.</p>'; cotResumo(); return;
     }
     var regProdutos = document.getElementById('calcRegiao').value;
+    if (regProdutos === 'sjc' && cot.tipo === 'pf') {
+      area.innerHTML = '<p class="cot-ajuda">São José dos Campos/SP não tem tabela PF no cotador — Pleno Vale do Paraíba é empresarial (1 vida, 2–29 e 30–99), sem preço PF presumido. Confirmar PF no NotreOne.</p>'; cotResumo(); return;
+    }
     if ((regProdutos === 'rio-verde' || regProdutos === 'quirinopolis') && cot.tipo === 'pf') {
       area.innerHTML = '<p class="cot-ajuda">' + esc(rotuloPraca(regProdutos)) + ' não cota PF no NotreOne — só empresarial a partir de 2 vidas (Integrado/Pleno), sem preço presumido.</p>'; cotResumo(); return;
     }
