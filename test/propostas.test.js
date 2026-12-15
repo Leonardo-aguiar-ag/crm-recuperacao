@@ -332,3 +332,58 @@ test('melhorias na UI: comparar, validade, aceite, leitura, resumo', () => {
     assert.ok(publica.includes(trecho), trecho);
   }
 });
+
+test('regressao 15/12: cache CDN do Blob + corrida acesso/leitura/aceite nao somem', async () => {
+  // Blob falso com cache CDN: get com useCache (padrao) devolve a
+  // primeira versao gravada do pathname; useCache:false le a atual.
+  const arquivos = new Map(); const cacheCdn = new Map();
+  const blob = {
+    arquivos,
+    async put(pathname, body) {
+      arquivos.set(pathname, { body: String(body), uploadedAt: new Date().toISOString() });
+      if (!cacheCdn.has(pathname)) cacheCdn.set(pathname, String(body));
+    },
+    async get(pathname, opts = {}) {
+      const body = opts.useCache === false
+        ? (arquivos.get(pathname) || {}).body
+        : cacheCdn.get(pathname);
+      if (body == null) return { statusCode: 404, stream: null };
+      return { statusCode: 200, stream: new Response(body).body };
+    },
+    async list({ prefix }) {
+      return { blobs: [...arquivos.entries()].filter(([p]) => p.startsWith(prefix))
+        .map(([pathname, a]) => ({ pathname, uploadedAt: a.uploadedAt })) };
+    },
+    async del(paths) { paths.forEach(x => { arquivos.delete(x); cacheCdn.delete(x); }); },
+  };
+  const store = createPropostasStore(blob);
+  let instante = '2026-12-15T16:48:00.000Z';
+  const handler = createPropostasHandler({
+    requireDono: dono, createStore: async () => store,
+    agora: () => instante, novoToken: () => 'E'.repeat(32),
+  });
+  let res = fakeRes();
+  await handler({ ...reqBase, method: 'POST', url: '/api/propostas', body: corpo }, res);
+  assert.equal(res.statusCode, 201);
+  // cliente abre 2x + beacon de leitura + aceite, tudo em paralelo
+  const abrir = () => { const r = fakeRes(); return handler({ ...reqBase, method: 'GET', url: '/api/propostas?token=' + 'E'.repeat(32) }, r).then(() => r); };
+  const leitura = () => { const r = fakeRes(); return handler({ ...reqBase, method: 'POST', url: '/api/propostas?action=leitura', body: { token: 'E'.repeat(32), sessao: 's1', segundos: 30, pagina: 4 } }, r).then(() => r); };
+  const aceite = () => { const r = fakeRes(); return handler({ ...reqBase, method: 'POST', url: '/api/propostas?action=aceite', body: { token: 'E'.repeat(32), nome: 'Maria Silva', cpf: '529.982.247-25' } }, r).then(() => r); };
+  const resultados = await Promise.all([abrir(), abrir(), leitura(), aceite()]);
+  assert.deepEqual(resultados.map(r => r.statusCode), [200, 200, 200, 200]);
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'GET', url: '/api/propostas?action=list' }, res);
+  const p = res.body.propostas[0];
+  assert.equal(p.aberturas, 2);
+  assert.equal(p.acessou, true);
+  assert.equal(p.tempoLeituraSegundos, 30);
+  assert.equal(p.paginaMaxima, 4);
+  assert.equal(p.statusComercial, 'aceitou');
+  assert.equal(p.aceite.cpfMascarado, '***.982.247-**');
+  // lista do CRM sem cache de 60s e token pelos ultimos 32 chars
+  const calc = fs.readFileSync(new URL('../modules/crm-calc-cal-docs.js', import.meta.url), 'utf8');
+  assert.ok(!calc.includes('Date.now() - propostasListaCache.em < 60000'));
+  assert.ok(calc.includes('↻ Atualizar'));
+  const publica = fs.readFileSync(new URL('../proposta.html', import.meta.url), 'utf8');
+  assert.ok(publica.includes('bruto.slice(-32)'));
+});

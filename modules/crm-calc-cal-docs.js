@@ -994,7 +994,7 @@
       PROP_STATUS.map(function(s){return '<option value="'+s[0]+'">'+s[1]+'</option>';}).join('')+'</select> '+
       '<button class="btn btn-sm btn-outline-secondary" onclick="crmPropLoteEtiqueta()">Etiqueta</button> '+
       '<button class="btn btn-sm btn-outline-danger" onclick="crmPropLoteApagar()">Apagar</button></span></span>'+
-      '<span class="btn-group"><button class="btn btn-sm '+(propEstado.modo==='lista'?'btn-primary':'btn-outline-primary')+'" onclick="crmPropModo(\'lista\')">☰ Lista</button>'+
+      '<button class="btn btn-sm btn-outline-secondary" onclick="renderPropostasCRM(true)">↻ Atualizar</button>'+'<span class="btn-group"><button class="btn btn-sm '+(propEstado.modo==='lista'?'btn-primary':'btn-outline-primary')+'" onclick="crmPropModo(\'lista\')">☰ Lista</button>'+
       '<button class="btn btn-sm '+(propEstado.modo==='pipeline'?'btn-primary':'btn-outline-primary')+'" onclick="crmPropModo(\'pipeline\')">▦ Pipeline</button></span></div>'+
       (propEstado.modo==='pipeline'?htmlPipeline(lista):htmlTabela(lista));
   }
@@ -1022,14 +1022,13 @@
   global.renderPropostasCRM = function (forcar) {
     var el = document.getElementById('propostasConteudo');
     if (!el) return;
-    if (!forcar && propostasListaCache.dados && Date.now() - propostasListaCache.em < 60000) {
-      renderPropostasDados(propostasListaCache.dados); return;
-    }
+    // Sem cache de lista: acesso/aceite do cliente tem que aparecer ao abrir a aba.
+    void forcar;
     el.innerHTML = '<p class="text-muted">Carregando propostas…</p>';
     var user = global.currentUser;
     if (!user || !user.getIdToken) { el.innerHTML = '<p class="text-muted">Entre novamente para ver as propostas.</p>'; return; }
     user.getIdToken().then(function (token) {
-      return fetch('/api/propostas?action=list', { headers: { Authorization: 'Bearer ' + token } });
+      return fetch('/api/propostas?action=list', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
     }).then(function (r) {
       return r.json().then(function (d) {
         if (!r.ok) throw new Error(d.message || 'Não consegui carregar as propostas.');

@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Proposta Hapvida NotreDame</title>
 <link rel="icon" href="/logo.png">
-<link rel="stylesheet" href="/styles.css?v=20261215-proposta-melhorias">
+<link rel="stylesheet" href="/styles.css?v=20261215-proposta-acesso-fix">
 <style>
   body{margin:0;background:#eef2f6;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
   .prop-publica-topo{max-width:860px;margin:0 auto;padding:1rem 1rem .5rem;display:flex;gap:.7rem;flex-wrap:wrap;justify-content:flex-end}
@@ -57,7 +57,7 @@
   var area = document.getElementById('propArea');
   var partes = location.pathname.split('/').filter(Boolean);
   var bruto = decodeURIComponent(partes[partes.length - 1] || '');
-  var token = bruto.indexOf('--') >= 0 ? bruto.split('--').pop() : bruto;
+  var token = bruto.length > 32 ? bruto.slice(-32) : bruto; // token = ultimos 32 chars (slug--token)
   var inicio = Date.now(), paginaMaxima = 1, sessao = Math.random().toString(36).slice(2) + Date.now().toString(36);
   function estado(titulo, texto) {
     area.innerHTML = '<div class="prop-publica-estado"><h1></h1><p></p></div>';
@@ -98,23 +98,25 @@
     var nome = document.getElementById('propAceiteNome').value.trim();
     var erro = document.getElementById('propAceiteErro');
     erro.textContent = '';
+    var btn = document.getElementById('propAceiteBtn'); btn.disabled = true; btn.textContent = 'Confirmando…';
     fetch('/api/propostas?action=aceite', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: token, nome: nome, cpf: cpfEl.value })
     }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (res) {
+        btn.disabled = false; btn.textContent = 'Confirmar interesse';
         if (!res.ok) { erro.textContent = (res.d && res.d.message) || 'Confira nome e CPF.'; return; }
         var ok = document.getElementById('propAceiteOk');
         ok.hidden = false;
         ok.textContent = 'Interesse confirmado, ' + nome.split(' ')[0] + '! O consultor Leonardo já consegue ver seu aceite. Toque em Quero contratar para falar com ele agora.';
         if (res.d.queroContratar) document.getElementById('propQueroContratar').href = res.d.queroContratar;
-      }).catch(function () { erro.textContent = 'Não consegui confirmar agora. Tente de novo ou fale com o consultor.'; });
+      }).catch(function () { btn.disabled = false; btn.textContent = 'Confirmar interesse'; erro.textContent = 'Não consegui confirmar agora. Tente de novo ou fale com o consultor.'; });
   });
   if (!/^[A-Za-z0-9_-]{32,64}$/.test(token)) {
     estado('Proposta não encontrada', 'Confira o link ou peça um novo ao consultor Leonardo Aguiar Nogueira Moreira pelo WhatsApp (11) 93415-2666.');
     return;
   }
-  fetch('/api/propostas?token=' + encodeURIComponent(token), { headers: { Accept: 'application/json' } })
+  fetch('/api/propostas?token=' + encodeURIComponent(token), { headers: { Accept: 'application/json' }, cache: 'no-store' })
     .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
     .then(function (res) {
       if (!res.ok || !res.d.html) {
