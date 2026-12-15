@@ -2510,16 +2510,15 @@
   }
   function badgeAcesso(p){
     var base=p.acessou
-      ? '<span class="prop-olho acessou">👁 Acessou '+p.aberturas+(p.aberturas===1?' vez':' vezes')+'</span><br><small>1º: '+dataHoraBR(p.primeiroAcessoEm)+'<br>Último: '+dataHoraBR(p.ultimoAcessoEm)+
-        '<br>⏱️ Leu '+tempoLeituraTxt(p.tempoLeituraSegundos)+(p.paginaMaxima?' · até a página '+p.paginaMaxima:'')+'</small>'
+      ? '<span class="prop-olho acessou">👁 Acessou '+p.aberturas+(p.aberturas===1?' vez':' vezes')+'</span><small class="prop-acesso-detalhe">1º: '+dataHoraBR(p.primeiroAcessoEm)+'<br>Último: '+dataHoraBR(p.ultimoAcessoEm)+'<br>⏱️ Leu '+tempoLeituraTxt(p.tempoLeituraSegundos)+(p.paginaMaxima?' · até a página '+p.paginaMaxima:'')+'</small>'
       : '<span class="prop-olho nao-acessou">👁 Não acessou · 0 vezes</span>';
-    if(p.expiraEm)base+='<br><small>'+(p.expirada?'⛔ Expirada em ':'⏳ Válida até ')+dataHoraBR(p.expiraEm)+'</small>';
-    if(p.aceite)base+='<br><span class="badge bg-primary">Aceitou</span><br><small>'+esc(p.aceite.nome)+' · CPF '+esc(p.aceite.cpfMascarado)+'<br>'+dataHoraBR(p.aceite.aceitoEm)+'</small>';
+    if(p.expiraEm)base+='<small class="prop-acesso-detalhe">'+(p.expirada?'⛔ Expirada em ':'⏳ Válida até ')+dataHoraBR(p.expiraEm)+'</small>';
+    if(p.aceite)base+='<span class="badge bg-primary prop-aceite-badge">Aceitou</span><small class="prop-acesso-detalhe">'+esc(p.aceite.nome)+' · CPF '+esc(p.aceite.cpfMascarado)+'<br>'+dataHoraBR(p.aceite.aceitoEm)+'</small>';
     return base;
   }
   function acoesProp(p){
     return '<div class="prop-lista-acoes">'+
-      '<a class="btn btn-sm btn-outline-secondary" href="'+esc(p.link)+'" target="_blank" rel="noopener"><i class="bi bi-eye"></i> Ver</a>'+
+      '<a class="btn btn-sm prop-btn-ver" href="'+esc(p.link)+'" target="_blank" rel="noopener"><i class="bi bi-eye"></i> Ver</a>'+
       '<a class="btn btn-sm calc-btn-whats" href="'+esc(p.whatsapp)+'" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> WhatsApp</a>'+
       '<button class="btn btn-sm btn-outline-primary" onclick="crmPropostasCopiar(\''+esc(p.link)+'\')"><i class="bi bi-link-45deg"></i> Copiar</button>'+
       '<button class="btn btn-sm btn-outline-dark" onclick="crmPropEditar(\''+p.id+'\')"><i class="bi bi-pencil"></i> Editar</button>'+
@@ -2529,23 +2528,31 @@
       '<button class="btn btn-sm btn-outline-danger" onclick="crmPropApagar(\''+p.id+'\')"><i class="bi bi-trash"></i> Apagar</button></div>';
   }
   function htmlTabela(lista){
-    if(!lista.length)return '<p class="text-muted">Nenhuma proposta com esses filtros.</p>';
-    return '<div class="table-responsive prop-crm-scroll"><table class="table table-sm align-middle prop-crm-tabela"><colgroup><col class="pc-check"><col class="pc-proposta"><col class="pc-titular"><col class="pc-telefone"><col class="pc-modalidade"><col class="pc-status"><col class="pc-valor"><col class="pc-vidas"><col class="pc-praca"><col class="pc-admin"><col class="pc-codigo"><col class="pc-etiquetas"><col class="pc-acoes"></colgroup><thead><tr>'+
-      '<th><input type="checkbox" onchange="crmPropSelecionarTodas(this.checked)" aria-label="Selecionar todas"></th>'+
-      '<th>Proposta</th><th>Titular</th><th>Telefone</th><th>Modalidade</th><th>Status</th><th>Valor</th><th>Vidas</th><th>Praça</th><th>Admin.</th><th>Código</th><th>Etiquetas</th><th>Ações</th></tr></thead><tbody>'+
-      lista.map(function(p){
-        return '<tr><td><input type="checkbox" '+(propEstado.selecionadas[p.id]?'checked':'')+' onchange="crmPropSelecionar(\''+p.id+'\',this.checked)"></td>'+
-         '<td data-label="Proposta" class="pc-proposta"><strong>'+esc(p.plano)+'</strong>'+(p.planoComparado?'<br><small>× '+esc(p.planoComparado)+'</small>':'')+'<br><small>'+esc(p.acomodacao)+' · '+dataHoraBR(p.criadoEm)+(p.desconto75?' · 75% OFF':'')+'</small></td>'+
-        '<td data-label="Titular" class="pc-titular"><span class="prop-avatar">'+esc(iniciaisProp(p.clienteNome))+'</span><strong>'+esc(p.clienteNome)+'</strong>'+(p.clienteCidade?'<br><small>'+esc(p.clienteCidade)+'</small>':'')+(p.observacao?'<br><small>'+esc(p.observacao)+'</small>':'')+'</td>'+
-        '<td data-label="Telefone" class="pc-telefone">'+esc(p.clienteTelefone||'—')+'</td><td data-label="Modalidade" class="pc-modalidade">'+esc(propTipo(p))+'</td>'+
-        '<td data-label="Status" class="pc-status">'+badgeAcesso(p)+'<br><select class="form-select form-select-sm prop-status-select" onchange="crmPropStatus(\''+p.id+'\',this.value)">'+
-          PROP_STATUS.map(function(s){return '<option value="'+s[0]+'"'+(p.statusComercial===s[0]?' selected':'')+'>'+s[1]+'</option>';}).join('')+'</select></td>'+
-        '<td data-label="Valor" class="prop-num pc-valor">total '+moeda(p.mensalTotal)+'<br><small>parcial '+moeda(p.mensalParcial)+'</small></td>'+
-        '<td data-label="Vidas" class="pc-vidas">'+p.vidas+'</td><td data-label="Praça" class="pc-praca">'+esc(propPraca(p))+'</td><td data-label="Admin." class="pc-admin">'+esc(p.corretora||'Amels')+'</td>'+
-        '<td data-label="Código" class="pc-codigo"><code>'+esc(p.codigo)+'</code></td>'+
-        '<td data-label="Etiquetas" class="pc-etiquetas">'+(p.etiquetas||[]).map(function(e){var auto=(p.etiquetasAutomaticas||[]).includes(e);var rot=e==='quente'?'🔥 quente':e==='frio'?'❄️ frio':e;return '<span class="badge '+(auto?'bg-danger':'bg-secondary')+' me-1">'+esc(rot)+'</span>';}).join('')+'</td>'+
-        '<td data-label="Ações" class="pc-acoes">'+acoesProp(p)+'</td></tr>';
-      }).join('')+'</tbody></table></div>';
+    if(!lista.length)return '<div class="prop-vazio"><i class="bi bi-inbox"></i><strong>Nenhuma proposta com esses filtros.</strong><span>Limpe os filtros ou gere uma nova proposta na Calculadora.</span></div>';
+    return '<div class="prop-lista-topo"><label class="prop-selecionar-todas"><input type="checkbox" onchange="crmPropSelecionarTodas(this.checked)"> Selecionar todas</label><span>'+lista.length+' proposta(s) na lista</span></div>'+
+      '<div class="prop-cards">'+lista.map(function(p){
+        var etiquetas=(p.etiquetas||[]).map(function(e){var auto=(p.etiquetasAutomaticas||[]).includes(e);var rot=e==='quente'?'🔥 quente':e==='frio'?'❄️ frio':e;return '<span class="badge '+(auto?'bg-danger':'bg-secondary')+'">'+esc(rot)+'</span>';}).join('');
+        return '<article class="prop-card'+(propEstado.selecionadas[p.id]?' selecionada':'')+'">'+
+          '<div class="prop-card-cliente"><input class="prop-card-check" type="checkbox" '+(propEstado.selecionadas[p.id]?'checked':'')+' onchange="crmPropSelecionar(\''+p.id+'\',this.checked)" aria-label="Selecionar proposta de '+esc(p.clienteNome)+'">'+
+            '<span class="prop-avatar prop-avatar-grande">'+esc(iniciaisProp(p.clienteNome))+'</span>'+
+            '<div class="prop-card-cliente-txt"><strong>'+esc(p.clienteNome)+'</strong>'+
+            '<span>'+(p.clienteCidade?esc(p.clienteCidade):'Cidade não informada')+'</span>'+
+            '<span class="prop-card-telefone"><i class="bi bi-telephone"></i> '+esc(p.clienteTelefone||'—')+'</span>'+
+            (p.observacao?'<small>'+esc(p.observacao)+'</small>':'')+'</div></div>'+
+          '<div class="prop-card-plano"><span class="prop-card-rotulo">Plano</span><strong>'+esc(p.plano)+'</strong>'+
+            (p.planoComparado?'<span>× '+esc(p.planoComparado)+'</span>':'')+
+            '<span>'+esc(p.acomodacao||'')+' · enviada em '+dataHoraBR(p.criadoEm)+'</span>'+
+            '<div class="prop-chips"><span>'+esc(propTipo(p))+'</span><span>'+p.vidas+' vida(s)</span><span>'+esc(propPraca(p))+'</span>'+(p.desconto75?'<span class="prop-chip-laranja">75% OFF 1ª</span>':'')+'</div>'+
+            '<small>Código <code>'+esc(p.codigo)+'</code> · '+esc(p.corretora||'Amels')+'</small>'+(etiquetas?'<div class="prop-etiquetas">'+etiquetas+'</div>':'')+'</div>'+
+          '<div class="prop-card-status"><span class="prop-card-rotulo">Acesso e status</span>'+badgeAcesso(p)+
+            '<label class="prop-status-rotulo">Status comercial<select class="form-select prop-status-select" onchange="crmPropStatus(\''+p.id+'\',this.value)">'+
+            PROP_STATUS.map(function(s){return '<option value="'+s[0]+'"'+(p.statusComercial===s[0]?' selected':'')+'>'+s[1]+'</option>';}).join('')+'</select></label></div>'+
+          '<div class="prop-card-valores"><span class="prop-card-rotulo">Mensalidade</span>'+
+            '<div><small>Coparticipação total</small><strong>'+moeda(p.mensalTotal)+'<em>/mês</em></strong></div>'+
+            '<div><small>Coparticipação parcial</small><strong class="prop-valor-parcial">'+moeda(p.mensalParcial)+'<em>/mês</em></strong></div></div>'+
+          '<div class="prop-card-acoes"><span class="prop-card-rotulo">Ações</span>'+acoesProp(p)+'</div>'+
+        '</article>';
+      }).join('')+'</div>';
   }
   function htmlPipeline(lista){
     return '<div class="prop-pipeline">'+PROP_STATUS.map(function(s){

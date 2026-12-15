@@ -235,14 +235,15 @@ test('CRM cotacoes: editar/apagar/lote dono, link apagado 404, filtros', async (
   for (const trecho of ['Busca Geral','Salvar Filtro','Ações em Lote','Pipeline','crmPropEditar','crmPropApagar','crmPropNovaVersao','Acessou ','Último:']) {
     assert.ok(calc.includes(trecho), trecho);
   }
-  // tabela compacta: colgroup proporcional + cards no mobile
-  assert.ok(calc.includes('prop-crm-scroll'));
-  assert.ok(calc.includes('col class="pc-titular"'));
-  assert.ok(calc.includes('data-label="Ações"'));
+  // redesign largo em cards: sem tabela espremida/sobreposta
+  for (const trecho of ['prop-cards','prop-card-cliente','prop-card-plano','prop-card-status','prop-card-valores','prop-card-acoes','prop-selecionar-todas','Coparticipação total','Coparticipação parcial']) {
+    assert.ok(calc.includes(trecho), trecho);
+  }
+  assert.ok(!calc.includes('prop-crm-tabela'));
   const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-  assert.match(css, /\.prop-crm-tabela\{table-layout:fixed/);
-  assert.match(css, /\.prop-crm-tabela col\.pc-acoes\{width:12%\}/);
-  assert.match(css, /@media\(max-width:768px\)\{[\s\S]*\.prop-crm-tabela tbody tr\{display:grid/);
+  assert.match(css, /#propostasTab \.calc-shell\{max-width:1680px/);
+  assert.match(css, /\.prop-card\{display:grid;grid-template-columns:minmax\(230px/);
+  assert.match(css, /@media\(max-width:640px\)\{[\s\S]*\.prop-card\{grid-template-columns:1fr/);
   // CRM Propostas estilo NotreOne: abas de status, busca, avatar, olho
   for (const trecho of ['prop-abas-status','crmPropAbaStatus','prop-busca-barra','Mais filtros','prop-avatar','prop-olho','rotuloPraca(k)']) {
     assert.ok(calc.includes(trecho), trecho);

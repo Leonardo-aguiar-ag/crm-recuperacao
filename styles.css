@@ -1049,3 +1049,70 @@ body.dark-mode #calculadoraTab .calc-preco-parcial{background:#241a12}
 #calculadoraTab .cot-cidade-lista,#calculadoraTab .cot-cidade-opcao{background:#fff;color:#0f3355}
 #calculadoraTab .form-check-input{background-color:#fff;border-color:#c3d2e2}
 #calculadoraTab .form-check-input:checked{background-color:#c85414;border-color:#c85414}
+
+/* CRM Propostas redesign largo em cards (15/12/2026, pedido Leonardo):
+   tabela de 11 colunas sobrepunha cabecalhos/valores e cortava acoes.
+   Agora: pagina larga, branco/azul/laranja, card por proposta com
+   cliente | plano | acesso/status | valores | acoes, sem scroll lateral. */
+#propostasTab,body.dark-mode #propostasTab,body.dark-mode.oled #propostasTab{background:#eef4fa!important;color:#22384d;color-scheme:light;border-radius:18px;padding:1rem}
+#propostasTab .calc-shell{max-width:1680px;margin:0 auto;width:100%}
+#propostasTab .calc-hero{border-radius:20px;padding:1.35rem 1.6rem;margin-bottom:1rem}
+#propostasTab .calc-hero-texto h5{font-size:1.55rem;letter-spacing:-.02em}
+#propostasTab .calc-card{background:#fff;border:1px solid #dbe5ef;border-radius:20px;padding:1.25rem;box-shadow:0 14px 36px rgba(15,51,85,.10)}
+#propostasTab .alert-warning{background:#fff7e8;border:1px solid #f0d9ae;color:#6b4a08;border-radius:14px}
+.prop-abas-status{gap:.55rem;margin-bottom:1rem}
+.prop-abas-status button{min-height:44px;padding:.5rem 1.05rem;background:#fff}
+.prop-abas-status button:hover{border-color:#0b5cad;color:#0b5cad}
+.prop-resumo-linha{display:grid;grid-template-columns:repeat(3,minmax(180px,1fr));gap:.8rem;margin-bottom:1rem}
+.prop-resumo-linha span{background:#f4f8fc;border:1px solid #dbe5ef;border-left:5px solid #0b5cad;border-radius:14px;padding:.85rem 1rem;font-size:.92rem}
+.prop-resumo-linha span:last-child{border-left-color:#c85414}
+.prop-resumo-linha strong{display:block;font-size:1.35rem;line-height:1.15;color:#0f3355}
+.prop-busca-barra{grid-template-columns:minmax(280px,1fr) 210px 210px 210px auto}
+.prop-busca-campo{border-color:#0b5cad;box-shadow:0 0 0 3px rgba(11,92,173,.10)}
+#propostasTab .form-select,#propostasTab .form-control{background:#fff!important;color:#22384d!important;border-color:#c3d2e2}
+.prop-toolbar{background:#f4f8fc;border:1px solid #dbe5ef;border-radius:14px;padding:.7rem .9rem;margin:.8rem 0;gap:.8rem}
+.prop-toolbar .btn{min-height:40px;border-radius:999px;font-weight:700}
+.prop-lista-topo{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;color:#54687c;font-size:.9rem;padding:.2rem .2rem .7rem}
+.prop-selecionar-todas{display:inline-flex;align-items:center;gap:.5rem;font-weight:700;color:#0f3355;cursor:pointer;margin:0}
+.prop-selecionar-todas input,.prop-card-check{width:20px;height:20px;accent-color:#c85414;flex:0 0 auto;cursor:pointer}
+.prop-cards{display:flex;flex-direction:column;gap:1rem}
+.prop-card{display:grid;grid-template-columns:minmax(230px,1.05fr) minmax(250px,1.25fr) minmax(220px,1fr) minmax(180px,.8fr) minmax(270px,1.15fr);gap:1.15rem;align-items:start;background:#fff;border:1px solid #d7e3ef;border-left:6px solid #0b5cad;border-radius:18px;padding:1.15rem 1.25rem;box-shadow:0 8px 24px rgba(15,51,85,.07)}
+.prop-card:hover{border-color:#a9c6e2;box-shadow:0 14px 32px rgba(15,51,85,.12)}
+.prop-card.selecionada{border-left-color:#c85414;background:#fffaf4;outline:2px solid #f0c9a8}
+.prop-card-cliente{display:flex;gap:.8rem;align-items:flex-start;min-width:0}
+.prop-avatar-grande{width:48px;height:48px;font-size:1rem;margin:0;flex:0 0 auto;background:linear-gradient(145deg,#0f3355,#17609e)}
+.prop-card-cliente-txt{display:flex;flex-direction:column;gap:.15rem;min-width:0;color:#54687c;font-size:.9rem;overflow-wrap:anywhere}
+.prop-card-cliente-txt strong{color:#0f3355;font-size:1.08rem;line-height:1.25}
+.prop-card-telefone{font-weight:700;color:#33506e;white-space:nowrap}
+.prop-card-plano,.prop-card-status,.prop-card-valores,.prop-card-acoes{display:flex;flex-direction:column;gap:.35rem;min-width:0;color:#54687c;font-size:.92rem}
+.prop-card-plano strong{color:#0f3355;font-size:1.05rem;line-height:1.3}
+.prop-card-rotulo{font-size:.7rem;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:#7d93a9}
+.prop-chips{display:flex;flex-wrap:wrap;gap:.4rem;margin:.25rem 0}
+.prop-chips span{background:#eef4fa;border:1px solid #d3dde7;color:#33506e;border-radius:999px;padding:.22rem .65rem;font-size:.8rem;font-weight:700;white-space:nowrap}
+.prop-chips .prop-chip-laranja{background:#fff1e4;border-color:#f0c9a8;color:#8a3c0d}
+.prop-etiquetas{display:flex;flex-wrap:wrap;gap:.35rem}
+.prop-olho{align-self:flex-start;font-size:.85rem;padding:.35rem .8rem}
+.prop-acesso-detalhe{display:block;color:#54687c;font-size:.84rem;line-height:1.45}
+.prop-aceite-badge{align-self:flex-start}
+.prop-status-rotulo{display:flex;flex-direction:column;gap:.3rem;font-size:.82rem;font-weight:700;color:#33506e;margin:.35rem 0 0}
+.prop-card .prop-status-select{width:100%;min-height:44px;border-radius:12px;font-weight:700;color:#0f3355}
+.prop-card-valores>div{background:#f4f8fc;border:1px solid #dbe5ef;border-radius:14px;padding:.65rem .85rem}
+.prop-card-valores small{display:block;color:#54687c;font-size:.8rem;font-weight:700}
+.prop-card-valores strong{display:block;color:#0b5cad;font-size:1.28rem;line-height:1.2;white-space:nowrap}
+.prop-card-valores strong em{font-style:normal;font-size:.8rem;color:#7d93a9;font-weight:700}
+.prop-card-valores .prop-valor-parcial{color:#c85414}
+.prop-card-acoes .prop-lista-acoes{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;min-width:0;width:100%}
+.prop-card-acoes .btn{min-height:44px;border-radius:12px;font-size:.88rem;font-weight:800;display:inline-flex;align-items:center;justify-content:center;gap:.4rem;white-space:nowrap;padding:.45rem .6rem}
+.prop-btn-ver{background:#0b5cad;color:#fff;border:2px solid #0b5cad}
+.prop-btn-ver:hover{background:#0f3355;color:#fff}
+.prop-vazio{display:flex;flex-direction:column;align-items:center;gap:.35rem;text-align:center;color:#54687c;background:#f4f8fc;border:1px dashed #c3d2e2;border-radius:16px;padding:2rem 1rem}
+.prop-vazio i{font-size:2rem;color:#0b5cad}
+.prop-vazio strong{color:#0f3355;font-size:1.05rem}
+.prop-pipeline{grid-template-columns:repeat(5,minmax(260px,1fr))}
+.prop-coluna{background:#f4f8fc;border:1px solid #dbe5ef;border-radius:16px;padding:.85rem}
+.prop-cartao{background:#fff;border:1px solid #d7e3ef;border-left:5px solid #0b5cad;border-radius:14px;padding:.9rem;box-shadow:0 6px 18px rgba(15,51,85,.07)}
+.prop-cartao .prop-lista-acoes{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;min-width:0}
+.prop-cartao .prop-lista-acoes .btn{min-height:42px;border-radius:11px;font-weight:800}
+@media(max-width:1380px){.prop-card{grid-template-columns:minmax(220px,1fr) minmax(240px,1.2fr) minmax(210px,1fr);}.prop-card-valores{grid-column:2}.prop-card-acoes{grid-column:3;grid-row:2}}
+@media(max-width:992px){.prop-busca-barra{grid-template-columns:1fr 1fr}.prop-resumo-linha{grid-template-columns:1fr}.prop-card{grid-template-columns:1fr 1fr}.prop-card-valores,.prop-card-acoes{grid-column:auto;grid-row:auto}}
+@media(max-width:640px){#propostasTab{padding:.55rem}#propostasTab .calc-card{padding:.85rem;border-radius:16px}.prop-busca-barra{grid-template-columns:1fr}.prop-card{grid-template-columns:1fr;padding:1rem}.prop-card-acoes .prop-lista-acoes{grid-template-columns:1fr 1fr}.prop-card-valores strong{font-size:1.18rem}}
