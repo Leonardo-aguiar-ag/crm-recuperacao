@@ -669,40 +669,265 @@
     var d = new Date(iso);
     return isNaN(d) ? '—' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
-  global.crmPropostasCopiar = function (link) {
-    if (navigator.clipboard) navigator.clipboard.writeText(link).then(function () { toastCalc('Link copiado.', 'success'); });
-    else global.prompt('Copie o link da proposta:', link);
+  var propEstado = { lista: [], modo: 'lista', selecionadas: {}, filtros: null };
+  var PROP_STATUS = [['enviada','Enviada'],['acessou','Acessou'],['negociando','Negociando'],['fechada','Fechada'],['perdida','Perdida']];
+  function propStatusRotulo(s){var f=PROP_STATUS.filter(function(x){return x[0]===s;})[0];return f?f[1]:s;}
+  function propTipo(p){var m=String(p.modalidade||'').toLowerCase();return m==='pf'?'PF':m==='mei'?'MEI':'Demais empresas';}
+  function propPraca(p){return (String(p.regiao||'').toUpperCase()||'')+(p.clienteCidade?' · '+p.clienteCidade:'');}
+  function propValor(p){return Math.max(Number(p.mensalTotal)||0,Number(p.mensalParcial)||0);}
+  function filtrosPadrao(){return{busca:'',codigo:'',status:'',modalidade:'',praca:'',corretora:'',tipo:'',vmin:'',vmax:'',inicio:'',fim:'',mes:'',fonte:'',semAcessoDias:'',desconto:'',etiqueta:''};}
+  function lerFiltrosUI(){
+    var f=filtrosPadrao();
+    Object.keys(f).forEach(function(k){var el=document.getElementById('propF_'+k);if(el)f[k]=el.value;});
+    propEstado.filtros=f;return f;
+  }
+  function aplicarFiltros(lista,f){
+    var agora=Date.now();
+    return lista.filter(function(p){
+      var busca=(f.busca||'').toLowerCase();
+      if(busca&&!(p.clienteNome+' '+p.clienteTelefone+' '+p.codigo+' '+p.plano).toLowerCase().includes(busca))return false;
+      if(f.codigo&&!String(p.codigo).toLowerCase().includes(f.codigo.toLowerCase()))return false;
+      if(f.status==='acessou'&&!p.acessou)return false;
+      if(f.status==='nao-acessou'&&p.acessou)return false;
+      if(f.status&&f.status!=='acessou'&&f.status!=='nao-acessou'&&p.statusComercial!==f.status)return false;
+      if(f.modalidade&&String(p.modalidade).toLowerCase()!==f.modalidade)return false;
+      if(f.praca&&String(p.regiao).toLowerCase()!==f.praca)return false;
+      if(f.corretora&&p.corretora!==f.corretora)return false;
+      if(f.tipo&&propTipo(p)!==f.tipo)return false;
+      if(f.vmin!==''&&propValor(p)<Number(f.vmin))return false;
+      if(f.vmax!==''&&propValor(p)>Number(f.vmax))return false;
+      var criado=p.criadoEm?new Date(p.criadoEm):null;
+      if(f.inicio&&(!criado||criado<new Date(f.inicio+'T00:00:00')))return false;
+      if(f.fim&&(!criado||criado>new Date(f.fim+'T23:59:59')))return false;
+      if(f.mes&&(!p.criadoEm||p.criadoEm.slice(0,7)!==f.mes))return false;
+      if(f.fonte&&p.fonte!==f.fonte)return false;
+      if(f.semAcessoDias!==''){
+        var ref=p.ultimoAcessoEm||p.criadoEm;
+        if(!ref||(agora-new Date(ref).getTime())/86400000<Number(f.semAcessoDias))return false;
+      }
+      if(f.desconto==='sim'&&!p.desconto75)return false;
+      if(f.desconto==='nao'&&p.desconto75)return false;
+      if(f.etiqueta&&!(p.etiquetas||[]).includes(f.etiqueta))return false;
+      return true;
+    });
+  }
+  function opcoes(valores,atual,rotuloTodos){
+    return '<option value="">'+rotuloTodos+'</option>'+valores.map(function(v){
+      var val=Array.isArray(v)?v[0]:v, rot=Array.isArray(v)?v[1]:v;
+      return '<option value="'+esc(val)+'"'+(String(atual)===String(val)?' selected':'')+'>'+esc(rot)+'</option>';
+    }).join('');
+  }
+  function campoFiltro(rotulo,id,inner){return '<div class="prop-filtro"><label for="propF_'+id+'">'+rotulo+'</label>'+inner+'</div>';}
+  function inputF(id,tipo,ph,val){return '<input id="propF_'+id+'" type="'+tipo+'" class="form-control" placeholder="'+esc(ph||'')+'" value="'+esc(val||'')+'" oninput="crmPropFiltrar()" onchange="crmPropFiltrar()">';}
+  function selectF(id,opts){return '<select id="propF_'+id+'" class="form-select" onchange="crmPropFiltrar()">'+opts+'</select>';}
+  function htmlFiltros(lista,f){
+    var etiquetas=[...new Set(lista.flatMap(function(p){return p.etiquetas||[];}))];
+    var fontes=[...new Set(lista.map(function(p){return p.fonte||'Calculadora';}))];
+    return '<div class="prop-filtros">'+
+      campoFiltro('🔍 Busca Geral','busca',inputF('busca','text','Nome, telefone, proposta...',f.busca))+
+      campoFiltro('🔑 Código','codigo',inputF('codigo','text','Código',f.codigo))+
+      campoFiltro('📌 Status','status',selectF('status',opcoes([['acessou','Acessou'],['nao-acessou','Não acessou']].concat(PROP_STATUS),f.status,'Todos')))+
+      campoFiltro('📋 Modalidade','modalidade',selectF('modalidade',opcoes([['pf','PF'],['mei','MEI'],['pj','Demais empresas']],f.modalidade,'Todas')))+
+      campoFiltro('📍 Praça','praca',selectF('praca',opcoes([['sp','SP'],['rj','RJ']],f.praca,'Todas')))+
+      campoFiltro('🏢 Admin./Corretora','corretora',selectF('corretora',opcoes(['Amels'],f.corretora,'Todas')))+
+      campoFiltro('👤 Tipo','tipo',selectF('tipo',opcoes(['PF','MEI','Demais empresas'],f.tipo,'Todos')))+
+      campoFiltro('🔥 Valor min','vmin',inputF('vmin','number','',f.vmin))+
+      campoFiltro('🔥 Valor max','vmax',inputF('vmax','number','',f.vmax))+
+      campoFiltro('📅 Data início','inicio',inputF('inicio','date','',f.inicio))+
+      campoFiltro('📅 Data fim','fim',inputF('fim','date','',f.fim))+
+      campoFiltro('🗓️ Mês/Ano','mes',inputF('mes','month','',f.mes))+
+      campoFiltro('📥 Fonte','fonte',selectF('fonte',opcoes(fontes,f.fonte,'Todas')))+
+      campoFiltro('⏰ Sem acesso há mais de (dias)','semAcessoDias',inputF('semAcessoDias','number','dias',f.semAcessoDias))+
+      campoFiltro('🏷️ Possui Desconto 75%?','desconto',selectF('desconto',opcoes([['sim','Sim'],['nao','Não']],f.desconto,'Todos')))+
+      campoFiltro('🏷️ Etiqueta','etiqueta',selectF('etiqueta',opcoes(etiquetas,f.etiqueta,'Todas')))+
+      '<div class="prop-filtro prop-filtro-acoes"><button class="btn btn-outline-secondary" onclick="crmPropLimparFiltros()">⌫ Limpar</button>'+
+      '<button class="btn btn-success" onclick="crmPropSalvarFiltro()">Salvar Filtro</button>'+
+      '<select id="propFiltrosSalvos" class="form-select" onchange="crmPropAplicarFiltroSalvo(this.value)"><option value="">Filtros ▾</option>'+
+      filtrosSalvos().map(function(x,i){return '<option value="'+i+'">'+esc(x.nome)+'</option>';}).join('')+'</select></div></div>';
+  }
+  function filtrosSalvos(){try{return JSON.parse(localStorage.getItem('crmPropFiltros')||'[]');}catch(e){return[];}}
+  global.crmPropSalvarFiltro=function(){
+    var nome=global.prompt('Nome do filtro:');if(!nome)return;
+    var arr=filtrosSalvos();arr.push({nome:nome,filtros:lerFiltrosUI()});
+    localStorage.setItem('crmPropFiltros',JSON.stringify(arr));renderPropTela();toastCalc('Filtro salvo.','success');
   };
-  function renderPropostasDados(d) {
-    var el = document.getElementById('propostasConteudo');
-    if (!el) return;
-    var lista = d.propostas || [];
-    var cab = '<div class="prop-lista-resumo">' +
-      '<div><strong>' + d.total + '</strong><span>propostas enviadas</span></div>' +
-      '<div><strong>' + d.acessaram + '</strong><span>clientes acessaram</span></div>' +
-      '<div><strong>' + d.naoAcessaram + '</strong><span>ainda não acessaram</span></div></div>';
-    if (!lista.length) {
-      el.innerHTML = cab + '<p class="text-muted">Nenhuma proposta com link ainda. Na Calculadora, simule e toque em “Enviar link no WhatsApp do cliente”.</p>';
-      return;
-    }
-    el.innerHTML = cab + '<div class="table-responsive"><table class="table table-sm align-middle prop-lista-tabela"><thead><tr>' +
-      '<th>Cliente</th><th>Plano</th><th>Valor</th><th>Enviada em</th><th>Acesso</th><th>Ações</th></tr></thead><tbody>' +
-      lista.map(function (p) {
-        var status = p.acessou
-          ? '<span class="badge bg-success">Acessou</span><br><small>' + dataHoraBR(p.primeiroAcessoEm) + ' · ' + p.aberturas + (p.aberturas === 1 ? ' abertura' : ' aberturas') + '</small>'
-          : '<span class="badge bg-warning text-dark">Não acessou</span>';
-        return '<tr><td><strong>' + esc(p.clienteNome) + '</strong>' +
-          (p.clienteTelefone ? '<br><small>' + esc(p.clienteTelefone) + '</small>' : '') +
-          (p.clienteCidade ? '<br><small>' + esc(p.clienteCidade) + '</small>' : '') + '</td>' +
-          '<td>' + esc(p.plano) + '<br><small>' + esc(String(p.modalidade || '').toUpperCase()) + ' ' + esc(String(p.regiao || '').toUpperCase()) + ' · ' + esc(p.acomodacao) + ' · ' + p.vidas + (p.vidas === 1 ? ' vida' : ' vidas') + '</small></td>' +
-          '<td class="prop-num">total ' + moeda(p.mensalTotal) + '<br><small>parcial ' + moeda(p.mensalParcial) + '</small></td>' +
-          '<td>' + dataHoraBR(p.criadoEm) + '</td><td>' + status + '</td>' +
-          '<td><div class="prop-lista-acoes">' +
-          '<a class="btn btn-sm calc-btn-whats prop-lista-btn" href="' + esc(p.whatsapp) + '" target="_blank" rel="noopener">Reenviar WhatsApp</a>' +
-          '<button class="btn btn-sm btn-outline-primary" onclick="crmPropostasCopiar(\'' + esc(p.link) + '\')">Copiar link</button>' +
-          '<a class="btn btn-sm btn-outline-secondary" href="' + esc(p.link) + '" target="_blank" rel="noopener">Ver proposta</a>' +
-          '</div></td></tr>';
-      }).join('') + '</tbody></table></div>';
+  global.crmPropAplicarFiltroSalvo=function(i){
+    var x=filtrosSalvos()[Number(i)];if(!x)return;
+    propEstado.filtros=Object.assign(filtrosPadrao(),x.filtros);renderPropTela();
+  };
+  global.crmPropLimparFiltros=function(){propEstado.filtros=filtrosPadrao();renderPropTela();};
+  global.crmPropFiltrar=function(){lerFiltrosUI();renderPropResultados();};
+  global.crmPropModo=function(m){propEstado.modo=m;renderPropTela();};
+  global.crmPropostasCopiar=function(link){
+    if(navigator.clipboard)navigator.clipboard.writeText(link).then(function(){toastCalc('Link copiado.','success');});
+    else global.prompt('Copie o link da proposta:',link);
+  };
+  function apiPropostas(metodo,corpo){
+    var user=global.currentUser;
+    if(!user||!user.getIdToken)return Promise.reject(new Error('Entre novamente.'));
+    return user.getIdToken().then(function(token){
+      return fetch('/api/propostas',{method:metodo,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(corpo)});
+    }).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.message||'Falhou.');return d;});});
+  }
+  function atualizarLocal(atualizadas){
+    (atualizadas||[]).forEach(function(nova){
+      var i=propEstado.lista.findIndex(function(p){return p.id===nova.id;});
+      if(i>=0)propEstado.lista[i]=nova;
+    });
+    propostasListaCache={em:Date.now(),dados:{propostas:propEstado.lista,total:propEstado.lista.length,
+      acessaram:propEstado.lista.filter(function(p){return p.acessou;}).length,
+      naoAcessaram:propEstado.lista.filter(function(p){return !p.acessou;}).length}};
+  }
+  global.crmPropStatus=function(id,status){
+    apiPropostas('PATCH',{id:id,patch:{statusComercial:status}}).then(function(d){
+      atualizarLocal(d.propostas);renderPropResultados();toastCalc('Status atualizado: '+propStatusRotulo(status),'success');
+    }).catch(function(e){toastCalc(e.message,'danger');renderPropResultados();});
+  };
+  global.crmPropEditar=function(id){
+    var p=propEstado.lista.find(function(x){return x.id===id;});if(!p)return;
+    var nome=global.prompt('Nome do cliente:',p.clienteNome);if(nome===null)return;
+    var tel=global.prompt('Telefone:',p.clienteTelefone||'');if(tel===null)return;
+    var cidade=global.prompt('Cidade/UF:',p.clienteCidade||'');if(cidade===null)return;
+    var etiquetas=global.prompt('Etiquetas (separadas por vírgula):',(p.etiquetas||[]).join(', '));if(etiquetas===null)return;
+    var obs=global.prompt('Observação:',p.observacao||'');if(obs===null)return;
+    apiPropostas('PATCH',{id:id,patch:{clienteNome:nome,clienteTelefone:tel,clienteCidade:cidade,etiquetas:etiquetas,observacao:obs}})
+      .then(function(d){atualizarLocal(d.propostas);renderPropTela();toastCalc('Proposta editada.','success');})
+      .catch(function(e){toastCalc(e.message,'danger');});
+  };
+  global.crmPropNovaVersao=function(id){
+    var p=propEstado.lista.find(function(x){return x.id===id;});if(!p)return;
+    if(!global.confirm('Reabrir a calculadora com os dados de '+p.clienteNome+' para gerar nova versão/link?\n\nA proposta atual fica no histórico. Para substituir, apague a antiga depois.'))return;
+    var set=function(elId,v){var el=document.getElementById(elId);if(el&&v)el.value=v;};
+    set('calcClienteNome',p.clienteNome);set('calcClienteCidade',p.clienteCidade);set('calcClienteTelefone',p.clienteTelefone);
+    set('calcModalidade',String(p.modalidade||'').toLowerCase());set('calcRegiao',String(p.regiao||'').toLowerCase());
+    if(global.switchTab)global.switchTab('calculadoraTab');
+    if(global.renderCalculadora)global.renderCalculadora();
+    toastCalc('Dados carregados. Confira idades/plano, simule e gere o novo link.','info');
+  };
+  global.crmPropApagar=function(id){
+    var p=propEstado.lista.find(function(x){return x.id===id;});
+    if(!global.confirm('Apagar a proposta de '+(p?p.clienteNome:id)+'?\n\nO link do cliente deixa de abrir (404).'))return;
+    apiPropostas('DELETE',{id:id}).then(function(){
+      propEstado.lista=propEstado.lista.filter(function(x){return x.id!==id;});
+      delete propEstado.selecionadas[id];atualizarLocal([]);renderPropTela();toastCalc('Proposta apagada.','success');
+    }).catch(function(e){toastCalc(e.message,'danger');});
+  };
+  global.crmPropSelecionar=function(id,checked){
+    if(checked)propEstado.selecionadas[id]=true;else delete propEstado.selecionadas[id];
+    renderPropResultados();
+  };
+  global.crmPropSelecionarTodas=function(checked){
+    aplicarFiltros(propEstado.lista,propEstado.filtros||filtrosPadrao()).forEach(function(p){
+      if(checked)propEstado.selecionadas[p.id]=true;else delete propEstado.selecionadas[p.id];
+    });renderPropResultados();
+  };
+  function idsSelecionados(){return Object.keys(propEstado.selecionadas);}
+  global.crmPropLoteStatus=function(status){
+    var ids=idsSelecionados();if(!ids.length||!status)return;
+    apiPropostas('PATCH',{ids:ids,patch:{statusComercial:status}}).then(function(d){
+      atualizarLocal(d.propostas);renderPropResultados();toastCalc(ids.length+' proposta(s) atualizada(s).','success');
+    }).catch(function(e){toastCalc(e.message,'danger');});
+  };
+  global.crmPropLoteEtiqueta=function(){
+    var ids=idsSelecionados();if(!ids.length)return;
+    var et=global.prompt('Etiqueta para aplicar nas selecionadas:');if(!et)return;
+    apiPropostas('PATCH',{ids:ids,patch:{etiquetas:[et]}}).then(function(d){
+      atualizarLocal(d.propostas);renderPropTela();toastCalc('Etiqueta aplicada.','success');
+    }).catch(function(e){toastCalc(e.message,'danger');});
+  };
+  global.crmPropLoteApagar=function(){
+    var ids=idsSelecionados();if(!ids.length)return;
+    if(!global.confirm('Apagar '+ids.length+' proposta(s) selecionada(s)? Os links deixam de abrir.'))return;
+    apiPropostas('DELETE',{ids:ids}).then(function(){
+      propEstado.lista=propEstado.lista.filter(function(p){return !ids.includes(p.id);});
+      propEstado.selecionadas={};atualizarLocal([]);renderPropTela();toastCalc('Propostas apagadas.','success');
+    }).catch(function(e){toastCalc(e.message,'danger');});
+  };
+  global.crmPropArrastar=function(ev,id){ev.dataTransfer.setData('text/plain',id);};
+  global.crmPropSoltar=function(ev,status){
+    ev.preventDefault();var id=ev.dataTransfer.getData('text/plain');
+    if(id)crmPropStatus(id,status);
+  };
+  function badgeAcesso(p){
+    return p.acessou
+      ? '<span class="badge bg-success">Acessou '+p.aberturas+(p.aberturas===1?' vez':' vezes')+'</span><br><small>1º: '+dataHoraBR(p.primeiroAcessoEm)+'<br>Último: '+dataHoraBR(p.ultimoAcessoEm)+'</small>'
+      : '<span class="badge bg-warning text-dark">Não acessou · 0 vezes</span>';
+  }
+  function acoesProp(p){
+    return '<div class="prop-lista-acoes">'+
+      '<a class="btn btn-sm btn-outline-secondary" href="'+esc(p.link)+'" target="_blank" rel="noopener">Ver</a>'+
+      '<a class="btn btn-sm calc-btn-whats" href="'+esc(p.whatsapp)+'" target="_blank" rel="noopener">WhatsApp</a>'+
+      '<button class="btn btn-sm btn-outline-primary" onclick="crmPropostasCopiar(\''+esc(p.link)+'\')">Copiar</button>'+
+      '<button class="btn btn-sm btn-outline-dark" onclick="crmPropEditar(\''+p.id+'\')">Editar</button>'+
+      '<button class="btn btn-sm btn-outline-info" onclick="crmPropNovaVersao(\''+p.id+'\')">Nova versão</button>'+
+      '<button class="btn btn-sm btn-outline-danger" onclick="crmPropApagar(\''+p.id+'\')">Apagar</button></div>';
+  }
+  function htmlTabela(lista){
+    if(!lista.length)return '<p class="text-muted">Nenhuma proposta com esses filtros.</p>';
+    return '<div class="table-responsive"><table class="table table-sm align-middle prop-crm-tabela"><thead><tr>'+
+      '<th><input type="checkbox" onchange="crmPropSelecionarTodas(this.checked)" aria-label="Selecionar todas"></th>'+
+      '<th>Proposta</th><th>Titular</th><th>Telefone</th><th>Modalidade</th><th>Status</th><th>Valor</th><th>Vidas</th><th>Praça</th><th>Admin.</th><th>Código</th><th>Etiquetas</th><th>Ações</th></tr></thead><tbody>'+
+      lista.map(function(p){
+        return '<tr><td><input type="checkbox" '+(propEstado.selecionadas[p.id]?'checked':'')+' onchange="crmPropSelecionar(\''+p.id+'\',this.checked)"></td>'+
+        '<td><strong>'+esc(p.plano)+'</strong><br><small>'+esc(p.acomodacao)+' · '+dataHoraBR(p.criadoEm)+(p.desconto75?' · 75% OFF':'')+'</small></td>'+
+        '<td><strong>'+esc(p.clienteNome)+'</strong>'+(p.observacao?'<br><small>'+esc(p.observacao)+'</small>':'')+'</td>'+
+        '<td>'+esc(p.clienteTelefone||'—')+'</td><td>'+esc(propTipo(p))+'</td>'+
+        '<td>'+badgeAcesso(p)+'<br><select class="form-select form-select-sm prop-status-select" onchange="crmPropStatus(\''+p.id+'\',this.value)">'+
+          PROP_STATUS.map(function(s){return '<option value="'+s[0]+'"'+(p.statusComercial===s[0]?' selected':'')+'>'+s[1]+'</option>';}).join('')+'</select></td>'+
+        '<td class="prop-num">total '+moeda(p.mensalTotal)+'<br><small>parcial '+moeda(p.mensalParcial)+'</small></td>'+
+        '<td>'+p.vidas+'</td><td>'+esc(propPraca(p))+'</td><td>'+esc(p.corretora||'Amels')+'</td>'+
+        '<td><code>'+esc(p.codigo)+'</code></td>'+
+        '<td>'+(p.etiquetas||[]).map(function(e){return '<span class="badge bg-secondary me-1">'+esc(e)+'</span>';}).join('')+'</td>'+
+        '<td>'+acoesProp(p)+'</td></tr>';
+      }).join('')+'</tbody></table></div>';
+  }
+  function htmlPipeline(lista){
+    return '<div class="prop-pipeline">'+PROP_STATUS.map(function(s){
+      var col=lista.filter(function(p){return p.statusComercial===s[0];});
+      return '<section class="prop-coluna" ondragover="event.preventDefault()" ondrop="crmPropSoltar(event,\''+s[0]+'\')">'+
+        '<h6>'+s[1]+' <span class="badge bg-primary">'+col.length+'</span></h6>'+
+        col.map(function(p){
+          return '<article class="prop-cartao" draggable="true" ondragstart="crmPropArrastar(event,\''+p.id+'\')">'+
+            '<strong>'+esc(p.clienteNome)+'</strong><br><small>'+esc(p.plano)+' · '+p.vidas+' vida(s) · '+esc(propPraca(p))+'</small>'+
+            '<div class="prop-cartao-valor">'+moeda(propValor(p))+'/mês</div>'+badgeAcesso(p)+
+            '<div class="mt-2">'+acoesProp(p)+'</div>'+
+            '<select class="form-select form-select-sm mt-2" onchange="crmPropStatus(\''+p.id+'\',this.value)">'+
+            PROP_STATUS.map(function(x){return '<option value="'+x[0]+'"'+(p.statusComercial===x[0]?' selected':'')+'>Mover: '+x[1]+'</option>';}).join('')+'</select></article>';
+        }).join('')+'</section>';
+    }).join('')+'</div>';
+  }
+  function renderPropResultados(){
+    var el=document.getElementById('propResultados');if(!el)return;
+    var f=propEstado.filtros||filtrosPadrao();
+    var lista=aplicarFiltros(propEstado.lista,f);
+    var sel=idsSelecionados().length;
+    el.innerHTML='<div class="prop-toolbar"><span><strong>'+lista.length+'</strong> de '+propEstado.lista.length+' proposta(s)'+
+      (sel?' · <strong>'+sel+'</strong> selecionada(s)':'')+'</span>'+
+      '<span class="prop-lote"><button class="btn btn-sm btn-warning" '+(sel?'':'disabled')+' onclick="document.getElementById(\'propLoteMenu\').hidden=!document.getElementById(\'propLoteMenu\').hidden">Ações em Lote</button>'+
+      '<span id="propLoteMenu" hidden><select class="form-select form-select-sm d-inline-block w-auto" onchange="crmPropLoteStatus(this.value)"><option value="">Status em lote…</option>'+
+      PROP_STATUS.map(function(s){return '<option value="'+s[0]+'">'+s[1]+'</option>';}).join('')+'</select> '+
+      '<button class="btn btn-sm btn-outline-secondary" onclick="crmPropLoteEtiqueta()">Etiqueta</button> '+
+      '<button class="btn btn-sm btn-outline-danger" onclick="crmPropLoteApagar()">Apagar</button></span></span>'+
+      '<span class="btn-group"><button class="btn btn-sm '+(propEstado.modo==='lista'?'btn-primary':'btn-outline-primary')+'" onclick="crmPropModo(\'lista\')">☰ Lista</button>'+
+      '<button class="btn btn-sm '+(propEstado.modo==='pipeline'?'btn-primary':'btn-outline-primary')+'" onclick="crmPropModo(\'pipeline\')">▦ Pipeline</button></span></div>'+
+      (propEstado.modo==='pipeline'?htmlPipeline(lista):htmlTabela(lista));
+  }
+  function renderPropTela(){
+    var el=document.getElementById('propostasConteudo');if(!el)return;
+    if(!propEstado.filtros)propEstado.filtros=filtrosPadrao();
+    var lista=propEstado.lista;
+    el.innerHTML='<div class="prop-lista-resumo">'+
+      '<div><strong>'+lista.length+'</strong><span>propostas enviadas</span></div>'+
+      '<div><strong>'+lista.filter(function(p){return p.acessou;}).length+'</strong><span>clientes acessaram</span></div>'+
+      '<div><strong>'+lista.filter(function(p){return !p.acessou;}).length+'</strong><span>ainda não acessaram</span></div>'+
+      '<div><strong>'+moeda(lista.reduce(function(a,p){return a+propValor(p);},0))+'</strong><span>valor cotado</span></div></div>'+
+      htmlFiltros(lista,propEstado.filtros)+'<div id="propResultados"></div>'+
+      (lista.length?'':'<p class="text-muted">Nenhuma proposta com link ainda. Na Calculadora, simule e toque em “Enviar link no WhatsApp do cliente”.</p>');
+    renderPropResultados();
+  }
+  function renderPropostasDados(d){
+    propEstado.lista=d.propostas||[];
+    renderPropTela();
   }
   global.renderPropostasCRM = function (forcar) {
     var el = document.getElementById('propostasConteudo');
@@ -761,7 +986,8 @@
     simular: simular, textoSimulacao: textoSimulacao, textoProposta: textoProposta,
     htmlProposta: htmlProposta, carenciasPadrao: carenciasPadrao, coparticipacaoPlano: coparticipacaoPlano,
     carenciasGrupos: carenciasGrupos, redeDoPlano: redeDoPlano, eventosBoletos: eventosBoletos,
-    checklistDocs: checklistDocs, TIPOS_DOC: TIPOS_DOC, dataHoraBR: dataHoraBR
+    checklistDocs: checklistDocs, TIPOS_DOC: TIPOS_DOC, dataHoraBR: dataHoraBR,
+    aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = global.crmCalcCalDocs;
 })(typeof window !== 'undefined' ? window : globalThis);

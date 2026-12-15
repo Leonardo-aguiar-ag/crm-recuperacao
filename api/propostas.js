@@ -8,7 +8,7 @@
 import { requireOwner, sendJson } from '../lib/firebase-auth.js';
 import { createDefaultPropostasStore } from '../lib/propostas-store.js';
 import {
-  gerarToken, tokenValido, validarNovaProposta, linkWhatsapp, mensagemWhatsapp,
+  gerarToken, tokenValido, validarNovaProposta, validarEdicaoProposta, linkWhatsapp, mensagemWhatsapp,
 } from '../lib/propostas.js';
 
 
@@ -31,6 +31,11 @@ function resumoPublico(id, d, req) {
     mensalTotal: d.mensalTotal || 0, mensalParcial: d.mensalParcial || 0,
     primeiraTotal: d.primeiraTotal || 0, primeiraParcial: d.primeiraParcial || 0,
     desconto75: !!d.desconto75, criadoEm: d.criadoEm || null,
+    codigo: String(id||'').slice(0,6).toUpperCase(),
+    corretora: d.corretora || 'Amels', fonte: d.fonte || 'Calculadora',
+    statusComercial: d.statusComercial || ((d.aberturas||0)>0?'acessou':'enviada'),
+    etiquetas: Array.isArray(d.etiquetas)?d.etiquetas:[], observacao: d.observacao||'',
+    atualizadoEm: d.atualizadoEm||null,
     acessou: (d.aberturas || 0) > 0, aberturas: d.aberturas || 0,
     primeiroAcessoEm: d.primeiroAcessoEm || null,
     ultimoAcessoEm: d.ultimoAcessoEm || null,
@@ -72,6 +77,28 @@ function createPropostasHandler({
           mensagem: mensagemWhatsapp(validada.resumo, link),
           proposta: resumoPublico(token, resumo, req),
         });
+      }
+
+      if (req.method === 'PATCH' || req.method === 'DELETE') {
+        await requireDono(req);
+        const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+        const ids = (Array.isArray(body.ids) ? body.ids : [body.id || url.searchParams.get('id') || ''])
+          .filter(id => tokenValido(id)).slice(0, 100);
+        if (!ids.length) return sendJson(res, 400, { ok:false, error:'id_invalido', message:'Proposta nao identificada.' });
+        if (req.method === 'DELETE') {
+          let apagadas = 0;
+          for (const id of ids) { if (await store.apagar(id)) apagadas++; }
+          return sendJson(res, 200, { ok:true, apagadas });
+        }
+        const validada = validarEdicaoProposta(body.patch || body);
+        if (validada.erro) return sendJson(res, 400, { ok:false, error:'edicao_invalida', message: validada.erro });
+        const atualizadas = [];
+        for (const id of ids) {
+          const meta = await store.atualizarMeta(id, validada.patch);
+          if (meta) atualizadas.push(resumoPublico(id, meta, req));
+        }
+        if (!atualizadas.length) return sendJson(res, 404, { ok:false, error:'proposta_nao_encontrada', message:'Proposta nao encontrada.' });
+        return sendJson(res, 200, { ok:true, propostas: atualizadas });
       }
 
       if (req.method === 'GET' && action === 'list') {

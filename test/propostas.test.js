@@ -183,3 +183,54 @@ test('seguranca: folha sem link p/ CRM, publico sem dados extras, headers', asyn
   assert.ok(!publica.includes('/dashboard'));
   assert.ok(publica.includes('noreferrer'));
 });
+
+test('CRM cotacoes: editar/apagar/lote dono, link apagado 404, filtros', async () => {
+  const blob = fakeBlob();
+  blob.del = async (paths) => { paths.forEach(x => blob.arquivos.delete(x)); };
+  const store = createPropostasStore(blob);
+  let n = 0;
+  const handler = createPropostasHandler({
+    requireDono: dono, createStore: async () => store,
+    novoToken: () => String(++n).repeat(32),
+  });
+  for (let i = 0; i < 2; i++) {
+    const r = fakeRes();
+    await handler({ ...reqBase, method: 'POST', url: '/api/propostas', body: corpo }, r);
+    assert.equal(r.statusCode, 201);
+    assert.equal(r.body.proposta.corretora, 'Amels');
+    assert.equal(r.body.proposta.statusComercial, 'enviada');
+    assert.ok(r.body.proposta.codigo);
+  }
+  let res = fakeRes();
+  await handler({ ...reqBase, method: 'PATCH', url: '/api/propostas',
+    body: { id: '1'.repeat(32), patch: { clienteNome: 'Maria Editada', statusComercial: 'negociando', etiquetas: 'quente, retorno', observacao: 'pediu retorno' } } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.propostas[0].clienteNome, 'Maria Editada');
+  assert.deepEqual(res.body.propostas[0].etiquetas, ['quente', 'retorno']);
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'PATCH', url: '/api/propostas',
+    body: { ids: ['1'.repeat(32), '2'.repeat(32)], patch: { statusComercial: 'fechada' } } }, res);
+  assert.equal(res.body.propostas.length, 2);
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'PATCH', url: '/api/propostas',
+    body: { id: '1'.repeat(32), patch: { statusComercial: 'invalido' } } }, res);
+  assert.equal(res.statusCode, 400);
+  const negado = createPropostasHandler({
+    requireDono: async () => { const e = new Error('negado'); e.statusCode = 403; throw e; },
+    createStore: async () => store,
+  });
+  res = fakeRes();
+  await negado({ ...reqBase, method: 'DELETE', url: '/api/propostas', body: { id: '1'.repeat(32) } }, res);
+  assert.equal(res.statusCode, 403);
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'DELETE', url: '/api/propostas', body: { ids: ['1'.repeat(32)] } }, res);
+  assert.equal(res.body.apagadas, 1);
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'GET', url: '/api/propostas?token=' + '1'.repeat(32) }, res);
+  assert.equal(res.statusCode, 404);
+
+  const calc = fs.readFileSync(new URL('../modules/crm-calc-cal-docs.js', import.meta.url), 'utf8');
+  for (const trecho of ['Busca Geral','Salvar Filtro','Ações em Lote','Pipeline','crmPropEditar','crmPropApagar','crmPropNovaVersao','Acessou ','Último:']) {
+    assert.ok(calc.includes(trecho), trecho);
+  }
+});
