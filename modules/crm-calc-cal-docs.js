@@ -8,7 +8,7 @@
   var PRACAS = {
     sp: 'São Paulo/SP', santos: 'Santos/SP', campinas: 'Campinas/SP', jundiai: 'Jundiaí/SP',
     mogi: 'Mogi das Cruzes/SP', sbc: 'São Bernardo do Campo/SP', sorocaba: 'Sorocaba/SP',
-    americana: 'Americana/SP', rj: 'Rio de Janeiro/RJ'
+    americana: 'Americana/SP', rj: 'Rio de Janeiro/RJ', fortaleza: 'Fortaleza/CE'
   };
   function rotuloPraca(regiao) { return PRACAS[regiao] || String(regiao || '').toUpperCase(); }
   var TIPOS_DOC = ['RG/CNH','CPF','Comprovante de residência','CNPJ/CAEPF','Proposta assinada','Boleto','Outro'];
@@ -116,7 +116,7 @@
     var empresarial = opts.modalidade === 'mei' || opts.modalidade === 'pj';
     // Desconto familia PF 2+ vidas (tabela dez/2026): Smart/Nosso Medico 7%.
     var descontoFamiliaPct = (opts.modalidade === 'pf' && vidas >= 2 && operadoraDoPlano(opts.plano) === 'hapvida') ? 7 : 0;
-    var desconto75 = empresarial && !!PRACAS[opts.regiao] && operadoraDoPlano(opts.plano) === 'hapvida' && vidas <= 29;
+    var desconto75 = empresarial && opts.regiao !== 'fortaleza' && !!PRACAS[opts.regiao] && operadoraDoPlano(opts.plano) === 'hapvida' && vidas <= 29;
     return {
       linhas: linhas, vidas: vidas, modalidade: opts.modalidade, regiao: opts.regiao, operadora: operadoraDoPlano(opts.plano),
       plano: opts.plano, acomodacao: opts.acomodacao,
@@ -146,13 +146,14 @@
     // Dezembro/2026 (Hapvida): Individual/Familiar e Super Simples 1 a 29
     // vidas sem carencia em consultas/exames simples, propostas ate
     // 31/12/2026. NotreDame nao presume a isencao (confirmar no fechamento).
-    if (operadoraDoPlano(s.plano) === 'notredame') return false;
+    if (operadoraDoPlano(s.plano) === 'notredame' || s.regiao === 'fortaleza') return false;
     var d = hoje ? new Date(hoje) : new Date();
     if (d > new Date(2026, 11, 31, 23, 59, 59)) return false;
     return s.modalidade === 'pf' || s.vidas <= 29;
   }
   function carenciaZeroPME(s) { return s.modalidade !== 'pf' && s.vidas >= 30; }
   function carenciasPadrao(s, hoje) {
+    if (s.regiao === 'fortaleza') return 'Carências Fortaleza a confirmar no fechamento (material indica 60 dias até 29 vidas e isenção 30+ no bloco odonto; não presumir isenção médica). Sem 75% OFF em Fortaleza. Taxa de adesão R$ 20,00/usuário.';
     if (carenciaZeroPME(s)) return 'Carências empresarial 30+ vidas: carência zero (tabela PME 30+).';
     var simples = isencaoDezembro(s, hoje)
       ? 'consultas e exames simples sem carência em dezembro (24h, propostas até 31/12/2026)'
@@ -185,6 +186,15 @@
           ['Exames simples','Sem coparticipação'],['Exames complexos','Sem coparticipação'],
           ['Terapias especiais','Valor fixo ' + tetosND[4]],['Demais terapias','Valor fixo ' + tetosND[5]],
           ['Internações (rede credenciada)','Sem coparticipação']] };
+    }
+    if (s.regiao === 'fortaleza') {
+      var nmFort = s.plano.indexOf('nosso-medico') === 0;
+      var ambFort = s.acomodacao === 'ambulatorial';
+      var totalFort = nmFort
+        ? [['Consultas eletivas','40% limitado a R$ 40,00'],['Consultas de urgência','40% limitado a R$ 80,00'],['Exames simples','40% limitado a R$ 29,00'],['Exames complexos','40% limitado a R$ 120,00'],['Terapias especiais','Valor fixo R$ 78,87'],['Demais terapias','40% limitado a R$ 60,00'],['Internações (rede credenciada)','Sem coparticipação indicada na tabela']]
+        : [['Consultas eletivas','Valor fixo R$ 25,42'],['Consultas de urgência','Valor fixo R$ 43,63'],['Exames simples','40% limitado a R$ 45,79'],['Exames complexos','40% limitado a R$ 114,48'],['Terapias especiais','Valor fixo R$ 78,87'],['Demais terapias','Valor fixo R$ 24,27'],['Internações (rede credenciada)', ambFort ? 'Não se aplica (plano ambulatorial)' : 'Sem coparticipação indicada na tabela']];
+      var parcialFort = totalFort.map(function (r) { return [r[0], /Terapias/.test(r[0]) ? (nmFort && r[0] === 'Demais terapias' ? '40% limitado a R$ 60,00' : (!nmFort && r[0] === 'Demais terapias' && s.vidas >= 30 ? 'Valor fixo R$ 42,47' : r[1])) : 'Sem coparticipação']; });
+      return { grupo: 'fortaleza', tetos: nmFort ? [40,80,29,120,78.87,60] : [25.42,43.63,45.79,114.48,78.87, s.vidas >= 30 ? 42.47 : 24.27], total: totalFort, parcial: parcialFort };
     }
     var menor = PLANOS_COPART_MENOR.indexOf(s.plano) !== -1;
     var maior = PLANOS_COPART_MAIOR.indexOf(s.plano) !== -1;
@@ -220,7 +230,7 @@
   function carenciasGrupos(s, hoje) {
     var ambulatorial = /ambulatorial/.test(s.plano) || s.acomodacao === 'ambulatorial';
     var zero = carenciaZeroPME(s);
-    var prazoB = zero ? 'Sem carência (PME 30+ vidas)'
+    var prazoB = s.regiao === 'fortaleza' ? 'A confirmar no fechamento (Fortaleza)' : zero ? 'Sem carência (PME 30+ vidas)'
       : isencaoDezembro(s, hoje)
       ? '24 horas (sem carência em dezembro, propostas até 31/12/2026)'
       : (s.modalidade === 'pf' ? '90 dias' : '60 dias');
@@ -254,6 +264,14 @@
     return mapa[s.plano] || null;
   }
   function redeDoPlano(unidades, s) {
+    if (s.regiao === 'fortaleza') {
+      var nm = s.plano.indexOf('nosso-medico') === 0;
+      var lista = [];
+      if (nm) ['Nosso Médico Rodrigues Jr','Nosso Médico MSF Conjunto Ceará','Nosso Médico MSF Montese','Nosso Médico MSF Maracanaú'].forEach(function(n){lista.push({city:n.indexOf('Maracanaú')!==-1?'Maracanaú - CE':'Fortaleza - CE',name:n,address:'',type:'Núcleo Nosso Médico',network:'Própria',plans:[]});});
+      [['Hospital Aldeota','Urgência e Emergência'],['Hospital Antônio Prudente','Urgência e Emergência'],['Hosp. e Maternidade Eugênia Pinheiro','Urgência e Emergência'],['Pronto Atendimento Parangaba','Urgência e Emergência'],['Diagnóstico Heráclito Graça','Laboratório'],['Diagnóstico Parangaba','Laboratório'],['Diagnóstico Conjunto Ceará','Laboratório'],['Diagnóstico Padre Valdevino','Laboratório'],['Clínica Barão de Studart','Centro Clínico'],['Clínica Joaquim Távora','Centro Clínico'],['Clínica Lobo Filho','Centro Clínico'],['Clínica Rodrigues Júnior','Centro Clínico']].forEach(function(u){lista.push({city:'Fortaleza - CE',name:u[0],address:'',type:u[1],network:'Própria',plans:[]});});
+      var pc={}; lista.forEach(function(u){(pc[u.city]=pc[u.city]||[]).push(u);});
+      return { rotulo: nm ? 'Nosso Médico Fortaleza' : 'Nosso Plano Fortaleza', praca: 'Fortaleza/CE', total: lista.length, cidades: Object.keys(pc).sort(), porCidade: pc };
+    }
     var rotulo = rotuloRede(s);
     if (!rotulo || !Array.isArray(unidades)) return null;
     var uf = s.regiao === 'rj' ? 'RJ' : 'SP';
@@ -373,6 +391,7 @@
   }
   function odontoInfo(s, incluir) {
     if (!incluir) return null;
+    if (s.regiao === 'fortaleza') return { nome: 'Odonto Fortaleza', mensal: s.vidas >= 30 ? 14.87 : 23.25, texto: 'Odonto Premium Fortaleza promocional ' + (s.vidas >= 30 ? 'R$ 14,87' : 'R$ 23,25') + '/mês em contrato separado' + (s.vidas < 30 ? '; Odonto Proteção R$ 0,00 nas tabelas SS' : '') + '. Taxa de adesão médica R$ 20,00/usuário.' };
     var empresarial = s.modalidade !== 'pf';
     return { nome: 'Odonto Premium', mensal: 0,
       texto: 'Odonto Premium R$ 0,00/mês junto com o plano médico (contrato separado)' +
@@ -388,7 +407,7 @@
     if (cliente.cidade) t += 'Cidade: ' + cliente.cidade + '\n';
     t += textoSimulacao(s, rotuloPlano) + '\n' + carenciasPadrao(s);
     var cop = coparticipacaoPlano(s);
-    if (cop) t += '\nCoparticipação total: consultas/exames 30% com teto por procedimento; terapias especiais ' + moeda(cop.tetos[4]) + ' e demais terapias ' + moeda(cop.tetos[5]) + '.' +
+    if (cop) t += '\nCoparticipação total: ' + (s.regiao === 'fortaleza' ? 'valores/tetos próprios de Fortaleza na proposta' : 'consultas/exames 30% com teto por procedimento') + '; terapias especiais ' + moeda(cop.tetos[4]) + ' e demais terapias ' + moeda(cop.tetos[5]) + '.' +
       '\nCoparticipação parcial: consultas e exames sem coparticipação; só terapias (' + moeda(cop.tetos[4]) + '/' + moeda(cop.tetos[5]) + ').';
     var rede = redeDoPlano(extras.rede, s);
     if (rede) t += '\nRede ' + rede.rotulo + ': ' + rede.total + ' unidades em ' + rede.cidades.length + ' cidades (lista completa na proposta em PDF).';
@@ -738,11 +757,12 @@
       fetch('https://hapvida-saude-nine.vercel.app/assets/data/price-defaults.json').then(function (r) { return r.json(); }).catch(function () { return null; }),
       fetch('/api/site-config').then(function (r) { return r.json(); }).catch(function () { return null; }),
       fetch('assets/data/praca-prices.json').then(function (r) { return r.json(); }).catch(function () { return null; }),
-      fetch('assets/data/notredame-prices.json').then(function (r) { return r.json(); }).catch(function () { return null; })
+      fetch('assets/data/notredame-prices.json').then(function (r) { return r.json(); }).catch(function () { return null; }),
+      fetch('assets/data/fortaleza-prices.json').then(function (r) { return r.json(); }).catch(function () { return null; })
     ]).then(function (res) {
-      var defaults = res[0], config = res[1], pracas = res[2], notre = res[3];
+      var defaults = res[0], config = res[1], pracas = res[2], notre = res[3], fortaleza = res[4];
       if (!defaults || !defaults.prices) throw new Error('Tabela de preços indisponível.');
-      var prices = Object.assign({}, defaults.prices, pracas && pracas.prices ? pracas.prices : {}, notre && notre.prices ? notre.prices : {});
+      var prices = Object.assign({}, defaults.prices, pracas && pracas.prices ? pracas.prices : {}, notre && notre.prices ? notre.prices : {}, fortaleza && fortaleza.prices ? fortaleza.prices : {});
       if (config && config.config && config.config.prices) Object.assign(prices, config.config.prices);
       var campanha = config && config.config && config.config.campaign;
       precosCache = { prices: prices, referenceDate: defaults.referenceDate || '', publicada: !!(config && config.config && config.config.prices),
@@ -751,7 +771,9 @@
     });
   }
   var ROTULOS_PLANO = { 'smart-up-50mais': 'Smart Up 50+', 'smart-rio-50mais': 'Smart Rio 50+',
-    'smart-up-ambulatorial': 'Smart Up Ambulatorial', 'smart-rio-ambulatorial': 'Smart Rio Ambulatorial' };
+    'smart-up-ambulatorial': 'Smart Up Ambulatorial', 'smart-rio-ambulatorial': 'Smart Rio Ambulatorial',
+    'nosso-medico-fortaleza': 'Nosso Médico Fortaleza', 'nosso-medico-fortaleza-sem-odonto': 'Nosso Médico Fortaleza (sem odonto PME)',
+    'nosso-plano-fortaleza': 'Nosso Plano Fortaleza', 'nosso-plano-fortaleza-sem-odonto': 'Nosso Plano Fortaleza (sem odonto PME)' };
   function rotuloPlano(plano) {
     if (PLANOS_NOTREDAME[plano]) return PLANOS_NOTREDAME[plano];
     if (ROTULOS_PLANO[plano]) return ROTULOS_PLANO[plano];
@@ -997,7 +1019,7 @@
     btnND.classList.toggle('ativo', cot.operadora === 'notredame');
     document.getElementById('cotOperadoraAjuda').textContent = (cot.aviso ? cot.aviso + ' ' : '') + (cot.operadora === 'notredame'
       ? 'Em ' + cotCidadeTxt() + ': NotreDame Linha Metais e Tradicional (Advance, Premium, Infinity).'
-      : 'Em ' + cotCidadeTxt() + ': Hapvida Linha Smart, Nosso Médico' + (cot.tipo === 'pf' ? ', Ambulatorial e 50+.' : '.'));
+      : document.getElementById('calcRegiao').value === 'fortaleza' ? 'Em Fortaleza/CE: Hapvida Nosso Médico e Nosso Plano (sem 75% OFF).' : 'Em ' + cotCidadeTxt() + ': Hapvida Linha Smart, Nosso Médico' + (cot.tipo === 'pf' ? ', Ambulatorial e 50+.' : '.'));
     document.getElementById('cotTabelaAplicada').textContent = cotCidadeTxt();
     cotSyncLegado(); cotResumo();
   }

@@ -307,7 +307,7 @@ test('propostas recarrega automaticamente 30s so aba visivel sem modal/edicao', 
 test('praças têm tabela própria PF/MEI/PJ e rede local por plano', () => {
   const base = JSON.parse(readFileSync(new URL('../assets/data/praca-prices.json', import.meta.url), 'utf8'));
   const prices = base.prices;
-  assert.equal(Object.keys(M.PRACAS).length, 9);
+  assert.equal(Object.keys(M.PRACAS).length, 10);
   assert.ok(Object.keys(prices).length >= 6000);
   const sp = M.simular(prices, { modalidade: 'pf', regiao: 'sp', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40] });
   const santos = M.simular(prices, { modalidade: 'pf', regiao: 'santos', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40] });
@@ -457,4 +457,18 @@ test('carencias PME30 zero, trava dezembro e NotreDame sem isencao presumida', (
   assert.equal(M.isencaoDezembro(nd, new Date(2026, 11, 15)), false);
   assert.match(M.carenciasPadrao(nd, new Date(2026, 11, 15)), /a confirmar/);
   assert.doesNotMatch(M.carenciasPadrao(nd, new Date(2026, 11, 15)), /Super Simples/);
+});
+
+test('Fortaleza tabelas SS/PME sem 75 rede copart proprios', () => {
+  const base = JSON.parse(readFileSync(new URL('../assets/data/fortaleza-prices.json', import.meta.url), 'utf8'));
+  assert.equal(Object.keys(base.prices).length, 640); // 320 valores x MEI/PJ
+  const um = M.simular(base.prices,{modalidade:'pj',regiao:'fortaleza',plano:'nosso-medico-fortaleza',acomodacao:'enfermaria',idades:[50]});
+  assert.equal(um.mensalTotal,487.23); assert.equal(um.mensalParcial,623.58); assert.equal(um.desconto75,false);
+  const tres = M.simular(base.prices,{modalidade:'pj',regiao:'fortaleza',plano:'nosso-medico-fortaleza',acomodacao:'enfermaria',idades:[8,11,40]});
+  assert.equal(tres.mensalTotal,524.13); assert.equal(tres.mensalParcial,670.53);
+  const pme = M.simular(base.prices,{modalidade:'pj',regiao:'fortaleza',plano:'nosso-plano-fortaleza',acomodacao:'apartamento',idades:Array(30).fill(40)});
+  assert.equal(pme.erro,undefined); assert.ok(M.planosDisponiveis(base.prices,'pj','fortaleza')['nosso-plano-fortaleza-sem-odonto']);
+  assert.match(M.carenciasPadrao(tres),/Sem 75% OFF/); assert.equal(M.coparticipacaoPlano(tres).tetos[0],40);
+  const rede=M.redeDoPlano([],tres); assert.equal(rede.total,16); assert.match(rede.cidades.join(' '),/Maracanaú/);
+  assert.match(index,/Fortaleza - CE/);
 });
