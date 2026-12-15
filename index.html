@@ -62,6 +62,7 @@
     <a class="nav-link" data-tab="tarefasTab" data-route="/minhas-tarefas" href="/minhas-tarefas"><i class="bi bi-check2-square"></i><span class="link-text">Minhas Tarefas</span></a>
     <div class="nav-group-title">Vendas</div>
     <a class="nav-link" data-tab="calculadoraTab" data-route="/calculadora" href="/calculadora"><i class="bi bi-calculator"></i><span class="link-text">Calculadora</span></a>
+    <a class="nav-link" data-tab="propostasTab" data-route="/propostas" href="/propostas"><i class="bi bi-file-earmark-text"></i><span class="link-text">Propostas</span></a>
     <a class="nav-link" data-tab="siteHapvidaTab" data-route="/site-hapvida" href="/site-hapvida"><i class="bi bi-globe2"></i><span class="link-text">Site Hapvida</span></a>
     <a class="nav-link" data-tab="analisesTab" data-route="/analises" href="/analises"><i class="bi bi-graph-up-arrow"></i><span class="link-text">Análises</span></a>
     <div class="nav-group-title">Financeiro</div>
@@ -489,6 +490,18 @@
           <div class="col-md-3"><div class="dashboard-card bg-danger"><i class="icon bi bi-x-octagon"></i><h6>Atraso</h6><h2 id="fluxoTotalAtrasado">R$ 0,00</h2></div></div>
           <div class="col-md-3"><div class="dashboard-card bg-info"><i class="icon bi bi-calculator"></i><h6>Saldo</h6><h2 id="fluxoSaldoLiquido">R$ 0,00</h2></div></div>
         </div>
+      </div>
+    </div>
+
+    <!-- PROPOSTAS -->
+    <div class="tab-pane fade" id="propostasTab">
+      <div class="calc-shell">
+        <div class="calc-hero">
+          <div class="calc-hero-icone"><i class="bi bi-file-earmark-text"></i></div>
+          <div class="calc-hero-texto"><h5>Propostas enviadas</h5><p>Todos os clientes que receberam proposta por link, com controle de quem acessou.</p></div>
+          <button class="btn calc-btn-proposta prop-lista-atualizar" onclick="renderPropostasCRM(true)"><i class="bi bi-arrow-clockwise me-2"></i>Atualizar</button>
+        </div>
+        <section class="calc-card"><div id="propostasConteudo"><p class="text-muted">Carregando propostas…</p></div></section>
       </div>
     </div>
 
@@ -1357,7 +1370,7 @@ function toggleMobileSidebar(){document.getElementById('sidebar').classList.togg
 function toggleTheme(){setTheme(document.body.classList.contains('dark-mode')?'light':'dark');}
 function toggleModoApresentacao(){document.body.classList.toggle('modo-apresentacao');const ativo=document.body.classList.contains('modo-apresentacao');showToast(ativo?'Modo apresentação ATIVO (ESC para sair)':'Desativado','info',3000);localStorage.setItem('modoApresentacao',ativo?'1':'0');}
 
-const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'},calculadoraTab:{route:'/calculadora',title:'Calculadora'},boletosTab:{route:'/boletos',title:'Boletos'}};
+const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'},calculadoraTab:{route:'/calculadora',title:'Calculadora'},propostasTab:{route:'/propostas',title:'Propostas'},boletosTab:{route:'/boletos',title:'Boletos'}};
 const CRM_ROUTE_TO_TAB=Object.fromEntries(Object.entries(CRM_PAGES).map(([t,p])=>[p.route,t]));
 function crmTabFromLocation(){const path=location.pathname.replace(/\/+$/,'')||'/';return CRM_ROUTE_TO_TAB[path]||CRM_ROUTE_TO_TAB[path.replace(/\.html$/,'')]||'dashboardTab';}
 function crmApplyRoute(id,replace=false){const page=CRM_PAGES[id];if(!page)return;document.title=page.title+' | CRM Recupera AI';if(location.pathname!==page.route){history[replace?'replaceState':'pushState']({tab:id},'',page.route);}}
@@ -1382,6 +1395,7 @@ function switchTab(id,opts={}){
     if(id==='importarTab')irParaPassoImport(1);
     if(id==='siteHapvidaTab'&&window.siteHapvidaInit)window.siteHapvidaInit();
     if(id==='calculadoraTab'&&window.renderCalculadora)window.renderCalculadora();
+     if(id==='propostasTab'&&window.renderPropostasCRM)window.renderPropostasCRM();
     if(id==='boletosTab'&&window.renderCalendarioBoletos)window.renderCalendarioBoletos();
   } catch (error) {
     console.error('Error switching tab:', error);
@@ -2170,6 +2184,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="modules/crm-site-hapvida.js?v=20261215k"></script>
 <script src="modules/crm-integracoes.js?v=20261215-sem-portais"></script>
 <script src="modules/crm-funil-meta-aniv.js?v=20261215a"></script>
-<script src="modules/crm-calc-cal-docs.js?v=20261215d"></script>
+<script src="modules/crm-calc-cal-docs.js?v=20261215-proposta-link"></script>
 </body>
 </html>

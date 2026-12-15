@@ -713,3 +713,13 @@ body.dark-mode .calc-btn-salvar:hover{background:#0b5cad;color:#fff}
 .prop-folha .prop-capa .prop-marca-capa,.prop-folha .prop-capa .prop-logo-fallback{color:#fff}
 @media (max-width:576px){.prop-capa .prop-logo-capa img{width:168px}.prop-pagina .prop-logo-topo img{width:112px}}
 @media print{.prop-logo img{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+/* Propostas com link + controle de acesso */
+.prop-lista-resumo{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.8rem;margin-bottom:1rem}
+.prop-lista-resumo div{background:#eef4fa;border:1px solid #d3dde7;border-radius:12px;padding:.9rem}
+.prop-lista-resumo strong{display:block;font-size:1.5rem;color:#0f3355}
+.prop-lista-resumo span{color:#54687c;font-size:.85rem}
+.prop-lista-acoes{display:flex;flex-direction:column;gap:.4rem;min-width:150px}
+.prop-lista-btn{min-height:38px;display:inline-flex;align-items:center;justify-content:center;font-size:.85rem;border-radius:10px}
+.prop-lista-atualizar{min-height:48px}
+@media (max-width:576px){.prop-lista-tabela{font-size:.82rem}.prop-lista-acoes{min-width:128px}}

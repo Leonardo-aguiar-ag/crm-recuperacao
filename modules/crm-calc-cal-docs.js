@@ -200,7 +200,7 @@
     var rede = redeDoPlano(extras.rede, s);
     if (rede) t += '\nRede ' + rede.rotulo + ': ' + rede.total + ' unidades em ' + rede.cidades.length + ' cidades (lista completa na proposta em PDF).';
     if (referencia) t += '\nTabela ref. ' + referencia + '. Valores sujeitos a confirmação no fechamento.';
-    t += '\nLeonardo Aguiar Nogueira Moreira · Consultor Hapvida NotreDame · (11) 93415-2666';
+    t += '\nLeonardo Aguiar Nogueira Moreira · Consultor Hapvida NotreDame · Corretora: Amels · (11) 93415-2666';
     return t;
   }
   function htmlProposta(s, cliente, rotuloPlano, referencia, data, extras) {
@@ -279,7 +279,8 @@
       ['Modalidade', modalidadeRotulo],
       ['Tabela', porte + ' · ' + s.regiao.toUpperCase()],
       ['Total de vidas', String(s.vidas)],
-      ['Consultor', 'Leonardo Aguiar Nogueira Moreira · Corretora: Amels · (11) 93415-2666']
+      ['Consultor', 'Leonardo Aguiar Nogueira Moreira · (11) 93415-2666'],
+      ['Corretora', 'Amels']
     ];
     if (cliente.telefone) dados.splice(2, 0, ['Telefone', cliente.telefone]);
     var p2 = pagina(2,
@@ -406,8 +407,10 @@
         'prop-pagina-rede');
     }
     return '<article class="prop-folha" aria-label="Proposta de cotação">' + capa + p2 + p3 + p4 + p5 + p6 + paginasRedeHtml + '</article>' +
-      '<div class="calc-acoes prop-acoes"><button class="btn calc-btn-proposta" onclick="crmCalcImprimir()"><i class="bi bi-printer-fill me-2"></i>Imprimir / salvar PDF</button>' +
-      '<button class="btn calc-btn-whats" onclick="crmCalcCopiar()"><i class="bi bi-whatsapp me-2"></i>Copiar p/ WhatsApp</button></div>';
+      '<div class="calc-acoes prop-acoes"><button class="btn calc-btn-whats" onclick="crmCalcEnviarLink()"><i class="bi bi-whatsapp me-2"></i>Enviar link no WhatsApp do cliente</button>' +
+      '<button class="btn calc-btn-proposta" onclick="crmCalcCopiarLink()"><i class="bi bi-link-45deg me-2"></i>Copiar link da proposta</button>' +
+      '<button class="btn calc-btn-proposta" onclick="crmCalcImprimir()"><i class="bi bi-printer-fill me-2"></i>Imprimir / salvar PDF</button>' +
+      '<button class="btn calc-btn-whats" onclick="crmCalcCopiar()"><i class="bi bi-clipboard me-2"></i>Copiar texto p/ WhatsApp</button></div>';
   }
   function dataStr(v) { return String(v || '').slice(0, 10); }
   function valorNum(c) {
@@ -546,7 +549,9 @@
           return '<div class="calc-pessoa"><span class="calc-pessoa-idade">' + l.idade + ' anos</span><span class="calc-pessoa-faixa">faixa ' + l.faixa + '</span><span class="calc-pessoa-valor">total <strong>' + moeda(l.total) + '</strong></span><span class="calc-pessoa-valor">parcial <strong>' + moeda(l.parcial) + '</strong></span></div>';
         }).join('') + '</div>' +
         '<div class="calc-acoes"><button class="btn calc-btn-proposta" onclick="crmCalcProposta()"><i class="bi bi-file-earmark-text-fill me-2"></i>Gerar proposta/print</button>' +
-        '<button class="btn calc-btn-whats" onclick="crmCalcCopiar()"><i class="bi bi-whatsapp me-2"></i>Copiar p/ WhatsApp</button>' +
+        '<button class="btn calc-btn-whats" onclick="crmCalcEnviarLink()"><i class="bi bi-whatsapp me-2"></i>Enviar link no WhatsApp do cliente</button>' +
+        '<button class="btn calc-btn-proposta" onclick="crmCalcCopiarLink()"><i class="bi bi-link-45deg me-2"></i>Copiar link da proposta</button>' +
+        '<button class="btn calc-btn-whats" onclick="crmCalcCopiar()"><i class="bi bi-clipboard me-2"></i>Copiar texto p/ WhatsApp</button>' +
         '<div class="calc-salvar"><select id="calcSalvarCliente" class="form-select" aria-label="Salvar na ficha de"><option value="">Salvar na ficha de...</option>' +
         (global.clients || []).map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.nomeTitular || c.nome || c.id) + '</option>'; }).join('') + '</select>' +
         '<button class="btn calc-btn-salvar" onclick="crmCalcSalvar()"><i class="bi bi-folder-check me-2"></i>Salvar simulação</button></div></div>';
@@ -602,6 +607,126 @@
       if (global.showToast) global.showToast('Simulação salva na ficha.', 'success');
     }).catch(function (e) { if (global.showToast) global.showToast('Erro ao salvar: ' + e.message, 'danger'); });
   };
+
+  // ---------- Link publico da proposta + controle de acesso ----------
+  var propostaLinkCache = { assinatura: '', dados: null, promessa: null };
+  var propostasListaCache = { em: 0, dados: null };
+  function toastCalc(msg, tipo) { if (global.showToast) global.showToast(msg, tipo || 'info'); }
+  function assinaturaProposta(cliente) {
+    return JSON.stringify([ultimaSimulacao, cliente, ultimaReferencia]);
+  }
+  function criarLinkProposta() {
+    if (!ultimaSimulacao) { toastCalc('Simule primeiro para gerar o link.', 'warning'); return Promise.reject(new Error('sem simulacao')); }
+    ultimoCliente = dadosCliente();
+    if (!ultimoCliente.nome) { toastCalc('Informe o nome do cliente para gerar o link.', 'warning'); return Promise.reject(new Error('sem nome')); }
+    var assinatura = assinaturaProposta(ultimoCliente);
+    if (propostaLinkCache.assinatura === assinatura && propostaLinkCache.dados) return Promise.resolve(propostaLinkCache.dados);
+    if (propostaLinkCache.assinatura === assinatura && propostaLinkCache.promessa) return propostaLinkCache.promessa;
+    propostaLinkCache = { assinatura: assinatura, dados: null, promessa: null };
+    propostaLinkCache.promessa = extrasProposta().then(function (extras) {
+      var folha = htmlProposta(ultimaSimulacao, ultimoCliente, rotuloPlano(ultimaSimulacao.plano),
+        ultimaReferencia, new Date().toLocaleDateString('pt-BR'), extras)
+        .replace(/<div class="calc-acoes prop-acoes">[\s\S]*$/, '');
+      var user = global.currentUser;
+      if (!user || !user.getIdToken) throw new Error('Sessão expirada. Entre novamente.');
+      return user.getIdToken().then(function (token) {
+        return fetch('/api/propostas', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            cliente: ultimoCliente, simulacao: ultimaSimulacao,
+            planoRotulo: rotuloPlano(ultimaSimulacao.plano),
+            referencia: ultimaReferencia, html: folha
+          })
+        });
+      }).then(function (r) {
+        return r.json().then(function (d) {
+          if (!r.ok || !d.link) throw new Error(d.message || 'Não consegui gerar o link da proposta.');
+          propostaLinkCache.dados = d;
+          propostasListaCache = { em: 0, dados: null };
+          return d;
+        });
+      });
+    }).catch(function (e) { propostaLinkCache.promessa = null; throw e; });
+    return propostaLinkCache.promessa;
+  }
+  global.crmCalcEnviarLink = function () {
+    criarLinkProposta().then(function (d) {
+      if (!dadosCliente().telefone) toastCalc('Link criado. Preencha o telefone para abrir direto no cliente; por ora abre o WhatsApp para escolher o contato.', 'warning');
+      global.open(d.whatsapp, '_blank', 'noopener');
+      toastCalc('Proposta salva. Acompanhe o acesso em Vendas > Propostas.', 'success');
+    }).catch(function (e) { if (e.message !== 'sem simulacao' && e.message !== 'sem nome') toastCalc(e.message, 'danger'); });
+  };
+  global.crmCalcCopiarLink = function () {
+    criarLinkProposta().then(function (d) {
+      var copiar = navigator.clipboard ? navigator.clipboard.writeText(d.link) : Promise.reject(new Error('clipboard'));
+      return copiar.then(function () { toastCalc('Link da proposta copiado.', 'success'); })
+        .catch(function () { global.prompt('Copie o link da proposta:', d.link); });
+    }).catch(function (e) { if (e.message !== 'sem simulacao' && e.message !== 'sem nome') toastCalc(e.message, 'danger'); });
+  };
+  function dataHoraBR(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso);
+    return isNaN(d) ? '—' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+  global.crmPropostasCopiar = function (link) {
+    if (navigator.clipboard) navigator.clipboard.writeText(link).then(function () { toastCalc('Link copiado.', 'success'); });
+    else global.prompt('Copie o link da proposta:', link);
+  };
+  function renderPropostasDados(d) {
+    var el = document.getElementById('propostasConteudo');
+    if (!el) return;
+    var lista = d.propostas || [];
+    var cab = '<div class="prop-lista-resumo">' +
+      '<div><strong>' + d.total + '</strong><span>propostas enviadas</span></div>' +
+      '<div><strong>' + d.acessaram + '</strong><span>clientes acessaram</span></div>' +
+      '<div><strong>' + d.naoAcessaram + '</strong><span>ainda não acessaram</span></div></div>';
+    if (!lista.length) {
+      el.innerHTML = cab + '<p class="text-muted">Nenhuma proposta com link ainda. Na Calculadora, simule e toque em “Enviar link no WhatsApp do cliente”.</p>';
+      return;
+    }
+    el.innerHTML = cab + '<div class="table-responsive"><table class="table table-sm align-middle prop-lista-tabela"><thead><tr>' +
+      '<th>Cliente</th><th>Plano</th><th>Valor</th><th>Enviada em</th><th>Acesso</th><th>Ações</th></tr></thead><tbody>' +
+      lista.map(function (p) {
+        var status = p.acessou
+          ? '<span class="badge bg-success">Acessou</span><br><small>' + dataHoraBR(p.primeiroAcessoEm) + ' · ' + p.aberturas + (p.aberturas === 1 ? ' abertura' : ' aberturas') + '</small>'
+          : '<span class="badge bg-warning text-dark">Não acessou</span>';
+        return '<tr><td><strong>' + esc(p.clienteNome) + '</strong>' +
+          (p.clienteTelefone ? '<br><small>' + esc(p.clienteTelefone) + '</small>' : '') +
+          (p.clienteCidade ? '<br><small>' + esc(p.clienteCidade) + '</small>' : '') + '</td>' +
+          '<td>' + esc(p.plano) + '<br><small>' + esc(String(p.modalidade || '').toUpperCase()) + ' ' + esc(String(p.regiao || '').toUpperCase()) + ' · ' + esc(p.acomodacao) + ' · ' + p.vidas + (p.vidas === 1 ? ' vida' : ' vidas') + '</small></td>' +
+          '<td class="prop-num">total ' + moeda(p.mensalTotal) + '<br><small>parcial ' + moeda(p.mensalParcial) + '</small></td>' +
+          '<td>' + dataHoraBR(p.criadoEm) + '</td><td>' + status + '</td>' +
+          '<td><div class="prop-lista-acoes">' +
+          '<a class="btn btn-sm calc-btn-whats prop-lista-btn" href="' + esc(p.whatsapp) + '" target="_blank" rel="noopener">Reenviar WhatsApp</a>' +
+          '<button class="btn btn-sm btn-outline-primary" onclick="crmPropostasCopiar(\'' + esc(p.link) + '\')">Copiar link</button>' +
+          '<a class="btn btn-sm btn-outline-secondary" href="' + esc(p.link) + '" target="_blank" rel="noopener">Ver proposta</a>' +
+          '</div></td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  global.renderPropostasCRM = function (forcar) {
+    var el = document.getElementById('propostasConteudo');
+    if (!el) return;
+    if (!forcar && propostasListaCache.dados && Date.now() - propostasListaCache.em < 60000) {
+      renderPropostasDados(propostasListaCache.dados); return;
+    }
+    el.innerHTML = '<p class="text-muted">Carregando propostas…</p>';
+    var user = global.currentUser;
+    if (!user || !user.getIdToken) { el.innerHTML = '<p class="text-muted">Entre novamente para ver as propostas.</p>'; return; }
+    user.getIdToken().then(function (token) {
+      return fetch('/api/propostas?action=list', { headers: { Authorization: 'Bearer ' + token } });
+    }).then(function (r) {
+      return r.json().then(function (d) {
+        if (!r.ok) throw new Error(d.message || 'Não consegui carregar as propostas.');
+        propostasListaCache = { em: Date.now(), dados: d };
+        renderPropostasDados(d);
+      });
+    }).catch(function (e) {
+      if (propostasListaCache.dados) { renderPropostasDados(propostasListaCache.dados); toastCalc(e.message, 'warning'); }
+      else el.innerHTML = '<div class="alert alert-warning">' + esc(e.message) + '</div>';
+    });
+  };
+
   global.renderCalculadora = function () { atualizarPlanos(); };
   global.crmCalcCalcular = calcular;
   global.crmCalcAcom = function () { atualizarAcomodacoes(); };
@@ -636,7 +761,7 @@
     simular: simular, textoSimulacao: textoSimulacao, textoProposta: textoProposta,
     htmlProposta: htmlProposta, carenciasPadrao: carenciasPadrao, coparticipacaoPlano: coparticipacaoPlano,
     carenciasGrupos: carenciasGrupos, redeDoPlano: redeDoPlano, eventosBoletos: eventosBoletos,
-    checklistDocs: checklistDocs, TIPOS_DOC: TIPOS_DOC
+    checklistDocs: checklistDocs, TIPOS_DOC: TIPOS_DOC, dataHoraBR: dataHoraBR
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = global.crmCalcCalDocs;
 })(typeof window !== 'undefined' ? window : globalThis);

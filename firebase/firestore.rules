@@ -166,6 +166,15 @@ service cloud.firestore {
       allow update: if canUpdate(resource.data, request.resource.data);
     }
 
+    // Propostas com link: somente servidor (service account). Cliente
+    // publico acessa pela API com token; dono lista pela API.
+    match /propostas/{id} {
+      allow read, write: if false;
+    }
+    match /propostas_publicas/{id} {
+      allow read, write: if false;
+    }
+
     match /{collection}/{id} {
       allow read: if canRead(resource.data);
       allow create: if canCreate(request.resource.data);

@@ -95,6 +95,18 @@
     {
       "source": "/boletos.html",
       "destination": "/index.html"
+    },
+    {
+      "source": "/propostas",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/propostas.html",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/proposta/:token",
+      "destination": "/proposta.html"
     }
   ],
   "headers": [

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Proposta Hapvida NotreDame</title>
+<link rel="icon" href="/logo.png">
+<link rel="stylesheet" href="/styles.css?v=20261215-proposta-link">
+<style>
+  body{margin:0;background:#eef2f6;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .prop-publica-topo{max-width:860px;margin:0 auto;padding:1rem 1rem .5rem;display:flex;gap:.7rem;flex-wrap:wrap;justify-content:flex-end}
+  .prop-publica-btn{border:none;border-radius:12px;min-height:48px;padding:0 1.1rem;font-weight:800;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+  .prop-publica-imprimir{background:#0b5cad;color:#fff}
+  .prop-publica-whats{background:#067a5f;color:#fff}
+  .prop-publica-area{padding:.5rem 1rem 2rem}
+  .prop-publica-estado{max-width:640px;margin:3rem auto;background:#fff;border-radius:16px;padding:2rem;text-align:center;color:#22384d;box-shadow:0 12px 32px rgba(15,51,85,.14)}
+  .prop-publica-estado h1{font-size:1.35rem;color:#0f3355}
+  @media print{.prop-publica-topo{display:none!important}.prop-publica-area{padding:0}body{background:#fff}}
+</style>
+</head>
+<body>
+<div class="prop-publica-topo">
+  <button class="prop-publica-btn prop-publica-imprimir" type="button" onclick="window.print()">Imprimir / salvar PDF</button>
+  <a class="prop-publica-btn prop-publica-whats" id="propWhatsConsultor" href="https://wa.me/5511934152666" target="_blank" rel="noopener">Falar com o consultor</a>
+</div>
+<main class="prop-publica-area" id="propArea" aria-live="polite">
+  <div class="prop-publica-estado"><h1>Carregando sua proposta…</h1><p>Um instante.</p></div>
+</main>
+<script>
+(function () {
+  var area = document.getElementById('propArea');
+  var partes = location.pathname.split('/').filter(Boolean);
+  var token = partes[partes.length - 1] || '';
+  function estado(titulo, texto) {
+    area.innerHTML = '<div class="prop-publica-estado"><h1></h1><p></p></div>';
+    area.querySelector('h1').textContent = titulo;
+    area.querySelector('p').textContent = texto;
+  }
+  if (!/^[A-Za-z0-9_-]{32,64}$/.test(token)) {
+    estado('Proposta não encontrada', 'Confira o link ou peça um novo ao consultor Leonardo Aguiar Nogueira Moreira pelo WhatsApp (11) 93415-2666.');
+    return;
+  }
+  fetch('/api/propostas?token=' + encodeURIComponent(token), { headers: { Accept: 'application/json' } })
+    .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+    .then(function (res) {
+      if (!res.ok || !res.d.html) {
+        estado('Proposta não encontrada', (res.d && res.d.message) || 'Confira o link ou peça um novo ao consultor.');
+        return;
+      }
+      area.innerHTML = res.d.html;
+      var nome = res.d.resumo && res.d.resumo.clienteNome;
+      if (nome) document.title = 'Proposta Hapvida NotreDame — ' + nome;
+    })
+    .catch(function () {
+      estado('Não consegui abrir a proposta', 'Verifique sua conexão e tente de novo. Se continuar, fale com o consultor pelo WhatsApp (11) 93415-2666.');
+    });
+})();
+</script>
+</body>
+</html>
