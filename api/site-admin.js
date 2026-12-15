@@ -7,6 +7,7 @@
 // preços só publicam como tabela completa conferida contra o
 // price-defaults.json do site (sem conseguir conferir, recusa os preços).
 import { requireFirebaseUser, sendJson } from '../lib/firebase-auth.js';
+import { limparCacheSiteConfig } from './site-config.js';
 import { createFirestoreClient } from '../lib/firestore-rest.js';
 import {
   EVENT_CODES, PRICE_DEFAULTS_URL, aggregateAnalytics, aggregateFunnel,
@@ -26,6 +27,27 @@ import {
 let priceDefaultsCache = null;
 // Cache curto da consulta Meta Ads (45s), sem token na chave nem no valor.
 let metaAdsCache = null;
+// Quota Spark 15/12/2026: leituras Firestore com cache de 5 min e
+// ultimo dado bom em erro (429 nao derruba painel nem zera numeros).
+const LEITURA_TTL_MS = 5 * 60 * 1000;
+const leituraCaches = new WeakMap();
+let leituraCacheAtual = new Map();
+async function leituraCacheada(chave, buscar) {
+  const hit = leituraCacheAtual.get(chave);
+  if (hit && hit.exp > Date.now()) return hit.value;
+  try {
+    const value = await buscar();
+    leituraCacheAtual.set(chave, { value, exp: Date.now() + LEITURA_TTL_MS });
+    return value;
+  } catch (error) {
+    if (hit) return hit.value; // ultimo dado bom
+    throw error;
+  }
+}
+const docCacheado = (db, path) => leituraCacheada('doc:' + path, () => db.getDoc(path));
+const queryCacheada = (db, col, opts) =>
+  leituraCacheada('q:' + col + ':' + JSON.stringify(opts), () => db.query(col, opts));
+function limparCachesLeitura() { leituraCacheAtual.clear(); metaAdsCache = null; limparCacheSiteConfig(); }
 async function fetchPriceDefaults() {
   if (priceDefaultsCache && priceDefaultsCache.exp > Date.now()) return priceDefaultsCache.value;
   try {
@@ -66,6 +88,7 @@ async function publishConfig(db, { config, publishedBy, summary }) {
     { path: `site_config_history/v${version}`, data: record },
     { path: 'site_config/draft', data: { config, updatedAt: publishedAt, updatedBy: publishedBy } },
   ]);
+  limparCachesLeitura();
   return { version, publishedAt, summary };
 }
 
@@ -107,6 +130,8 @@ function createSiteAdminHandler({
 
   const db = createDb();
   if (!db) return fail(res, 503, 'site_admin_not_configured');
+  if (!leituraCaches.has(db)) leituraCaches.set(db, new Map());
+  leituraCacheAtual = leituraCaches.get(db);
 
   let payload = req.body;
   if (typeof payload === 'string') {
@@ -120,10 +145,10 @@ function createSiteAdminHandler({
       // Cada fonte degrada sozinha: histórico/meta/rascunho falhando não
       // derruba o painel inteiro com 502 (causa do erro 15/12 no Brave).
       const settled = await Promise.allSettled([
-        readPublished(db),
-        db.getDoc('site_config/draft'),
-        db.query('site_config_history', { orderBy: { field: 'version', direction: 'DESCENDING' }, limit: 30 }),
-        db.getDoc('site_meta/events'),
+        leituraCacheada('published', () => readPublished(db)),
+        docCacheado(db, 'site_config/draft'),
+        queryCacheada(db, 'site_config_history', { orderBy: { field: 'version', direction: 'DESCENDING' }, limit: 30 }),
+        docCacheado(db, 'site_meta/events'),
       ]);
       const [published, draftDoc, historyRows, meta] = settled.map((r,i)=>
         r.status==='fulfilled' ? r.value : [ {version:0,publishedAt:null,publishedBy:null,config:defaultConfig()}, null, [], null ][i]);
@@ -153,6 +178,7 @@ function createSiteAdminHandler({
       if (validated.error) return sendJson(res, 400, { ok: false, error: validated.error, message: validated.message, details: validated.details });
       const updatedAt = new Date().toISOString();
       await db.setDoc('site_config/draft', { config: validated.config, updatedAt, updatedBy: actor });
+      limparCachesLeitura();
       return sendJson(res, 200, { ok: true, updatedAt, config: validated.config });
     }
 
@@ -215,9 +241,9 @@ function createSiteAdminHandler({
       // consulta pode falhar pontualmente: isso e estado vazio honesto para a
       // tela, nao erro. Cada fonte degrada sozinha para vazio.
       const settled = await Promise.allSettled([
-        db.query('site_events_daily', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: queryFromDate }, limit: 1000 }),
-        db.query('site_events_raw', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: queryFromDate }, limit: 20000 }),
-        db.getDoc('site_meta/events'),
+        queryCacheada(db, 'site_events_daily', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: queryFromDate }, limit: 1000 }),
+        queryCacheada(db, 'site_events_raw', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: queryFromDate }, limit: 20000 }),
+        docCacheado(db, 'site_meta/events'),
       ]);
       const [dailyRows, rawRows, meta] = settled.map(r => (r.status === 'fulfilled' ? r.value : null));
       const eventsUnavailable = settled.some(r => r.status === 'rejected');
@@ -275,7 +301,7 @@ function createSiteAdminHandler({
       await db.setDoc('site_meta/meta_alerts', {
         thresholds: validated.thresholds, updatedAt, updatedBy: actor,
       });
-      metaAdsCache = null; // alertas recalculam já na próxima leitura
+      limparCachesLeitura(); // alertas recalculam já na próxima leitura
       return sendJson(res, 200, { ok: true, thresholds: validated.thresholds, updatedAt });
     }
 
@@ -308,15 +334,15 @@ function createSiteAdminHandler({
       }
 
       const [metaDoc, thresholdsDoc, rawSettled, leadsSettled] = await Promise.all([
-        db.getDoc('site_meta/events').catch(() => null),
-        db.getDoc('site_meta/meta_alerts').catch(() => null),
+        docCacheado(db, 'site_meta/events').catch(() => null),
+        docCacheado(db, 'site_meta/meta_alerts').catch(() => null),
         Promise.allSettled([
-          db.query('site_events_raw', {
+          queryCacheada(db, 'site_events_raw', {
             where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: previousRange.since }, limit: 20000,
           }),
         ]).then(([r]) => r),
         Promise.allSettled([
-          db.query('leads', { where: { field: 'userId', op: 'EQUAL', value: donoUid }, limit: 5000 }),
+          queryCacheada(db, 'leads', { where: { field: 'userId', op: 'EQUAL', value: donoUid }, limit: 5000 }),
         ]).then(([r]) => r),
       ]);
       const metricsResetAt = metricsResetCutoff(metaDoc);
@@ -502,7 +528,7 @@ function createSiteAdminHandler({
         }),
         siteUnavailable, crmUnavailable,
       };
-      metaAdsCache = { key: cacheKey, exp: Date.now() + 45 * 1000, value: body };
+      metaAdsCache = { key: cacheKey, exp: Date.now() + LEITURA_TTL_MS, value: body };
       return sendJson(res, 200, body);
     }
 
@@ -524,6 +550,7 @@ function createSiteAdminHandler({
           data: { resetAt: metricsResetAt, resetBy: actor, scope: 'site_events_only' },
         },
       ]);
+      limparCachesLeitura();
       return sendJson(res, 200, { ok: true, metricsResetAt });
     }
 

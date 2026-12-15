@@ -208,12 +208,13 @@ test('getState degrada por fonte e 502 traz código de diagnóstico', async () =
   assert.match(erro.body.message, /código: saveDraft:firestore_http_503/);
 });
 
-test('cache da config pública não prende versão velha e CORS varia por Origin', async () => {
+test('cache da config pública protege quota Spark e CORS varia por Origin', async () => {
+  // 15/12/2026 quota estourada: CDN 5 min + stale em 429; publicar reflete em ate 5 min.
   assert.match(SITE_CONFIG_CACHE_CONTROL, /max-age=0/);
   assert.match(SITE_CONFIG_CACHE_CONTROL, /must-revalidate/);
-  assert.doesNotMatch(SITE_CONFIG_CACHE_CONTROL, /stale-while-revalidate/);
+  assert.match(SITE_CONFIG_CACHE_CONTROL, /stale-while-revalidate/);
   const sMaxAge = Number(SITE_CONFIG_CACHE_CONTROL.match(/s-maxage=(\d+)/)[1]);
-  assert.ok(sMaxAge <= 15, `s-maxage=${sMaxAge}`);
+  assert.equal(sMaxAge, 300);
 
   const { post, getPublico } = montar();
   await post({ action: 'publish', config: CAMPANHA, confirm: true });

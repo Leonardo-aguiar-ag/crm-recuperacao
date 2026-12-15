@@ -74,7 +74,7 @@ HTML, com limites de tamanho.
   anterior inteiro; senão a tela mostra "sem base anterior".
 - Observability (CDN Requests, Function Invocations, Error Rate) fica na
   Vercel: o painel mostra card honesto com link, sem token e sem inventar.
-- Atualização automática a cada 30s (só métricas/gráficos/leads, preservando
+- Atualização automática a cada 5 min (quota Firestore Spark) (só métricas/gráficos/leads, preservando
   filtros e rascunho; pausa com a aba oculta).
 - **Zerar métricas** (botão na seção Funil e gráficos, confirmação digitando
   `ZERAR`): grava um marcador de corte (`site_meta/events.metricsResetAt` +
@@ -168,5 +168,5 @@ expirado/sem permissão) vira mensagem amigável em português só nela.
   https (expira: a tela degrada para placeholder sem quebrar). Falha do
   ranking não derruba a aba.
 - A consulta Meta tem cache curto no servidor (45s) para a atualização
-  automática de 30s não martelar a Marketing API; salvar limiares limpa
+  automática de 5 min não martelar a Marketing API; salvar limiares limpa
   o cache e os alertas recalculam na leitura seguinte.
