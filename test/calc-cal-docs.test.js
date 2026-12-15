@@ -269,3 +269,29 @@ test('propostas recarrega automaticamente 30s so aba visivel sem modal/edicao', 
   const publica = readFileSync(new URL('../proposta.html', import.meta.url), 'utf8');
   assert.doesNotMatch(publica, /location\.reload/);
 });
+
+
+test('praças têm tabela própria PF/MEI/PJ e rede local por plano', () => {
+  const base = JSON.parse(readFileSync(new URL('../assets/data/praca-prices.json', import.meta.url), 'utf8'));
+  const prices = base.prices;
+  assert.equal(Object.keys(M.PRACAS).length, 9);
+  assert.ok(Object.keys(prices).length >= 6000);
+  const sp = M.simular(prices, { modalidade: 'pf', regiao: 'sp', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40] });
+  const santos = M.simular(prices, { modalidade: 'pf', regiao: 'santos', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40] });
+  assert.equal(sp.mensalParcial, 453.60);
+  assert.equal(santos.mensalParcial, 490.62);
+  const campinas = M.simular(prices, { modalidade: 'mei', regiao: 'campinas', plano: 'smart-500', acomodacao: 'apartamento', idades: [40, 8] });
+  assert.equal(campinas.erro, undefined);
+  assert.equal(campinas.desconto75, true);
+  assert.ok(M.planosDisponiveis(prices, 'pj', 'jundiai')['smart-300']);
+  assert.ok(M.planosDisponiveis(prices, 'pf', 'americana')['nosso-medico']);
+  const rede = M.redeDoPlano([
+    { city: 'Campinas - SP', network: 'Própria', type: 'Hospital', name: 'Hospital Campinas', address: 'Rua A', plans: ['Smart UP'] },
+    { city: 'Sao Paulo - SP', network: 'Própria', type: 'Hospital', name: 'Hospital SP', address: 'Rua B', plans: ['Smart UP'] }
+  ], { modalidade: 'mei', regiao: 'campinas', plano: 'smart-up' });
+  assert.equal(rede.total, 1);
+  assert.match(rede.cidades[0], /Campinas/);
+  const html = M.htmlProposta(santos, { nome: 'Maria', cidade: 'Santos/SP' }, 'Smart Up', 'dezembro/2026', '15/12/2026', { prices, rede: [] });
+  assert.match(html, /tabela própria Santos\/SP/);
+  assert.match(html, /Praça/);
+});

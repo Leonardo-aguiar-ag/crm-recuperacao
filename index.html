@@ -514,7 +514,7 @@
             <h5>Calculadora de planos</h5>
             <p>Mesma tabela do site e do painel, sem abrir o site. <span id="calcFonte"></span></p>
           </div>
-          <span class="calc-hero-selo">75% OFF na 1ª mensalidade empresarial SP/RJ</span>
+          <span class="calc-hero-selo">75% OFF na 1ª mensalidade empresarial nas praças SP/RJ</span>
         </div>
         <div class="calc-grid">
           <section class="calc-card calc-form" aria-label="Dados da simulação">
@@ -524,7 +524,7 @@
               <div class="calc-campo"><label for="calcClienteCidade">Cidade/UF</label><input id="calcClienteCidade" class="form-control" placeholder="Ex.: Guarulhos/SP"></div>
               <div class="calc-campo"><label for="calcClienteTelefone">Telefone (opcional)</label><input id="calcClienteTelefone" class="form-control" inputmode="tel" placeholder="(11) 9 9999-9999" autocomplete="tel"></div>
               <div class="calc-campo"><label for="calcModalidade">Modalidade</label><select id="calcModalidade" class="form-select" onchange="renderCalculadora()"><option value="pf">PF</option><option value="mei">MEI</option><option value="pj">Demais empresas</option></select></div>
-              <div class="calc-campo"><label for="calcRegiao">Região</label><select id="calcRegiao" class="form-select" onchange="renderCalculadora()"><option value="sp">SP</option><option value="rj">RJ</option></select></div>
+              <div class="calc-campo"><label for="calcRegiao">Praça (tabela própria)</label><select id="calcRegiao" class="form-select" onchange="renderCalculadora()"><option value="sp">São Paulo/SP</option><option value="santos">Santos/SP</option><option value="campinas">Campinas/SP</option><option value="jundiai">Jundiaí/SP</option><option value="mogi">Mogi das Cruzes/SP</option><option value="sbc">São Bernardo do Campo/SP</option><option value="sorocaba">Sorocaba/SP</option><option value="americana">Americana/SP</option><option value="rj">Rio de Janeiro/RJ</option></select></div>
               <div class="calc-campo calc-campo-largo"><label for="calcPlano">Plano</label><select id="calcPlano" class="form-select" onchange="window.crmCalcAcom&&crmCalcAcom()"></select></div>
               <div class="calc-campo"><label for="calcAcomodacao">Acomodação</label><select id="calcAcomodacao" class="form-select"></select><small class="calc-ajuda" id="calcAcomodacaoAviso" hidden></small></div>
               <div class="calc-campo calc-campo-largo"><label for="calcPlano2">Comparar com outro plano (opcional)</label><select id="calcPlano2" class="form-select" onchange="window.crmCalcAcom2&&crmCalcAcom2()"><option value="">Não comparar</option></select></div>
@@ -2187,6 +2187,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="modules/crm-site-hapvida.js?v=20261215k"></script>
 <script src="modules/crm-integracoes.js?v=20261215-sem-portais"></script>
 <script src="modules/crm-funil-meta-aniv.js?v=20261215a"></script>
-<script src="modules/crm-calc-cal-docs.js?v=20261215-proposta-acesso-fix"></script>
+<script src="modules/crm-calc-cal-docs.js?v=20261215-pracas"></script>
 </body>
 </html>

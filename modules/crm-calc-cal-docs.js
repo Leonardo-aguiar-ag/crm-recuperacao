@@ -5,6 +5,12 @@
 (function (global) {
   'use strict';
   var FAIXAS = ['00-18','19-23','24-28','29-33','34-38','39-43','44-48','49-53','54-58','59+'];
+  var PRACAS = {
+    sp: 'São Paulo/SP', santos: 'Santos/SP', campinas: 'Campinas/SP', jundiai: 'Jundiaí/SP',
+    mogi: 'Mogi das Cruzes/SP', sbc: 'São Bernardo do Campo/SP', sorocaba: 'Sorocaba/SP',
+    americana: 'Americana/SP', rj: 'Rio de Janeiro/RJ'
+  };
+  function rotuloPraca(regiao) { return PRACAS[regiao] || String(regiao || '').toUpperCase(); }
   var TIPOS_DOC = ['RG/CNH','CPF','Comprovante de residência','CNPJ/CAEPF','Proposta assinada','Boleto','Outro'];
   function faixaEtaria(idade) {
     var i = Number(idade);
@@ -69,7 +75,7 @@
       linhas.push(linha);
     }
     var empresarial = opts.modalidade === 'mei' || opts.modalidade === 'pj';
-    var desconto75 = empresarial && (opts.regiao === 'sp' || opts.regiao === 'rj');
+    var desconto75 = empresarial && !!PRACAS[opts.regiao];
     return {
       linhas: linhas, vidas: vidas, modalidade: opts.modalidade, regiao: opts.regiao,
       plano: opts.plano, acomodacao: opts.acomodacao,
@@ -85,7 +91,7 @@
     var linhas = s.linhas.map(function (l) {
       return l.idade + ' anos: total ' + moeda(l.total) + ' | parcial ' + moeda(l.parcial);
     }).join('\n');
-    var t = 'Simulação ' + (rotuloPlano || s.plano) + ' (' + s.modalidade.toUpperCase() + ' ' + s.regiao.toUpperCase() + ', ' + s.acomodacao + ')\n' + linhas +
+    var t = 'Simulação ' + (rotuloPlano || s.plano) + ' (' + s.modalidade.toUpperCase() + ' ' + rotuloPraca(s.regiao) + ', ' + s.acomodacao + ')\n' + linhas +
       '\nCoparticipação total: ' + moeda(s.mensalTotal) + '/mês' +
       '\nCoparticipação parcial: ' + moeda(s.mensalParcial) + '/mês';
     if (s.desconto75) t += '\n1ª mensalidade com 75% OFF: total ' + moeda(s.primeiraTotal) + ' | parcial ' + moeda(s.primeiraParcial);
@@ -103,8 +109,8 @@
     if (s.modalidade === 'pf') return 'Carências PF: urgência/emergência 24h · ' + simples + ' · internação/cirurgia 180 dias · parto 300 dias.';
     return 'Carências empresarial ' + (s.vidas >= 2 ? '2+ vidas' : '1 vida') + ': urgência/emergência 24h · ' + simples + ' · internação/cirurgia 180 dias · parto 300 dias.';
   }
-  var PLANOS_COPART_MENOR = ['nosso-medico','smart-up','smart-up-ambulatorial','smart-rio','smart-rio-ambulatorial','smart-200-rio','smart-300-rj'];
-  var PLANOS_COPART_MAIOR = ['smart-flex','smart-prime','smart-500-rj','smart-prime-rj'];
+  var PLANOS_COPART_MENOR = ['nosso-medico','smart-up','smart-up-ambulatorial','smart-rio','smart-rio-ambulatorial','smart-200-rio','smart-300-rj','smart-300'];
+  var PLANOS_COPART_MAIOR = ['smart-flex','smart-prime','smart-500-rj','smart-prime-rj','smart-500'];
   function coparticipacaoPlano(s) {
     var menor = PLANOS_COPART_MENOR.indexOf(s.plano) !== -1;
     var maior = PLANOS_COPART_MAIOR.indexOf(s.plano) !== -1;
@@ -163,7 +169,9 @@
       'smart-200-rio': 'Smart 200 RIO',
       'smart-300-rj': 'Smart 300',
       'smart-500-rj': 'Smart 500',
-      'smart-prime-rj': 'Smart Prime'
+      'smart-prime-rj': 'Smart Prime',
+      'smart-300': 'Smart 300',
+      'smart-500': 'Smart 500'
     };
     return mapa[s.plano] || null;
   }
@@ -171,9 +179,20 @@
     var rotulo = rotuloRede(s);
     if (!rotulo || !Array.isArray(unidades)) return null;
     var uf = s.regiao === 'rj' ? 'RJ' : 'SP';
+    function normCidade(x) { return String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+    var cidadePraca = normCidade(rotuloPraca(s.regiao)).replace('/', ' - ');
+    var vistos = {};
     var filtradas = unidades.filter(function (u) {
-      return u && Array.isArray(u.plans) && u.plans.indexOf(rotulo) !== -1 &&
-        String(u.city || '').slice(-2) === uf;
+      if (!u || !Array.isArray(u.plans) || u.plans.indexOf(rotulo) === -1) return false;
+      var cidade = normCidade(u.city);
+      var naPraca = (s.regiao === 'sp' || s.regiao === 'rj')
+        ? String(u.city || '').slice(-2) === uf
+        : cidade === cidadePraca;
+      if (!naPraca) return false;
+      var chaveUnidade = cidade + '|' + normCidade(u.name) + '|' + normCidade(u.address);
+      if (vistos[chaveUnidade]) return false;
+      vistos[chaveUnidade] = true;
+      return true;
     });
     if (!filtradas.length) return null;
     var porCidade = {};
@@ -181,7 +200,7 @@
     Object.keys(porCidade).forEach(function (c) {
       porCidade[c].sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'pt-BR'); });
     });
-    return { rotulo: rotulo, total: filtradas.length, cidades: Object.keys(porCidade).sort(), porCidade: porCidade };
+    return { rotulo: rotulo, praca: rotuloPraca(s.regiao), total: filtradas.length, cidades: Object.keys(porCidade).sort(), porCidade: porCidade };
   }
   function precoFaixa(prices, s, copart, faixa) {
     if (!prices) return null;
@@ -221,7 +240,7 @@
     var acomTxt = s.acomodacao.charAt(0).toUpperCase() + s.acomodacao.slice(1);
     var fimCampanha = extras.campanhaFim || '31/12/2026';
     var resumoCab = esc(cliente.nome || (empresarial ? 'Empresa' : 'Cliente')) + ' · ' + vidasTxt +
-      (cliente.cidade ? ' · ' + esc(cliente.cidade) : ' · ' + s.regiao.toUpperCase());
+      (cliente.cidade ? ' · ' + esc(cliente.cidade) : ' · ' + esc(rotuloPraca(s.regiao)));
     // Rede longa pagina em blocos: total de paginas calculado, nunca fixo.
     var redeInfo = redeDoPlano(extras.rede, s);
     var UNIDADES_POR_PAGINA = 24;
@@ -255,7 +274,7 @@
       logoHtml('prop-logo-capa') +
       '<p class="prop-sobretitulo">PROPOSTA COMERCIAL</p><h5 class="prop-capa-titulo">' + titulo + '</h5>' +
       '<p class="prop-capa-contexto">Hapvida NotreDame · ' + esc(modalidadeRotulo) + ' · ' + esc(porte) + ' · ' + vidasTxt +
-      ' · tabela ' + s.regiao.toUpperCase() + (cliente.cidade ? ' · ' + esc(cliente.cidade) : '') + '</p>' +
+      ' · tabela própria ' + esc(rotuloPraca(s.regiao)) + (cliente.cidade ? ' · ' + esc(cliente.cidade) : '') + '</p>' +
       '<p class="prop-capa-cliente">' + esc(cliente.nome || (empresarial ? 'Empresa' : 'Cliente')) + '</p>' +
       '<div class="prop-chips">' + chips.map(function (c) { return '<span class="prop-chip">' + esc(c) + '</span>'; }).join('') + '</div>' +
       '<div class="prop-capa-cards">' +
@@ -286,7 +305,8 @@
       [empresarial ? 'Empresa' : 'Cliente', cliente.nome || '—'],
       ['Cidade do contrato', cliente.cidade || '—'],
       ['Modalidade', modalidadeRotulo],
-      ['Tabela', porte + ' · ' + s.regiao.toUpperCase()],
+      ['Tabela', porte + ' · ' + rotuloPraca(s.regiao)],
+      ['Praça', rotuloPraca(s.regiao)],
       ['Total de vidas', String(s.vidas)],
       ['Consultor', 'Leonardo Aguiar Nogueira Moreira · (11) 93415-2666'],
       ['Corretora', 'Amels']
@@ -295,7 +315,7 @@
     var p2 = pagina(2,
       '<h6 class="prop-secao">Resumo do investimento mensal</h6>' +
       '<p class="prop-texto">Valores calculados pela distribuição de vidas informada (' +
-        s.linhas.map(function (l) { return l.idade + ' anos'; }).join(', ') + '), tabela ' + esc(porte) + ' ' + s.regiao.toUpperCase() +
+        s.linhas.map(function (l) { return l.idade + ' anos'; }).join(', ') + '), tabela ' + esc(porte) + ' ' + esc(rotuloPraca(s.regiao)) +
         (s.desconto75 ? ', com a primeira mensalidade com 75% de desconto.' : '.') + '</p>' +
       tabela(['Produto', 'Acomodação', 'Coparticipação', { t: 'Total mensal', num: 1 },
         { t: s.desconto75 ? '1ª mensalidade (75% OFF)' : '1ª mensalidade', num: 1 }],
@@ -343,7 +363,7 @@
     var p3 = pagina(3 + desloc,
       '<h6 class="prop-secao">Tabela de valores por faixa etária</h6>' +
       '<p class="prop-texto">Valor mensal por beneficiário em cada faixa, ' + esc(plano) + ' ' + esc(acomTxt.toLowerCase()) +
-      ', tabela ' + esc(porte) + ' ' + s.regiao.toUpperCase() + (referencia ? ' (ref. ' + esc(referencia) + ')' : '') + '.</p>' +
+      ', tabela ' + esc(porte) + ' ' + esc(rotuloPraca(s.regiao)) + (referencia ? ' (ref. ' + esc(referencia) + ')' : '') + '.</p>' +
       tabela(['Faixa etária', { t: plano + ' — copart. total', num: 1 }, { t: plano + ' — copart. parcial', num: 1 }], linhasTabela) +
       '<p class="prop-nota">Faixas destacadas são as que têm vidas nesta cotação.</p>');
     // Página 4 — coparticipação
@@ -363,7 +383,7 @@
     var condicoes = [
       ['Valores', 'confirmados no momento da contratação' + (referencia ? ' (tabela ref. ' + referencia + ')' : '') + '.']
     ];
-    if (s.desconto75) condicoes.push(['Desconto promocional', '75% OFF na 1ª mensalidade empresarial SP/RJ, válido para propostas fechadas até ' + fimCampanha + '; da 2ª mensalidade em diante, valor integral.']);
+    if (s.desconto75) condicoes.push(['Desconto promocional', '75% OFF na 1ª mensalidade empresarial nesta praça, válido para propostas fechadas até ' + fimCampanha + '; da 2ª mensalidade em diante, valor integral.']);
     condicoes.push(['Atendimento Hapvida', 'sem reembolso; atendimento na rede própria e credenciada do plano.']);
     condicoes.push(['Carência', 'conforme o quadro acima (' + vidasTxt + ').' +
       (isencaoDezembro(s) ? ' Em dezembro de 2026, consultas e exames simples sem carência (24h) para ' +
@@ -409,7 +429,7 @@
       for (var bloco = 0; bloco < paginasRede; bloco++) {
         var fatia = todas.slice(bloco * UNIDADES_POR_PAGINA, (bloco + 1) * UNIDADES_POR_PAGINA);
         var cabRede = bloco === 0
-          ? '<p class="prop-texto">Planos: ' + esc(rede.rotulo) + '. A rede pode mudar e deve ser confirmada na contratação.</p>' +
+          ? '<p class="prop-texto">Planos: ' + esc(rede.rotulo) + ' · Praça: ' + esc(rede.praca || rotuloPraca(s.regiao)) + '. A rede pode mudar e deve ser confirmada na contratação.</p>' +
             '<p class="prop-texto"><strong>Rede própria:</strong> unidades da Hapvida. <strong>Rede credenciada:</strong> prestadores parceiros do plano.</p>' +
             '<p class="prop-texto">Abrangência nesta base: <strong>' + rede.total + ' unidades</strong> em <strong>' + rede.cidades.length + ' cidades</strong> (' +
             rede.cidades.map(esc).join(', ') + ').</p>'
@@ -435,7 +455,7 @@
       }
     } else {
       paginasRedeHtml = pagina(7 + desloc, '<h6 class="prop-secao">Rede de atendimento — Hapvida</h6>' +
-        '<p class="prop-texto">Planos: ' + esc(plano) + '. Atendimento na rede própria e credenciada do plano na região ' + s.regiao.toUpperCase() + '.</p>' +
+        '<p class="prop-texto">Planos: ' + esc(plano) + '. Atendimento na rede própria e credenciada do plano na praça ' + esc(rotuloPraca(s.regiao)) + '.</p>' +
         '<p class="prop-texto">A lista completa e atualizada de unidades deste plano é confirmada com o consultor na contratação — nenhuma unidade é presumida nesta proposta.</p>',
         'prop-pagina-rede');
     }
@@ -504,11 +524,12 @@
     if (precosCache) return Promise.resolve(precosCache);
     return Promise.all([
       fetch('https://hapvida-saude-nine.vercel.app/assets/data/price-defaults.json').then(function (r) { return r.json(); }).catch(function () { return null; }),
-      fetch('/api/site-config').then(function (r) { return r.json(); }).catch(function () { return null; })
+      fetch('/api/site-config').then(function (r) { return r.json(); }).catch(function () { return null; }),
+      fetch('assets/data/praca-prices.json').then(function (r) { return r.json(); }).catch(function () { return null; })
     ]).then(function (res) {
-      var defaults = res[0], config = res[1];
+      var defaults = res[0], config = res[1], pracas = res[2];
       if (!defaults || !defaults.prices) throw new Error('Tabela de preços indisponível.');
-      var prices = Object.assign({}, defaults.prices);
+      var prices = Object.assign({}, defaults.prices, pracas && pracas.prices ? pracas.prices : {});
       if (config && config.config && config.config.prices) Object.assign(prices, config.config.prices);
       var campanha = config && config.config && config.config.campaign;
       precosCache = { prices: prices, referenceDate: defaults.referenceDate || '', publicada: !!(config && config.config && config.config.prices),
@@ -594,7 +615,7 @@
       }
       el.innerHTML =
         '<div class="calc-resumo"><span class="calc-resumo-plano">' + esc(rotuloPlano(s.plano)) + '</span>' +
-        '<span class="calc-chip">' + esc(s.modalidade.toUpperCase()) + ' · ' + esc(s.regiao.toUpperCase()) + '</span>' +
+        '<span class="calc-chip">' + esc(s.modalidade.toUpperCase()) + ' · ' + esc(rotuloPraca(s.regiao)) + '</span>' +
         '<span class="calc-chip">' + esc(rotuloPlano(s.acomodacao)) + '</span>' +
         '<span class="calc-chip">' + s.vidas + (s.vidas === 1 ? ' vida' : ' vidas') + '</span></div>' +
         '<div class="calc-precos">' +
@@ -606,8 +627,8 @@
           '<span class="calc-preco-nota">Coparticipação só em terapias especiais</span></div>' +
         '</div>' +
         (s.desconto75
-          ? '<div class="calc-primeira"><i class="bi bi-tag-fill"></i><div><strong>1ª mensalidade com 75% OFF</strong><span>Empresarial SP/RJ · total ' + moeda(s.primeiraTotal) + ' · parcial ' + moeda(s.primeiraParcial) + '</span></div></div>'
-          : '<div class="calc-primeira calc-primeira-neutra"><i class="bi bi-info-circle-fill"></i><div><strong>Sem 75% OFF nesta simulação</strong><span>O desconto da 1ª mensalidade é só empresarial SP/RJ.</span></div></div>') +
+          ? '<div class="calc-primeira"><i class="bi bi-tag-fill"></i><div><strong>1ª mensalidade com 75% OFF</strong><span>Empresarial nesta praça · total ' + moeda(s.primeiraTotal) + ' · parcial ' + moeda(s.primeiraParcial) + '</span></div></div>'
+          : '<div class="calc-primeira calc-primeira-neutra"><i class="bi bi-info-circle-fill"></i><div><strong>Sem 75% OFF nesta simulação</strong><span>O desconto da 1ª mensalidade é só empresarial nas praças da campanha.</span></div></div>') +
         (ultimaComparacao ? '<div class="calc-primeira"><i class="bi bi-arrow-left-right"></i><div><strong>Comparando com ' + esc(ultimaComparacao.rotulo) + '</strong><span>total ' + moeda(ultimaComparacao.simulacao.mensalTotal) + '/mês · parcial ' + moeda(ultimaComparacao.simulacao.mensalParcial) + '/mês</span></div></div>' : '') +
         '<div class="calc-pessoas"><h6>Valor por pessoa</h6>' +
         s.linhas.map(function (l) {
@@ -742,7 +763,7 @@
   var PROP_STATUS = [['enviada','Enviada'],['acessou','Acessou'],['negociando','Negociando'],['aceitou','Aceitou'],['fechada','Fechada'],['perdida','Perdida']];
   function propStatusRotulo(s){var f=PROP_STATUS.filter(function(x){return x[0]===s;})[0];return f?f[1]:s;}
   function propTipo(p){var m=String(p.modalidade||'').toLowerCase();return m==='pf'?'PF':m==='mei'?'MEI':'Demais empresas';}
-  function propPraca(p){return (String(p.regiao||'').toUpperCase()||'')+(p.clienteCidade?' · '+p.clienteCidade:'');}
+  function propPraca(p){return rotuloPraca(p.regiao)+(p.clienteCidade?' · '+p.clienteCidade:'');}
   function propValor(p){return Math.max(Number(p.mensalTotal)||0,Number(p.mensalParcial)||0);}
   function filtrosPadrao(){return{busca:'',codigo:'',status:'',modalidade:'',praca:'',corretora:'',tipo:'',vmin:'',vmax:'',inicio:'',fim:'',mes:'',fonte:'',semAcessoDias:'',desconto:'',etiqueta:''};}
   function lerFiltrosUI(){
@@ -1102,7 +1123,7 @@
     simular: simular, textoSimulacao: textoSimulacao, textoProposta: textoProposta,
     htmlProposta: htmlProposta, carenciasPadrao: carenciasPadrao, coparticipacaoPlano: coparticipacaoPlano,
     carenciasGrupos: carenciasGrupos, redeDoPlano: redeDoPlano, eventosBoletos: eventosBoletos,
-    checklistDocs: checklistDocs, TIPOS_DOC: TIPOS_DOC, dataHoraBR: dataHoraBR,
+    checklistDocs: checklistDocs, PRACAS: PRACAS, rotuloPraca: rotuloPraca, TIPOS_DOC: TIPOS_DOC, dataHoraBR: dataHoraBR,
     aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
     PROP_AUTO_REFRESH_MS: PROP_AUTO_REFRESH_MS, deveAutoAtualizarPropostas: deveAutoAtualizarPropostas
   };
