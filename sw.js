@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v49-20261215-planos-por-cidade';
+const CACHE_NAME = 'crm-recupera-v50-20261215-tabela-empresarial-unica';
 // Nunca cachear index.html/navegação: HTML velho prende login/App Check velhos.
 const URLS_TO_CACHE = [
   './logo.png',

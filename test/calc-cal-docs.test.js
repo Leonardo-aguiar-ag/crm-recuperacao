@@ -152,6 +152,20 @@ test('NotreDame somente Advance Premium Infinity Metais; Smart e Hapvida', () =>
   assert.equal(M.rotuloPlanosPraca('sp', 'pf'), 'Linha Smart e Nosso Médico');
   assert.equal(M.rotuloPlanosPraca('rj', 'pf'), 'Linha Smart Rio');
   assert.match(src, /cotOpHapvidaSub/);
+  // Fortaleza/Goiania/filiais: tabela empresarial unica, sem MEI x Demais.
+  for (const reg of ['fortaleza', 'goiania', 'anapolis', 'rio-verde', 'quirinopolis', 'juazeiro']) {
+    assert.equal(M.tabelaEmpresarialUnica(reg), true);
+    assert.equal(M.modalidadeEfetiva('mei', reg), 'pj');
+    assert.equal(M.modalidadeEfetiva('pj', reg), 'pj');
+    assert.equal(M.modalidadeEfetiva('pf', reg), 'pf');
+    assert.equal(M.rotuloModalidade('mei', reg), 'Empresarial (tabela única)');
+  }
+  for (const reg of ['sp', 'santos', 'campinas', 'jundiai', 'mogi', 'sbc', 'sorocaba', 'americana', 'rj']) {
+    assert.equal(M.tabelaEmpresarialUnica(reg), false);
+    assert.equal(M.modalidadeEfetiva('mei', reg), 'mei');
+  }
+  assert.match(src, /cotEmpresaTipo'\).hidden = cot\.tipo !== 'empresa' \|\| tabelaEmpresarialUnica/);
+  assert.match(src, /sem diferenciação MEI\/Demais empresas/);
   const goi = JSON.parse(readFileSync(new URL('../assets/data/goiania-prices.json', import.meta.url), 'utf8'));
   const fort = JSON.parse(readFileSync(new URL('../assets/data/fortaleza-prices.json', import.meta.url), 'utf8'));
   for (const [base, reg] of [[goi, 'goiania'], [fort, 'fortaleza']]) {

@@ -15,6 +15,17 @@
   // 75% OFF SP/RJ e sem desconto familia PF presumido.
   var PRACAS_REGIONAIS = { fortaleza: 1, goiania: 1, anapolis: 1, 'rio-verde': 1, quirinopolis: 1, juazeiro: 1 };
   function pracaRegional(regiao) { return !!PRACAS_REGIONAIS[regiao]; }
+  // Fortaleza/Goiania/filiais regionais: tabela empresarial UNICA, sem
+  // diferenciacao MEI x Demais empresas (seletor escondido; preco pj).
+  function tabelaEmpresarialUnica(regiao) { return pracaRegional(regiao); }
+  function modalidadeEfetiva(modalidade, regiao) {
+    return modalidade !== 'pf' && tabelaEmpresarialUnica(regiao) ? 'pj' : modalidade;
+  }
+  function rotuloModalidade(modalidade, regiao) {
+    if (modalidade === 'pf') return 'Individual/Familiar (PF)';
+    if (tabelaEmpresarialUnica(regiao)) return 'Empresarial (tabela única)';
+    return modalidade === 'mei' ? 'Empresarial MEI' : 'Demais empresas';
+  }
   function rotuloPraca(regiao) { return PRACAS[regiao] || String(regiao || '').toUpperCase(); }
   var TIPOS_DOC = ['RG/CNH','CPF','Comprovante de residência','CNPJ/CAEPF','Proposta assinada','Boleto','Outro'];
   function faixaEtaria(idade) {
@@ -163,7 +174,7 @@
     var linhas = s.linhas.map(function (l) {
       return l.idade + ' anos: total ' + moedaOuNao(l.total) + ' | parcial ' + moedaOuNao(l.parcial);
     }).join('\n');
-    var t = 'Simulação ' + (rotuloPlano || s.plano) + ' (' + s.modalidade.toUpperCase() + ' ' + rotuloPraca(s.regiao) + ', ' + s.acomodacao + ')\n' + linhas +
+    var t = 'Simulação ' + (rotuloPlano || s.plano) + ' (' + (tabelaEmpresarialUnica(s.regiao) && s.modalidade !== 'pf' ? 'EMPRESARIAL' : s.modalidade.toUpperCase()) + ' ' + rotuloPraca(s.regiao) + ', ' + s.acomodacao + ')\n' + linhas +
       '\nCoparticipação total: ' + moedaOuNao(s.mensalTotal) + (s.mensalTotal > 0 ? '/mês' : '') +
       '\nCoparticipação parcial: ' + moedaOuNao(s.mensalParcial) + (s.mensalParcial > 0 ? '/mês' : '');
     if (s.descontoFamiliaPct) t += '\nCom desconto família de ' + s.descontoFamiliaPct + '% (PF 2+ vidas): total ' + moeda(s.mensalTotalFamilia) + '/mês | parcial ' + moeda(s.mensalParcialFamilia) + '/mês';
@@ -639,7 +650,7 @@
     var plano = rotuloPlano || s.plano;
     var empresarial = s.modalidade !== 'pf';
     var titulo = empresarial ? 'Plano de Saúde Empresarial' : 'Plano de Saúde Individual/Familiar';
-    var modalidadeRotulo = s.modalidade === 'pf' ? 'Individual/Familiar (PF)' : (s.modalidade === 'mei' ? 'Empresarial MEI' : 'Demais empresas');
+    var modalidadeRotulo = rotuloModalidade(s.modalidade, s.regiao);
     var porte = empresarial ? (s.vidas <= 1 ? '1 vida' : (s.vidas <= 29 ? '2 a 29 vidas' : '30 a 99 vidas')) : 'PF';
     var operadoraTxt = operadoraDoPlano(s.plano) === 'notredame' ? 'NotreDame' : 'Hapvida';
     var vidasTxt = s.vidas + (s.vidas === 1 ? ' vida' : ' vidas');
@@ -1163,7 +1174,7 @@
       }
       el.innerHTML =
         '<div class="calc-resumo"><span class="calc-resumo-plano">' + esc(rotuloPlano(s.plano)) + '</span>' +
-        '<span class="calc-chip">' + esc(s.modalidade.toUpperCase()) + ' · ' + esc(rotuloPraca(s.regiao)) + '</span>' +
+        '<span class="calc-chip">' + esc(tabelaEmpresarialUnica(s.regiao) && s.modalidade !== 'pf' ? 'EMPRESARIAL' : s.modalidade.toUpperCase()) + ' · ' + esc(rotuloPraca(s.regiao)) + '</span>' +
         '<span class="calc-chip">' + esc(rotuloPlano(s.acomodacao)) + '</span>' +
         '<span class="calc-chip">' + s.vidas + (s.vidas === 1 ? ' vida' : ' vidas') + '</span></div>' +
         '<div class="calc-precos">' +
@@ -1313,14 +1324,18 @@
     cotResumo();
   }
   function cotRenderDados() {
+    var regiaoDados = document.getElementById('calcRegiao').value;
+    if (cot.tipo === 'empresa') cot.modalidade = modalidadeEfetiva(cot.modalidade, regiaoDados);
     document.getElementById('cotTipoEmpresa').classList.toggle('ativo', cot.tipo === 'empresa');
     document.getElementById('cotTipoPF').classList.toggle('ativo', cot.tipo === 'pf');
-    document.getElementById('cotEmpresaTipo').hidden = cot.tipo !== 'empresa';
+    document.getElementById('cotEmpresaTipo').hidden = cot.tipo !== 'empresa' || tabelaEmpresarialUnica(regiaoDados);
     document.getElementById('cotModMEI').classList.toggle('ativo', cot.modalidade === 'mei');
     document.getElementById('cotModPJ').classList.toggle('ativo', cot.modalidade === 'pj');
     document.getElementById('cotTipoAjuda').textContent = cot.tipo === 'pf'
       ? 'Plano individual ou familiar: titular e dependentes, somente Hapvida.'
-      : 'Plano empresarial PME (1 a 99 vidas).';
+      : tabelaEmpresarialUnica(regiaoDados)
+        ? 'Plano empresarial — tabela única nesta praça, sem diferenciação MEI/Demais empresas.'
+        : 'Plano empresarial PME (1 a 99 vidas).';
     var regiaoAtual = document.getElementById('calcRegiao').value;
     if (!operadoraDisponivelNaPraca(regiaoAtual, cot.operadora)) {
       cot.operadora = 'hapvida';
@@ -1553,7 +1568,7 @@
     cotRenderDados();
   };
   global.crmCotModalidade = function (mod) {
-    cot.modalidade = mod; cot.aviso = '';
+    cot.modalidade = modalidadeEfetiva(mod, document.getElementById('calcRegiao').value); cot.aviso = '';
     if (cot.operadora === 'notredame' && mod !== 'pj') {
       cot.operadora = 'hapvida';
       cot.aviso = 'NotreDame nesta tabela é Demais empresas a partir de 2 vidas (sem PF, MEI ou 1 vida) — voltei para Hapvida nesta combinação.';
@@ -1901,7 +1916,7 @@
   function horaProp(d){return d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});}
   var PROP_STATUS = [['enviada','Enviada'],['acessou','Acessou'],['negociando','Negociando'],['aceitou','Aceitou'],['fechada','Fechada'],['perdida','Perdida']];
   function propStatusRotulo(s){var f=PROP_STATUS.filter(function(x){return x[0]===s;})[0];return f?f[1]:s;}
-  function propTipo(p){var m=String(p.modalidade||'').toLowerCase();return m==='pf'?'PF':m==='mei'?'MEI':'Demais empresas';}
+  function propTipo(p){var m=String(p.modalidade||'').toLowerCase();if(m==='pf')return'PF';if(tabelaEmpresarialUnica(p.regiao))return'Empresarial';return m==='mei'?'MEI':'Demais empresas';}
   function propPraca(p){return rotuloPraca(p.regiao)+(p.clienteCidade?' · '+p.clienteCidade:'');}
   function propValor(p){return Math.max(Number(p.mensalTotal)||0,Number(p.mensalParcial)||0);}
   function filtrosPadrao(){return{busca:'',codigo:'',status:'',modalidade:'',praca:'',corretora:'',tipo:'',vmin:'',vmax:'',inicio:'',fim:'',mes:'',fonte:'',semAcessoDias:'',desconto:'',etiqueta:''};}
@@ -2311,7 +2326,7 @@
     htmlProposta: htmlProposta, carenciasPadrao: carenciasPadrao, coparticipacaoPlano: coparticipacaoPlano, isencaoDezembro: isencaoDezembro,
     carenciasGrupos: carenciasGrupos, redeDoPlano: redeDoPlano, eventosBoletos: eventosBoletos,
     checklistDocs: checklistDocs, PRACAS: PRACAS, rotuloPraca: rotuloPraca, TIPOS_DOC: TIPOS_DOC, dataHoraBR: dataHoraBR,
-    operadoraDoPlano: operadoraDoPlano, pracaRegional: pracaRegional, PRACAS_REGIONAIS: PRACAS_REGIONAIS, operadoraDisponivelNaPraca: operadoraDisponivelNaPraca, rotuloPlanosPraca: rotuloPlanosPraca, PRACAS_NOTREDAME: PRACAS_NOTREDAME, PLANOS_NOTREDAME: PLANOS_NOTREDAME, rotuloPlano: rotuloPlano, rotuloAcomodacao: rotuloAcomodacao, aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
+    operadoraDoPlano: operadoraDoPlano, pracaRegional: pracaRegional, PRACAS_REGIONAIS: PRACAS_REGIONAIS, operadoraDisponivelNaPraca: operadoraDisponivelNaPraca, rotuloPlanosPraca: rotuloPlanosPraca, tabelaEmpresarialUnica: tabelaEmpresarialUnica, modalidadeEfetiva: modalidadeEfetiva, rotuloModalidade: rotuloModalidade, PRACAS_NOTREDAME: PRACAS_NOTREDAME, PLANOS_NOTREDAME: PLANOS_NOTREDAME, rotuloPlano: rotuloPlano, rotuloAcomodacao: rotuloAcomodacao, aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
     PROP_AUTO_REFRESH_MS: PROP_AUTO_REFRESH_MS, deveAutoAtualizarPropostas: deveAutoAtualizarPropostas,
     avisoValidadeTabela: avisoValidadeTabela, alertaCidadeCliente: alertaCidadeCliente, AREAS_COMERCIALIZACAO: AREAS_COMERCIALIZACAO,
     FILIAIS_COMERCIALIZACAO: FILIAIS_COMERCIALIZACAO, mapearCidadeComercializacao: mapearCidadeComercializacao, buscarCidadesComercializacao: buscarCidadesComercializacao, buscarHospital: buscarHospital,
