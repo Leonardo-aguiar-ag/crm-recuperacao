@@ -1,7 +1,7 @@
 import test, { before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { initializeTestEnvironment, assertFails } from '@firebase/rules-unit-testing';
+import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, setDoc, updateDoc, getDoc } from 'firebase/firestore';
 
 const projectId = process.env.GCLOUD_PROJECT || 'demo-crm-recuperacao';
@@ -54,13 +54,14 @@ beforeEach(async () => {
   await seed();
 });
 
-test('App Check é obrigatório para leitura e escrita autenticadas', async () => {
+test('dono com perfil lê/escreve sem App Check (Brave); outra organização não', async () => {
   const seller = testEnv.authenticatedContext('user-a');
   const db = seller.firestore();
-  await assertFails(getDoc(doc(db, 'clients/client-a')));
-  await assertFails(setDoc(doc(db, 'clients/new-client'), {
+  await assertSucceeds(getDoc(doc(db, 'clients/client-a')));
+  await assertSucceeds(setDoc(doc(db, 'clients/new-client'), {
     organizationId: 'org-a', userId: 'user-a', nomeTitular: 'Novo'
   }));
+  await assertFails(getDoc(doc(db, 'clients/client-b')));
 });
 
 test('sem App Check, nenhum usuário atravessa o limite de organização', async () => {
