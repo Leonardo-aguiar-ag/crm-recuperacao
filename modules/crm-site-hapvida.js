@@ -35,6 +35,15 @@
     var d = new Date(iso);
     return isNaN(d) ? '—' : d.toLocaleString('pt-BR');
   }
+  // DD/MM HH:MM no fuso de quem esta olhando (faixa de estado do painel).
+  function dataHoraCurta(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso);
+    if (isNaN(d)) return '—';
+    var dois = function (n) { return String(n).padStart(2, '0'); };
+    return dois(d.getDate()) + '/' + dois(d.getMonth() + 1) + ' ' +
+      dois(d.getHours()) + ':' + dois(d.getMinutes());
+  }
   function dataCurta(iso) {
     if (!iso) return '—';
     // Data sem hora (AAAA-MM-DD) é dia de calendário: new Date() a lê como
@@ -103,9 +112,22 @@
     var user = await aguardarUsuario();
     if (!user) throw new Error('Faça login para usar o painel do site.');
     var token = await user.getIdToken();
+    var headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token };
+    // App Check: o servidor exige o token nas acoes de escrita (publicar,
+    // rascunho, restaurar...), alem do login do dono. Falha aqui nao trava
+    // a leitura; na escrita o servidor responde com mensagem amigavel.
+    try {
+      if (typeof firebase !== 'undefined' && firebase.appCheck) {
+        var appCheckToken = await Promise.race([
+          firebase.appCheck().getToken(),
+          new Promise(function (resolve) { setTimeout(function () { resolve(null); }, 3000); }),
+        ]);
+        if (appCheckToken && appCheckToken.token) headers['X-Firebase-AppCheck'] = appCheckToken.token;
+      }
+    } catch (e) { /* sem token: servidor decide */ }
     var r = await fetch('/api/site-admin', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      headers: headers,
       body: JSON.stringify(payload),
     });
     var data = await r.json().catch(function () { return {}; });
@@ -1277,29 +1299,100 @@
     };
   }
 
+  // Igualdade ignorando ordem de chaves (espelho de configsEqual/panelState
+  // em lib/site-config.js): a grade de precos e o documento gravado podem
+  // ordenar as chaves diferente sem haver alteracao nenhuma.
+  function estavel(v) {
+    if (v === null || typeof v !== 'object') return JSON.stringify(v == null ? null : v);
+    if (Array.isArray(v)) return '[' + v.map(estavel).join(',') + ']';
+    return '{' + Object.keys(v).sort().map(function (k) {
+      return JSON.stringify(k) + ':' + estavel(v[k]);
+    }).join(',') + '}';
+  }
+  function configsIguais(a, b) {
+    var norm = function (c) { return Object.assign(configPadrao(), c || {}); };
+    return estavel(norm(a)) === estavel(norm(b));
+  }
+  function estadoPainel(publicado, rascunhoSalvo, tela) {
+    var telaDifere = !configsIguais(tela, publicado);
+    var rascunhoDifere = !!rascunhoSalvo && !configsIguais(rascunhoSalvo, publicado);
+    var telaIgualRascunho = !!rascunhoSalvo && configsIguais(tela, rascunhoSalvo);
+    return {
+      telaDiferePublicado: telaDifere,
+      rascunhoSalvoDifere: rascunhoDifere,
+      telaIgualRascunhoSalvo: telaIgualRascunho,
+      alteracoesNaoPublicadas: telaDifere || rascunhoDifere,
+      podePublicar: telaDifere,
+      podeSalvarRascunho: telaDifere && !telaIgualRascunho,
+      podeDescartar: telaDifere || rascunhoDifere,
+    };
+  }
+
   function atualizarEstado() {
     var barra = el('shEstadoBar');
     if (!barra || !SH.published) return;
     var publicado = SH.published.version > 0
-      ? 'Publicado <strong>v' + SH.published.version + '</strong> em ' + dataHora(SH.published.publishedAt) +
-        (SH.published.publishedBy ? ' por ' + esc(SH.published.publishedBy) : '')
+      ? 'Publicado em <strong>' + dataHoraCurta(SH.published.publishedAt) + '</strong> (versão ' +
+        SH.published.version + ')' +
+        (SH.published.publishedBy ? ' por ' + esc(SH.published.publishedBy) : '') +
+        ' — é esta versão que está no site.'
       : 'Ainda nada publicado pelo painel — o site usa o padrão embutido atual.';
-    var atual = coletarConfig().config;
-    var alteracoes = contarAlteracoes(SH.published.config, atual);
-    var sujo = alteracoes.conteudo > 0 || alteracoes.precos > 0 || alteracoes.modoPrecos;
-    var rascunho = sujo
-      ? ' <span class="badge bg-warning text-dark">Rascunho com alterações não publicadas</span>'
+    var estado = estadoPainel(
+      SH.published.config,
+      SH.draft && SH.draft.config,
+      coletarConfig().config
+    );
+    var linha = estado.alteracoesNaoPublicadas
+      ? ' <span class="badge bg-warning text-dark">Alterações não publicadas</span>'
       : ' <span class="badge bg-success">Sem alterações pendentes</span>';
-    var rascunhoSalvoDifere = SH.draft && SH.draft.updatedAt && SH.draft.config &&
-      JSON.stringify(SH.draft.config) !== JSON.stringify(SH.published.config);
-    if (rascunhoSalvoDifere) {
-      rascunho += ' <span class="text-muted">(rascunho salvo em ' + dataHora(SH.draft.updatedAt) + ')</span>';
+    if (estado.rascunhoSalvoDifere && SH.draft.updatedAt) {
+      linha += ' <span class="text-muted">Rascunho salvo em ' + dataHoraCurta(SH.draft.updatedAt) +
+        (estado.telaIgualRascunhoSalvo
+          ? ' — salvo, mas ainda não está no site. Clique em Publicar para ir ao ar.'
+          : ' (a tela já mudou depois de salvar).') + '</span>';
+    } else if (estado.telaDiferePublicado) {
+      linha += ' <span class="text-muted">As alterações da tela ainda não estão no site.</span>';
     }
-    barra.innerHTML = publicado + '<br>' + rascunho;
-    ['shBtnDescartar', 'shBtnSalvarRascunho', 'shBtnPublicar'].forEach(function (id) {
+    barra.innerHTML = publicado + '<br>' + linha;
+    // Botao sem acao possivel fica desabilitado: Salvar sem mudanca desde o
+    // ultimo rascunho, Publicar sem diferenca do publicado e Descartar so
+    // quando nao ha nada (tela nem rascunho salvo) para descartar.
+    var botoes = {
+      shBtnDescartar: estado.podeDescartar,
+      shBtnSalvarRascunho: estado.podeSalvarRascunho,
+      shBtnPublicar: estado.podePublicar,
+    };
+    Object.keys(botoes).forEach(function (id) {
       var btn = el(id);
-      if (btn) btn.disabled = !sujo;
+      if (btn) btn.disabled = !botoes[id];
     });
+  }
+
+  // Depois de publicar/restaurar, confirma na configuracao PUBLICA (a mesma
+  // que o site le) que a versao nova ja esta no ar. A CDN pode segurar a
+  // versao anterior por ate ~10s, entao tenta algumas vezes antes de avisar.
+  async function confirmarVersaoNoSite(versao) {
+    for (var i = 0; i < 6; i++) {
+      try {
+        var r = await fetch('/api/site-config', {
+          headers: { Accept: 'application/json' }, cache: 'no-store',
+        });
+        var dados = await r.json().catch(function () { return {}; });
+        if (r.ok && dados.ok && Number(dados.version) >= versao) return dados;
+      } catch (e) { /* tenta de novo */ }
+      if (i < 5) await new Promise(function (resolve) { setTimeout(resolve, 2000); });
+    }
+    return null;
+  }
+  function aplicarPublicacaoLocal(r, configFallback) {
+    SH.published = {
+      version: r.version,
+      publishedAt: r.publishedAt,
+      publishedBy: SH.published ? SH.published.publishedBy : null,
+      config: r.config || configFallback,
+    };
+    SH.draft = { config: SH.published.config, updatedAt: r.publishedAt };
+    aplicarConfigNaTela(SH.published.config);
   }
 
   function validarNaTela(coletado) {
@@ -1322,9 +1415,10 @@
     if (erro) return toast(erro, 'warning');
     try {
       var r = await apiAdmin({ action: 'saveDraft', config: coletado.config });
-      SH.draft = { config: coletado.config, updatedAt: r.updatedAt };
+      SH.draft = { config: r.config || coletado.config, updatedAt: r.updatedAt };
       atualizarEstado();
-      toast('Rascunho salvo. O site continua como está até você publicar.', 'success');
+      toast('Rascunho salvo em ' + dataHoraCurta(r.updatedAt) +
+        '. O site continua como está até você publicar.', 'success');
     } catch (e) { toast(mensagemErroAmigavel(e), 'danger'); }
   };
 
@@ -1388,7 +1482,14 @@
     try {
       var r = await apiAdmin({ action: 'publish', config: coletado.config, confirm: true });
       bootstrap.Modal.getInstance(el('shModalPublicar'))?.hide();
-      toast('Publicado v' + r.version + ' no site Hapvida.', 'success');
+      aplicarPublicacaoLocal(r, coletado.config);
+      toast('Publicado em ' + dataHoraCurta(r.publishedAt) + ' (versão ' + r.version +
+        '). Confirmando no site…', 'success');
+      var confirmado = await confirmarVersaoNoSite(r.version);
+      toast(confirmado
+        ? 'Já está no site: versão ' + r.version + ' confirmada na configuração pública.'
+        : 'Publicado (versão ' + r.version + '), mas a confirmação pública ainda não voltou — recarregue o site em alguns segundos.',
+        confirmado ? 'success' : 'warning');
       await carregarTudo(false);
     } catch (e) {
       toast(mensagemErroAmigavel(e), 'danger');
@@ -1418,7 +1519,14 @@
     if (!confirmar) return;
     try {
       var r = await apiAdmin({ action: 'restore', historyId: historyId, confirm: true });
-      toast('Versão v' + versao + ' restaurada como v' + r.version + '.', 'success');
+      aplicarPublicacaoLocal(r, SH.published.config);
+      toast('Versão ' + versao + ' restaurada e publicada em ' + dataHoraCurta(r.publishedAt) +
+        ' (versão ' + r.version + '). Confirmando no site…', 'success');
+      var confirmado = await confirmarVersaoNoSite(r.version);
+      toast(confirmado
+        ? 'Já está no site: versão ' + r.version + ' confirmada na configuração pública.'
+        : 'Restaurado (versão ' + r.version + '), mas a confirmação pública ainda não voltou — recarregue o site em alguns segundos.',
+        confirmado ? 'success' : 'warning');
       await carregarTudo(false);
     } catch (e) { toast(mensagemErroAmigavel(e), 'danger'); }
   };
@@ -1620,8 +1728,10 @@
 
   window.siteHapvidaRecarregar = async function () {
     if (SH.loaded && SH.published) {
-      var alteracoes = contarAlteracoes(SH.published.config, coletarConfig().config);
-      if (alteracoes.conteudo || alteracoes.precos || alteracoes.modoPrecos) {
+      // So avisa se a tela tem mudanca ainda nao salva como rascunho:
+      // rascunho salvo volta igual ao recarregar, nao se perde.
+      var estado = estadoPainel(SH.published.config, SH.draft && SH.draft.config, coletarConfig().config);
+      if (estado.telaDiferePublicado && !estado.telaIgualRascunhoSalvo) {
         var confirmar = typeof _confirmar === 'function'
           ? await _confirmar('Recarregar descarta alterações não salvas da tela. Continuar?', 'Recarregar', 'btn-warning')
           : window.confirm('Recarregar descarta alterações não salvas da tela. Continuar?');

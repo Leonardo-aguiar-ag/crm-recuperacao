@@ -1,10 +1,12 @@
 // POST /api/site-admin — painel administrativo do site Hapvida (autenticado).
-// Exige ID token Firebase válido E uid === CRM_LEAD_OWNER_UID (só o Leonardo).
+// Exige ID token Firebase válido E uid === CRM_LEAD_OWNER_UID (só o Leonardo);
+// as ações de escrita exigem também App Check válido (lib/app-check.js).
 // Ações: getState | saveDraft | publish | restore | funnel | metaAds | resetMetrics.
 // Publicar/restaurar exigem confirm:true e validam a config no servidor;
 // preços só publicam como tabela completa conferida contra o
 // price-defaults.json do site (sem conseguir conferir, recusa os preços).
 import { requireFirebaseUser, sendJson } from '../lib/firebase-auth.js';
+import { requireAppCheck } from '../lib/app-check.js';
 import { createFirestoreClient } from '../lib/firestore-rest.js';
 import {
   EVENT_CODES, PRICE_DEFAULTS_URL, aggregateAnalytics, aggregateFunnel,
@@ -66,11 +68,11 @@ async function publishConfig(db, { config, publishedBy, summary }) {
   return { version, publishedAt, summary };
 }
 
-async function validateForPublish(config) {
+async function validateForPublish(config, fetchDefaults = fetchPriceDefaults) {
   if (!config || config.prices === null || config.prices === undefined) {
     return { validated: validateConfig(config || {}), defaults: null };
   }
-  const defaults = await fetchPriceDefaults();
+  const defaults = await fetchDefaults();
   const validated = validateConfig(config, {
     priceKeys: defaults?.keys || null,
     requireCompletePrices: true,
@@ -81,20 +83,36 @@ async function validateForPublish(config) {
 const fail = (res, status, error) =>
   sendJson(res, status, { ok: false, error, message: siteAdminErrorMessage(error) });
 
-export default async function handler(req, res) {
+// Ações que gravam: exigem dono + App Check. Leituras (getState, funnel,
+// metaAds) seguem só com o dono, para uma falha do reCAPTCHA nunca esconder
+// o estado do painel de quem já está logado como dono.
+const WRITE_ACTIONS = new Set([
+  'saveDraft', 'publish', 'restore', 'resetMetrics', 'saveMetaAlertThresholds',
+]);
+
+// Dependências injetáveis para teste (Firestore/auth/App Check falsos);
+// produção usa as reais.
+function createSiteAdminHandler({
+  requireUser = requireFirebaseUser,
+  createDb = createFirestoreClient,
+  fetchDefaults = fetchPriceDefaults,
+  verifyAppCheck = requireAppCheck,
+  ownerUid = null,
+} = {}) {
+  return async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return fail(res, 405, 'method_not_allowed');
 
   let user;
   try {
-    user = await requireFirebaseUser(req);
+    user = await requireUser(req);
   } catch (error) {
     return fail(res, error.statusCode || 401, 'unauthorized');
   }
-  const ownerUid = process.env.CRM_LEAD_OWNER_UID || '';
-  if (!ownerUid || user.uid !== ownerUid) return fail(res, 403, 'forbidden');
+  const donoUid = ownerUid ?? process.env.CRM_LEAD_OWNER_UID ?? '';
+  if (!donoUid || user.uid !== donoUid) return fail(res, 403, 'forbidden');
 
-  const db = createFirestoreClient();
+  const db = createDb();
   if (!db) return fail(res, 503, 'site_admin_not_configured');
 
   let payload = req.body;
@@ -103,6 +121,10 @@ export default async function handler(req, res) {
   }
   const action = payload?.action;
   const actor = user.email || 'dono do CRM';
+
+  if (WRITE_ACTIONS.has(action) && !(await verifyAppCheck(req))) {
+    return fail(res, 403, 'app_check_required');
+  }
 
   try {
     if (action === 'getState') {
@@ -135,12 +157,12 @@ export default async function handler(req, res) {
       if (validated.error) return sendJson(res, 400, { ok: false, error: validated.error, message: validated.message, details: validated.details });
       const updatedAt = new Date().toISOString();
       await db.setDoc('site_config/draft', { config: validated.config, updatedAt, updatedBy: actor });
-      return sendJson(res, 200, { ok: true, updatedAt });
+      return sendJson(res, 200, { ok: true, updatedAt, config: validated.config });
     }
 
     if (action === 'publish') {
       if (payload.confirm !== true) return sendJson(res, 400, { ok: false, error: 'confirmation_required', message: 'Publicação exige confirmação explícita.' });
-      const { validated, defaults } = await validateForPublish(payload.config);
+      const { validated, defaults } = await validateForPublish(payload.config, fetchDefaults);
       if (validated.error) return sendJson(res, 400, { ok: false, error: validated.error, message: validated.message, details: validated.details });
       const current = await readPublished(db);
       const effectiveBefore = current.config.prices || defaults?.prices || null;
@@ -148,7 +170,7 @@ export default async function handler(req, res) {
       const result = await publishConfig(db, {
         config: validated.config, publishedBy: actor, summary: summarizeChanges(changes),
       });
-      return sendJson(res, 200, { ok: true, ...result, changes });
+      return sendJson(res, 200, { ok: true, ...result, changes, config: validated.config });
     }
 
     if (action === 'restore') {
@@ -157,7 +179,7 @@ export default async function handler(req, res) {
       if (!/^v\d+$/.test(historyId)) return fail(res, 400, 'invalid_history_id');
       const doc = await db.getDoc(`site_config_history/${historyId}`);
       if (!doc?.config) return fail(res, 404, 'history_not_found');
-      const { validated, defaults } = await validateForPublish(doc.config);
+      const { validated, defaults } = await validateForPublish(doc.config, fetchDefaults);
       if (validated.error) return sendJson(res, 400, { ok: false, error: validated.error, message: validated.message, details: validated.details });
       const current = await readPublished(db);
       const changes = countConfigChanges(current.config, validated.config, current.config.prices || defaults?.prices || null);
@@ -165,7 +187,7 @@ export default async function handler(req, res) {
         config: validated.config, publishedBy: actor,
         summary: `restauração da v${doc.version} · ${summarizeChanges(changes)}`,
       });
-      return sendJson(res, 200, { ok: true, ...result, restoredFrom: doc.version, changes });
+      return sendJson(res, 200, { ok: true, ...result, restoredFrom: doc.version, changes, config: validated.config });
     }
 
     if (action === 'funnel') {
@@ -298,7 +320,7 @@ export default async function handler(req, res) {
           }),
         ]).then(([r]) => r),
         Promise.allSettled([
-          db.query('leads', { where: { field: 'userId', op: 'EQUAL', value: ownerUid }, limit: 5000 }),
+          db.query('leads', { where: { field: 'userId', op: 'EQUAL', value: donoUid }, limit: 5000 }),
         ]).then(([r]) => r),
       ]);
       const metricsResetAt = metricsResetCutoff(metaDoc);
@@ -481,4 +503,8 @@ export default async function handler(req, res) {
     console.error('site-admin:', error.message);
     return fail(res, 502, 'site_admin_failed');
   }
+  }
 }
+
+export { createSiteAdminHandler };
+export default createSiteAdminHandler();

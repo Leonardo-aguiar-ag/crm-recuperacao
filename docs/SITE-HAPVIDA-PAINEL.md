@@ -9,7 +9,13 @@ toda escrita passa pelo servidor, que valida de novo.
   `site_config/published`; sem documento/erro devolve a config padrão
   tudo-null (= padrão embutido atual do site: campanha 75% OFF empresarial
   SP/RJ até 31/12/2026, sem depoimentos, preços NotreOne 14/12/2026).
-  Cache `s-maxage=60, stale-while-revalidate=300`.
+  Cache `public, max-age=0, must-revalidate, s-maxage=10` (navegador sempre
+  revalida; CDN no máximo 10s, sem servir versão velha enquanto revalida).
+  Antes era `s-maxage=60, stale-while-revalidate=300` e o navegador recebia
+  só `public`: publicar podia demorar minutos para aparecer no site
+  (episódio 15/12/2026, campanha até 31/01/2027). `Vary: Origin` vai sempre,
+  para a CDN nunca servir ao site uma resposta guardada sem CORS. Rascunho
+  nunca aparece aqui — só `site_config/published`.
 - `POST /api/site-event` — público, CORS só para o site. Eventos anônimos
   (`pageview`, `simulation`, `whatsapp_click`, `heartbeat`) com código
   SM1/NT1/CALC1/RMKT1/organico, página, referrer (hostname), UTMs, device/
@@ -21,7 +27,18 @@ toda escrita passa pelo servidor, que valida de novo.
 - `POST /api/site-admin` — autenticado (ID token Firebase + dono).
   Ações: `getState`, `saveDraft`, `publish` (exige `confirm:true`),
   `restore` (exige `confirm:true`, publica como nova versão) e `funnel`
-  (7/30/90 dias ou 24h móveis; filtro por código opcional).
+  (7/30/90 dias ou 24h móveis; filtro por código opcional). As ações de
+  escrita exigem também **App Check** válido (`X-Firebase-AppCheck`,
+  verificado no servidor em `lib/app-check.js`; número do projeto público,
+  `FIREBASE_PROJECT_NUMBER` sobrescreve). Emergência: `SITE_ADMIN_APP_CHECK=off`
+  na Vercel desliga só essa camada — o dono continua obrigatório.
+- Estado na tela: faixa "Publicado em DD/MM HH:MM (versão N) — é esta versão
+  que está no site", selo "Alterações não publicadas"/"Sem alterações
+  pendentes", "Rascunho salvo em DD/MM HH:MM" e botões Salvar/Publicar/
+  Descartar desabilitados sem ação possível (regra única `panelState` em
+  `lib/site-config.js`, espelhada no módulo). Depois de publicar/restaurar,
+  a tela confirma a versão nova na config pública (`GET /api/site-config`)
+  antes de dizer "Já está no site".
 - Firestore: `site_config/published`, `site_config/draft`,
   `site_config_history/v{n}`, `site_events_daily`, `site_events_raw`,
   `site_meta/events`. Acesso só via service account no servidor
