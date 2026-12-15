@@ -254,4 +254,6 @@ test('proposta completa 7 paginas estilo NotreOne por plano', () => {
   assert.match(html, /Leonardo Aguiar Nogueira Moreira/);
   assert.match(html, /Corretora: Amels/);
   assert.match(css, /\.prop-capa \.prop-logo-capa\{background:#fff/);
+  // placa da logo do tamanho da logo, sem esticar na capa flex
+  assert.match(css, /\.prop-logo\{[^}]*width:fit-content[^}]*align-self:flex-start/);
 });
