@@ -163,7 +163,7 @@ function createPropostasHandler({
         const rows = await store.listar(100, dono.uid, { force: url.searchParams.get('force') === '1' });
         const propostas = rows.map(r => resumoPublico(r.id, r.data, req, agora()));
         return sendJson(res, 200, {
-          ok: true, propostas,
+          ok: true, propostas, parcial: !!rows.parcial,
           total: propostas.length,
           acessaram: propostas.filter(p => p.acessou).length,
           naoAcessaram: propostas.filter(p => !p.acessou).length,

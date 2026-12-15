@@ -6,7 +6,7 @@ import {
   linkWhatsapp, telefoneWhatsapp, slugCliente, cpfValido, cpfMascarado, etiquetasAutomaticas, linkQueroContratar,
 } from '../lib/propostas.js';
 import { createPropostasHandler } from '../api/propostas.js';
-import { createPropostasStore, createFirestorePropostasStore, createHybridPropostasStore } from '../lib/propostas-store.js';
+import { createPropostasStore, createFirestorePropostasStore, createHybridPropostasStore, _resetCachesPropostas } from '../lib/propostas-store.js';
 
 const folha = '<article class="prop-folha"><img src="logo-nd-hv.svg?v=1" onerror="alert(1)">' +
   '<script>alert(2)</script><p>Leonardo Aguiar Nogueira Moreira · Corretora Amels</p></article>';
@@ -545,4 +545,56 @@ test('lista: cache 5min sem reler, force rele, cota serve ultima lista', async (
   }
   const storeSrc = fs.readFileSync(new URL('../lib/propostas-store.js', import.meta.url), 'utf8');
   assert.ok(storeSrc.includes('CACHE_LISTA_MS = 5 * 60 * 1000'));
+});
+
+test('recuperar antigas: migracao parcial nao marca concluida e mescla legadas', async () => {
+  _resetCachesPropostas();
+  const db = fakeFirestore();
+  // Marcador antigo sem completa: deve ser ignorado e tentar de novo.
+  db.docs.set('propostas_migracao/blob', { concluidaEm: '2026-12-15T19:00:00.000Z', total: 2 });
+  const boa = 'I'.repeat(32), ruim = 'J'.repeat(32);
+  const blobStore = {
+    async listar() {
+      return [
+        { id: boa, data: { clienteNome: 'Antiga Boa', userId: 'dono-rec', criadoEm: '2026-12-15T15:00:00.000Z' } },
+        { id: ruim, data: { clienteNome: 'Antiga Ruim', userId: 'dono-rec', criadoEm: '2026-12-15T14:00:00.000Z' } },
+        { id: 'K'.repeat(32), data: { clienteNome: 'De Outro', userId: 'outro', criadoEm: '2026-12-15T13:00:00.000Z' } },
+      ];
+    },
+    async obter(token) {
+      return token === boa ? { html: '<article class="prop-folha">boa</article>', resumo: { clienteNome: 'Antiga Boa', userId: 'dono-rec' }, criadoEm: '2026-12-15T15:00:00.000Z' } : null;
+    },
+    async obterMeta() { return null; },
+  };
+  const store = createHybridPropostasStore(createFirestorePropostasStore(db), blobStore);
+  const rows = await store.listar(100, 'dono-rec', { force: true });
+  // Antigas aparecem mescladas mesmo a que falhou migrar; a de outro dono nao.
+  assert.deepEqual(rows.map(r => r.id).sort(), [boa, ruim].sort());
+  assert.equal(rows.parcial, true);
+  const marcador = db.docs.get('propostas_migracao/blob');
+  assert.equal(marcador.completa, false);
+  assert.equal(marcador.versao, 2);
+  assert.ok(db.docs.has('propostas/' + boa));
+});
+
+test('recuperar antigas: legadas exibidas com Firestore em cota', async () => {
+  _resetCachesPropostas();
+  const db = fakeFirestore();
+  db.query = async () => { const e = new Error('quota 429'); e.status = 429; throw e; };
+  const token = 'L'.repeat(32);
+  const blobStore = {
+    async listar() { return [{ id: token, data: { clienteNome: 'Antiga Cota', userId: 'dono-cota2', criadoEm: '2026-12-15T15:00:00.000Z' } }]; },
+    async obter() { return null; },
+    async obterMeta() { return null; },
+  };
+  const store = createHybridPropostasStore(createFirestorePropostasStore(db), blobStore);
+  const rows = await store.listar(100, 'dono-cota2', { force: true });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].data.clienteNome, 'Antiga Cota');
+  assert.equal(rows.parcial, true);
+  assert.equal(db.docs.get('propostas_migracao/blob').completa, false);
+  const calc = fs.readFileSync(new URL('../modules/crm-calc-cal-docs.js', import.meta.url), 'utf8');
+  for (const trecho of ['unirListasPropostas', 'd.parcial', 'Lista parcial']) {
+    assert.ok(calc.includes(trecho), trecho);
+  }
 });

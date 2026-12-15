@@ -2057,6 +2057,9 @@
   var PROP_ULTIMA_LISTA_KEY='crmPropostasUltimaLista';
   function salvarUltimaListaPropostas(d){try{if(typeof localStorage!=='undefined'&&d&&Array.isArray(d.propostas))localStorage.setItem(PROP_ULTIMA_LISTA_KEY,JSON.stringify({em:Date.now(),dados:d}));}catch(e){}}
   function lerUltimaListaPropostas(){try{if(typeof localStorage==='undefined')return null;var bruto=localStorage.getItem(PROP_ULTIMA_LISTA_KEY);if(!bruto)return null;var salvo=JSON.parse(bruto);return salvo&&salvo.dados&&Array.isArray(salvo.dados.propostas)?salvo:null;}catch(e){return null;}}
+  // Lista parcial do servidor (migracao/cota) nao sobrescreve as antigas
+  // guardadas no aparelho: une por id, servidor vence nos repetidos.
+  function unirListasPropostas(nova,antiga){if(!nova||!Array.isArray(nova.propostas)||!antiga||!Array.isArray(antiga.propostas))return nova;var ids={};nova.propostas.forEach(function(p){ids[p.id]=true;});var extras=antiga.propostas.filter(function(p){return p&&p.id&&!ids[p.id];});if(!extras.length)return nova;var unida=nova.propostas.concat(extras).sort(function(a,b){return String(b.criadoEm||'').localeCompare(String(a.criadoEm||''));});var out={};Object.keys(nova).forEach(function(k){out[k]=nova[k];});out.propostas=unida;out.total=unida.length;out.parcial=true;return out;}
   function toastCalc(msg, tipo) { if (global.showToast) global.showToast(msg, tipo || 'info'); }
   function assinaturaProposta(cliente) {
     return JSON.stringify([ultimaSimulacao, ultimaComparacao, validadeDiasUI(), cliente, ultimaReferencia]);
@@ -2465,7 +2468,8 @@
     var lista=propEstado.lista;
     var valorAberto=lista.filter(function(p){return p.statusComercial!=='fechada'&&p.statusComercial!=='perdida';})
       .reduce(function(a,p){return a+propValor(p);},0);
-    el.innerHTML=htmlAbasStatus(lista,propEstado.filtros)+
+    el.innerHTML=(propEstado.parcial?'<div class="alert alert-warning py-2">Lista parcial: mostrando também as propostas antigas guardadas neste aparelho enquanto a recuperação termina. Toque em ↻ Atualizar para tentar de novo.</div>':'')+
+      htmlAbasStatus(lista,propEstado.filtros)+
       '<div class="prop-resumo-linha"><span><strong>'+lista.length+'</strong> propostas enviadas</span>'+
       '<span><strong>'+lista.filter(function(p){return p.acessou;}).length+'</strong> acessaram</span>'+
       '<span>valor em aberto: <strong>'+moeda(valorAberto)+'/mês</strong></span></div>'+
@@ -2475,6 +2479,7 @@
   }
   function renderPropostasDados(d,em){
     propEstado.lista=d.propostas||[];
+    propEstado.parcial=!!d.parcial;
     propEstado.atualizadoEm=em?new Date(em):new Date();
     var ids={};propEstado.lista.forEach(function(p){ids[p.id]=true;});
     Object.keys(propEstado.selecionadas).forEach(function(id){if(!ids[id])delete propEstado.selecionadas[id];});
@@ -2487,6 +2492,7 @@
       return fetch('/api/propostas?action=list'+(forcar?'&force=1':''),{headers:{Authorization:'Bearer '+token},cache:'no-store'});
     }).then(function(r){return r.json().then(function(d){
       if(!r.ok)throw new Error(d.message||'Não consegui carregar as propostas.');
+      if(d.parcial){var ultima=lerUltimaListaPropostas();if(ultima)d=unirListasPropostas(d,ultima.dados);}
       propostasListaCache={em:Date.now(),dados:d};salvarUltimaListaPropostas(d);return d;
     });});
   }
