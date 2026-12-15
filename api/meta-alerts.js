@@ -1,0 +1,151 @@
+// GET/POST /api/meta-alerts — alertas da aba Campanhas Meta prontos para a
+// verificação agendada do Muse enviar ao Leonardo no WhatsApp.
+// Autenticação: segredo de servidor CRM_ALERTS_SECRET (header
+// "x-crm-secret" ou "Authorization: Bearer ...", fail-closed sem a
+// variável) OU dono logado (token Firebase do dono + App Check).
+// Somente leitura na Meta; nenhum token Meta sai daqui. Resposta enxuta:
+// alertas novos (dedupe diário persistido), total avaliado e a mensagem
+// curta pronta em português (null quando não há alerta novo).
+// Ver docs/ALERTAS-WHATSAPP.md.
+import { requireFirebaseUser, sendJson } from '../lib/firebase-auth.js';
+import { requireAppCheck } from '../lib/app-check.js';
+import { createFirestoreClient } from '../lib/firestore-rest.js';
+import { hasValidServerSecret } from '../lib/server-secret.js';
+import {
+  aggregateMetaInsights, evaluateMetaAlerts, metaAccountsFromEnv,
+  metaErrorMessage, metaInsightsUrl, metaAccountUrl,
+  validateAlertThresholds, DEFAULT_ALERT_THRESHOLDS,
+} from '../lib/meta-ads.js';
+import { diaFortaleza, filterNewAlerts, whatsappAlertsMessage } from '../lib/meta-alerts-whatsapp.js';
+
+const STATE_DOC = 'site_meta/meta_alerts_whatsapp';
+
+async function fetchInsights(fetchImpl, cfg, name, urlInicial) {
+  const rows = [];
+  let url = urlInicial;
+  for (let page = 0; page < 10 && url; page++) {
+    const r = await fetchImpl(url, {
+      headers: { Authorization: `Bearer ${cfg.token}`, Accept: 'application/json' },
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || data.error) {
+      const error = new Error('meta_error');
+      error.metaError = data.error;
+      throw error;
+    }
+    for (const row of (Array.isArray(data.data) ? data.data : [])) {
+      rows.push({ ...row, __account: { slot: cfg.slot, accountId: cfg.accountId, accountName: name } });
+    }
+    url = data.paging?.next || null;
+  }
+  return rows;
+}
+
+async function fetchAccountAlerts(fetchImpl, cfg, range, previousRange) {
+  const base = { slot: cfg.slot, accountId: cfg.accountId, configured: cfg.configured, missing: cfg.missing };
+  if (!cfg.configured) return { ...base, name: null, error: null, current: null, previous: null };
+  let name = null;
+  try {
+    const r = await fetchImpl(metaAccountUrl(cfg.accountId), {
+      headers: { Authorization: `Bearer ${cfg.token}`, Accept: 'application/json' },
+    });
+    const data = await r.json().catch(() => ({}));
+    if (r.ok && data.name) name = String(data.name);
+  } catch { /* nome é só rótulo */ }
+  try {
+    const [rows, previousRows] = await Promise.all([
+      fetchInsights(fetchImpl, cfg, name, metaInsightsUrl(cfg.accountId, range)),
+      fetchInsights(fetchImpl, cfg, name, metaInsightsUrl(cfg.accountId, previousRange)),
+    ]);
+    return {
+      ...base, name, error: null,
+      current: aggregateMetaInsights(rows),
+      previous: aggregateMetaInsights(previousRows),
+    };
+  } catch (error) {
+    console.error('meta-alerts:', cfg.slot, error.metaError?.code || error.message);
+    return {
+      ...base, name, error: 'meta_error',
+      message: metaErrorMessage(error.metaError, cfg.slot),
+      current: null, previous: null,
+    };
+  }
+}
+
+// Dependências injetáveis para teste; produção usa as reais.
+function createMetaAlertsHandler({
+  env = process.env,
+  createDb = createFirestoreClient,
+  fetchImpl = fetch,
+  requireUser = requireFirebaseUser,
+  verifyAppCheck = requireAppCheck,
+  now = () => new Date(),
+} = {}) {
+  return async function handler(req, res) {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!['GET', 'POST'].includes(req.method)) {
+      return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+    }
+    // Segredo do agente/cron OU dono + App Check. Sem nenhum dos dois: 401.
+    if (!hasValidServerSecret(req, ['CRM_ALERTS_SECRET'], env)) {
+      let user = null;
+      try { user = await requireUser(req); } catch { /* cai no 401 abaixo */ }
+      const ownerUid = env.CRM_LEAD_OWNER_UID || '';
+      if (!user || !ownerUid || user.uid !== ownerUid || !(await verifyAppCheck(req))) {
+        return sendJson(res, 401, { ok: false, error: 'unauthorized' });
+      }
+    }
+
+    const daysParam = Number(req.query?.days ?? req.body?.days ?? 7);
+    const days = [1, 7, 30, 90].includes(daysParam) ? daysParam : null;
+    if (!days) return sendJson(res, 400, { ok: false, error: 'invalid_days' });
+
+    const db = createDb();
+    if (!db) return sendJson(res, 503, { ok: false, error: 'not_configured' });
+
+    try {
+      const until = now();
+      const since = new Date(until);
+      since.setUTCDate(since.getUTCDate() - (days - 1));
+      const range = { since: since.toISOString().slice(0, 10), until: until.toISOString().slice(0, 10) };
+      const prevUntil = new Date(since); prevUntil.setUTCDate(prevUntil.getUTCDate() - 1);
+      const prevSince = new Date(prevUntil); prevSince.setUTCDate(prevSince.getUTCDate() - (days - 1));
+      const previousRange = {
+        since: prevSince.toISOString().slice(0, 10),
+        until: prevUntil.toISOString().slice(0, 10),
+      };
+
+      const [thresholdsDoc, estado] = await Promise.all([
+        db.getDoc('site_meta/meta_alerts').catch(() => null),
+        db.getDoc(STATE_DOC).catch(() => null),
+      ]);
+      const valid = validateAlertThresholds(thresholdsDoc?.thresholds || {});
+      const thresholds = valid.error ? { ...DEFAULT_ALERT_THRESHOLDS } : valid.thresholds;
+
+      const accounts = await Promise.all(
+        metaAccountsFromEnv(env).map(cfg => fetchAccountAlerts(fetchImpl, cfg, range, previousRange)));
+      const alerts = evaluateMetaAlerts(accounts, thresholds);
+
+      const hoje = diaFortaleza(until);
+      const { novos, repetidos, estado: novoEstado } = filterNewAlerts(alerts, estado, hoje);
+      // Persiste o dedupe mesmo sem alerta novo (poda entradas velhas).
+      await db.setDoc(STATE_DOC, novoEstado);
+
+      return sendJson(res, 200, {
+        ok: true,
+        days, ...range, date: hoje,
+        thresholds,
+        totalAlerts: alerts.length,
+        newAlerts: novos,
+        suppressedToday: repetidos.length,
+        message: whatsappAlertsMessage(novos, { days }),
+      });
+    } catch (error) {
+      console.error('meta-alerts:', error.message);
+      return sendJson(res, 502, { ok: false, error: 'meta_alerts_failed' });
+    }
+  };
+}
+
+export { createMetaAlertsHandler };
+export default createMetaAlertsHandler();
