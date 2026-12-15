@@ -14,7 +14,7 @@
     loaded: false, loading: false,
     published: null, draft: null, history: [], eventsStartedAt: null,
     defaults: null, defaultsError: false,
-    depoimentos: [], funnel: null, charts: {}, precosTimer: null,
+    depoimentos: [], funnel: null, meta: null, charts: {}, precosTimer: null,
   };
 
   function el(id) { return document.getElementById(id); }
@@ -57,7 +57,14 @@
     });
     var data = await r.json().catch(function () { return {}; });
     if (!r.ok || data.ok === false) {
-      throw new Error(data.message || data.error || ('Erro ' + r.status + ' no painel do site.'));
+      var mensagens = {
+        site_admin_failed: 'Não consegui carregar os dados do painel agora. Tente de novo em instantes.',
+        site_admin_not_configured: 'O painel do site ainda não está configurado no servidor.',
+        unauthorized: 'Sua sessão expirou. Faça login de novo para usar o painel do site.',
+        forbidden: 'Este painel é só do dono do CRM.',
+      };
+      throw new Error(data.message || mensagens[data.error] ||
+        'Algo deu errado no painel do site. Tente de novo em instantes.');
     }
     return data;
   }
@@ -167,9 +174,11 @@
     var codigo = el('shCodigoFiltro').value;
     var coletando = !!f.eventsStartedAt;
     if (aviso) {
-      aviso.textContent = coletando
-        ? 'Eventos do site contam a partir de ' + dataHora(f.eventsStartedAt) + '; antes disso só há leads. Período: ' + dataCurta(f.startDate) + ' a ' + dataCurta(f.endDate) + '.'
-        : 'Ainda sem eventos — a coleta começa quando o site atualizado entrar no ar. Por enquanto, só os leads abaixo são reais.';
+      aviso.textContent = f.eventsUnavailable && !coletando
+        ? 'Ainda sem eventos para mostrar — a coleta começa quando o site atualizado entrar no ar. Por enquanto, só os leads abaixo são reais.'
+        : coletando
+          ? 'Eventos do site contam a partir de ' + dataHora(f.eventsStartedAt) + '; antes disso só há leads. Período: ' + dataCurta(f.startDate) + ' a ' + dataCurta(f.endDate) + '.'
+          : 'Ainda sem eventos — a coleta começa quando o site atualizado entrar no ar. Por enquanto, só os leads abaixo são reais.';
     }
     renderAnalytics(f);
     var linhas = f.rows.filter(function (r) { return codigo === 'todos' || r.code === codigo; });
@@ -427,6 +436,127 @@
       }).join('') + '</tbody></table></div>';
   }
 
+
+  // ---------- campanhas Meta (somente leitura) ----------
+  function leadsComCodigoNoPeriodo(inicio, fim) {
+    // Cruzamento com o CRM: leads com codigo de anuncio no periodo.
+    // Proposta/venda usam o status ATUAL do lead (o CRM nao guarda a data
+    // da mudanca de status) — rotulado na tela como limitacao.
+    var porCodigo = {};
+    (window.leadsData || []).forEach(function (l) {
+      var codigo = String(l.codigoAnuncio || '').trim().toUpperCase();
+      if (['SM1', 'NT1', 'CALC1', 'RMKT1'].indexOf(codigo) < 0) return;
+      var dia = String(l.abertura || l.createdAt || '').slice(0, 10);
+      if (!dia || dia < inicio || dia > fim) return;
+      var item = porCodigo[codigo] || (porCodigo[codigo] = { leads: 0, propostas: 0, vendas: 0 });
+      item.leads++;
+      var status = String(l.status || '');
+      if (['Em Negociação', 'Proposta enviada', 'Em análise', 'Documentação pendente', 'Negociação'].indexOf(status) >= 0) item.propostas++;
+      if (['Convertido', 'Implantado', 'Vendido'].indexOf(status) >= 0) item.vendas++;
+    });
+    return porCodigo;
+  }
+
+  function renderMeta() {
+    var alvo = el('shMetaConteudo');
+    var m = SH.meta;
+    if (!m) { alvo.innerHTML = '<p class="text-muted small">Carregando…</p>'; return; }
+    if (!m.configured) {
+      alvo.innerHTML =
+        '<div class="card card-custom"><h6 class="fw-bold mb-2"><i class="bi bi-plug me-2"></i>Meta Ads ainda não conectado</h6>' +
+        '<p class="small">Para ver gasto, cliques e conversas das campanhas aqui, falta cadastrar duas variáveis na Vercel do projeto <strong>crm-recuperacao</strong> (Settings → Environment Variables → Production) e fazer um novo deploy:</p>' +
+        '<ol class="small">' +
+        '<li>No Gerenciador de Negócios da Meta, crie um <strong>usuário do sistema</strong> com acesso à conta de anúncios e gere um token com a permissão de leitura <strong>ads_read</strong>.</li>' +
+        '<li>Na Vercel, cadastre <code>META_ADS_ACCESS_TOKEN</code> com esse token e <code>META_AD_ACCOUNT_ID</code> com o número da conta de anúncios (só os números, sem <code>act_</code>).</li>' +
+        '<li>Faça um redeploy do CRM e volte aqui. Nunca cole o token em chat nem em formulário — só na variável da Vercel.</li></ol>' +
+        '<p class="small text-muted mb-0">Faltando agora: ' + esc((m.missing || []).join(', ')) + '. Sem conexão, nenhum número é mostrado.</p></div>';
+      return;
+    }
+    if (m.error) {
+      alvo.innerHTML = '<div class="alert alert-warning small mb-0"><strong>Meta Ads:</strong> ' + esc(m.message || 'Não consegui consultar a Meta agora.') + '</div>';
+      return;
+    }
+    var t = m.totals;
+    var numFmt = function (v) { return Number(v || 0).toLocaleString('pt-BR'); };
+    var pctFmt = function (v) { return v === null || v === undefined ? '—' : v.toFixed(2).replace('.', ',') + '%'; };
+    var moedaFmt = function (v) { return v === null || v === undefined ? '—' : moeda(v); };
+    var card = function (icone, titulo, valor, sub) {
+      return '<div class="col-lg col-md-4 col-6"><div class="card card-custom h-100 sh-card-resumo">' +
+        '<div class="small text-muted"><i class="bi ' + icone + ' me-1"></i>' + titulo + '</div>' +
+        '<div class="sh-card-valor">' + valor + '</div><div class="small text-muted">' + sub + '</div></div></div>';
+    };
+    var html = '<p class="small text-muted">Período: ' + dataCurta(m.since) + ' a ' + dataCurta(m.until) +
+      ' · fonte: Meta Marketing API (insights, somente leitura). Conversas = conversas iniciadas após 7 dias sem mensagem.</p>' +
+      '<div class="row g-3 mb-3">' +
+      card('bi-cash-stack', 'Gasto', moeda(t.spend), 'no período') +
+      card('bi-eye', 'Impressões', numFmt(t.impressions), 'CPM ' + moedaFmt(t.cpm)) +
+      card('bi-cursor', 'Cliques', numFmt(t.clicks), 'CTR ' + pctFmt(t.ctr) + ' · CPC ' + moedaFmt(t.cpc)) +
+      card('bi-chat-dots', 'Conversas iniciadas', numFmt(t.conversations), 'custo/conversa ' + moedaFmt(t.costPerConversation)) +
+      '</div>' +
+      '<div class="card card-custom mb-3"><h6 class="fw-bold mb-3"><i class="bi bi-graph-up me-2"></i>Gasto x conversas por dia</h6>' +
+      '<div class="sh-chart-wrap"><canvas id="shMetaChart"></canvas></div>' +
+      '<p class="text-muted small mb-0 sh-vazio" id="shMetaChartVazio" style="display:none;"></p></div>';
+
+    html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-3">Por campanha</h6>' +
+      (m.campaigns.length
+        ? '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Campanha</th><th>Código</th><th>Gasto</th><th>Impressões</th><th>Cliques</th><th>CTR</th><th>CPC</th><th>CPM</th><th>Conversas</th><th>Custo/conversa</th></tr></thead><tbody>' +
+          m.campaigns.map(function (c) {
+            return '<tr><td class="small">' + esc(c.campaignName) + '</td><td>' + esc(c.code || 'sem código') + '</td><td>' + moeda(c.spend) +
+              '</td><td>' + numFmt(c.impressions) + '</td><td>' + numFmt(c.clicks) + '</td><td>' + pctFmt(c.ctr) +
+              '</td><td>' + moedaFmt(c.cpc) + '</td><td>' + moedaFmt(c.cpm) + '</td><td>' + numFmt(c.conversations) +
+              '</td><td>' + moedaFmt(c.costPerConversation) + '</td></tr>';
+          }).join('') + '</tbody></table></div>'
+        : '<p class="text-muted small mb-0">Nenhuma campanha com entrega no período.</p>') + '</div>';
+
+    var cruzamento = leadsComCodigoNoPeriodo(m.since, m.until);
+    html += '<div class="card card-custom"><h6 class="fw-bold mb-2">Custo por lead / proposta / venda (cruzamento com o CRM)</h6>' +
+      '<p class="small text-muted">Gasto da Meta por código (nome da campanha contendo SM1, NT1, CALC1 ou RMKT1) dividido pelos leads do CRM com o mesmo código abertos no período. Proposta/venda usam o <strong>status atual</strong> do lead — o CRM não guarda a data da mudança de status, então trate como aproximação.</p>' +
+      '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Código</th><th>Gasto Meta</th><th>Conversas</th><th>Leads CRM</th><th>Custo/lead</th><th>Propostas</th><th>Custo/proposta</th><th>Vendas</th><th>Custo/venda</th></tr></thead><tbody>' +
+      m.codes.map(function (c) {
+        var crm = c.code ? (cruzamento[c.code] || { leads: 0, propostas: 0, vendas: 0 }) : null;
+        var custo = function (n) { return crm && n > 0 ? moeda(c.spend / n) : '—'; };
+        return '<tr><td><strong>' + esc(c.code || 'sem código') + '</strong></td><td>' + moeda(c.spend) + '</td><td>' + numFmt(c.conversations) +
+          '</td><td>' + (crm ? crm.leads : '—') + '</td><td>' + (crm ? custo(crm.leads) : '—') +
+          '</td><td>' + (crm ? crm.propostas : '—') + '</td><td>' + (crm ? custo(crm.propostas) : '—') +
+          '</td><td>' + (crm ? crm.vendas : '—') + '</td><td>' + (crm ? custo(crm.vendas) : '—') + '</td></tr>';
+      }).join('') + '</tbody></table></div></div>';
+    alvo.innerHTML = html;
+
+    if (!m.series.length) {
+      mostrarVazio('shMetaChart', 'shMetaChartVazio', 'Sem entrega no período.');
+    } else {
+      mostrarVazio('shMetaChart', 'shMetaChartVazio', null);
+      desenharGrafico('shMetaChart', {
+        data: {
+          labels: m.series.map(function (x) { return x.date.slice(8, 10) + '/' + x.date.slice(5, 7); }),
+          datasets: [
+            { type: 'bar', label: 'Gasto (R$)', data: m.series.map(function (x) { return x.spend; }), backgroundColor: '#0057b8', hoverBackgroundColor: '#f26522', borderRadius: 6, maxBarThickness: 36, yAxisID: 'y' },
+            { type: 'line', label: 'Conversas iniciadas', data: m.series.map(function (x) { return x.conversations; }), borderColor: '#f26522', backgroundColor: '#f26522', tension: 0.3, yAxisID: 'y1' },
+          ],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: LEGENDA, tooltip: TOOLTIP },
+          scales: {
+            y: Object.assign({ beginAtZero: true, title: { display: true, text: 'Gasto (R$)' } }, EIXO),
+            y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, ticks: { color: '#f26522', precision: 0 }, title: { display: true, text: 'Conversas' } },
+            x: { grid: { display: false }, ticks: { color: '#52677d', maxTicksLimit: 10 } },
+          },
+        },
+      });
+    }
+  }
+
+  window.siteHapvidaMetaCarregar = async function () {
+    el('shMetaConteudo').innerHTML = '<p class="text-muted small">Consultando a Meta Ads (somente leitura)…</p>';
+    try {
+      SH.meta = await apiAdmin({ action: 'metaAds', days: Number(el('shMetaPeriodo').value) });
+      renderMeta();
+    } catch (e) {
+      el('shMetaConteudo').innerHTML = '<div class="alert alert-warning small mb-0">' + esc(e.message) + '</div>';
+    }
+  };
+
   // ---------- conteúdo / depoimentos ----------
   function renderDepoimentos() {
     var lista = el('shDepoimentosLista');
@@ -539,6 +669,7 @@
     }).join('');
     atualizarResumoPrecos();
     siteHapvidaPrevia();
+    if (el('shPrecosBusca').value.trim()) siteHapvidaPrecosFiltrar();
   }
 
   function atualizarResumoPrecos() {
@@ -704,6 +835,7 @@
     el('shPrecosEditar').checked = !!c.prices && !!SH.defaults;
     if (!SH.defaults) el('shPrecosEditar').disabled = true;
     renderGradePrecos(c.prices || null);
+    if (el('shDiferencasCard').style.display !== 'none') renderDiferencas();
     atualizarEstado();
   }
 
@@ -740,10 +872,16 @@
     var rascunho = sujo
       ? ' <span class="badge bg-warning text-dark">Rascunho com alterações não publicadas</span>'
       : ' <span class="badge bg-success">Sem alterações pendentes</span>';
-    if (SH.draft && SH.draft.updatedAt) {
+    var rascunhoSalvoDifere = SH.draft && SH.draft.updatedAt && SH.draft.config &&
+      JSON.stringify(SH.draft.config) !== JSON.stringify(SH.published.config);
+    if (rascunhoSalvoDifere) {
       rascunho += ' <span class="text-muted">(rascunho salvo em ' + dataHora(SH.draft.updatedAt) + ')</span>';
     }
     barra.innerHTML = publicado + '<br>' + rascunho;
+    ['shBtnDescartar', 'shBtnSalvarRascunho', 'shBtnPublicar'].forEach(function (id) {
+      var btn = el(id);
+      if (btn) btn.disabled = !sujo;
+    });
   }
 
   function validarNaTela(coletado) {
@@ -781,6 +919,7 @@
     try {
       var r = await apiAdmin({ action: 'saveDraft', config: SH.published.config });
       SH.draft = { config: SH.published.config, updatedAt: r.updatedAt };
+      el('shPrecosBusca').value = '';
       aplicarConfigNaTela(SH.published.config);
       toast('Rascunho descartado.', 'success');
     } catch (e) { toast(e.message, 'danger'); }
@@ -871,10 +1010,11 @@
     document.querySelectorAll('#shSubNav .nav-link').forEach(function (b) {
       b.classList.toggle('active', b.getAttribute('data-sh-section') === secao);
     });
-    ['funil', 'leads', 'conteudo', 'precos', 'historico'].forEach(function (nome) {
+    ['funil', 'meta', 'leads', 'conteudo', 'precos', 'historico'].forEach(function (nome) {
       var div = el('shSecao' + nome.charAt(0).toUpperCase() + nome.slice(1));
       if (div) div.style.display = nome === secao ? '' : 'none';
     });
+    if (secao === 'meta') siteHapvidaMetaCarregar();
     if (secao === 'leads') renderLeadsRecentes();
     if (secao === 'funil') renderFunil();
   };

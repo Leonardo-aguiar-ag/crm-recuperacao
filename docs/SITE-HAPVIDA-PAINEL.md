@@ -67,3 +67,32 @@ HTML, com limites de tamanho.
 - Dia dos contadores é UTC; 24h é janela móvel calculada dos eventos brutos.
 - A grade de preços depende do `price-defaults.json` do site estar no ar e
   acessível ao navegador do CRM (CORS); sem ele, edição de preços desativa.
+
+## Campanhas Meta (somente leitura)
+
+Seção **Campanhas Meta** da aba Site Hapvida: gasto, impressões, cliques,
+CTR, CPC, CPM, conversas iniciadas
+(`onsite_conversion.messaging_conversation_started_7d`) e custo por conversa,
+por campanha e por dia (24h/7/30/90 dias), com gráfico gasto x conversas e
+cruzamento por código (SM1/NT1/CALC1/RMKT1 no nome da campanha) com leads do
+CRM para custo por lead/proposta/venda. **Somente leitura**: nada pausa, edita
+orçamento ou altera campanha. A consulta passa por `POST /api/site-admin`
+(ação `metaAds`, mesmo login do dono) e o token nunca chega ao frontend.
+
+### Como conectar (passo do Leonardo)
+
+1. No **Gerenciador de Negócios** da Meta (business.facebook.com →
+   Configurações do negócio → Usuários → Usuários do sistema), crie um
+   usuário do sistema, atribua a ele a conta de anúncios e gere um token
+   com a permissão de leitura **`ads_read`** (nunca `ads_management`).
+2. Na **Vercel**, projeto `crm-recuperacao` → Settings → Environment
+   Variables (Production), cadastre:
+   - `META_ADS_ACCESS_TOKEN` = token gerado;
+   - `META_AD_ACCOUNT_ID` = número da conta de anúncios (só os números,
+     sem o prefixo `act_`).
+3. Faça um **redeploy** do CRM e abra CRM → Site Hapvida → Campanhas Meta.
+
+Nunca cole o token em chat, formulário do painel ou código — só na variável
+da Vercel. Sem as variáveis, a seção mostra "Meta Ads ainda não conectado"
+com este passo a passo e nenhum número. Token expirado/sem permissão vira
+mensagem amigável em português na tela.

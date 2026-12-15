@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   aggregateAnalytics, aggregateFunnel, countConfigChanges, dailySeries,
-  defaultConfig, funnelRowsFromRaw, validateConfig, validateEvent,
+  defaultConfig, funnelRowsFromRaw, siteAdminErrorMessage, validateConfig, validateEvent,
 } from '../lib/site-config.js';
 import { decodeFields, encodeFields } from '../lib/firestore-rest.js';
 
@@ -199,4 +199,26 @@ test('conversão Firestore REST ida e volta preserva a config', () => {
   };
   const doc = { version: 3, publishedAt: '2026-12-15T11:00:00.000Z', config };
   assert.deepEqual(decodeFields(encodeFields(doc)), doc);
+});
+
+test('publicar conteudo vazio nao apaga o padrao do site (tudo volta a null/vazio)', () => {
+  const r = validateConfig({
+    banner: { enabled: false, text: '' },
+    campaign: null,
+    texts: { heroTitle: '', heroSubtitle: '   ', ctaText: '' },
+    testimonials: [],
+    prices: null,
+  });
+  assert.equal(r.error, undefined);
+  assert.deepEqual(r.config, defaultConfig());
+  // Banner desligado COM texto continua sendo escolha explicita de esconder.
+  const oculto = validateConfig({ banner: { enabled: false, text: 'Faixa antiga' } });
+  assert.deepEqual(oculto.config.banner, { enabled: false, text: 'Faixa antiga' });
+});
+
+test('erro da API do painel vira mensagem amigavel, nunca codigo cru', () => {
+  for (const codigo of ['site_admin_failed', 'unauthorized', 'forbidden', 'qualquer_outro']) {
+    const msg = siteAdminErrorMessage(codigo);
+    assert.ok(msg.length > 10 && !msg.includes(codigo) && !msg.includes('_'), codigo);
+  }
 });

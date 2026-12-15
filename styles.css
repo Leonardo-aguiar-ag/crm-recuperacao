@@ -286,3 +286,9 @@ label{color:var(--text)}
 .sh-dim-barra{position:absolute;inset:0;background:rgba(0,87,184,.12);border-radius:8px}
 .sh-dim-conteudo{position:relative;display:flex;justify-content:space-between;gap:.5rem;font-size:.85rem}
 .sh-dim-valor{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:576px){
+  #shSubNav{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:.25rem}
+  #shSubNav .nav-link{white-space:nowrap}
+  #shEstadoBar{flex:1 1 100%;overflow-wrap:anywhere}
+  #siteHapvidaTab .sh-card-resumo{padding:.85rem}
+}

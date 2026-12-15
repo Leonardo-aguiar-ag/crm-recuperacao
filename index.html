@@ -676,15 +676,16 @@
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
           <div id="shEstadoBar" class="small">Carregando estado do site…</div>
           <div class="d-flex gap-2 flex-wrap">
-            <button class="btn btn-outline-secondary btn-sm" id="shBtnDescartar" onclick="siteHapvidaDescartarRascunho()">Descartar rascunho</button>
-            <button class="btn btn-outline-primary btn-sm" id="shBtnSalvarRascunho" onclick="siteHapvidaSalvarRascunho()"><i class="bi bi-save"></i> Salvar rascunho</button>
-            <button class="btn btn-primary btn-sm" id="shBtnPublicar" onclick="siteHapvidaAbrirPublicar()"><i class="bi bi-cloud-upload"></i> Publicar</button>
+            <button class="btn btn-outline-secondary btn-sm" id="shBtnDescartar" disabled onclick="siteHapvidaDescartarRascunho()">Descartar rascunho</button>
+            <button class="btn btn-outline-primary btn-sm" id="shBtnSalvarRascunho" disabled onclick="siteHapvidaSalvarRascunho()"><i class="bi bi-save"></i> Salvar rascunho</button>
+            <button class="btn btn-primary btn-sm" id="shBtnPublicar" disabled onclick="siteHapvidaAbrirPublicar()"><i class="bi bi-cloud-upload"></i> Publicar</button>
           </div>
         </div>
       </div>
 
       <ul class="nav nav-pills mb-3 flex-wrap gap-1" id="shSubNav">
         <li class="nav-item"><button class="nav-link active" data-sh-section="funil" onclick="siteHapvidaSecao('funil')"><i class="bi bi-funnel me-1"></i>Funil e gráficos</button></li>
+        <li class="nav-item"><button class="nav-link" data-sh-section="meta" onclick="siteHapvidaSecao('meta')"><i class="bi bi-megaphone me-1"></i>Campanhas Meta</button></li>
         <li class="nav-item"><button class="nav-link" data-sh-section="leads" onclick="siteHapvidaSecao('leads')"><i class="bi bi-people me-1"></i>Leads do site</button></li>
         <li class="nav-item"><button class="nav-link" data-sh-section="conteudo" onclick="siteHapvidaSecao('conteudo')"><i class="bi bi-pencil-square me-1"></i>Conteúdo</button></li>
         <li class="nav-item"><button class="nav-link" data-sh-section="precos" onclick="siteHapvidaSecao('precos')"><i class="bi bi-cash-coin me-1"></i>Preços</button></li>
@@ -735,7 +736,7 @@
           <div class="col-lg-12"><div class="card card-custom">
             <h6 class="fw-bold mb-2"><i class="bi bi-speedometer2 me-2"></i>Observability (infraestrutura)</h6>
             <p class="small text-muted mb-2">CDN Requests, Function Invocations e Error Rate são métricas de infraestrutura e ficam na Vercel — este painel não tem acesso configurado a elas e não inventa esses números.</p>
-            <a class="btn btn-outline-primary btn-sm" href="https://vercel.com" target="_blank" rel="noopener noreferrer"><i class="bi bi-box-arrow-up-right me-1"></i>Abrir dashboard da Vercel</a>
+            <a class="btn btn-outline-primary btn-sm" href="https://vercel.com/amels1/hapvida-saude" target="_blank" rel="noopener noreferrer"><i class="bi bi-box-arrow-up-right me-1"></i>Abrir projeto hapvida-saude na Vercel</a>
           </div></div>
         </div>
 
@@ -787,6 +788,21 @@
         </div>
       </div>
 
+      <!-- CAMPANHAS META (somente leitura) -->
+      <div id="shSecaoMeta" class="sh-secao" style="display:none;">
+        <div class="row g-3 mb-3 align-items-end">
+          <div class="col-md-3 col-6"><label for="shMetaPeriodo">Período</label>
+            <select id="shMetaPeriodo" class="form-select" onchange="siteHapvidaMetaCarregar()">
+              <option value="1">Últimas 24 horas</option>
+              <option value="7">Últimos 7 dias</option>
+              <option value="30" selected>Últimos 30 dias</option>
+              <option value="90">Últimos 90 dias</option>
+            </select></div>
+          <div class="col-md-9"><p class="small text-muted mb-0">Monitoramento <strong>somente leitura</strong> da Meta Ads: gasto, impressões, cliques e conversas iniciadas por campanha. Nada aqui pausa, edita orçamento ou altera campanha.</p></div>
+        </div>
+        <div id="shMetaConteudo"><p class="text-muted small">Carregando…</p></div>
+      </div>
+
       <!-- LEADS DO SITE -->
       <div id="shSecaoLeads" class="sh-secao" style="display:none;">
         <div class="card card-custom">
@@ -800,6 +816,7 @@
 
       <!-- CONTEÚDO -->
       <div id="shSecaoConteudo" class="sh-secao" style="display:none;">
+        <div class="alert alert-info small"><strong>Campo vazio = mantém o padrão atual do site.</strong> Publicar sem preencher não apaga banner, campanha nem textos — o site continua exatamente como está. Só muda o que você preencher e publicar.</div>
         <div class="card card-custom mb-3">
           <h6 class="fw-bold mb-3"><i class="bi bi-megaphone me-2"></i>Banner do site</h6>
           <div class="form-check form-switch mb-2">
@@ -834,11 +851,11 @@
           <h6 class="fw-bold mb-3"><i class="bi bi-type me-2"></i>Textos principais</h6>
           <div class="row g-3">
             <div class="col-12"><label for="shHeroTitle">Título principal (hero)</label>
-              <input type="text" id="shHeroTitle" class="form-control" maxlength="120" placeholder="Vazio = texto padrão do site"></div>
+              <input type="text" id="shHeroTitle" class="form-control" maxlength="120" placeholder="Padrão atual: Seu plano de saúde Hapvida, com orientação para escolher melhor."></div>
             <div class="col-12"><label for="shHeroSubtitle">Subtítulo</label>
-              <textarea id="shHeroSubtitle" class="form-control" rows="2" maxlength="300" placeholder="Vazio = texto padrão do site"></textarea></div>
+              <textarea id="shHeroSubtitle" class="form-control" rows="2" maxlength="300" placeholder="Padrão atual: Compare opções para pessoa física, família, MEI e PME em São Paulo e no Rio de Janeiro. Veja preços de referência, rede de atendimento e fale diretamente com Leonardo Aguiar."></textarea></div>
             <div class="col-md-6"><label for="shCtaText">Texto do botão principal (CTA)</label>
-              <input type="text" id="shCtaText" class="form-control" maxlength="60" placeholder="Vazio = texto padrão do site"></div>
+              <input type="text" id="shCtaText" class="form-control" maxlength="60" placeholder="Padrão atual: Ver planos e preços"></div>
           </div>
         </div>
 
@@ -1999,6 +2016,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="modules/crm-parcelas.js?v=20261214"></script>
 <script src="modules/crm-tags.js?v=20261214-blob"></script>
 <script src="modules/crm-global-search.js?v=20261214-modais"></script>
-<script src="modules/crm-site-hapvida.js?v=20261215"></script>
+<script src="modules/crm-site-hapvida.js?v=20261215b"></script>
 </body>
 </html>

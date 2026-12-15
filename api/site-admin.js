@@ -9,8 +9,11 @@ import { createFirestoreClient } from '../lib/firestore-rest.js';
 import {
   EVENT_CODES, PRICE_DEFAULTS_URL, aggregateAnalytics, aggregateFunnel,
   countConfigChanges, dailySeries, defaultConfig, funnelRowsFromRaw,
-  summarizeChanges, validateConfig,
+  siteAdminErrorMessage, summarizeChanges, validateConfig,
 } from '../lib/site-config.js';
+import {
+  aggregateMetaInsights, metaConfigFromEnv, metaErrorMessage, metaInsightsUrl,
+} from '../lib/meta-ads.js';
 
 // Cache em memória das chaves/valores padrão de preços do site (5 min).
 let priceDefaultsCache = null;
@@ -69,25 +72,28 @@ async function validateForPublish(config) {
   return { validated, defaults };
 }
 
+const fail = (res, status, error) =>
+  sendJson(res, status, { ok: false, error, message: siteAdminErrorMessage(error) });
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+  if (req.method !== 'POST') return fail(res, 405, 'method_not_allowed');
 
   let user;
   try {
     user = await requireFirebaseUser(req);
   } catch (error) {
-    return sendJson(res, error.statusCode || 401, { ok: false, error: 'unauthorized' });
+    return fail(res, error.statusCode || 401, 'unauthorized');
   }
   const ownerUid = process.env.CRM_LEAD_OWNER_UID || '';
-  if (!ownerUid || user.uid !== ownerUid) return sendJson(res, 403, { ok: false, error: 'forbidden' });
+  if (!ownerUid || user.uid !== ownerUid) return fail(res, 403, 'forbidden');
 
   const db = createFirestoreClient();
-  if (!db) return sendJson(res, 503, { ok: false, error: 'site_admin_not_configured' });
+  if (!db) return fail(res, 503, 'site_admin_not_configured');
 
   let payload = req.body;
   if (typeof payload === 'string') {
-    try { payload = JSON.parse(payload); } catch { return sendJson(res, 400, { ok: false, error: 'invalid_json' }); }
+    try { payload = JSON.parse(payload); } catch { return fail(res, 400, 'invalid_json'); }
   }
   const action = payload?.action;
   const actor = user.email || 'dono do CRM';
@@ -141,9 +147,9 @@ export default async function handler(req, res) {
     if (action === 'restore') {
       if (payload.confirm !== true) return sendJson(res, 400, { ok: false, error: 'confirmation_required', message: 'Restauração exige confirmação explícita.' });
       const historyId = String(payload.historyId || '');
-      if (!/^v\d+$/.test(historyId)) return sendJson(res, 400, { ok: false, error: 'invalid_history_id' });
+      if (!/^v\d+$/.test(historyId)) return fail(res, 400, 'invalid_history_id');
       const doc = await db.getDoc(`site_config_history/${historyId}`);
-      if (!doc?.config) return sendJson(res, 404, { ok: false, error: 'history_not_found' });
+      if (!doc?.config) return fail(res, 404, 'history_not_found');
       const { validated, defaults } = await validateForPublish(doc.config);
       if (validated.error) return sendJson(res, 400, { ok: false, error: validated.error, message: validated.message, details: validated.details });
       const current = await readPublished(db);
@@ -157,9 +163,9 @@ export default async function handler(req, res) {
 
     if (action === 'funnel') {
       const days = Number(payload.days);
-      if (![1, 7, 30, 90].includes(days)) return sendJson(res, 400, { ok: false, error: 'invalid_days' });
+      if (![1, 7, 30, 90].includes(days)) return fail(res, 400, 'invalid_days');
       const code = payload.code === undefined ? 'todos' : String(payload.code);
-      if (code !== 'todos' && !EVENT_CODES.includes(code)) return sendJson(res, 400, { ok: false, error: 'invalid_code' });
+      if (code !== 'todos' && !EVENT_CODES.includes(code)) return fail(res, 400, 'invalid_code');
       const now = new Date();
       const endDate = now.toISOString().slice(0, 10);
       // Janelas: 24h é móvel (últimas 24 horas); 7/30/90 são dias corridos.
@@ -180,12 +186,21 @@ export default async function handler(req, res) {
         prevToTs = new Date(start.getTime() - 1).toISOString();
       }
       const toTs = now.toISOString();
-      const [dailyRows, rawRows, meta] = await Promise.all([
+      // Colecoes de eventos podem ainda nao existir (coleta nao comecou) ou a
+      // consulta pode falhar pontualmente: isso e estado vazio honesto para a
+      // tela, nao erro. Cada fonte degrada sozinha para vazio.
+      const settled = await Promise.allSettled([
         db.query('site_events_daily', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: queryFromDate }, limit: 1000 }),
         db.query('site_events_raw', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: queryFromDate }, limit: 20000 }),
         db.getDoc('site_meta/events'),
       ]);
-      const rawDocs = rawRows.map(r => r.data);
+      const [dailyRows, rawRows, meta] = settled.map(r => (r.status === 'fulfilled' ? r.value : null));
+      const eventsUnavailable = settled.some(r => r.status === 'rejected');
+      if (eventsUnavailable) {
+        console.error('site-admin funnel (degradado p/ vazio):',
+          settled.filter(r => r.status === 'rejected').map(r => r.reason?.message).join('; '));
+      }
+      const rawDocs = (rawRows || []).map(r => r.data);
       const analytics = aggregateAnalytics(rawDocs, {
         fromTs, toTs, prevFromTs, prevToTs, now: toTs, code,
         granularity: days === 1 ? 'hour' : 'day',
@@ -205,14 +220,14 @@ export default async function handler(req, res) {
             return acc;
           }, new Map()).values());
       } else {
-        const docs = dailyRows.map(r => r.data);
+        const docs = (dailyRows || []).map(r => r.data);
         current = aggregateFunnel(docs.filter(d => d.date >= startDate));
         previous = aggregateFunnel(docs.filter(d => d.date >= queryFromDate && d.date < startDate));
         series = dailySeries(docs.filter(d => d.date >= startDate));
       }
       return sendJson(res, 200, {
         ok: true, days, code, startDate, endDate,
-        eventsStartedAt: meta?.startedAt || null,
+        eventsStartedAt: meta?.startedAt || null, eventsUnavailable,
         ...current, previous, series,
         visitors: analytics.visitors, pageViews: analytics.pageViews,
         bounceRate: analytics.bounceRate, onlineNow: analytics.onlineNow,
@@ -220,9 +235,44 @@ export default async function handler(req, res) {
       });
     }
 
-    return sendJson(res, 400, { ok: false, error: 'unknown_action' });
+    if (action === 'metaAds') {
+      // Meta Ads SOMENTE LEITURA: insights por campanha/dia. Token e conta
+      // vivem só em variáveis de ambiente do servidor; sem elas, estado
+      // honesto de "não conectado" (nenhum número inventado).
+      const days = Number(payload.days);
+      if (![1, 7, 30, 90].includes(days)) return fail(res, 400, 'invalid_days');
+      const cfg = metaConfigFromEnv(process.env);
+      if (!cfg.configured) {
+        return sendJson(res, 200, { ok: true, configured: false, missing: cfg.missing, days });
+      }
+      const until = new Date();
+      const since = new Date(until);
+      since.setUTCDate(since.getUTCDate() - (days - 1));
+      const range = { since: since.toISOString().slice(0, 10), until: until.toISOString().slice(0, 10) };
+      const rows = [];
+      let url = metaInsightsUrl(cfg.accountId, range);
+      for (let page = 0; page < 10 && url; page++) {
+        const r = await fetch(url, { headers: { Authorization: `Bearer ${cfg.token}`, Accept: 'application/json' } });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || data.error) {
+          console.error('meta-ads:', data.error?.code || r.status);
+          return sendJson(res, 200, {
+            ok: true, configured: true, days, ...range,
+            error: 'meta_error', message: metaErrorMessage(data.error),
+          });
+        }
+        rows.push(...(Array.isArray(data.data) ? data.data : []));
+        url = data.paging?.next || null;
+      }
+      return sendJson(res, 200, {
+        ok: true, configured: true, days, ...range,
+        ...aggregateMetaInsights(rows),
+      });
+    }
+
+    return fail(res, 400, 'unknown_action');
   } catch (error) {
     console.error('site-admin:', error.message);
-    return sendJson(res, 502, { ok: false, error: 'site_admin_failed' });
+    return fail(res, 502, 'site_admin_failed');
   }
 }

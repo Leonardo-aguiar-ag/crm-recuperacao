@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v10-20261215-site-hapvida';
+const CACHE_NAME = 'crm-recupera-v11-20261215-painel-fix';
 const URLS_TO_CACHE = [
   './',
   './index.html',
