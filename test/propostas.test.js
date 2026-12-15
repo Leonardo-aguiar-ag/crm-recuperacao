@@ -146,3 +146,40 @@ test('menu Propostas em Vendas, rota publica e Amels na folha', () => {
   assert.ok(publica.includes('noindex'));
   assert.ok(rules.includes('match /propostas_publicas/{id}'));
 });
+
+test('seguranca: folha sem link p/ CRM, publico sem dados extras, headers', async () => {
+  const suja = '<article class="prop-folha"><a href="/dashboard">entrar</a>' +
+    '<a href="https://exemplo.com">fora</a><svg onload="alert(1)"></svg>' +
+    '<p style="background:url(javascript:alert(1))">ok</p></article>';
+  const h = sanitizarHtmlProposta(suja);
+  assert.ok(!h.includes('<a '));
+  assert.ok(!h.includes('/dashboard'));
+  assert.ok(!h.includes('<svg'));
+  assert.ok(!h.includes('url('));
+  assert.ok(h.includes('entrar'));
+
+  const store = fakeStore();
+  const handler = createPropostasHandler({
+    requireDono: dono, createStore: async () => store, novoToken: () => 'C'.repeat(32),
+  });
+  let res = fakeRes();
+  await handler({ ...reqBase, method: 'POST', url: '/api/propostas', body: corpo }, res);
+  assert.equal(res.statusCode, 201);
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'GET', url: '/api/propostas?token=' + 'C'.repeat(32) }, res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(Object.keys(res.body.resumo), ['clienteNome']);
+  assert.ok(!JSON.stringify(res.body).includes('98888-7777'));
+  assert.equal(res.headers['X-Robots-Tag'], 'noindex, nofollow');
+  assert.equal(res.headers['Referrer-Policy'], 'no-referrer');
+  assert.equal(res.headers['Cache-Control'], 'no-store');
+
+  const vercel = JSON.parse(fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  const pub = vercel.headers.find(x => x.source.includes('proposta'));
+  assert.ok(pub.headers.some(x => x.key === 'X-Robots-Tag'));
+  assert.ok(pub.headers.some(x => x.key === 'Referrer-Policy' && x.value === 'no-referrer'));
+  const publica = fs.readFileSync(new URL('../proposta.html', import.meta.url), 'utf8');
+  assert.ok(!publica.includes('data-tab'));
+  assert.ok(!publica.includes('/dashboard'));
+  assert.ok(publica.includes('noreferrer'));
+});

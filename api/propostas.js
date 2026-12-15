@@ -46,6 +46,8 @@ function createPropostasHandler({
 } = {}) {
   return async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Referrer-Policy', 'no-referrer');
     try {
       const store = await createStore();
       const url = new URL(req.url || '/', 'https://crm.local');
@@ -96,8 +98,11 @@ function createPropostasHandler({
         // Registra abertura nos metadados; falha nao bloqueia o cliente.
         try { await store.registrarAcesso(token, agora()); }
         catch { /* acesso nao registrado; proposta continua visivel */ }
+        // Publico recebe so a folha e o nome para o titulo da aba:
+        // nada de telefone, valores estruturados ou dados de outros.
         return sendJson(res, 200, {
-          ok: true, html: doc.html, resumo: doc.resumo || {},
+          ok: true, html: doc.html,
+          resumo: { clienteNome: (doc.resumo && doc.resumo.clienteNome) || '' },
           criadoEm: doc.criadoEm || null,
         });
       }
