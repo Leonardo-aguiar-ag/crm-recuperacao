@@ -87,6 +87,22 @@
     {
       "source": "/portais.html",
       "destination": "/index.html"
+    },
+    {
+      "source": "/calculadora",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/calculadora.html",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/boletos",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/boletos.html",
+      "destination": "/index.html"
     }
   ],
   "headers": [
