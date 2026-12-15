@@ -131,6 +131,15 @@ test('NotreDame somente Advance Premium Infinity Metais; Smart e Hapvida', () =>
   }
   const src = readFileSync(new URL('../modules/crm-calc-cal-docs.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /btnND\.disabled = !ndOk/);
+  // NotreDame so SP/RJ: Fortaleza/Goiania so Hapvida, opcao escondida.
+  for (const reg of ['fortaleza', 'goiania']) {
+    assert.equal(M.operadoraDisponivelNaPraca(reg, 'notredame'), false);
+    assert.equal(M.operadoraDisponivelNaPraca(reg, 'hapvida'), true);
+    const a = M.ajustarParaOperadora({ tipo: 'empresa', modalidade: 'pj', operadora: 'hapvida', acom: 'ambas', regiao: reg }, 'notredame');
+    assert.equal(a.operadora, 'hapvida'); assert.match(a.aviso, /só cota Hapvida/);
+  }
+  for (const reg of ['sp', 'santos', 'campinas', 'rj']) assert.equal(M.operadoraDisponivelNaPraca(reg, 'notredame'), true);
+  assert.match(src, /btnND\.hidden = !operadoraDisponivelNaPraca/);
 });
 
 test('proposta estilo NotreOne com cliente, milhar pt-BR e carencias rotuladas', () => {

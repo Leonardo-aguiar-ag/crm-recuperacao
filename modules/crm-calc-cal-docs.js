@@ -32,13 +32,24 @@
     'nd-premium-900': 'Premium 900', 'nd-infinity-1000': 'Infinity 1000'
   };
   function operadoraDoPlano(plano) { return PLANOS_NOTREDAME[plano] ? 'notredame' : 'hapvida'; }
+  // NotreDame (Metais/Tradicional) so cota nas pracas SP/RJ com tabela.
+  // Fortaleza, Goiania e demais filiais sao so Hapvida: a opcao NotreDame
+  // nao aparece e nunca e presumida nessas pracas.
+  var PRACAS_NOTREDAME = { sp: 1, santos: 1, campinas: 1, jundiai: 1, mogi: 1, sbc: 1, sorocaba: 1, americana: 1, rj: 1 };
+  function operadoraDisponivelNaPraca(regiao, operadora) {
+    if (operadora !== 'notredame') return true;
+    return !regiao || !!PRACAS_NOTREDAME[regiao];
+  }
   // NotreDame na tabela dez/2026: somente Demais empresas (pj), 2+ vidas.
   // Ao selecionar NotreDame, ajusta tipo/modalidade/acomodacao em vez de
   // desabilitar o botao em silencio (planos "nao apareciam" em MEI/PF).
   function ajustarParaOperadora(estado, op) {
     var e = Object.assign({}, estado);
     e.aviso = '';
-    if (op === 'notredame') {
+    if (op === 'notredame' && !operadoraDisponivelNaPraca(e.regiao, op)) {
+      e.operadora = 'hapvida';
+      e.aviso = 'Nesta praça só cota Hapvida — NotreDame (Metais/Tradicional) é só SP/RJ.';
+    } else if (op === 'notredame') {
       if (e.tipo !== 'empresa' || e.modalidade !== 'pj') {
         e.aviso = 'NotreDame nesta tabela é Demais empresas a partir de 2 vidas (sem PF, MEI ou 1 vida) — ajustei para Empresa · Demais empresas para os planos aparecerem.';
       }
@@ -1164,7 +1175,13 @@
     document.getElementById('cotTipoAjuda').textContent = cot.tipo === 'pf'
       ? 'Plano individual ou familiar: titular e dependentes, somente Hapvida.'
       : 'Plano empresarial PME (1 a 99 vidas).';
+    var regiaoAtual = document.getElementById('calcRegiao').value;
+    if (!operadoraDisponivelNaPraca(regiaoAtual, cot.operadora)) {
+      cot.operadora = 'hapvida';
+      cot.aviso = 'Nesta praça só cota Hapvida — NotreDame (Metais/Tradicional) é só SP/RJ.';
+    }
     var btnND = document.getElementById('cotOpNotre');
+    btnND.hidden = !operadoraDisponivelNaPraca(regiaoAtual, 'notredame');
     btnND.disabled = false;
     btnND.title = 'NotreDame nesta tabela: Demais empresas, a partir de 2 vidas';
     document.getElementById('cotOpHapvida').classList.toggle('ativo', cot.operadora === 'hapvida');
@@ -1317,7 +1334,7 @@
         moeda(s0.mensalTotal) + ' / ' + moeda(s0.mensalParcial) + ').</p>' : '') +
       '<div class="cot-resultado-cards">' + cards + '</div>' + comparativo +
       '<div id="cotCompararOperadoras"></div>' +
-      '<div class="cot-acoes-rapidas"><button class="cot-btn-secundario" type="button" onclick="crmCotCompararOperadoras()">Comparar Hapvida x NotreDame</button>' +
+      '<div class="cot-acoes-rapidas">' + (operadoraDisponivelNaPraca(document.getElementById('calcRegiao').value, 'notredame') ? '<button class="cot-btn-secundario" type="button" onclick="crmCotCompararOperadoras()">Comparar Hapvida x NotreDame</button>' : '') +
       '<button class="cot-btn-secundario" type="button" onclick="crmCotSalvarCotacao()">Salvar cotação</button>' +
       '<button class="cot-btn-secundario" type="button" onclick="crmCotDuplicar()">Duplicar cotação</button></div>' +
       '<div class="cot-busca-linha"><select id="cotSalvarFicha" class="cot-input" aria-label="Salvar no histórico da ficha de"><option value="">Histórico: escolher ficha do cliente…</option>' +
@@ -1390,7 +1407,7 @@
     cot.selecionadas = []; cot.resultados = []; cotRenderDados();
   };
   global.crmCotOperadora = function (op) {
-    var ajustado = ajustarParaOperadora(cot, op);
+    var ajustado = ajustarParaOperadora(Object.assign({}, cot, { regiao: document.getElementById('calcRegiao').value }), op);
     cot.tipo = ajustado.tipo; cot.modalidade = ajustado.modalidade;
     cot.operadora = ajustado.operadora; cot.acom = ajustado.acom; cot.aviso = ajustado.aviso;
     cot.selecionadas = []; cot.resultados = []; cotRenderDados();
@@ -1531,6 +1548,7 @@
   }
   global.crmCotCompararOperadoras = function () {
     var el = document.getElementById('cotCompararOperadoras'); if (!el || !precosCache) return;
+    if (!operadoraDisponivelNaPraca(document.getElementById('calcRegiao').value, 'notredame')) { el.innerHTML = ''; return; }
     if (cot.modalidade !== 'pj' || cotVidas() < 2) {
       el.innerHTML = '<p class="cot-alerta">⚠️ Hapvida x NotreDame: nesta tabela a NotreDame cota Demais empresas a partir de 2 vidas. ' +
         'Para PF, MEI ou 1 vida, cote Hapvida ou confirme NotreDame no NotreOne — sem preço presumido.</p>';
@@ -2139,7 +2157,7 @@
     htmlProposta: htmlProposta, carenciasPadrao: carenciasPadrao, coparticipacaoPlano: coparticipacaoPlano, isencaoDezembro: isencaoDezembro,
     carenciasGrupos: carenciasGrupos, redeDoPlano: redeDoPlano, eventosBoletos: eventosBoletos,
     checklistDocs: checklistDocs, PRACAS: PRACAS, rotuloPraca: rotuloPraca, TIPOS_DOC: TIPOS_DOC, dataHoraBR: dataHoraBR,
-    operadoraDoPlano: operadoraDoPlano, PLANOS_NOTREDAME: PLANOS_NOTREDAME, rotuloPlano: rotuloPlano, rotuloAcomodacao: rotuloAcomodacao, aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
+    operadoraDoPlano: operadoraDoPlano, operadoraDisponivelNaPraca: operadoraDisponivelNaPraca, PRACAS_NOTREDAME: PRACAS_NOTREDAME, PLANOS_NOTREDAME: PLANOS_NOTREDAME, rotuloPlano: rotuloPlano, rotuloAcomodacao: rotuloAcomodacao, aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
     PROP_AUTO_REFRESH_MS: PROP_AUTO_REFRESH_MS, deveAutoAtualizarPropostas: deveAutoAtualizarPropostas,
     avisoValidadeTabela: avisoValidadeTabela, alertaCidadeCliente: alertaCidadeCliente, AREAS_COMERCIALIZACAO: AREAS_COMERCIALIZACAO,
     FILIAIS_COMERCIALIZACAO: FILIAIS_COMERCIALIZACAO, mapearCidadeComercializacao: mapearCidadeComercializacao, buscarHospital: buscarHospital,

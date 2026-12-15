@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v45-20261215-mapa-comercializacao';
+const CACHE_NAME = 'crm-recupera-v46-20261215-notredame-so-sp-rj';
 // Nunca cachear index.html/navegação: HTML velho prende login/App Check velhos.
 const URLS_TO_CACHE = [
   './logo.png',
