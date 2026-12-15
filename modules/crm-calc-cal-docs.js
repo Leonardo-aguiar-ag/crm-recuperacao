@@ -30,6 +30,25 @@
     });
     return out;
   }
+  var ORDEM_ACOMODACAO = ['enfermaria', 'apartamento'];
+  function ordenarAcomodacoes(acoms) {
+    return (acoms || []).slice().sort(function (a, b) {
+      var ia = ORDEM_ACOMODACAO.indexOf(a), ib = ORDEM_ACOMODACAO.indexOf(b);
+      if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      return String(a).localeCompare(String(b));
+    });
+  }
+  function avisoAcomodacao(planos, plano) {
+    var acoms = Object.keys((planos || {})[plano] || {});
+    if (!acoms.length || acoms.indexOf('apartamento') !== -1) return '';
+    var outroTemApartamento = Object.keys(planos || {}).some(function (p) {
+      return p !== plano && planos[p] && planos[p].apartamento;
+    });
+    if (outroTemApartamento) {
+      return 'Este plano só tem enfermaria na tabela. Apartamento existe nos Smart empresariais — troque o plano para simular.';
+    }
+    return 'Este plano só tem enfermaria na tabela; não há apartamento nesta modalidade/região.';
+  }
   function simular(prices, opts) {
     var idades = (opts.idades || []).map(Number).filter(function (i) { return Number.isFinite(i); });
     if (!idades.length) return { erro: 'Informe ao menos uma idade.' };
@@ -190,7 +209,9 @@
     carregarPrecos().then(function (t) {
       var planos = planosDisponiveis(t.prices, mod, reg);
       var sel = document.getElementById('calcPlano');
+      var planoAnterior = sel.value;
       sel.innerHTML = Object.keys(planos).sort().map(function (p) { return '<option value="' + esc(p) + '">' + esc(rotuloPlano(p)) + '</option>'; }).join('');
+      if (planoAnterior && planos[planoAnterior]) sel.value = planoAnterior;
       atualizarAcomodacoes(planos);
       document.getElementById('calcFonte').textContent = 'Tabela ref. ' + t.referenceDate + (t.publicada ? ' + preços publicados no painel' : ' (valores embutidos do site)');
     }).catch(function (e) { document.getElementById('calcResultado').innerHTML = '<div class="alert alert-warning">' + esc(e.message) + '</div>'; });
@@ -200,8 +221,17 @@
     var reg = document.getElementById('calcRegiao').value;
     var plano = document.getElementById('calcPlano').value;
     var fonte = planos || planosDisponiveis(precosCache ? precosCache.prices : {}, mod, reg);
-    var acoms = Object.keys((fonte[plano] || {})).sort();
-    document.getElementById('calcAcomodacao').innerHTML = acoms.map(function (a) { return '<option value="' + esc(a) + '">' + esc(rotuloPlano(a)) + '</option>'; }).join('');
+    var acoms = ordenarAcomodacoes(Object.keys((fonte[plano] || {})));
+    var sel = document.getElementById('calcAcomodacao');
+    var anterior = sel.value;
+    sel.innerHTML = acoms.map(function (a) { return '<option value="' + esc(a) + '">' + esc(rotuloPlano(a)) + '</option>'; }).join('');
+    if (anterior && acoms.indexOf(anterior) !== -1) sel.value = anterior;
+    var aviso = document.getElementById('calcAcomodacaoAviso');
+    if (aviso) {
+      var texto = avisoAcomodacao(fonte, plano);
+      aviso.textContent = texto;
+      aviso.hidden = !texto;
+    }
   }
   function calcular() {
     carregarPrecos().then(function (t) {
@@ -305,6 +335,7 @@
 
   global.crmCalcCalDocs = {
     faixaEtaria: faixaEtaria, chavePreco: chavePreco, planosDisponiveis: planosDisponiveis,
+    ordenarAcomodacoes: ordenarAcomodacoes, avisoAcomodacao: avisoAcomodacao,
     simular: simular, textoSimulacao: textoSimulacao, textoProposta: textoProposta,
     htmlProposta: htmlProposta, carenciasPadrao: carenciasPadrao, eventosBoletos: eventosBoletos,
     checklistDocs: checklistDocs, TIPOS_DOC: TIPOS_DOC

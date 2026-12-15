@@ -129,3 +129,25 @@ test('proposta estilo NotreOne com cliente, milhar pt-BR e carencias rotuladas',
   assert.match(index, /id="calcPropostaArea"/);
   assert.match(src, /Gerar proposta\/print/);
 });
+
+test('acomodacao: enfermaria antes de apartamento, aviso so-enfermaria e preservacao', () => {
+  assert.deepEqual([...M.ordenarAcomodacoes(['apartamento', 'enfermaria'])], ['enfermaria', 'apartamento']);
+  assert.deepEqual([...M.ordenarAcomodacoes(['ambulatorial', 'apartamento', 'enfermaria'])],
+    ['enfermaria', 'apartamento', 'ambulatorial']);
+  const precos = {
+    'mei.sp.1-vida.nosso-medico.enfermaria.total.39-43': 200,
+    'mei.sp.1-vida.smart-up.enfermaria.total.39-43': 210,
+    'mei.sp.1-vida.smart-up.apartamento.total.39-43': 280,
+    'pf.sp.smart-up.enfermaria.total.39-43': 358.98
+  };
+  const mei = M.planosDisponiveis(precos, 'mei', 'sp');
+  assert.equal(M.avisoAcomodacao(mei, 'smart-up'), '');
+  assert.match(M.avisoAcomodacao(mei, 'nosso-medico'), /só tem enfermaria.*Smart empresariais/);
+  const pf = M.planosDisponiveis(precos, 'pf', 'sp');
+  assert.match(M.avisoAcomodacao(pf, 'smart-up'), /só tem enfermaria.*não há apartamento/);
+  // UI: preserva acomodacao escolhida ao trocar de plano e mostra o aviso
+  assert.match(src, /var anterior = sel\.value/);
+  assert.match(src, /acoms\.indexOf\(anterior\) !== -1\) sel\.value = anterior/);
+  assert.match(src, /calcAcomodacaoAviso/);
+  assert.match(index, /id="calcAcomodacaoAviso"/);
+});

@@ -513,7 +513,7 @@
               <div class="calc-campo"><label for="calcModalidade">Modalidade</label><select id="calcModalidade" class="form-select" onchange="renderCalculadora()"><option value="pf">PF</option><option value="mei">MEI</option><option value="pj">Demais empresas</option></select></div>
               <div class="calc-campo"><label for="calcRegiao">Região</label><select id="calcRegiao" class="form-select" onchange="renderCalculadora()"><option value="sp">SP</option><option value="rj">RJ</option></select></div>
               <div class="calc-campo calc-campo-largo"><label for="calcPlano">Plano</label><select id="calcPlano" class="form-select" onchange="window.crmCalcAcom&&crmCalcAcom()"></select></div>
-              <div class="calc-campo"><label for="calcAcomodacao">Acomodação</label><select id="calcAcomodacao" class="form-select"></select></div>
+              <div class="calc-campo"><label for="calcAcomodacao">Acomodação</label><select id="calcAcomodacao" class="form-select"></select><small class="calc-ajuda" id="calcAcomodacaoAviso" hidden></small></div>
               <div class="calc-campo calc-campo-largo"><label for="calcIdades">Idades de quem entra no plano</label><input id="calcIdades" class="form-control" inputmode="numeric" placeholder="Ex.: 40, 38, 8"><small class="calc-ajuda">Separe por vírgula, uma idade por pessoa.</small></div>
             </div>
             <button class="btn calc-btn-simular" onclick="window.crmCalcCalcular&&crmCalcCalcular()"><i class="bi bi-lightning-charge-fill me-2"></i>Simular agora</button>
@@ -2170,6 +2170,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="modules/crm-site-hapvida.js?v=20261215k"></script>
 <script src="modules/crm-integracoes.js?v=20261215-sem-portais"></script>
 <script src="modules/crm-funil-meta-aniv.js?v=20261215a"></script>
-<script src="modules/crm-calc-cal-docs.js?v=20261215c"></script>
+<script src="modules/crm-calc-cal-docs.js?v=20261215d"></script>
 </body>
 </html>
