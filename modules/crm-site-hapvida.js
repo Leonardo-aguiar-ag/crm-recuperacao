@@ -17,6 +17,12 @@
     depoimentos: [], funnel: null, meta: null, charts: {}, precosTimer: null,
     metaConta: 'todas', metaOrdemCriativos: 'costPerConversation', editandoLimiares: false,
     autoTimer: null, autoAtualizando: false, ultimaAtualizacao: null, metricsResetAt: null,
+    // Degradação (auditoria 15/12/2026): getState com fonte indisponível
+    // (ex.: quota/429) NÃO substitui o último dado bom pelo padrão nem
+    // libera escrita por cima. estadoConfiavel só volta a true com um
+    // getState íntegro (unavailable vazio).
+    indisponiveis: [], estadoConfiavel: false, ultimoEstadoBom: false,
+    funnelIndisponivel: false,
   };
 
   function el(id) { return document.getElementById(id); }
@@ -60,6 +66,58 @@
   }
   function configPadrao() {
     return { banner: null, campaign: null, texts: {}, testimonials: null, prices: null };
+  }
+
+  // ---------- degradação: banner + trava de escrita ----------
+  var ROTULO_INDISPONIVEL = {
+    published: 'configuração publicada', draft: 'rascunho',
+    history: 'histórico', meta: 'marcador de métricas',
+    getState: 'estado do painel',
+  };
+  function bannerIndisponivelHtml() {
+    if (!SH.indisponiveis.length) return '';
+    var partes = SH.indisponiveis.map(function (n) { return ROTULO_INDISPONIVEL[n] || n; }).join(', ');
+    return '<div class="alert alert-warning small mt-2 mb-0" role="alert">' +
+      '<strong>Dados indisponíveis agora</strong> (' + esc(partes) + ') — possível limite/quota do Firestore. ' +
+      (SH.ultimoEstadoBom
+        ? 'Mantendo o último dado bom na tela. '
+        : 'O que está na tela pode ser só o padrão, não o publicado real. ') +
+      'Publicar, salvar rascunho, restaurar e zerar métricas estão <strong>bloqueados</strong> ' +
+      'até carregar o estado íntegro. Tente <strong>Recarregar</strong> em instantes.</div>';
+  }
+  // Botões de escrita fora da faixa de estado (zerar/restaurar) também
+  // acompanham a trava, mesmo antes do primeiro carregamento.
+  function aplicarBloqueioEscrita() {
+    var zerar = el('shBtnZerarMetricas');
+    if (zerar) zerar.disabled = !SH.estadoConfiavel;
+    if (!SH.estadoConfiavel) {
+      ['shBtnDescartar', 'shBtnSalvarRascunho', 'shBtnPublicar'].forEach(function (id) {
+        var btn = el(id);
+        if (btn) btn.disabled = true;
+      });
+    }
+  }
+  function escritaBloqueada() {
+    if (SH.estadoConfiavel) return false;
+    toast('Bloqueado: dados do painel indisponíveis (possível quota). ' +
+      'Recarregue até carregar íntegro antes de publicar, salvar ou zerar.', 'warning');
+    return true;
+  }
+  // Funil degradado (eventsUnavailable) nunca substitui o último funil bom
+  // do mesmo período/código com zeros: mantém os números e sinaliza.
+  function aceitarFunil(novo, periodo, codigo) {
+    if (novo && novo.eventsUnavailable && SH.funnel && !SH.funnel.eventsUnavailable &&
+        SH.funnel.days === Number(periodo) && (SH.funnel.code || 'todos') === codigo) {
+      SH.funnelIndisponivel = true;
+      if (SH.metricsResetAt && (!SH.funnel.metricsResetAt ||
+          SH.metricsResetAt > SH.funnel.metricsResetAt)) {
+        SH.funnel.metricsResetAt = SH.metricsResetAt;
+      }
+      return false;
+    }
+    SH.funnel = novo;
+    SH.funnelIndisponivel = !!(novo && novo.eventsUnavailable);
+    return true;
   }
 
   // auth/currentUser/leadsData nascem como const/let no script inline do
@@ -290,8 +348,12 @@
         : '';
     }
     if (aviso) {
-      aviso.textContent = f.eventsUnavailable && !coletando
-        ? 'Ainda sem eventos para mostrar — a coleta começa quando o site atualizado entrar no ar. Por enquanto, só os leads abaixo são reais.'
+      aviso.textContent = (f.eventsUnavailable || SH.funnelIndisponivel)
+        ? 'Eventos indisponíveis agora (possível limite/quota do Firestore) — ' +
+          (SH.funnelIndisponivel && !f.eventsUnavailable
+            ? 'mantendo os últimos números bons abaixo; '
+            : 'os números podem estar incompletos e isso não significa ausência de coleta; ') +
+          'tente de novo em instantes. Os leads abaixo continuam reais.'
         : coletando
           ? 'Eventos do site contam a partir de ' + dataHora(f.eventsStartedAt) + '; antes disso só há leads. ' +
             (f.days === 1 && f.fromTs && f.toTs
@@ -1023,6 +1085,15 @@
       var periodo = Number(el('shMetaPeriodo').value);
       var dados = await apiAdmin({ action: 'metaAds', days: periodo });
       if (Number(el('shMetaPeriodo').value) !== periodo) return; // filtro mudou no meio
+      // Atualização silenciosa degradada (erro de conta ou fonte do
+      // site/CRM indisponível) não apaga o último dado bom do mesmo
+      // período; carregamento manual mostra o estado honesto novo.
+      var degradado = dados.siteUnavailable || dados.crmUnavailable ||
+        (dados.accounts || []).some(function (a) { return a.configured && a.error; });
+      var anteriorLimpo = SH.meta && SH.meta.days === periodo &&
+        !SH.meta.siteUnavailable && !SH.meta.crmUnavailable &&
+        !(SH.meta.accounts || []).some(function (a) { return a.configured && a.error; });
+      if (silencioso && degradado && anteriorLimpo) return;
       SH.meta = dados;
       if (!(silencioso && SH.editandoLimiares)) renderMeta();
     } catch (e) {
@@ -1393,10 +1464,12 @@
     } else if (estado.telaDiferePublicado) {
       linha += ' <span class="text-muted">As alterações da tela ainda não estão no site.</span>';
     }
-    barra.innerHTML = publicado + '<br>' + linha;
+    barra.innerHTML = publicado + '<br>' + linha + bannerIndisponivelHtml();
     // Botao sem acao possivel fica desabilitado: Salvar sem mudanca desde o
     // ultimo rascunho, Publicar sem diferenca do publicado e Descartar so
-    // quando nao ha nada (tela nem rascunho salvo) para descartar.
+    // quando nao ha nada (tela nem rascunho salvo) para descartar. Com
+    // estado degradado (indisponivel/quota), toda escrita fica bloqueada
+    // ate um getState integro, mesmo havendo alteracao na tela.
     var botoes = {
       shBtnDescartar: estado.podeDescartar,
       shBtnSalvarRascunho: estado.podeSalvarRascunho,
@@ -1404,25 +1477,34 @@
     };
     Object.keys(botoes).forEach(function (id) {
       var btn = el(id);
-      if (btn) btn.disabled = !botoes[id];
+      if (btn) btn.disabled = !botoes[id] || !SH.estadoConfiavel;
     });
+    aplicarBloqueioEscrita();
   }
 
   // Depois de publicar/restaurar, confirma na configuracao PUBLICA (a mesma
-  // que o site le) que a versao nova ja esta no ar. A CDN pode segurar a
-  // versao anterior por ate ~10s, entao tenta algumas vezes antes de avisar.
+  // que o site le) que a versao nova ja esta no servidor. Janela realista
+  // (auditoria 15/12/2026): a CDN guarda a config por s-maxage=300, entao
+  // a confirmacao usa query unica para furar a CDN e pergunta direto a
+  // origem; outra instancia quente ainda pode ter o cache de modulo de
+  // 60s com a versao anterior. Por isso tenta por ate 90s antes de
+  // avisar — avisar em 10s era alarme falso. Para visitantes, a CDN pode
+  // segurar a versao anterior por ate ~5 min mesmo apos a confirmacao.
   async function confirmarVersaoNoSite(versao) {
-    for (var i = 0; i < 6; i++) {
+    var limite = Date.now() + 90 * 1000;
+    for (;;) {
       try {
-        var r = await fetch('/api/site-config', {
-          headers: { Accept: 'application/json' }, cache: 'no-store',
-        });
+        var opcoes = { headers: { Accept: 'application/json' }, cache: 'no-store' };
+        if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
+          opcoes.signal = AbortSignal.timeout(8000);
+        }
+        var r = await fetch('/api/site-config?confirmar=' + versao + '&t=' + Date.now(), opcoes);
         var dados = await r.json().catch(function () { return {}; });
         if (r.ok && dados.ok && Number(dados.version) >= versao) return dados;
       } catch (e) { /* tenta de novo */ }
-      if (i < 5) await new Promise(function (resolve) { setTimeout(resolve, 2000); });
+      if (Date.now() >= limite) return null;
+      await new Promise(function (resolve) { setTimeout(resolve, 5000); });
     }
-    return null;
   }
   function aplicarPublicacaoLocal(r, configFallback) {
     SH.published = {
@@ -1432,6 +1514,7 @@
       config: r.config || configFallback,
     };
     SH.draft = { config: SH.published.config, updatedAt: r.publishedAt };
+    SH.ultimoEstadoBom = true; // publicado veio da resposta do servidor
     aplicarConfigNaTela(SH.published.config);
   }
 
@@ -1450,6 +1533,7 @@
   }
 
   window.siteHapvidaSalvarRascunho = async function () {
+    if (escritaBloqueada()) return;
     var coletado = coletarConfig();
     var erro = validarNaTela(coletado);
     if (erro) return toast(erro, 'warning');
@@ -1463,6 +1547,7 @@
   };
 
   window.siteHapvidaDescartarRascunho = async function () {
+    if (escritaBloqueada()) return;
     if (!SH.published) return;
     var confirmar = typeof _confirmar === 'function'
       ? await _confirmar('Descartar o rascunho e voltar ao que está publicado?', 'Descartar', 'btn-warning')
@@ -1478,6 +1563,7 @@
   };
 
   window.siteHapvidaAbrirPublicar = function () {
+    if (escritaBloqueada()) return;
     var coletado = coletarConfig();
     var erro = validarNaTela(coletado);
     if (erro) return toast(erro, 'warning');
@@ -1510,9 +1596,11 @@
     bootstrap.Modal.getOrCreateInstance(el('shModalPublicar')).show();
   };
   window.siteHapvidaPublicarConfirmacaoMudou = function () {
-    el('shBtnPublicarConfirmar').disabled = !el('shPublicarConfirmacao').checked;
+    el('shBtnPublicarConfirmar').disabled =
+      !el('shPublicarConfirmacao').checked || !SH.estadoConfiavel;
   };
   window.siteHapvidaPublicar = async function () {
+    if (escritaBloqueada()) return;
     if (!el('shPublicarConfirmacao').checked) return;
     var coletado = coletarConfig();
     var erro = validarNaTela(coletado);
@@ -1527,8 +1615,8 @@
         '). Confirmando no site…', 'success');
       var confirmado = await confirmarVersaoNoSite(r.version);
       toast(confirmado
-        ? 'Já está no site: versão ' + r.version + ' confirmada na configuração pública.'
-        : 'Publicado (versão ' + r.version + '), mas a confirmação pública ainda não voltou — recarregue o site em alguns segundos.',
+        ? 'Versão ' + r.version + ' confirmada na configuração pública. Para visitantes, o cache pode segurar a anterior por até ~5 minutos.'
+        : 'Publicado (versão ' + r.version + '), mas a confirmação pública ainda não voltou — o cache pode segurar por alguns minutos; não precisa publicar de novo.',
         confirmado ? 'success' : 'warning');
       await carregarTudo(false);
     } catch (e) {
@@ -1549,10 +1637,11 @@
       SH.history.map(function (h) {
         return '<tr><td><strong>v' + esc(h.version) + '</strong></td><td>' + dataHora(h.publishedAt) + '</td><td>' +
           esc(h.publishedBy || '—') + '</td><td class="small">' + esc(h.summary || '') + '</td>' +
-          '<td><button class="btn btn-outline-primary btn-sm" onclick="siteHapvidaRestaurar(\'' + esc(h.id) + '\',' + Number(h.version) + ')">Restaurar</button></td></tr>';
+          '<td><button class="btn btn-outline-primary btn-sm"' + (SH.estadoConfiavel ? '' : ' disabled') + ' onclick="siteHapvidaRestaurar(\'' + esc(h.id) + '\',' + Number(h.version) + ')">Restaurar</button></td></tr>';
       }).join('') + '</tbody></table></div>';
   }
   window.siteHapvidaRestaurar = async function (historyId, versao) {
+    if (escritaBloqueada()) return;
     var confirmar = typeof _confirmar === 'function'
       ? await _confirmar('Restaurar a v' + versao + '? Ela será publicada como uma nova versão no site.', 'Restaurar e publicar', 'btn-warning')
       : window.confirm('Restaurar a v' + versao + ' como nova versão publicada?');
@@ -1564,8 +1653,8 @@
         ' (versão ' + r.version + '). Confirmando no site…', 'success');
       var confirmado = await confirmarVersaoNoSite(r.version);
       toast(confirmado
-        ? 'Já está no site: versão ' + r.version + ' confirmada na configuração pública.'
-        : 'Restaurado (versão ' + r.version + '), mas a confirmação pública ainda não voltou — recarregue o site em alguns segundos.',
+        ? 'Versão ' + r.version + ' confirmada na configuração pública. Para visitantes, o cache pode segurar a anterior por até ~5 minutos.'
+        : 'Restaurado (versão ' + r.version + '), mas a confirmação pública ainda não voltou — o cache pode segurar por alguns minutos; não precisa restaurar de novo.',
         confirmado ? 'success' : 'warning');
       await carregarTudo(false);
     } catch (e) { toast(mensagemErroAmigavel(e), 'danger'); }
@@ -1573,6 +1662,7 @@
 
   // ---------- zerar métricas (marcador de corte, sem apagar nada) ----------
   window.siteHapvidaZerarMetricas = function () {
+    if (escritaBloqueada()) return;
     var antigo = el('shModalZerarMetricas');
     if (antigo) antigo.remove();
     var wrap = document.createElement('div');
@@ -1607,6 +1697,7 @@
       if (document.querySelector('.modal.show')) document.body.classList.add('modal-open');
     });
     btn.addEventListener('click', async function () {
+      if (escritaBloqueada()) return;
       if (input.value !== 'ZERAR') return;
       btn.disabled = true;
       try {
@@ -1671,14 +1762,22 @@
       var funnel = await apiAdmin({ action: 'funnel', days: Number(periodo), code: codigo });
       // Filtro mudou durante a busca: descarta o resultado velho.
       if (el('shPeriodo').value !== periodo || el('shCodigoFiltro').value !== codigo) return;
-      SH.funnel = funnel;
+      // Degradado não zera: mantém o último funil bom do mesmo filtro.
+      var aceitou = aceitarFunil(funnel, periodo, codigo);
       renderFunil();
       renderLeadsRecentes();
       var secaoMeta = el('shSecaoMeta');
       if (secaoMeta && secaoMeta.style.display !== 'none' && SH.meta) {
         try { await siteHapvidaMetaCarregar(true); } catch (e) { /* mantém o exibido */ }
       }
-      marcarAtualizado();
+      if (aceitou && !SH.funnelIndisponivel) {
+        marcarAtualizado();
+      } else {
+        var alvoDegradado = el('shAoVivo');
+        if (alvoDegradado) {
+          alvoDegradado.innerHTML = '<span style="color:#f26522;">●</span> eventos indisponíveis (possível quota) — números mantidos';
+        }
+      }
     } catch (e) {
       var alvo = el('shAoVivo');
       if (alvo) alvo.innerHTML = '<span style="color:#f26522;">●</span> reconectando… números mantidos';
@@ -1696,7 +1795,12 @@
 
   window.siteHapvidaFiltroMudou = async function () {
     try {
-      SH.funnel = await apiAdmin({ action: 'funnel', days: Number(el('shPeriodo').value), code: el('shCodigoFiltro').value });
+      var periodo = el('shPeriodo').value;
+      var codigo = el('shCodigoFiltro').value;
+      var funnel = await apiAdmin({ action: 'funnel', days: Number(periodo), code: codigo });
+      if (!aceitarFunil(funnel, periodo, codigo)) {
+        toast('Eventos indisponíveis agora (possível quota) — mantendo os últimos números bons.', 'warning');
+      }
       renderFunil();
     } catch (e) {
       // Mantém o último funil bom e os leads já exibidos: só avisa o erro.
@@ -1729,36 +1833,83 @@
     SH.loading = true;
     try {
       var estado = await apiAdmin({ action: 'getState' });
-      SH.published = estado.published;
-      SH.draft = estado.draft;
-      SH.history = estado.history || [];
-      SH.eventsStartedAt = estado.eventsStartedAt;
-      SH.metricsResetAt = estado.metricsResetAt || null;
-      await carregarPrecosPadrao();
-      if (!manterEdicao) {
-        aplicarConfigNaTela((SH.draft && SH.draft.config) || SH.published.config);
+      var indisponiveis = Array.isArray(estado.unavailable) ? estado.unavailable : [];
+      if (indisponiveis.length) {
+        // Degradado (fonte falhou ou veio stale, ex.: quota/429): NÃO
+        // substitui o último dado bom pelo padrão, NÃO reaplica config
+        // na tela por cima da edição e bloqueia publicar/salvar/zerar
+        // até um getState íntegro. Sem dado bom anterior, mostra o que
+        // veio só para visualização, com banner e escrita bloqueada.
+        SH.indisponiveis = indisponiveis;
+        SH.estadoConfiavel = false;
+        if (!SH.ultimoEstadoBom) {
+          SH.published = estado.published;
+          SH.draft = estado.draft;
+          SH.history = estado.history || [];
+          SH.eventsStartedAt = estado.eventsStartedAt;
+          SH.metricsResetAt = estado.metricsResetAt || null;
+          await carregarPrecosPadrao();
+          if (!manterEdicao) {
+            aplicarConfigNaTela((SH.draft && SH.draft.config) || SH.published.config);
+          } else {
+            atualizarEstado();
+          }
+        } else {
+          atualizarEstado();
+        }
+        renderHistorico();
+        renderLeadsRecentes();
+        SH.loaded = true;
+        iniciarAtualizacaoAutomatica();
+        toast('Dados indisponíveis agora (possível quota) — mantendo o último dado bom e bloqueando escrita até carregar íntegro.', 'warning');
       } else {
-        atualizarEstado();
+        SH.indisponiveis = [];
+        SH.estadoConfiavel = true;
+        SH.ultimoEstadoBom = true;
+        SH.published = estado.published;
+        SH.draft = estado.draft;
+        SH.history = estado.history || [];
+        SH.eventsStartedAt = estado.eventsStartedAt;
+        SH.metricsResetAt = estado.metricsResetAt || null;
+        await carregarPrecosPadrao();
+        if (!manterEdicao) {
+          aplicarConfigNaTela((SH.draft && SH.draft.config) || SH.published.config);
+        } else {
+          atualizarEstado();
+        }
+        renderHistorico();
+        renderLeadsRecentes();
+        SH.loaded = true;
+        marcarAtualizado();
+        iniciarAtualizacaoAutomatica();
       }
-      renderHistorico();
-      renderLeadsRecentes();
-      SH.loaded = true;
-      marcarAtualizado();
-      iniciarAtualizacaoAutomatica();
       try {
-        SH.funnel = await apiAdmin({ action: 'funnel', days: Number(el('shPeriodo').value), code: el('shCodigoFiltro').value });
+        var periodo = el('shPeriodo').value;
+        var codigo = el('shCodigoFiltro').value;
+        var funnel = await apiAdmin({ action: 'funnel', days: Number(periodo), code: codigo });
+        aceitarFunil(funnel, periodo, codigo);
         renderFunil();
       } catch (e) {
         // Funil falhou, mas conteúdo/preços/leads já estão na tela: mantém
         // o último funil bom (se houver) e os leads; só avisa.
+        SH.funnelIndisponivel = true;
         toast(mensagemErroAmigavel(e), 'danger');
         if (SH.funnel) renderFunil();
         renderLeadsRecentes();
       }
     } catch (e) {
-      if (!SH.loaded) {
-        el('shEstadoBar').innerHTML = '<span class="text-danger">Não foi possível carregar o painel do site: ' + esc(mensagemErroAmigavel(e)) + '</span>';
+      // Falha total do getState também bloqueia escrita até recarregar
+      // íntegro; o último dado bom continua na tela.
+      SH.indisponiveis = ['getState'];
+      SH.estadoConfiavel = false;
+      if (SH.published) {
+        atualizarEstado();
+      } else {
+        el('shEstadoBar').innerHTML = '<span class="text-danger">Não foi possível carregar o painel do site: ' +
+          esc(mensagemErroAmigavel(e)) + '</span>' + bannerIndisponivelHtml();
+        aplicarBloqueioEscrita();
       }
+      renderHistorico();
       renderLeadsRecentes();
       toast(mensagemErroAmigavel(e), 'danger');
     } finally {
@@ -1799,4 +1950,6 @@
   // Qualquer edição na aba atualiza a faixa de estado (rascunho sujo).
   var pane = el('siteHapvidaTab');
   if (pane) pane.addEventListener('input', function () { if (SH.published) atualizarEstado(); });
+  // Antes do primeiro getState íntegro, escrita já nasce bloqueada.
+  aplicarBloqueioEscrita();
 })();

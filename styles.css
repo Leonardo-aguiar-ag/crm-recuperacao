@@ -1116,3 +1116,144 @@ body.dark-mode #calculadoraTab .calc-preco-parcial{background:#241a12}
 @media(max-width:1380px){.prop-card{grid-template-columns:minmax(220px,1fr) minmax(240px,1.2fr) minmax(210px,1fr);}.prop-card-valores{grid-column:2}.prop-card-acoes{grid-column:3;grid-row:2}}
 @media(max-width:992px){.prop-busca-barra{grid-template-columns:1fr 1fr}.prop-resumo-linha{grid-template-columns:1fr}.prop-card{grid-template-columns:1fr 1fr}.prop-card-valores,.prop-card-acoes{grid-column:auto;grid-row:auto}}
 @media(max-width:640px){#propostasTab{padding:.55rem}#propostasTab .calc-card{padding:.85rem;border-radius:16px}.prop-busca-barra{grid-template-columns:1fr}.prop-card{grid-template-columns:1fr;padding:1rem}.prop-card-acoes .prop-lista-acoes{grid-template-columns:1fr 1fr}.prop-card-valores strong{font-size:1.18rem}}
+
+/* ===== Auditoria estética 15/12/2026 (camada final, sem reescrever o tema)
+   Toque >=44px, contraste AA, sem estouro horizontal, gradiente só em
+   destaques (cards/hero/login/ranking), raios consistentes 12/16px. */
+html,body{overflow-x:clip}
+img,svg,video{max-width:100%}
+body{background:var(--bg)}
+.btn{border-radius:12px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:.4rem}
+.btn-sm{min-height:44px;min-width:44px;padding:.5rem .9rem}
+.btn-primary,.btn-success,.btn-warning,.btn-danger,.btn-info{background-image:none}
+.card-custom,.dashboard-card{border-radius:16px}
+.card-custom{box-shadow:0 4px 18px rgba(23,52,82,.07)}
+.card-custom:hover{transform:none;box-shadow:0 4px 18px rgba(23,52,82,.07)}
+.dashboard-card:hover{transform:none}
+.dashboard-card:hover .icon{transform:none}
+.dashboard-card[onclick]{cursor:pointer}
+.dashboard-card[onclick]:hover,.sla-card:hover{transform:translateY(-3px);box-shadow:0 14px 32px rgba(15,51,85,.16)}
+.dashboard-card[onclick]:hover .icon{transform:scale(1.06)}
+.pipeline-card:hover,#pipelineContainer .lead-card:hover{transform:none;box-shadow:0 8px 22px rgba(15,51,85,.12)}
+.form-control,.form-select{border-radius:12px}
+.view-toggle .btn,.tarefa-tabs .nav-link,.nav-tabs .nav-link{border-radius:12px;min-height:44px;display:inline-flex;align-items:center}
+.sidebar .collapse-toggle{min-height:44px}
+.sidebar .sidebar-footer .btn{min-height:44px}
+.sidebar .nav-group-title{color:#cfe2f3;font-size:.75rem}
+.sidebar .user-profile .info .email,.sidebar .user-profile .info .role{font-size:.75rem}
+.login-box label{font-size:.85rem;font-weight:700;color:var(--text);margin-bottom:.35rem}
+.login-box .form-control{min-height:48px}
+
+/* Topbar: busca com wrapper relativo; dropdown ancorado à direita */
+.topbar .left-actions{position:relative;flex:1 1 auto;min-width:0}
+.topbar .nav-actions .btn{border-radius:12px}
+.busca-global-input{border-radius:12px;flex:1 1 auto;min-width:0;width:min(300px,100%)}
+#resultadosBuscaGlobal{left:0;right:auto;width:100%;max-width:min(400px,calc(100vw - 16px))}
+#notifDropdown{width:min(380px,calc(100vw - 16px))!important;max-width:calc(100vw - 16px);right:0}
+@media (max-width:992px){
+  .topbar .nav-actions{order:1;width:100%;justify-content:flex-end;flex-wrap:wrap;gap:6px}
+  .topbar .left-actions{order:2;flex:1 1 100%;width:100%}
+  .busca-global-input{width:100%;max-width:none;flex:1 1 auto;font-size:.9rem;min-height:44px}
+  #resultadosBuscaGlobal{max-width:100%}
+}
+@media (max-width:576px){
+  .topbar .nav-actions{gap:4px;justify-content:space-between}
+  .topbar .nav-actions .btn{padding:.5rem .55rem}
+  /* sino fica à esquerda no mobile: dropdown fixo nas margens da tela */
+  #notifDropdown{position:fixed!important;left:8px;right:8px;top:64px;width:auto!important;max-width:none}
+}
+
+/* Toque >=44px: tabelas, pipeline, propostas, cotador, paginação, checklist */
+.table .btn,.table .btn-sm,.pipeline-card .btn,.lead-card .btn,.prop-card .btn,.prop-cartao .btn,.prop-lista-acoes .btn,.tarefa-card .btn,.status-item .btn{min-height:44px;min-width:44px}
+.prop-cartao .prop-lista-acoes .btn{min-height:44px}
+.prop-toolbar .btn{min-height:44px}
+.cot-faixa button{width:44px;height:44px;min-width:44px;min-height:44px}
+.cot-colar{min-height:44px;display:inline-flex;align-items:center}
+.pagination-controls button,.pagination .page-link{min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center}
+.checklist-item{min-height:44px}
+.checklist-item .status{width:44px;height:44px;flex:0 0 44px;border-radius:12px}
+.notif-item .notif-toggle{min-width:44px;min-height:44px}
+.prop-status-select,.prop-card .prop-status-select{min-height:44px}
+/* respiro antes da ação destrutiva (evita toque errado) */
+.table td .btn-danger,.pipeline-card .btn-danger,.lead-card .btn-danger,.tarefa-card .btn-danger,.status-item .btn-danger{margin-left:8px}
+.prop-lista-acoes{gap:.5rem}
+
+/* Contraste AA: etiquetas claras com texto escuro, claras sobre fundo fechado */
+.badge{font-size:.75rem}
+.badge.bg-warning,.text-bg-warning{background:#f2b33d!important;color:#2b3a4a!important}
+.badge.bg-info{background:#0b6fa4!important;color:#ffffff!important}
+.badge.bg-success{background:#067a5f!important;color:#ffffff!important}
+.badge.bg-danger{background:#a83622!important;color:#ffffff!important}
+.badge.bg-primary{background:#0b5cad!important;color:#ffffff!important}
+.badge.bg-secondary{background:#43576b!important;color:#ffffff!important}
+.badge.bg-light{background:#eef2f6!important;color:#2b3a4a!important}
+.badge-pending{background:#8a4b00;color:#ffffff;font-size:.75rem}
+.badge-uploaded{background:#056550;color:#ffffff;font-size:.75rem}
+.follow-up-badge{background:#a83622;font-size:.75rem}
+.cadencia-badge{font-size:.75rem}
+.crm-tag-badge{font-size:.75rem}
+.form-control::placeholder{color:#54687c;opacity:1}
+body.dark-mode .form-control::placeholder{color:#a7bccf}
+#calculadoraTab .cot-input::placeholder,#calculadoraTab .form-control::placeholder{color:#54687c}
+.prop-card-rotulo{color:#54687c;font-size:.75rem}
+.prop-card-valores strong em{color:#54687c}
+/* metadados legíveis (>=.75rem onde é só tamanho) */
+.dashboard-card h6{font-size:.75rem}
+.pipeline-column h6,.pipeline-card .p-detail,#pipelineContainer .lead-card .p-detail{font-size:.75rem}
+.table thead th{font-size:.75rem}
+.notif-badge{font-size:.75rem}
+.timeline-item .tl-tipo,.timeline-item .tl-data,.interacao-item .tipo,.interacao-item .data{font-size:.75rem}
+.tarefa-stats .stat-item .label,.ranking-card .rank-item .val small,.crm-global-search-subtitle{font-size:.75rem}
+.prop-crm-tabela td small{font-size:.75rem}
+.cot-fonte,.cot-nota{font-size:.8rem}
+
+/* Toasts: paleta azul/laranja/neutra, texto AA nos 4 tipos */
+#toastContainer{max-width:min(400px,calc(100vw - 32px))}
+.crm-toast{border-radius:12px}
+.crm-toast-info{background:#0b5cad;color:#ffffff}
+.crm-toast-success{background:#056550;color:#ffffff}
+.crm-toast-warning{background:#f2b33d;color:#2b3a4a}
+.crm-toast-danger{background:#a83622;color:#ffffff}
+
+/* Propostas: cards sem estouro, valores quebram em vez de vazar */
+.prop-card{grid-template-columns:minmax(0,1.05fr) minmax(0,1.25fr) minmax(0,1fr) minmax(0,.8fr) minmax(0,1.15fr)}
+.prop-card>*{min-width:0}
+.prop-card-valores strong{white-space:normal;overflow-wrap:anywhere}
+.prop-resumo-linha{grid-template-columns:repeat(3,minmax(0,1fr))}
+.prop-busca-barra{grid-template-columns:minmax(0,1fr) 210px 210px 210px auto}
+@media(max-width:1380px){.prop-card{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr)}}
+@media(max-width:992px){.prop-card{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.prop-resumo-linha{grid-template-columns:minmax(0,1fr)}.prop-busca-barra{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:640px){.prop-card{grid-template-columns:minmax(0,1fr)}.prop-busca-barra{grid-template-columns:minmax(0,1fr)}}
+
+/* Pipeline propostas: 6 colunas (Perdida na mesma linha, rolagem própria) */
+.prop-pipeline{grid-template-columns:repeat(6,minmax(240px,1fr));overflow-x:auto}
+.prop-coluna{min-width:0}
+@media(max-width:768px){.prop-pipeline{grid-template-columns:repeat(6,82vw)}}
+.pipeline-card .p-detail{flex-wrap:wrap;gap:4px}
+
+/* Rede: tema claro igual ao cotador, fundo branco mesmo no dark/OLED */
+#redeTab,body.dark-mode #redeTab,body.dark-mode.oled #redeTab{background:#ffffff!important;color:#22384d;color-scheme:light;border:1px solid #dbe4ee;border-radius:18px;padding:1rem}
+#redeTab .calc-card{background:#ffffff;border:1px solid #d3dde7;color:#22384d;box-shadow:0 8px 24px rgba(15,51,85,.07)}
+#redeTab .form-control,#redeTab .form-select{background:#ffffff!important;color:#22384d!important;border-color:#c3d2e2}
+#redeTab .form-control::placeholder{color:#54687c}
+#redeTab .text-muted,#redeTab small,#redeTab .small{color:#54687c!important}
+#redeTab label{color:#33475c}
+#redeTab .table{color:#22384d}
+#redeTab .table tbody td{background:#ffffff;color:#22384d}
+#redeTab .table tbody tr:hover td{background:#eef4fa}
+#redeTab .btn-outline-primary{border-color:#0b5cad;color:#0b5cad;background:#ffffff}
+#redeTab .btn-outline-primary:hover{background:#0b5cad;color:#ffffff}
+#redeTab a{color:#0b5cad}
+
+/* Cotador: ações quebram linha, faixas cabem no mobile */
+.cot-acoes-rapidas{flex-wrap:wrap}
+.cot-operadoras{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.cot-resultado-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.cot-campos{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+@media(max-width:820px){.cot-faixas{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){
+  .cot-faixas{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+  .cot-faixa{padding:.8rem .35rem}
+  .cot-faixa div{gap:.45rem}
+  .cot-acoes-rapidas .cot-btn-secundario{flex:1 1 140px}
+}

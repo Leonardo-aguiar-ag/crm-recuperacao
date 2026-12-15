@@ -840,3 +840,136 @@ test('cotador fundo branco em todas as etapas, mesmo no tema escuro', () => {
   assert.match(css, /#calculadoraTab \.cot-produto[^}]*background:#f7fafd/);
   assert.match(css, /#calculadoraTab \.cot-segmento button\.ativo[^}]*background:#fff/);
 });
+
+test('auditoria: copart ausente nao ofertada, sem combo so-odonto, idade sintetica por faixa', () => {
+  const fort = JSON.parse(readFileSync(new URL('../assets/data/fortaleza-prices.json', import.meta.url), 'utf8'));
+  const mix = M.simular(fort.prices, { modalidade: 'pf', regiao: 'fortaleza', plano: 'nosso-plano-mix-fortaleza', acomodacao: 'apartamento', idades: [42, 42], idadesExatas: false });
+  assert.equal(mix.totalOfertada, false); assert.equal(mix.parcialOfertada, true);
+  assert.equal(mix.mensalTotal, 0);
+  const tot = M.totaisComOdonto(mix, true);
+  assert.equal(tot.mensalTotal, null); assert.ok(tot.mensalParcial > 0);
+  const texto = M.textoProposta(mix, { nome: 'Maria', cidade: 'Fortaleza/CE' }, 'Nosso Plano Mix', 'dezembro/2026', { rede: [] });
+  assert.match(texto, /Coparticipação total: não ofertada/);
+  assert.match(texto, /Faixa 39-43 · 2 vidas \(idade exata não coletada\)/);
+  assert.doesNotMatch(texto, /42 anos/);
+  const html = M.htmlProposta(mix, { nome: 'Maria', cidade: 'Fortaleza/CE' }, 'Nosso Plano Mix', 'dezembro/2026', '15/12/2026', { prices: fort.prices, rede: [] });
+  assert.match(html, /total não ofertada/);
+  assert.match(html, /2 vidas na faixa 39-43/);
+  assert.doesNotMatch(html, /42 anos/);
+  // Mix: 233 na base, 33 listadas, paginacao pelas listadas (2 paginas de rede)
+  const redeMix = M.redeDoPlano([], mix);
+  assert.equal(redeMix.total, 233); assert.equal(redeMix.listadas, 33);
+  assert.match(redeMix.aviso, /233 unidades na base.*33 próprias|listadas nesta proposta: 33/);
+  assert.match(html, /233 unidades/); assert.match(html, /33 listadas/);
+  assert.match(html, /Página 8 de 8/);
+  // combo exige medico > 0 e menor preco usa combos elegiveis
+  assert.match(src, /Combo exige preco medico > 0/);
+  assert.match(src, /function cotMenorPreco\(\) \{\s+if \(!precosCache \|\| !cotVidas\(\)\) return null;\s+var combos = cotCombinacoes\(\);/);
+});
+
+test('auditoria: porte >99 bloqueia e 30+ sem tabela 30-99 confirma NotreOne', () => {
+  const goi = JSON.parse(readFileSync(new URL('../assets/data/goiania-prices.json', import.meta.url), 'utf8'));
+  const cem = M.simular(goi.prices, { modalidade: 'pj', regiao: 'goiania', plano: 'nosso-medico-goiania', acomodacao: 'enfermaria', idades: Array(100).fill(30) });
+  assert.match(cem.erro, /acima de 99 vidas não cota/);
+  const trinta = M.simular(goi.prices, { modalidade: 'pj', regiao: 'goiania', plano: 'nosso-medico-goiania', acomodacao: 'enfermaria', idades: Array(30).fill(30) });
+  assert.match(trinta.erro, /sem tabela 30–99 vidas.*confirmar valores no NotreOne, sem usar o preço de 2–29/);
+  assert.match(M.erroPorte(goi.prices, 'pj', 'goiania', 30, null), /30–99/);
+  assert.equal(M.erroPorte(goi.prices, 'pj', 'goiania', 29, null), null);
+  assert.match(src, /cotVidas\(\) >= 99/);
+});
+
+test('auditoria: rede por filial, ambulatorial sem internacao, Pacajus forte', () => {
+  const unidades = [
+    { city: 'Mauá - SP', name: 'H Maua', address: '', type: 'Hospital', plans: ['Smart UP'] },
+    { city: 'Santo André - SP', name: 'H SA', address: '', type: 'Hospital', plans: ['Smart UP'] },
+    { city: 'São Paulo - SP', name: 'H SP', address: '', type: 'Hospital', plans: ['Smart UP'] },
+    { city: 'Suzano - SP', name: 'H Suzano', address: '', type: 'Hospital', plans: ['Smart UP'] },
+    { city: 'Praia Grande - SP', name: 'H PG', address: '', type: 'Hospital', plans: ['Smart UP'] },
+    { city: 'Santos - SP', name: 'H Santos', address: '', type: 'Hospital', plans: ['Smart UP'] }
+  ];
+  const nomes = (regiao) => {
+    const r = M.redeDoPlano(unidades, { modalidade: 'pj', regiao, plano: 'smart-up', acomodacao: 'enfermaria' });
+    return Object.values(r.porCidade).flat().map(u => u.name).sort().join(',');
+  };
+  assert.equal(nomes('sp'), 'H SP');
+  assert.equal(nomes('sbc'), 'H Maua,H SA');
+  assert.equal(nomes('mogi'), 'H Suzano');
+  assert.equal(nomes('santos'), 'H PG,H Santos');
+  const amb = M.redeDoPlano(
+    [{ city: 'São Paulo - SP', name: 'H SP', address: '', type: 'Hospital', plans: ['Smart UP Ambulatorial'] }],
+    { modalidade: 'pf', regiao: 'sp', plano: 'smart-up-ambulatorial', acomodacao: 'ambulatorial' });
+  assert.match(amb.aviso, /sem internação/);
+  const sFort = { modalidade: 'pf', regiao: 'fortaleza', plano: 'nosso-plano-fortaleza', acomodacao: 'enfermaria', vidas: 1 };
+  assert.match(M.alertaCidadeCliente('Pacajus/CE', null, sFort), /somente ambulatorial.*NÃO deve ser proposto/);
+  assert.match(M.alertaCidadeCliente('São Gonçalo do Amarante/CE', null, { ...sFort, acomodacao: 'ambulatorial' }), /somente ambulatorial.*confirmar/);
+  const html = M.htmlProposta(
+    { ...sFort, linhas: [{ idade: 30, faixa: '29-33', total: 100, parcial: 130 }], mensalTotal: 100, mensalParcial: 130, primeiraTotal: 100, primeiraParcial: 130, desconto75: false, idadesExatas: true },
+    { nome: 'Maria', cidade: 'Pacajus/CE' }, 'Nosso Plano Fortaleza', 'dezembro/2026', '15/12/2026', { prices: {}, rede: [] });
+  assert.match(html, /Pacajus\/CE é área somente ambulatorial/);
+  assert.match(src, /somenteAmbulatorial && acom !== 'ambulatorial'/);
+});
+
+test('auditoria: busca hospital filtros juntos, sem filial null, truncamento', () => {
+  const rede = [
+    { name: 'Hospital Frei Galvão', city: 'Santos/SP', address: 'Rua X', type: 'Hospital', plans: ['Smart Flex'] },
+    { name: 'Hospital Frei Galvão', city: 'Praia Grande/SP', address: 'Rua Y', type: 'Hospital', plans: ['Smart UP'] },
+    { name: 'Hospital Frei Outro', city: 'Santos/SP', address: 'Rua Z', type: 'Hospital', plans: ['Smart UP'] }
+  ];
+  const r = M.consultarRede(rede, { termo: 'frei galvao', cidade: 'Praia Grande/SP', praca: 'santos', plano: 'smart-up' });
+  assert.equal(r.total, 1); assert.equal(r.unidades[0].endereco, 'Rua Y');
+  assert.equal(r.unidades[0].praca, 'Santos/SP');
+  const semPlano = M.consultarRede(rede, { termo: 'frei', praca: 'santos', plano: 'smart-prime' });
+  assert.equal(semPlano.total, 0); assert.match(semPlano.aviso, /cidade\/praça\/plano/);
+  const desconhecida = M.consultarRede(rede, { termo: 'frei', cidade: 'Cidade Inventada/XX' });
+  assert.doesNotMatch(desconhecida.aviso, /filial null/);
+  const muitas = Array.from({ length: 70 }, (_, i) => ({ name: 'Hospital Teste ' + i, city: 'Santos/SP', address: '', type: 'Hospital', plans: ['Smart UP'] }));
+  const trunc = M.consultarRede(muitas, { termo: 'hospital teste' });
+  assert.equal(trunc.total, 70); assert.equal(trunc.unidades.length, 60);
+  assert.match(trunc.aviso, /Mostrando 60 de 70/);
+  assert.match(src, /Mostrando 30 de ' \+ totalRede/);
+  assert.match(src, /carregarRede\(\)\.then\(function \(rede\) \{\s+var semRede/);
+});
+
+test('auditoria: assinatura com extras, cache expira, ANS/carencia/odonto NotreDame', () => {
+  const base = { simulacao: { plano: 'smart-up' }, cliente: { nome: 'Maria' }, validadeDias: 7,
+    extras: { odonto: true, vigenciaInicio: '2027-01-10', diaVencimento: '10' } };
+  assert.notEqual(M.assinaturaPropostaDados(base),
+    M.assinaturaPropostaDados({ ...base, extras: { ...base.extras, odonto: false } }));
+  assert.notEqual(M.assinaturaPropostaDados(base),
+    M.assinaturaPropostaDados({ ...base, extras: { ...base.extras, vigenciaInicio: '2027-02-10' } }));
+  assert.notEqual(M.assinaturaPropostaDados(base), M.assinaturaPropostaDados({ ...base, validadeDias: 30 }));
+  const cache = { assinatura: 'a', dados: { link: 'x', proposta: { id: '1', expiraEm: '2026-12-20T00:00:00Z' } } };
+  assert.equal(M.cacheLinkValido(cache, 'a', Date.parse('2026-12-15T00:00:00Z')), true);
+  assert.equal(M.cacheLinkValido(cache, 'a', Date.parse('2026-12-21T00:00:00Z')), false);
+  assert.equal(M.cacheLinkValido(cache, 'outra', Date.parse('2026-12-15T00:00:00Z')), false);
+  assert.match(src, /extras: extras \|\| extrasUI\(\)/);
+  assert.match(src, /propostaLinkCache === cacheAtual/);
+  assert.match(src, /invalidarCacheLinkSe\(\[id\]\)/);
+  // NotreDame: sem ANS Hapvida, carencia a confirmar, odonto a confirmar sem R$ 0
+  const nd = JSON.parse(readFileSync(new URL('../assets/data/notredame-prices.json', import.meta.url), 'utf8'));
+  const s = M.simular(nd.prices, { modalidade: 'pj', regiao: 'sp', plano: 'nd-prata', acomodacao: 'enfermaria', idades: [40, 41] });
+  const html = M.htmlProposta(s, { nome: 'Empresa' }, 'Prata (Metais)', 'dezembro/2026', '15/12/2026', { prices: nd.prices, rede: [] });
+  assert.doesNotMatch(html, /359017/);
+  assert.match(html, /NotreDame · registro ANS a confirmar/);
+  assert.match(html, /Odonto NotreDame: opcional, valor e condições a confirmar/);
+  assert.doesNotMatch(html, /Odonto Premium grátis|Odonto Premium \(ANS/);
+  assert.equal(M.odontoInfo(s, true).mensal, null);
+  assert.equal(M.odontoToggle(s).disponivel, false);
+  assert.ok(M.carenciasGrupos(s).slice(1).every(g => /A confirmar/.test(g[3])));
+  assert.match(M.carenciasPadrao(s), /a confirmar/);
+  const fort = { plano: 'nosso-plano-fortaleza', modalidade: 'pj', regiao: 'fortaleza', acomodacao: 'enfermaria', vidas: 30 };
+  assert.ok(M.carenciasGrupos(fort).slice(1).every(g => /A confirmar/.test(g[3])));
+  // Hapvida mantem ANS e odonto Premium R$ 0
+  const hap = { plano: 'smart-up', modalidade: 'pj', regiao: 'sp', acomodacao: 'enfermaria', vidas: 2 };
+  assert.equal(M.odontoInfo(hap, true).mensal, 0);
+});
+
+test('auditoria: nova versao/invalidacao e carregarPrecos local sem remoto', () => {
+  assert.match(src, /snap\.faixas&&Object\.keys\(snap\.faixas\)\.length/);
+  assert.match(src, /Sem snapshot: nao reaproveita vidas\/plano/);
+  assert.match(src, /function invalidarSimulacao\(\)/);
+  assert.match(src, /crmCotFiltro = function \(campo, valor\) \{\s+cot\[campo\] = valor; invalidarSimulacao\(\); podarSelecionadas\(\);/);
+  assert.match(src, /if \(!r\.ok\) throw new Error\('HTTP ' \+ r\.status/);
+  assert.match(src, /Site remoto fora do ar nao bloqueia as pracas com tabela local/);
+  assert.match(src, /fonteLocal: !\(defaults && defaults\.prices\)/);
+});

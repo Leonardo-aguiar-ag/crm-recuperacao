@@ -9,8 +9,8 @@
   window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
 </script>
 <script defer src="/_vercel/insights/script.js"></script>
-<link rel="manifest" href="manifest.json" /><meta name="theme-color" content="#0057b8">
-<link rel="icon" type="image/png" href="logo.png" />
+<link rel="manifest" href="/manifest.json" /><meta name="theme-color" content="#0057b8">
+<link rel="icon" type="image/png" href="/logo.png" />
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -27,19 +27,21 @@
 <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jquery-ui@1.13.2/dist/jquery-ui.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pivottable@2.23.0/dist/pivot.min.js"></script>
-<script type="module" src="botid-client.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261215-notredame-fix" />
+<script type="module" src="/botid-client.js"></script>
+<link rel="stylesheet" href="/styles.css?v=20261215-auditoria" />
 </head>
 <body>
 
 <div class="login-screen" id="loginScreen">
   <div class="login-box">
-    <div class="text-center mb-3"><img src="logo-nd-hv.svg?v=20261214-nd-hv" alt="NotreDame Saúde e Hapvida" style="max-height:110px;max-width:240px;width:auto;" /></div>
+    <div class="text-center mb-3"><img src="/logo-nd-hv.svg?v=20261215-auditoria" alt="NotreDame Saúde e Hapvida" style="max-height:110px;max-width:240px;width:auto;" /></div>
     <h3 class="text-center mb-4 fw-bold" style="color:var(--text);">CRM Recupera AI</h3>
-    <input type="email" id="loginEmail" class="form-control mb-3" placeholder="Seu email" />
+    <label for="loginEmail">E-mail</label>
+    <input type="email" id="loginEmail" name="email" autocomplete="email" class="form-control mb-3" placeholder="Seu email" />
+    <label for="loginPassword">Senha</label>
     <div class="input-group mb-3">
-      <input type="password" id="loginPassword" class="form-control" placeholder="Senha" />
-      <button class="btn btn-outline-secondary" type="button" onclick="togglePassword()"><i class="bi bi-eye"></i></button>
+      <input type="password" id="loginPassword" name="password" autocomplete="current-password" class="form-control" placeholder="Senha" />
+      <button class="btn btn-outline-secondary" type="button" id="btnMostrarSenha" aria-label="Mostrar senha" aria-pressed="false" onclick="togglePassword()"><i class="bi bi-eye" aria-hidden="true"></i></button>
     </div>
     <div id="recaptcha-container" class="mb-3 d-flex justify-content-center"></div>
     <button class="btn btn-primary w-100 mb-2" type="button" id="btnLoginEmail" onclick="login()">Entrar</button>
@@ -52,7 +54,7 @@
 </div>
 
 <div class="sidebar" id="sidebar">
-  <div class="logo"><img src="logo-nd-hv.svg?v=20261214-nd-hv" alt="NotreDame Saúde e Hapvida" style="max-height:96px;max-width:100%;width:auto;" /></div>
+  <div class="logo"><img src="/logo-nd-hv.svg?v=20261215-auditoria" alt="NotreDame Saúde e Hapvida" style="max-height:96px;max-width:100%;width:auto;" /></div>
   <div class="nav-items">
     <div class="nav-group-title">Atendimento</div>
     <a class="nav-link active" data-tab="dashboardTab" data-route="/dashboard" href="/dashboard"><i class="bi bi-grid-1x2"></i><span class="link-text">Dashboard</span></a>
@@ -74,7 +76,7 @@
     <a class="nav-link" data-tab="perfilTab" data-route="/meu-perfil" href="/meu-perfil"><i class="bi bi-person-circle"></i><span class="link-text">Meu Perfil</span></a>
   </div>
   <div class="user-profile" id="sidebarUserProfile">
-    <div class="avatar" id="userAvatar" onclick="document.getElementById('uploadFotoInput').click()"><span class="texto" id="userAvatarTexto">L</span><img id="userAvatarImg" style="display:none;" /></div>
+    <div class="avatar" id="userAvatar" onclick="document.getElementById('uploadFotoInput').click()"><span class="texto" id="userAvatarTexto">L</span><img id="userAvatarImg" alt="Foto de perfil" style="display:none;" /></div>
     <div class="info">
       <div class="name" id="userName">Carregando...</div>
       <div class="email" id="userEmail">carregando...</div>
@@ -84,7 +86,7 @@
   </div>
   <div class="sidebar-footer">
     <div class="sidebar-size-control"><i class="bi bi-arrows-expand" style="font-size:0.8rem;color:var(--text-secondary);"></i><input type="range" id="sidebarSizeRange" min="180" max="320" value="220" step="5" /><span id="sidebarSizeLabel">220px</span></div>
-    <button class="collapse-toggle" onclick="toggleSidebar()"><i class="bi bi-chevron-left"></i></button>
+    <button class="collapse-toggle" type="button" aria-label="Recolher ou expandir menu lateral" onclick="toggleSidebar()"><i class="bi bi-chevron-left"></i></button>
     <button class="btn btn-danger btn-sm" onclick="logout()"><i class="bi bi-box-arrow-right"></i> Sair</button>
   </div>
 </div>
@@ -92,21 +94,21 @@
 <div class="main-content" id="mainContent">
   <div class="topbar">
     <div class="left-actions">
-      <button class="btn btn-outline-secondary mobile-menu-btn" onclick="toggleMobileSidebar()"><i class="bi bi-list"></i></button>
-      <input type="text" id="buscaGlobal" class="form-control busca-global-input" placeholder="🔍 Buscar cliente, lead, tarefa... (Atalho: /)" oninput="aoDigitarBuscaGlobal()" />
+      <button class="btn btn-outline-secondary mobile-menu-btn" type="button" aria-label="Abrir menu" onclick="toggleMobileSidebar()"><i class="bi bi-list"></i></button>
+      <input type="text" id="buscaGlobal" aria-label="Busca global" class="form-control busca-global-input" placeholder="🔍 Buscar cliente, lead, tarefa... (Atalho: /)" oninput="aoDigitarBuscaGlobal()" />
       <div id="resultadosBuscaGlobal" class="dropdown-menu" style="position:absolute;top:40px;left:0;width:100%;max-width:400px;z-index:999;background:var(--card);border:1px solid var(--border);border-radius:var(--radius-sm);max-height:300px;overflow-y:auto;display:none;"></div>
     </div>
     <div class="nav-actions">
       <div class="position-relative" style="display:inline-block;">
-        <button class="btn btn-outline-primary btn-sm position-relative" onclick="toggleNotificacoes(event)" id="btnNotificacoes" title="Notificações" type="button"><i class="bi bi-bell-fill"></i><span class="notif-badge" id="notificacaoBadge">0</span></button>
+        <button class="btn btn-outline-primary btn-sm position-relative" onclick="toggleNotificacoes(event)" id="btnNotificacoes" title="Notificações" aria-label="Notificações" type="button"><i class="bi bi-bell-fill"></i><span class="notif-badge" id="notificacaoBadge">0</span></button>
         <div id="notifDropdown"></div>
       </div>
-      <button class="btn btn-outline-warning btn-sm" onclick="toggleModoApresentacao()" title="Modo Apresentação (esconde sidebar)"><i class="bi bi-tv"></i></button>
-      <button class="btn btn-outline-primary btn-sm" onclick="toggleTheme()" id="btnToggleTheme"><i class="bi bi-moon-stars-fill"></i></button>
-      <button class="btn btn-success btn-sm" onclick="exportBackup()" title="Exportar Backup (LGPD)"><i class="bi bi-download"></i></button>
-      <button class="btn btn-info btn-sm" onclick="document.getElementById('importBackupInput').click()" title="Importar Backup"><i class="bi bi-upload"></i></button>
+      <button class="btn btn-outline-warning btn-sm" type="button" onclick="toggleModoApresentacao()" title="Modo Apresentação (esconde sidebar)" aria-label="Modo apresentação"><i class="bi bi-tv"></i></button>
+      <button class="btn btn-outline-primary btn-sm" type="button" onclick="toggleTheme()" id="btnToggleTheme" title="Alternar tema claro/escuro" aria-label="Alternar tema claro ou escuro"><i class="bi bi-moon-stars-fill"></i></button>
+      <button class="btn btn-success btn-sm" type="button" onclick="exportBackup()" title="Exportar Backup (LGPD)" aria-label="Exportar backup"><i class="bi bi-download"></i></button>
+      <button class="btn btn-info btn-sm" type="button" onclick="document.getElementById('importBackupInput').click()" title="Importar Backup" aria-label="Importar backup"><i class="bi bi-upload"></i></button>
       <input type="file" id="importBackupInput" accept=".json,application/json" onchange="importBackup(event)" />
-      <button class="btn btn-danger btn-sm" onclick="logout()"><i class="bi bi-box-arrow-right"></i></button>
+      <button class="btn btn-danger btn-sm" type="button" onclick="logout()" title="Sair" aria-label="Sair"><i class="bi bi-box-arrow-right" aria-hidden="true"></i></button>
     </div>
   </div>
 
@@ -669,7 +671,7 @@
           <h6>📋 Dados Pessoais</h6>
           <div class="row g-3">
             <div class="col-md-2 text-center">
-              <div class="perfil-avatar mx-auto" id="perfilAvatar" onclick="document.getElementById('uploadFotoPerfilInput').click()"><span class="texto" id="perfilAvatarTexto">L</span><img id="perfilAvatarImg" style="display:none;" /><div class="overlay">📷</div></div>
+              <div class="perfil-avatar mx-auto" id="perfilAvatar" onclick="document.getElementById('uploadFotoPerfilInput').click()"><span class="texto" id="perfilAvatarTexto">L</span><img id="perfilAvatarImg" alt="Foto de perfil" style="display:none;" /><div class="overlay">📷</div></div>
               <input type="file" id="uploadFotoPerfilInput" accept="image/*" onchange="uploadFotoPerfil(event)" />
               <span class="text-muted small">Clique para alterar</span>
             </div>
@@ -1165,8 +1167,8 @@
 <div class="modal fade" id="modalTimeline" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content" style="background:var(--card);"><div class="modal-header"><h5 class="modal-title fw-bold"><i class="bi bi-clock-history me-2"></i>Timeline do Lead</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div id="timelineLeadNome" class="fw-bold mb-3"></div><div id="timelineContainer"></div></div></div></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="modules/crm-erros.js?v=20261215"></script>
-<script src="modules/crm-login.js?v=20261215d"></script>
+<script src="/modules/crm-erros.js?v=20261215-auditoria"></script>
+<script src="/modules/crm-login.js?v=20261215-auditoria"></script>
 <script>
 // === FIREBASE INIT ===
 const firebaseConfig = {apiKey:"AIzaSyBif04HjzzagJFkaOQGtrsodkMEpEwPBbs",authDomain:"crm-recuperacao.firebaseapp.com",projectId:"crm-recuperacao",storageBucket:"crm-recuperacao.firebasestorage.app",messagingSenderId:"347011763386",appId:"1:347011763386:web:158c1ca6f512a1cde1c683"};
@@ -1300,7 +1302,7 @@ function _motivoObrigatorio(s){return ['Perdido','Desistiu','Perfil Inválido'].
 function _validarTransicaoLead(status,motivo){if(_motivoObrigatorio(status)&&!String(motivo||'').trim()){showToast('Informe o motivo da perda/desistência.','warning');return false;}return true;}
 function fecharModal(el){const m=typeof el==='string'?document.getElementById(el):el;if(!m)return;try{bootstrap.Modal.getOrCreateInstance(m).hide();}catch(e){}setTimeout(()=>{if(m.classList.contains('show')){m.classList.remove('show');m.style.display='none';m.setAttribute('aria-hidden','true');document.querySelectorAll('.modal-backdrop').forEach(b=>b.remove());document.body.classList.remove('modal-open');document.body.style.removeProperty('overflow');document.body.style.removeProperty('padding-right');}},350);}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-bs-dismiss="modal"]');if(b){const m=b.closest('.modal');if(m)setTimeout(()=>fecharModal(m),50);}});
-function showToast(msg,type='info',duration=3500){let c=document.getElementById('toastContainer');if(!c){c=document.createElement('div');c.id='toastContainer';document.body.appendChild(c);}const colors={info:'#0984e3',success:'#00b894',warning:'#f9a825',danger:'#e17055'},icons={info:'bi-info-circle',success:'bi-check-circle',warning:'bi-exclamation-triangle',danger:'bi-x-circle'};const t=document.createElement('div');t.style.cssText=`background:${colors[type]||colors.info};color:white;padding:12px 18px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,0.15);font-weight:600;font-size:0.85rem;display:flex;align-items:center;gap:10px;min-width:280px;max-width:400px;animation:slideIn 0.3s ease;`;const icon=document.createElement('i');icon.className=`bi ${icons[type]||icons.info}`;const text=document.createElement('span');text.textContent=String(msg??'');t.append(icon,text);c.appendChild(t);setTimeout(()=>{t.style.opacity='0';t.style.transition='opacity 0.3s';setTimeout(()=>t.remove(),300);},duration);}
+function showToast(msg,type='info',duration=3500){let c=document.getElementById('toastContainer');if(!c){c=document.createElement('div');c.id='toastContainer';document.body.appendChild(c);}const colors={info:'#0b5cad',success:'#056550',warning:'#f2b33d',danger:'#a83622'},textos={info:'#ffffff',success:'#ffffff',warning:'#2b3a4a',danger:'#ffffff'},icons={info:'bi-info-circle',success:'bi-check-circle',warning:'bi-exclamation-triangle',danger:'bi-x-circle'};const t=document.createElement('div');t.className='crm-toast crm-toast-'+(colors[type]?type:'info');t.setAttribute('role',type==='danger'||type==='warning'?'alert':'status');t.style.cssText=`background:${colors[type]||colors.info};color:${textos[type]||textos.info};padding:12px 18px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,0.15);font-weight:600;font-size:0.85rem;display:flex;align-items:center;gap:10px;min-width:280px;max-width:400px;animation:slideIn 0.3s ease;`;const icon=document.createElement('i');icon.className=`bi ${icons[type]||icons.info}`;const text=document.createElement('span');text.textContent=String(msg??'');t.append(icon,text);c.appendChild(t);setTimeout(()=>{t.style.opacity='0';t.style.transition='opacity 0.3s';setTimeout(()=>t.remove(),300);},duration);}
 function getNotifRead(){try{return JSON.parse(localStorage.getItem('notifRead')||'[]');}catch(e){return[];}}
 function saveNotifRead(a){localStorage.setItem('notifRead',JSON.stringify(a.slice(-500)));}
 function isNotifRead(id){return getNotifRead().includes(id);}
@@ -1466,7 +1468,7 @@ auth.getRedirectResult().catch(async x=>{
   }catch(e){mostrarErroLogin(e);}
 });
 function recoverPassword(){const e=document.getElementById('loginEmail').value.trim();if(!e){showToast('Digite seu email','warning');return;}auth.sendPasswordResetEmail(e).then(()=>showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado.','success')).catch(()=>showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado.','success'));}
-function togglePassword(){const i=document.getElementById('loginPassword');i.type=i.type==='password'?'text':'password';}
+function togglePassword(){const i=document.getElementById('loginPassword');const mostrar=i.type==='password';i.type=mostrar?'text':'password';const b=document.getElementById('btnMostrarSenha');if(b){b.setAttribute('aria-label',mostrar?'Ocultar senha':'Mostrar senha');b.setAttribute('aria-pressed',String(mostrar));}}
 function logout(){if(_leadsUnsub){_leadsUnsub();_leadsUnsub=null;_leadsListenerUid=null;}auth.signOut();}
 function toggleSidebar(){document.getElementById('sidebar').classList.toggle('collapsed');document.getElementById('mainContent').classList.toggle('expanded');}
 function toggleMobileSidebar(){document.getElementById('sidebar').classList.toggle('mobile-open');}
@@ -1475,7 +1477,7 @@ function toggleModoApresentacao(){document.body.classList.toggle('modo-apresenta
 
 const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'},calculadoraTab:{route:'/calculadora',title:'Calculadora'},propostasTab:{route:'/propostas',title:'Propostas'},boletosTab:{route:'/boletos',title:'Boletos'},redeTab:{route:'/rede',title:'Rede de Atendimento'}};
 const CRM_ROUTE_TO_TAB=Object.fromEntries(Object.entries(CRM_PAGES).map(([t,p])=>[p.route,t]));
-function crmTabFromLocation(){const path=location.pathname.replace(/\/+$/,'')||'/';return CRM_ROUTE_TO_TAB[path]||CRM_ROUTE_TO_TAB[path.replace(/\.html$/,'')]||'dashboardTab';}
+function crmTabFromLocation(){const bruto=location.pathname||'/';const limpo=bruto.replace(/\/+$/,'').replace(/\.html$/,'')||'/';const tab=CRM_ROUTE_TO_TAB[limpo]||'dashboardTab';const canonica=CRM_PAGES[tab].route;if(bruto!==canonica){try{history.replaceState({tab},'',canonica+location.search+location.hash);}catch(e){}}return tab;}
 function crmApplyRoute(id,replace=false){const page=CRM_PAGES[id];if(!page)return;document.title=page.title+' | CRM Recupera AI';if(location.pathname!==page.route){history[replace?'replaceState':'pushState']({tab:id},'',page.route);}}
 window.addEventListener('popstate',()=>switchTab(crmTabFromLocation(),{fromRoute:true}));
 
@@ -1973,7 +1975,7 @@ function _diasDesdeContato(l){const ref=l.ultimoContato||l.abertura;if(!ref)retu
 function _slaClass(d){if(d===null)return '';if(d>=15)return 'sla-danger';if(d>=7)return 'sla-warn';return 'sla-ok';}
 function _slaText(d){if(d===null)return '—';if(d===0)return 'Hoje';if(d===1)return '1 dia';return d+' dias';}
 
-const COLUNAS_LEADS=[{nome:'Disponíveis',status:'Disponível',cor:'#0984e3'},{nome:'Em Atendimento',status:'Em Atendimento',cor:'#6c5ce7'},{nome:'Em Negociação',status:'Em Negociação',cor:'#e67e22'},{nome:'Perfil Inválido',status:'Perfil Inválido',cor:'#e17055'},{nome:'Convertido',status:'Convertido',cor:'#00b894'}];
+const COLUNAS_LEADS=[{nome:'Disponíveis',status:'Disponível',cor:'#0b6fa4'},{nome:'Em Atendimento',status:'Em Atendimento',cor:'#0057b8'},{nome:'Em Negociação',status:'Em Negociação',cor:'#b84a10'},{nome:'Perfil Inválido',status:'Perfil Inválido',cor:'#a83622'},{nome:'Convertido',status:'Convertido',cor:'#067a5f'}];
 function _colunaLead(status){const st=String(status||'Novo').trim();
  if(['Novo','Disponível','Disponíveis',''].includes(st))return 'Disponíveis';
  if(['Em Atendimento','Em contato','Em Cadência','Contato'].includes(st))return 'Em Atendimento';
@@ -2127,7 +2129,7 @@ function formatarValorInput(el){
 }
 function formatarDataBr(d){if(!d)return '-';return new Date(d).toLocaleDateString('pt-BR');}
 
-function gerarRelatorio(){const agora=new Date();const praca=document.getElementById('filtroPraca')?.value||'';let base=clients.slice();if(praca)base=base.filter(c=>c.praca===praca);const totalProp=base.length,desistiu=base.filter(c=>c.status==='Desistiu').length,implantados=base.filter(c=>c.status==='Implantado').length;const vidas=base.filter(c=>c.status==='Implantado').reduce((a,c)=>a+(parseInt(c.qtdVidas)||0),0);const valorTotal=base.reduce((a,c)=>a+_getValorEfetivo(c),0);const ticket=(totalProp-desistiu)>0?valorTotal/(totalProp-desistiu):0;const ps={};base.forEach(c=>{const s=c.status||'(sem)';ps[s]=(ps[s]||0)+1;});const pp={};base.forEach(c=>{const p=c.praca||'(sem)';pp[p]=(pp[p]||0)+1;});const win=window.open('','_blank');win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Relatório ${agora.toLocaleDateString('pt-BR')}</title><link rel="stylesheet" href="${new URL('styles.css', window.location.href).href}"></head><body class="report-page"><h1>📊 Relatório CRM</h1><p><strong>Data:</strong> ${agora.toLocaleString('pt-BR')} | <strong>Usuário:</strong> ${_esc(currentUser?.email||'-')} | <strong>Praça:</strong> ${_esc(praca||'Todas')}</p><h2>Resumo</h2><div class="kpi"><div><strong>${totalProp}</strong>Propostas</div><div><strong>${implantados}</strong>Implantados</div><div><strong>${desistiu}</strong>Desistiu</div><div><strong>${vidas}</strong>Vidas</div><div><strong>${formatarMoeda(valorTotal)}</strong>Valor</div><div><strong>${formatarMoeda(ticket)}</strong>Ticket</div></div><h2>Por Status</h2><table><thead><tr><th>Status</th><th>Qtd</th></tr></thead><tbody>${Object.entries(ps).map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table><h2>Por Praça</h2><table><thead><tr><th>Praça</th><th>Qtd</th></tr></thead><tbody>${Object.entries(pp).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table><div class="footer">Gerado em ${agora.toLocaleString('pt-BR')}</div></body></html>`);win.document.close();setTimeout(()=>{win.focus();win.print();},500);}
+function gerarRelatorio(){const agora=new Date();const praca=document.getElementById('filtroPraca')?.value||'';let base=clients.slice();if(praca)base=base.filter(c=>c.praca===praca);const totalProp=base.length,desistiu=base.filter(c=>c.status==='Desistiu').length,implantados=base.filter(c=>c.status==='Implantado').length;const vidas=base.filter(c=>c.status==='Implantado').reduce((a,c)=>a+(parseInt(c.qtdVidas)||0),0);const valorTotal=base.reduce((a,c)=>a+_getValorEfetivo(c),0);const ticket=(totalProp-desistiu)>0?valorTotal/(totalProp-desistiu):0;const ps={};base.forEach(c=>{const s=c.status||'(sem)';ps[s]=(ps[s]||0)+1;});const pp={};base.forEach(c=>{const p=c.praca||'(sem)';pp[p]=(pp[p]||0)+1;});const win=window.open('','_blank');win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Relatório ${agora.toLocaleDateString('pt-BR')}</title><link rel="stylesheet" href="${'/styles.css?v=20261215-auditoria'}"></head><body class="report-page"><h1>📊 Relatório CRM</h1><p><strong>Data:</strong> ${agora.toLocaleString('pt-BR')} | <strong>Usuário:</strong> ${_esc(currentUser?.email||'-')} | <strong>Praça:</strong> ${_esc(praca||'Todas')}</p><h2>Resumo</h2><div class="kpi"><div><strong>${totalProp}</strong>Propostas</div><div><strong>${implantados}</strong>Implantados</div><div><strong>${desistiu}</strong>Desistiu</div><div><strong>${vidas}</strong>Vidas</div><div><strong>${formatarMoeda(valorTotal)}</strong>Valor</div><div><strong>${formatarMoeda(ticket)}</strong>Ticket</div></div><h2>Por Status</h2><table><thead><tr><th>Status</th><th>Qtd</th></tr></thead><tbody>${Object.entries(ps).map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table><h2>Por Praça</h2><table><thead><tr><th>Praça</th><th>Qtd</th></tr></thead><tbody>${Object.entries(pp).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table><div class="footer">Gerado em ${agora.toLocaleString('pt-BR')}</div></body></html>`);win.document.close();setTimeout(()=>{win.focus();win.print();},500);}
 
 function switchTarefaView(v){tarefaView=v;document.querySelectorAll('#tarefaSubTabs .nav-link').forEach(b=>b.classList.toggle('active',b.dataset.view===v));document.querySelectorAll('.tarefa-view').forEach(el=>el.style.display='none');if(v==='lista'){document.getElementById('tarefaListView').style.display='block';renderTarefasPaginadas();}else if(v==='calendario'){document.getElementById('tarefaCalendarioView').style.display='block';renderCalendarioTarefa();}else if(v==='dashboard'){document.getElementById('tarefaDashboardView').style.display='block';renderDashboardTarefas();}}
 function renderCalendarioTarefa(){const mes=calendarioMesTarefa,ano=calendarioAnoTarefa;const tit=document.getElementById('calendarioTarefaTitulo');if(tit)tit.innerText=new Date(ano,mes).toLocaleString('pt-BR',{month:'long',year:'numeric'});const c=document.getElementById('calendarioTarefaContainer');if(!c)return;const pd=new Date(ano,mes,1).getDay(),dm=new Date(ano,mes+1,0).getDate();let h='<div class="mini-calendar">';const ds=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];ds.forEach(d=>h+=`<div class="fw-bold text-center">${d}</div>`);for(let i=0;i<pd;i++)h+='<div></div>';for(let d=1;d<=dm;d++){const dstr=`${ano}-${String(mes+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;const hoje=new Date().toISOString().split('T')[0];const he=tarefas.some(t=>t.data===dstr);const sel=dstr===diaSelecionadoTarefa?'selected':'';const td=dstr===hoje?'today':'';h+=`<div class="day ${td} ${sel} ${he?'has-event':''}" onclick="selecionarDiaTarefa('${dstr}')">${d}</div>`;}h+='</div>';c.innerHTML=h;document.getElementById('tarefaDiaSelecionadoLabel').innerText=diaSelecionadoTarefa;const l=document.getElementById('tarefasDoDiaLista');if(!l)return;const td=tarefas.filter(t=>t.data===diaSelecionadoTarefa);if(!td.length){l.innerHTML='<p class="text-muted">Nenhuma.</p>';return;}l.innerHTML=td.map(t=>`<div class="tarefa-card"><div><strong>${t.titulo}</strong> ${t.hora?'- '+t.hora:''} <span class="badge ${t.concluida?'bg-success':'bg-primary'}">${t.concluida?'✅':'⏳'}</span></div><div><button class="btn btn-sm btn-outline-primary" onclick="editarTarefa('${t.id}')"><i class="bi bi-pencil"></i></button> <button class="btn btn-sm btn-outline-success" onclick="toggleConcluirTarefa('${t.id}')"><i class="bi ${t.concluida?'bi-arrow-counterclockwise':'bi-check'}"></i></button></div></div>`).join('');}
@@ -2149,9 +2151,9 @@ async function carregarNotificacoes(){notificacoesCache=gerarNotificacoes();cons
 function renderNotificacoesDropdown(){const d=document.getElementById('notifDropdown');if(!d)return;const read=getNotifRead();const naoLidas=notificacoesCache.filter(n=>!read.includes(n.id)).length;if(!notificacoesCache.length){d.innerHTML=`<div style="text-align:center;padding:2rem 1rem;"><i class="bi bi-bell-slash" style="font-size:2.5rem;opacity:0.3;"></i><p style="margin-top:0.8rem;color:var(--text-secondary);font-size:0.85rem;">Nenhuma notificação</p></div>`;return;}let h=`<div style="padding:0.8rem 1rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;"><strong style="font-size:0.9rem;">Notificações (${naoLidas} não lidas)</strong><div style="display:flex;gap:4px;"><button class="btn btn-sm btn-outline-primary" onclick="marcarTodasNotificacoesLidas()" style="font-size:0.7rem;padding:2px 8px;" title="Marcar todas"><i class="bi bi-check2-all"></i></button><button class="btn btn-sm btn-outline-secondary" onclick="ativarNotificacoes()" style="font-size:0.7rem;padding:2px 8px;" title="Push"><i class="bi bi-bell"></i></button></div></div><div style="max-height:400px;overflow-y:auto;">`;notificacoesCache.slice(0,40).forEach(n=>{const ir=read.includes(n.id);h+=`<div class="notif-item ${ir?'read':''}" onclick="abrirNotificacao('${String(n.id).replace(/'/g, '\\&#39;')}')"><div style="display:flex;gap:10px;align-items:flex-start;"><div style="background:var(--bs-${n.cor});color:#fff;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;"><i class="bi ${n.icone}"></i></div><div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:0.8rem;">${_esc(n.titulo)}</div><div style="font-size:0.75rem;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_esc(n.texto)}</div><div style="font-size:0.65rem;color:var(--text-secondary);margin-top:2px;">${n.data?new Date(n.data+'T12:00:00').toLocaleDateString('pt-BR'):''}</div></div><button class="notif-toggle" onclick="toggleNotifRead('${n.id}',event)" title="${ir?'Marcar não lida':'Marcar lida'}"><i class="bi ${ir?'bi-envelope':'bi-envelope-open'}"></i></button></div></div>`;});h+=`</div>`;if(notificacoesCache.length>40)h+=`<div style="padding:0.6rem 1rem;text-align:center;border-top:1px solid var(--border);font-size:0.75rem;color:var(--text-secondary);">Mostrando 40 de ${notificacoesCache.length}</div>`;d.innerHTML=h;}
 function abrirNotificacao(id){const n=notificacoesCache.find(x=>x.id===id);if(!n)return;const d=document.getElementById('notifDropdown');if(d){d.style.display='none';d.classList.remove('show');}if(typeof n.acao==='function')n.acao();}
 function marcarNotificacaoLida(id){const r=getNotifRead();if(!r.includes(id)){r.push(id);saveNotifRead(r);}carregarNotificacoes();renderNotificacoesDropdown();}
-function toggleNotificacoes(ev){if(ev)ev.stopPropagation();const d=document.getElementById('notifDropdown');if(!d)return;if(d.style.display==='block'){d.style.display='none';d.classList.remove('show');return;}try{carregarNotificacoes();renderNotificacoesDropdown();}catch(e){console.error(e);}d.style.display='block';d.classList.add('show');d.style.position='absolute';d.style.top='45px';d.style.right='0';d.style.width='380px';d.style.maxHeight='520px';d.style.overflowY='auto';d.style.background='var(--card)';d.style.color='var(--text)';d.style.border='1px solid var(--border)';d.style.borderRadius='12px';d.style.boxShadow='0 20px 50px rgba(0,0,0,0.2)';d.style.zIndex='99999';}
-async function ativarNotificacoes(){if(!('Notification' in window))return showToast('Notificações não suportadas','warning');const p=await Notification.requestPermission();localStorage.setItem('notifOptIn',p==='granted'?'granted':'denied');if(p==='granted'){new Notification('CRM Recupera AI',{body:'Notificações ativadas! 🔔',icon:'logo.png'});showToast('Notificações ativadas.','success');}else showToast('Notificações não ativadas. Você pode permitir depois pelo botão de notificações.','info');}
-function verificarTarefasVencidas(){if(Notification.permission!=='granted')return;const h=new Date().toISOString().split('T')[0];const v=tarefas.filter(t=>!t.concluida&&t.data<h);if(v.length>0){new Notification('⚠️ Tarefas Vencidas',{body:`Você tem ${v.length} tarefa(s) vencida(s).`,icon:'logo.png',tag:'tarefas-vencidas'});}}
+function toggleNotificacoes(ev){if(ev)ev.stopPropagation();const d=document.getElementById('notifDropdown');if(!d)return;if(d.style.display==='block'){d.style.display='none';d.classList.remove('show');return;}try{carregarNotificacoes();renderNotificacoesDropdown();}catch(e){console.error(e);}d.style.display='block';d.classList.add('show');d.style.position='absolute';d.style.top='45px';d.style.right='0';d.style.width='min(380px,calc(100vw - 16px))';d.style.maxHeight='520px';d.style.overflowY='auto';d.style.background='var(--card)';d.style.color='var(--text)';d.style.border='1px solid var(--border)';d.style.borderRadius='12px';d.style.boxShadow='0 20px 50px rgba(0,0,0,0.2)';d.style.zIndex='99999';}
+async function ativarNotificacoes(){if(!('Notification' in window))return showToast('Notificações não suportadas','warning');const p=await Notification.requestPermission();localStorage.setItem('notifOptIn',p==='granted'?'granted':'denied');if(p==='granted'){new Notification('CRM Recupera AI',{body:'Notificações ativadas! 🔔',icon:'/logo.png'});showToast('Notificações ativadas.','success');}else showToast('Notificações não ativadas. Você pode permitir depois pelo botão de notificações.','info');}
+function verificarTarefasVencidas(){if(Notification.permission!=='granted')return;const h=new Date().toISOString().split('T')[0];const v=tarefas.filter(t=>!t.concluida&&t.data<h);if(v.length>0){new Notification('⚠️ Tarefas Vencidas',{body:`Você tem ${v.length} tarefa(s) vencida(s).`,icon:'/logo.png',tag:'tarefas-vencidas'});}}
 
 function atualizarControlesPeriodoAnalises(){const personalizado=document.getElementById('anPeriodo')?.value==='custom';['anDataInicioWrap','anDataFimWrap'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display=personalizado?'block':'none';});const inicio=document.getElementById('anDataInicio'),fim=document.getElementById('anDataFim');if(inicio&&fim)fim.min=inicio.value||'';return personalizado;}
 function switchAnalisesView(){const sel=document.getElementById('anPraca');sel.innerHTML='<option value="">Todas</option>';pracas.forEach(p=>{sel.innerHTML+=`<option value="${p.name}">${p.name}</option>`;});atualizarControlesPeriodoAnalises();carregarMetas();renderAnalises();}
@@ -2221,7 +2223,7 @@ function voltarImport(){irParaPassoImport(1);}
 function cancelarImport(){importState={file:null,rawText:'',delimiter:',',encoding:'utf-8',hasHeader:true,headers:[],rows:[],parsedRows:[],mapping:{},validatedRows:[],currentStep:1,jobRef:null};const fi=document.getElementById('importFileInput');if(fi)fi.value='';const inf=document.getElementById('importFileInfo');if(inf)inf.innerHTML='';const e=document.getElementById('importUploadError');if(e)e.innerText='';const r=document.getElementById('importResultContent');if(r)r.innerHTML='<p class="text-muted">Nenhuma importação.</p>';irParaPassoImport(1);}
 
 function _hookSubstituicoes(){window.renderTarefas=renderTarefasPaginadas;}
-if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js').then(r=>console.log('SW:',r.scope)).catch(e=>console.warn('SW:',e));}
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js',{scope:'/'}).then(r=>console.log('SW:',r.scope)).catch(e=>console.warn('SW:',e));}
 
 let lastKey = '';
 document.addEventListener('keydown',(e)=>{
@@ -2281,14 +2283,14 @@ document.addEventListener('DOMContentLoaded',function(){
   setInterval(verificarTarefasVencidas,3600000);
 });
 </script>
-<script src="modules/crm-enhancements.js?v=20261214"></script>
-<script src="modules/crm-parcelas.js?v=20261214"></script>
-<script src="modules/crm-tags.js?v=20261214-blob"></script>
-<script src="modules/crm-global-search.js?v=20261214-modais"></script>
-<script src="modules/crm-site-hapvida.js?v=20261215k"></script>
-<script src="modules/crm-integracoes.js?v=20261215-sem-portais"></script>
-<script src="modules/crm-funil-meta-aniv.js?v=20261215a"></script>
-<script src="vendor/qrcode.js?v=1.4.4"></script>
-<script src="modules/crm-calc-cal-docs.js?v=20261215-mapa-comercializacao"></script>
+<script src="/modules/crm-enhancements.js?v=20261215-auditoria"></script>
+<script src="/modules/crm-parcelas.js?v=20261215-auditoria"></script>
+<script src="/modules/crm-tags.js?v=20261215-auditoria"></script>
+<script src="/modules/crm-global-search.js?v=20261215-auditoria"></script>
+<script src="/modules/crm-site-hapvida.js?v=20261215-auditoria"></script>
+<script src="/modules/crm-integracoes.js?v=20261215-auditoria"></script>
+<script src="/modules/crm-funil-meta-aniv.js?v=20261215-auditoria"></script>
+<script src="/vendor/qrcode.js?v=1.4.4"></script>
+<script src="/modules/crm-calc-cal-docs.js?v=20261215-auditoria"></script>
 </body>
 </html>

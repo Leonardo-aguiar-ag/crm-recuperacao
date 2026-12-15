@@ -5,7 +5,7 @@ import {
   gerarToken, tokenValido, sanitizarHtmlProposta, validarNovaProposta,
   linkWhatsapp, telefoneWhatsapp, slugCliente, cpfValido, cpfMascarado, etiquetasAutomaticas, linkQueroContratar,
 } from '../lib/propostas.js';
-import { createPropostasHandler } from '../api/propostas.js';
+import { createPropostasHandler, _resetLimitesPropostas } from '../api/propostas.js';
 import { createPropostasStore, createFirestorePropostasStore, createHybridPropostasStore, _resetCachesPropostas } from '../lib/propostas-store.js';
 
 const folha = '<article class="prop-folha"><img src="logo-nd-hv.svg?v=1" onerror="alert(1)">' +
@@ -427,6 +427,11 @@ function fakeFirestore() {
         else o[ks[ks.length - 1]] = clone(valor);
       };
       for (const w of writes) {
+        // Precondition pedida pelo patchResumo (firestore-rest real
+        // ainda ignora; aqui valida a intencao anti-ressurreicao).
+        if (w.currentDocument && w.currentDocument.exists && !docs.has(w.path)) {
+          const e = new Error('failed_precondition: document does not exist'); e.status = 400; throw e;
+        }
         if (w.delete) { docs.delete(w.path); continue; }
         if (!w.updateMask) { docs.set(w.path, clone(w.data || {})); continue; }
         const doc = docs.get(w.path) || {};
@@ -437,10 +442,15 @@ function fakeFirestore() {
         docs.set(w.path, doc);
       }
     },
-    async query(collection, { where = null, limit = 100, select = null } = {}) {
-      return [...docs.entries()]
+    async query(collection, { where = null, orderBy = null, limit = 100, select = null } = {}) {
+      const filtrados = [...docs.entries()]
         .filter(([path]) => path.startsWith(collection + '/'))
-        .filter(([, doc]) => !where || doc[where.field] === where.value)
+        .filter(([, doc]) => !where || doc[where.field] === where.value);
+      if (orderBy) {
+        const sinal = orderBy.direction === 'DESCENDING' ? -1 : 1;
+        filtrados.sort((a, b) => sinal * String(a[1][orderBy.field] || '').localeCompare(String(b[1][orderBy.field] || '')));
+      }
+      return filtrados
         .slice(0, limit)
         .map(([path, doc]) => ({
           id: path.split('/').pop(),
@@ -709,4 +719,397 @@ test('apagar com cota de leitura: sem ler, remove doc/indice com tombstone', asy
   for (const trecho of ['crmPropostasApagarFila', 'enfileirarApagar', 'processarFilaApagar', 'semFilaApagar', 'apagarLocalEnfileirar', 'exclusão definitiva ficou na fila']) {
     assert.ok(calc.includes(trecho), trecho);
   }
+});
+
+// --- Auditoria 19:02: custo, poda, backfill, race, limites ---
+function contarFirestore(db) {
+  const cont = { leituras: [], commits: [] };
+  const getOriginal = db.getDoc.bind(db);
+  const commitOriginal = db.commit.bind(db);
+  db.getDoc = async (path, opts) => { cont.leituras.push(path); return getOriginal(path, opts); };
+  db.commit = async (writes) => { cont.commits.push(writes.map(w => w.path)); return commitOriginal(writes); };
+  cont.zerar = () => { cont.leituras = []; cont.commits = []; };
+  cont.escritas = () => cont.commits.reduce((a, c) => a + c.length, 0);
+  return cont;
+}
+const resumoBase = (extra = {}) => ({
+  clienteNome: 'Maria Silva', plano: 'Smart Up', mensalTotal: 336.56, mensalParcial: 448.73,
+  validadeDias: 7, expiraEm: '2026-12-22T16:00:00.000Z', slug: 'maria-silva', statusComercial: 'enviada', ...extra,
+});
+
+test('auditoria custo: abertura 1 leitura, beacon 1 leitura e sem indice, aceite 1 leitura', async () => {
+  _resetCachesPropostas(); _resetLimitesPropostas();
+  const db = fakeFirestore();
+  const cont = contarFirestore(db);
+  const store = createFirestorePropostasStore(db);
+  const token = 'R'.repeat(32);
+  let instante = '2026-12-15T16:00:00.000Z';
+  const handler = createPropostasHandler({
+    requireDono: dono, createStore: async () => store,
+    agora: () => instante, novoToken: () => token,
+  });
+  let res = fakeRes();
+  await handler({ ...reqBase, method: 'POST', url: '/api/propostas', body: corpo }, res);
+  assert.equal(res.statusCode, 201);
+
+  cont.zerar();
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'GET', url: '/api/propostas?token=' + token }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(cont.leituras.length, 1, 'abertura le so o documento');
+  assert.equal(cont.escritas(), 2, 'abertura grava doc+indice atomico');
+
+  // Beacon 1 (primeira leitura): 1 leitura de meta.
+  cont.zerar();
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'POST', url: '/api/propostas?action=leitura',
+    body: { token, sessao: 'sessao-1', segundos: 60, pagina: 2 } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(cont.leituras.length, 1, 'beacon le so a meta');
+  // Beacon 2 (so tempo): 1 leitura, 1 escrita (sem indice).
+  cont.zerar();
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'POST', url: '/api/propostas?action=leitura',
+    body: { token, sessao: 'sessao-1', segundos: 120, pagina: 2 } }, res);
+  assert.equal(cont.leituras.length, 1);
+  assert.equal(cont.escritas(), 1, 'beacon comum nao atualiza indice');
+  // Beacon repetido sem delta: zero escrita.
+  cont.zerar();
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'POST', url: '/api/propostas?action=leitura',
+    body: { token, sessao: 'sessao-1', segundos: 120, pagina: 2 } }, res);
+  assert.equal(cont.escritas(), 0);
+  // Sessao invalida: 400 barato, sem leitura.
+  cont.zerar();
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'POST', url: '/api/propostas?action=leitura',
+    body: { token, sessao: 'sessao com espaco!', segundos: 10, pagina: 1 } }, res);
+  assert.equal(res.statusCode, 400);
+  assert.equal(cont.leituras.length, 0);
+
+  cont.zerar();
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'POST', url: '/api/propostas?action=aceite',
+    body: { token, nome: 'Maria Silva', cpf: '529.982.247-25' } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(cont.leituras.length, 1, 'aceite le so a meta');
+  assert.equal(cont.escritas(), 2, 'aceite grava doc+indice');
+  // CPF puro nao fica gravado em lugar nenhum.
+  assert.ok(!JSON.stringify([...db.docs.values()]).includes('52998224725'));
+  assert.equal(db.docs.get('propostas/' + token).resumo.aceite.cpf, undefined);
+  assert.equal(db.docs.get('propostas/' + token).resumo.aceite.cpfMascarado, '***.982.247-**');
+  // Segundo aceite nao sobrescreve o primeiro.
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'POST', url: '/api/propostas?action=aceite',
+    body: { token, nome: 'Outra Pessoa', cpf: '111.444.777-35' } }, res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error, 'aceite_ja_registrado');
+  assert.equal(db.docs.get('propostas/' + token).resumo.aceite.nome, 'Maria Silva');
+
+  const publica = fs.readFileSync(new URL('../proposta.html', import.meta.url), 'utf8');
+  assert.ok(publica.includes('setInterval(enviarLeitura, 60000)'));
+  assert.ok(!publica.includes('15000'));
+  assert.ok(!publica.includes('paginaMaxima = idx; enviarLeitura()'));
+  assert.ok(publica.includes('visibilitychange'));
+  assert.ok(publica.includes('pagehide'));
+});
+
+test('auditoria poda: indice ultimas 100, apagadas 100, sessoes ultimas 20', async () => {
+  _resetCachesPropostas(); _resetLimitesPropostas();
+  const db = fakeFirestore();
+  const store = createFirestorePropostasStore(db);
+  // Criar 101: poda na escrita mantem indice em 100, sai a mais antiga.
+  for (let i = 0; i < 101; i++) {
+    const token = 'T' + String(i).padStart(31, '0');
+    await store.criar(token, {
+      html: '<article class="prop-folha">poda</article>', resumo: resumoBase(),
+      criadoEm: `2026-12-15T16:${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}.000Z`,
+      userId: 'dono-poda',
+    });
+  }
+  let indice = db.docs.get('propostas_migracao/indice_dono-poda');
+  assert.equal(Object.keys(indice.itens).length, 100);
+  assert.equal(indice.itens['T' + '0'.padStart(31, '0')], undefined);
+  assert.ok(indice.itens['T' + '100'.padStart(31, '0')]);
+
+  // Indice legado estourado e podado na listagem.
+  const itens = {}, apagadas = {};
+  for (let i = 0; i < 105; i++) {
+    itens['U' + String(i).padStart(31, '0')] = { ...resumoBase(), criadoEm: `2026-12-10T00:00:${String(i % 60).padStart(2, '0')}.000Z`, userId: 'dono-poda2' };
+    apagadas['V' + String(i).padStart(31, '0')] = `2026-12-10T01:00:${String(i % 60).padStart(2, '0')}.000Z`;
+  }
+  db.docs.set('propostas_migracao/indice_dono-poda2', { userId: 'dono-poda2', completa: true, itens, apagadas });
+  _resetCachesPropostas();
+  const rows = await store.listar(100, 'dono-poda2', { force: true });
+  assert.equal(rows.length, 100);
+  indice = db.docs.get('propostas_migracao/indice_dono-poda2');
+  assert.equal(Object.keys(indice.itens).length, 100);
+  assert.equal(Object.keys(indice.apagadas).length, 100);
+
+  // Sessoes de leitura: ultimas 20.
+  const token = 'W'.repeat(32);
+  await store.criar(token, { html: '<article class="prop-folha">s</article>', resumo: resumoBase(), criadoEm: '2026-12-15T16:00:00.000Z', userId: 'dono-poda' });
+  for (let i = 0; i < 25; i++) {
+    await store.registrarLeitura(token, { sessao: 'sessao-' + i, segundos: 10 + i, pagina: 1 },
+      `2026-12-15T17:00:${String(i).padStart(2, '0')}.000Z`);
+  }
+  const meta = await store.obterMeta(token);
+  assert.equal(Object.keys(meta.sessoesLeitura).length, 20);
+  assert.ok(meta.sessoesLeitura['sessao-24']);
+  assert.equal(meta.sessoesLeitura['sessao-0'], undefined);
+  assert.equal(await store.registrarLeitura(token, { sessao: 'x'.repeat(65), segundos: 1, pagina: 1 }, '2026-12-15T18:00:00.000Z'), null);
+});
+
+test('auditoria backfill: orderBy desc, truncou nao completa, mescla indice relido', async () => {
+  _resetCachesPropostas(); _resetLimitesPropostas();
+  const db = fakeFirestore();
+  for (let i = 0; i < 105; i++) {
+    const token = 'X' + String(i).padStart(31, '0');
+    db.docs.set('propostas/' + token, {
+      userId: 'dono-backfill', criadoEm: `2026-12-15T10:${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}.000Z`,
+      resumo: resumoBase({ criadoEm: `2026-12-15T10:${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}.000Z`, userId: 'dono-backfill' }),
+      htmlGzip: '',
+    });
+  }
+  const store = createFirestorePropostasStore(db);
+  const rows = await store.listar(100, 'dono-backfill', { force: true });
+  assert.equal(rows.length, 100);
+  assert.equal(rows.parcial, true, 'truncou: lista parcial');
+  assert.equal(rows[0].id, 'X' + '104'.padStart(31, '0'), 'mais nova primeiro');
+  assert.ok(!rows.some(r => r.id === 'X' + '0'.padStart(31, '0')), 'antigas fora do teto');
+  const indice = db.docs.get('propostas_migracao/indice_dono-backfill');
+  assert.equal(indice.completa, false, 'truncou nao marca completa');
+  assert.equal(Object.keys(indice.itens).length, 100);
+
+  // Mutacao durante a consulta grava item no indice: mescla relida nao perde.
+  _resetCachesPropostas();
+  const db2 = fakeFirestore();
+  for (const [token, nome] of [['Y'.repeat(32), 'Um'], ['Z'.repeat(32), 'Dois']]) {
+    db2.docs.set('propostas/' + token, {
+      userId: 'dono-mescla', criadoEm: '2026-12-15T10:00:00.000Z',
+      resumo: resumoBase({ clienteNome: nome, criadoEm: '2026-12-15T10:00:00.000Z', userId: 'dono-mescla' }), htmlGzip: '',
+    });
+  }
+  const queryOriginal = db2.query.bind(db2);
+  const nova = 'N' + '9'.repeat(31);
+  db2.query = async (...a) => {
+    const resultado = await queryOriginal(...a);
+    db2.docs.set('propostas_migracao/indice_dono-mescla', {
+      userId: 'dono-mescla', completa: false,
+      itens: { [nova]: { ...resumoBase({ clienteNome: 'Nova Durante Consulta' }), criadoEm: '2026-12-15T11:00:00.000Z', atualizadoEm: '2026-12-15T11:00:00.000Z', userId: 'dono-mescla' } },
+      apagadas: {},
+    });
+    return resultado;
+  };
+  const store2 = createFirestorePropostasStore(db2);
+  const rows2 = await store2.listar(100, 'dono-mescla', { force: true });
+  assert.ok(rows2.some(r => r.id === nova), 'item novo do indice nao se perde no backfill');
+  assert.ok(db2.docs.get('propostas_migracao/indice_dono-mescla').itens[nova]);
+  assert.equal(db2.docs.get('propostas_migracao/indice_dono-mescla').completa, true);
+});
+
+test('auditoria race: patch nao ressuscita apagada, aceite encerrada/expirada, CPF legado', async () => {
+  _resetCachesPropostas(); _resetLimitesPropostas();
+  const db = fakeFirestore();
+  const store = createFirestorePropostasStore(db);
+  const token = 'A' + '7'.repeat(31);
+  await store.criar(token, { html: '<article class="prop-folha">r</article>', resumo: resumoBase(), criadoEm: '2026-12-15T16:00:00.000Z', userId: 'dono-race' });
+  const metaAntiga = await store.obterMeta(token);
+  assert.equal(await store.apagar(token, 'dono-race'), true);
+  // Beacon atrasado com meta velha nao ressuscita (tombstone mesma instancia).
+  assert.equal(await store.registrarLeitura(token, { sessao: 'sessao-1', segundos: 30, pagina: 2 }, '2026-12-15T16:10:00.000Z', metaAntiga), null);
+  assert.equal(db.docs.has('propostas/' + token), false);
+
+  // Sem tombstone (outra instancia): precondition barra a ressurreicao.
+  const token2 = 'B' + '7'.repeat(31);
+  await store.criar(token2, { html: '<article class="prop-folha">r</article>', resumo: resumoBase(), criadoEm: '2026-12-15T16:00:00.000Z', userId: 'dono-race' });
+  const meta2 = await store.obterMeta(token2);
+  db.docs.delete('propostas/' + token2);
+  _resetCachesPropostas();
+  assert.equal(await store.registrarAcesso(token2, '2026-12-15T16:10:00.000Z', meta2), null);
+  assert.equal(db.docs.has('propostas/' + token2), false, 'doc parcial nao ressuscita');
+
+  // Aceite em fechada/perdida e expirada nao registra.
+  const blob = fakeBlob(); blob.del = async (paths) => { paths.forEach(x => blob.arquivos.delete(x)); };
+  const storeBlob = createPropostasStore(blob);
+  let instante = '2026-12-15T16:00:00.000Z';
+  const token3 = 'C' + '7'.repeat(31);
+  const handler = createPropostasHandler({
+    requireDono: dono, createStore: async () => storeBlob,
+    agora: () => instante, novoToken: () => token3,
+  });
+  let res = fakeRes();
+  await handler({ ...reqBase, method: 'POST', url: '/api/propostas', body: corpo }, res);
+  assert.equal(res.statusCode, 201);
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'PATCH', url: '/api/propostas', body: { id: token3, patch: { statusComercial: 'fechada' } } }, res);
+  assert.equal(res.statusCode, 200);
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'POST', url: '/api/propostas?action=aceite',
+    body: { token: token3, nome: 'Maria Silva', cpf: '529.982.247-25' } }, res);
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.error, 'proposta_encerrada');
+  instante = '2026-12-30T16:00:00.000Z';
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'POST', url: '/api/propostas?action=aceite',
+    body: { token: token3, nome: 'Maria Silva', cpf: '529.982.247-25' } }, res);
+  assert.equal(res.statusCode, 410);
+
+  // Legado com CPF puro: leitura tolera e so expoe mascarado.
+  const db3 = fakeFirestore();
+  const token4 = 'D' + '7'.repeat(31);
+  db3.docs.set('propostas/' + token4, {
+    userId: 'dono-legado', criadoEm: '2026-12-15T16:00:00.000Z', htmlGzip: '',
+    resumo: resumoBase({ aceite: { nome: 'Maria Silva', cpf: '52998224725', aceitoEm: '2026-12-15T17:00:00.000Z' } }),
+  });
+  const metaLegada = await createFirestorePropostasStore(db3).obterMeta(token4);
+  assert.equal(metaLegada.aceite.cpf, undefined);
+  assert.equal(metaLegada.aceite.cpfMascarado, '***.982.247-**');
+});
+
+test('auditoria limites: rate-limit, token inexistente barato, JSON 400, lote e validade', async () => {
+  _resetCachesPropostas(); _resetLimitesPropostas();
+  const store = fakeStore();
+  let aberturasStore = 0;
+  const obterOriginal = store.obter.bind(store);
+  store.obter = async (...a) => { aberturasStore++; return obterOriginal(...a); };
+  const handler = createPropostasHandler({
+    requireDono: dono, createStore: async () => store,
+    relogio: () => 1000000,
+    limitesPublicos: { aberturaIp: 3, aberturaToken: 10, leituraIp: 10, leituraToken: 10, aceiteIp: 10, aceiteToken: 10 },
+  });
+  const inexistente = 'Q'.repeat(32);
+  let res = fakeRes();
+  await handler({ ...reqBase, method: 'GET', url: '/api/propostas?token=' + inexistente }, res);
+  assert.equal(res.statusCode, 404);
+  assert.equal(aberturasStore, 1);
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'GET', url: '/api/propostas?token=' + inexistente }, res);
+  assert.equal(res.statusCode, 404);
+  assert.equal(aberturasStore, 1, 'cache negativo: sem reler token inexistente');
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'GET', url: '/api/propostas?token=' + inexistente }, res);
+  assert.equal(res.statusCode, 404);
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'GET', url: '/api/propostas?token=' + inexistente }, res);
+  assert.equal(res.statusCode, 429);
+  assert.equal(res.headers['Retry-After'], '60');
+
+  // JSON invalido e corpo nao-objeto: 400, nao 500.
+  _resetLimitesPropostas();
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'POST', url: '/api/propostas', body: '{quebrado' }, res);
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error, 'json_invalido');
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'PATCH', url: '/api/propostas', body: '[1,2]' }, res);
+  assert.equal(res.statusCode, 400);
+
+  // Lote: dedupe, resultado por id, >100 erro claro.
+  _resetLimitesPropostas();
+  const blob = fakeBlob(); blob.del = async (paths) => { paths.forEach(x => blob.arquivos.delete(x)); };
+  const store2 = createPropostasStore(blob);
+  let n = 0;
+  let instante = '2026-12-15T16:00:00.000Z';
+  const handler2 = createPropostasHandler({
+    requireDono: dono, createStore: async () => store2,
+    agora: () => instante, novoToken: () => 'E' + String(++n).padStart(31, '0'),
+  });
+  for (let i = 0; i < 2; i++) {
+    res = fakeRes();
+    await handler2({ ...reqBase, method: 'POST', url: '/api/propostas', body: corpo }, res);
+    assert.equal(res.statusCode, 201);
+  }
+  const id1 = 'E' + '1'.padStart(31, '0'), id2 = 'E' + '2'.padStart(31, '0');
+  res = fakeRes();
+  await handler2({ ...reqBase, method: 'PATCH', url: '/api/propostas',
+    body: { ids: [id1, id1, id2, 'invalido', 'F' + '9'.repeat(31)], patch: { statusComercial: 'negociando' } } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.propostas.length, 2);
+  assert.equal(res.body.resultados.length, 4, 'dedupe sem repetir id');
+  assert.deepEqual(res.body.resultados.map(r => r.ok), [true, true, false, false]);
+  assert.equal(res.body.resultados[2].error, 'id_invalido');
+  assert.equal(res.body.resultados[3].error, 'proposta_nao_encontrada');
+  res = fakeRes();
+  await handler2({ ...reqBase, method: 'PATCH', url: '/api/propostas',
+    body: { ids: Array.from({ length: 101 }, (_, i) => 'G' + String(i).padStart(31, '0')), patch: { statusComercial: 'negociando' } } }, res);
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error, 'lote_muito_grande');
+  res = fakeRes();
+  await handler2({ ...reqBase, method: 'DELETE', url: '/api/propostas', body: { ids: [id1, id1] } }, res);
+  assert.equal(res.body.apagadas, 1);
+  assert.equal(res.body.resultados.length, 1);
+
+  // validadeDias PATCH recalcula expiraEm; invalido e erro (renovar idem).
+  res = fakeRes();
+  await handler2({ ...reqBase, method: 'PATCH', url: '/api/propostas', body: { id: id2, patch: { validadeDias: 10 } } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.propostas[0].validadeDias, 10);
+  assert.equal(res.body.propostas[0].expiraEm, '2026-12-25T16:00:00.000Z');
+  res = fakeRes();
+  await handler2({ ...reqBase, method: 'PATCH', url: '/api/propostas', body: { id: id2, patch: { validadeDias: 'abc' } } }, res);
+  assert.equal(res.statusCode, 400);
+  res = fakeRes();
+  await handler2({ ...reqBase, method: 'PATCH', url: '/api/propostas', body: { id: id2, action: 'renovar', validadeDias: 0 } }, res);
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.error, 'validade_invalida');
+  res = fakeRes();
+  await handler2({ ...reqBase, method: 'PATCH', url: '/api/propostas', body: { id: id2, action: 'renovar' } }, res);
+  assert.equal(res.statusCode, 400, 'renovar sem dias nao vira 7 silencioso');
+
+  // Rotulo total x parcial no Quero contratar.
+  assert.ok(decodeURIComponent(linkQueroContratar({ clienteNome: 'Maria', plano: 'Smart Up', mensalTotal: 100 }))
+    .includes('coparticipação total de'));
+  assert.ok(decodeURIComponent(linkQueroContratar({ clienteNome: 'Maria', plano: 'Smart Up', mensalTotal: 100, mensalParcial: 130 }))
+    .includes('coparticipação parcial de'));
+});
+
+test('auditoria caches/freio: teto LRU de metas, freio Blob de modulo, outro dono nao falha', async () => {
+  _resetCachesPropostas(); _resetLimitesPropostas();
+  const db = fakeFirestore();
+  for (let i = 0; i < 250; i++) {
+    const token = 'H' + String(i).padStart(31, '0');
+    db.docs.set('propostas/' + token, {
+      userId: 'dono-lru', criadoEm: '2026-12-15T16:00:00.000Z', htmlGzip: '',
+      resumo: resumoBase({ userId: 'dono-lru' }),
+    });
+  }
+  const store = createFirestorePropostasStore(db);
+  for (let i = 0; i < 250; i++) await store.obterMeta('H' + String(i).padStart(31, '0'));
+  db.getDoc = async () => { const e = new Error('quota 429'); e.status = 429; throw e; };
+  // Mais recente segue no cache (fallback cota); antiga foi expulsa pelo teto.
+  assert.ok(await store.obterMeta('H' + '249'.padStart(31, '0')));
+  await assert.rejects(() => store.obterMeta('H' + '0'.padStart(31, '0')), /quota/);
+
+  // Freio do Blob sobrevive a recriar o hibrido (timestamp de modulo).
+  _resetCachesPropostas();
+  const db2 = fakeFirestore();
+  let listagensBlob = 0;
+  const ruim = 'J' + '8'.repeat(31);
+  const blobStore = {
+    async listar() { listagensBlob++; return [{ id: ruim, data: { clienteNome: 'Ruim', userId: 'dono-freio', criadoEm: '2026-12-15T15:00:00.000Z' } }]; },
+    async obter() { return null; },
+    async obterMeta() { return null; },
+  };
+  const hibrido1 = createHybridPropostasStore(createFirestorePropostasStore(db2), blobStore);
+  await hibrido1.listar(100, 'dono-freio', { force: true });
+  assert.equal(listagensBlob, 1);
+  const hibrido2 = createHybridPropostasStore(createFirestorePropostasStore(db2), blobStore);
+  const rows = await hibrido2.listar(100, 'dono-freio');
+  assert.equal(listagensBlob, 1, 'freio de modulo: novo store nao lista Blob de novo');
+  assert.equal(rows.parcial, true);
+
+  // Legada so de outro dono: migracao completa, sem parcial/falha.
+  _resetCachesPropostas();
+  const db3 = fakeFirestore();
+  const blobOutro = {
+    async listar() { return [{ id: 'K' + '8'.repeat(31), data: { clienteNome: 'Outro', userId: 'outro-dono', criadoEm: '2026-12-15T15:00:00.000Z' } }]; },
+    async obter() { return null; },
+    async obterMeta() { return null; },
+  };
+  const hibrido3 = createHybridPropostasStore(createFirestorePropostasStore(db3), blobOutro);
+  const rows3 = await hibrido3.listar(100, 'dono-sozinho', { force: true });
+  assert.equal(rows3.length, 0);
+  assert.equal(rows3.parcial, false);
+  assert.equal(db3.docs.get('propostas_migracao/blob').completa, true);
 });

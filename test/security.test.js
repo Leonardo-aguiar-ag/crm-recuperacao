@@ -284,7 +284,7 @@ test('endpoints de anexos exigem classificação BotID e frontend protege as mes
 });
 
 test('CSS principal fica separado do HTML', () => {
-  assert.match(index, /<link rel="stylesheet" href="styles\.css(\?v=[^"]*)?" \/>/);
+  assert.match(index, /<link rel="stylesheet" href="\/styles\.css(\?v=[^"]*)?" \/>/);
   assert.doesNotMatch(index, /<style>\s*:root/);
   assert.match(styles, /:root\{/);
   assert.match(styles, /\.login-screen\{/);

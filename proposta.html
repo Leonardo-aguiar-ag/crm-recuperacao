@@ -59,15 +59,22 @@
   var bruto = decodeURIComponent(partes[partes.length - 1] || '');
   var token = bruto.length > 32 ? bruto.slice(-32) : bruto; // token = ultimos 32 chars (slug--token)
   var inicio = Date.now(), paginaMaxima = 1, sessao = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  var carregada = false, ultimoEnvioEm = 0, ultimaPaginaEnviada = 0;
   function estado(titulo, texto) {
     area.innerHTML = '<div class="prop-publica-estado"><h1></h1><p></p></div>';
     area.querySelector('h1').textContent = titulo;
     area.querySelector('p').textContent = texto;
   }
+  // Beacon economico: a cada 60s, ao esconder/sair da pagina. Troca de
+  // pagina so marca a maxima (vai no proximo envio), sem disparar leitura.
   function enviarLeitura() {
-    if (!/^[A-Za-z0-9_-]{32,64}$/.test(token)) return;
+    if (!carregada || !/^[A-Za-z0-9_-]{32,64}$/.test(token)) return;
+    var agoraMs = Date.now();
+    // visibilitychange + pagehide juntos nao duplicam o mesmo beacon.
+    if (agoraMs - ultimoEnvioEm < 5000 && paginaMaxima === ultimaPaginaEnviada) return;
+    ultimoEnvioEm = agoraMs; ultimaPaginaEnviada = paginaMaxima;
     var corpo = JSON.stringify({ token: token, sessao: sessao,
-      segundos: Math.round((Date.now() - inicio) / 1000), pagina: paginaMaxima });
+      segundos: Math.round((agoraMs - inicio) / 1000), pagina: paginaMaxima });
     try {
       if (navigator.sendBeacon) navigator.sendBeacon('/api/propostas?action=leitura', new Blob([corpo], { type: 'application/json' }));
       else fetch('/api/propostas?action=leitura', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: corpo, keepalive: true });
@@ -80,13 +87,13 @@
       entradas.forEach(function (en) {
         if (en.isIntersecting) {
           var idx = Array.prototype.indexOf.call(paginas, en.target) + 1;
-          if (idx > paginaMaxima) { paginaMaxima = idx; enviarLeitura(); }
+          if (idx > paginaMaxima) paginaMaxima = idx;
         }
       });
     }, { threshold: 0.35 });
     paginas.forEach(function (p) { obs.observe(p); });
   }
-  setInterval(enviarLeitura, 15000);
+  setInterval(enviarLeitura, 60000);
   document.addEventListener('visibilitychange', function () { if (document.hidden) enviarLeitura(); });
   window.addEventListener('pagehide', enviarLeitura);
   var cpfEl = document.getElementById('propAceiteCpf');
@@ -143,8 +150,8 @@
         ok.hidden = false;
         ok.textContent = 'Seu interesse já foi confirmado nesta proposta.';
       }
+      carregada = true;
       observarPaginas();
-      enviarLeitura();
     })
     .catch(function () {
       estado('Não consegui abrir a proposta', 'Verifique sua conexão e tente de novo. Se continuar, fale com o consultor pelo WhatsApp (11) 93415-2666.');

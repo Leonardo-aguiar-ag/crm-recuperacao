@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSiteAdminHandler } from '../api/site-admin.js';
-import { createSiteConfigHandler } from '../api/site-config.js';
+import { createSiteConfigHandler, expirarCacheSiteConfig } from '../api/site-config.js';
 import {
   SITE_CONFIG_CACHE_CONTROL, configsEqual, defaultConfig, panelState,
 } from '../lib/site-config.js';
@@ -50,13 +50,20 @@ function fakeRes() {
 
 function montar({ uid = DONO, defaults = null, db: dbInjetado = null } = {}) {
   const db = dbInjetado || fakeDb();
+  // Caches injetados por cenário: em produção são Maps de módulo
+  // compartilhados entre requests; aqui cada montar() isola o seu, e o
+  // admin expira o MESMO cache público que o handler público lê.
+  const cachePublico = { entrada: null };
   const admin = createSiteAdminHandler({
     requireUser: async () => ({ uid, email: 'dono@exemplo.com' }),
-    createDb: () => db,
+    createDb: () => ({ ...db }), // cliente novo por request, como em produção
     fetchDefaults: async () => defaults,
     ownerUid: DONO,
+    cacheLeitura: new Map(),
+    cacheMeta: new Map(),
+    limparCachePublico: () => expirarCacheSiteConfig(cachePublico),
   });
-  const publico = createSiteConfigHandler({ createDb: () => db });
+  const publico = createSiteConfigHandler({ createDb: () => ({ ...db }), cache: cachePublico });
   const post = async payload => {
     const res = fakeRes();
     await admin({ method: 'POST', headers: {}, body: payload }, res);
@@ -270,8 +277,8 @@ test('tela do painel: rótulos de estado, confirmação no site e token App Chec
   assert.match(modulo, /podeDescartar/);
   // Pós-publicar/restaurar confirma na config pública antes de dizer que foi.
   assert.match(modulo, /confirmarVersaoNoSite/);
-  assert.match(modulo, /fetch\('\/api\/site-config'/);
-  assert.match(modulo, /Já está no site: versão /);
+  assert.match(modulo, /fetch\('\/api\/site-config\?confirmar='/);
+  assert.match(modulo, /confirmada na configuração pública/);
   // Escritas mandam o token do App Check.
   assert.match(modulo, /X-Firebase-AppCheck/);
   assert.match(modulo, /firebase\.appCheck\(\)\.getToken\(!!forcarRenovar\)/);

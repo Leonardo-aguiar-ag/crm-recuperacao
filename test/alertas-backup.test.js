@@ -59,12 +59,20 @@ function fakeBlob(existing = []) {
 
 // ---------- segredo de servidor ----------
 test('segredo: fail-closed sem variável, aceita Bearer e x-crm-secret', () => {
-  const env = { CRM_ALERTS_SECRET: 'segredo-teste' };
-  assert.equal(hasValidServerSecret(req({ headers: { authorization: 'Bearer segredo-teste' } }), ['CRM_ALERTS_SECRET'], env), true);
-  assert.equal(hasValidServerSecret(req({ headers: { 'x-crm-secret': 'segredo-teste' } }), ['CRM_ALERTS_SECRET'], env), true);
+  const env = { CRM_ALERTS_SECRET: 'segredo-teste-com-mais-de-32-caracteres' };
+  assert.equal(hasValidServerSecret(req({ headers: { authorization: 'Bearer segredo-teste-com-mais-de-32-caracteres' } }), ['CRM_ALERTS_SECRET'], env), true);
+  assert.equal(hasValidServerSecret(req({ headers: { 'x-crm-secret': 'segredo-teste-com-mais-de-32-caracteres' } }), ['CRM_ALERTS_SECRET'], env), true);
   assert.equal(hasValidServerSecret(req({ headers: { authorization: 'Bearer errado' } }), ['CRM_ALERTS_SECRET'], env), false);
-  assert.equal(hasValidServerSecret(req({ headers: { authorization: 'Bearer segredo-teste' } }), ['CRM_ALERTS_SECRET'], {}), false);
+  assert.equal(hasValidServerSecret(req({ headers: { authorization: 'Bearer segredo-teste-com-mais-de-32-caracteres' } }), ['CRM_ALERTS_SECRET'], {}), false);
   assert.equal(hasValidServerSecret(req(), ['CRM_ALERTS_SECRET'], env), false);
+  // Auditoria: segredo configurado curto (<32) é recusado mesmo conferindo.
+  const envCurto = { CRM_ALERTS_SECRET: 'curto-demais' };
+  assert.equal(hasValidServerSecret(
+    req({ headers: { authorization: 'Bearer curto-demais' } }), ['CRM_ALERTS_SECRET'], envCurto), false);
+  const exato32 = 'x'.repeat(32);
+  assert.equal(hasValidServerSecret(
+    req({ headers: { authorization: `Bearer ${exato32}` } }),
+    ['CRM_ALERTS_SECRET'], { CRM_ALERTS_SECRET: exato32 }), true);
 });
 
 // ---------- dedupe + mensagem ----------
@@ -117,7 +125,7 @@ test('endpoint alertas: sem segredo 401; com segredo avalia, dedupe no 2º acess
   const db = fakeDb({ 'site_meta/meta_alerts': { thresholds: {} } });
   const handler = createMetaAlertsHandler({
     env: {
-      CRM_ALERTS_SECRET: 's3', CRM_LEAD_OWNER_UID: 'dono1',
+      CRM_ALERTS_SECRET: 's3-segredo-de-teste-com-32-mais-caracteres', CRM_LEAD_OWNER_UID: 'dono1',
       META_ADS_ACCESS_TOKEN: 'token-fake', META_AD_ACCOUNT_ID: '123456789',
     },
     createDb: () => db,
@@ -135,7 +143,7 @@ test('endpoint alertas: sem segredo 401; com segredo avalia, dedupe no 2º acess
   assert.equal(res.statusCode, 401);
 
   res = fakeRes();
-  await handler(req({ headers: { 'x-crm-secret': 's3' } }), res);
+  await handler(req({ headers: { 'x-crm-secret': 's3-segredo-de-teste-com-32-mais-caracteres' } }), res);
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.ok, true);
   assert.ok(res.body.newAlerts.some(a => a.type === 'gasto-sem-conversa'));
@@ -145,7 +153,7 @@ test('endpoint alertas: sem segredo 401; com segredo avalia, dedupe no 2º acess
 
   // Segunda chamada no mesmo dia: tudo suprimido, mensagem null.
   res = fakeRes();
-  await handler(req({ headers: { authorization: 'Bearer s3' } }), res);
+  await handler(req({ headers: { authorization: 'Bearer s3-segredo-de-teste-com-32-mais-caracteres' } }), res);
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.newAlerts.length, 0);
   assert.equal(res.body.message, null);
@@ -236,7 +244,7 @@ test('endpoint backup: sem segredo 401; cron (Bearer CRON_SECRET) roda; status e
   const db = dbComDados();
   const blob = fakeBlob();
   const handler = createBackupHandler({
-    env: { CRON_SECRET: 'cron-s', CRM_LEAD_OWNER_UID: dono },
+    env: { CRON_SECRET: 'cron-segredo-de-teste-com-32-mais-caracteres', CRM_LEAD_OWNER_UID: dono },
     createDb: () => db,
     blob,
     requireUser: async () => { throw Object.assign(new Error('x'), { statusCode: 401 }); },
@@ -249,7 +257,7 @@ test('endpoint backup: sem segredo 401; cron (Bearer CRON_SECRET) roda; status e
   assert.equal(blob.files.size, 0);
 
   res = fakeRes();
-  await handler(req({ query: { action: 'run' }, headers: { authorization: 'Bearer cron-s' } }), res);
+  await handler(req({ query: { action: 'run' }, headers: { authorization: 'Bearer cron-segredo-de-teste-com-32-mais-caracteres' } }), res);
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.ok, true);
   assert.equal(res.body.files, undefined);
@@ -257,7 +265,7 @@ test('endpoint backup: sem segredo 401; cron (Bearer CRON_SECRET) roda; status e
   assert.equal(blob.files.size, 1);
 
   res = fakeRes();
-  await handler(req({ query: { action: 'status' }, headers: { authorization: 'Bearer cron-s' } }), res);
+  await handler(req({ query: { action: 'status' }, headers: { authorization: 'Bearer cron-segredo-de-teste-com-32-mais-caracteres' } }), res);
   assert.equal(res.statusCode, 200);
   assert.ok(res.body.status.lastSuccessAt);
   assert.ok(!JSON.stringify(res.body).includes('Cliente Um'));

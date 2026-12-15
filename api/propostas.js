@@ -6,13 +6,73 @@
 // Armazenamento: Firestore (propostas/{token}, so servidor; regras
 // read/write false) com contadores agregados e HTML comprimido.
 // Links antigos do Vercel Blob migram na primeira leitura, mesmo token.
+// Custo publico: abertura = 1 leitura (doc) + 1 escrita atomica
+// (doc+indice, reusando a meta do doc); beacon/aceite = 1 leitura de
+// meta (validarERegistrar) + 1 escrita (beacon sem indice, salvo delta
+// relevante/throttle). Endpoints publicos tem rate-limit em memoria
+// por IP/token e cache negativo curto p/ token inexistente sair barato.
 import { requireOwner, sendJson } from '../lib/firebase-auth.js';
 import { createDefaultPropostasStore } from '../lib/propostas-store.js';
 import {
   gerarToken, tokenValido, validarNovaProposta, validarEdicaoProposta, linkWhatsapp, mensagemWhatsapp,
-  slugCliente, validadeDiasValida, cpfMascarado, validarAceite, etiquetasAutomaticas, linkQueroContratar,
+  slugCliente, validadeDiasValida, validadeDiasEstrita, aceiteSeguro, validarAceite, validarLeitura,
+  etiquetasAutomaticas, linkQueroContratar,
 } from '../lib/propostas.js';
 
+// Rate-limit em memoria (por instancia): janela fixa de 1 min.
+const LIMITES_PUBLICOS = {
+  aberturaIp: 120, aberturaToken: 60,
+  leituraIp: 120, leituraToken: 60,
+  aceiteIp: 30, aceiteToken: 15,
+};
+const JANELA_RATE_MS = 60 * 1000;
+const ratePublico = new Map(); // chave -> {contagem, reiniciaEm}
+const tokensInexistentes = new Map(); // token -> expiraEm ms (cache negativo)
+const CACHE_NEGATIVO_MS = 30 * 1000;
+
+function ipDaRequisicao(req) {
+  const headers = req.headers || {};
+  const forwarded = String(headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return forwarded || String(headers['x-real-ip'] || '').trim()
+    || (req.socket && req.socket.remoteAddress) || 'desconhecido';
+}
+function dentroDoLimite(chave, limite, agoraMs) {
+  let entrada = ratePublico.get(chave);
+  if (!entrada || agoraMs >= entrada.reiniciaEm) {
+    entrada = { contagem: 0, reiniciaEm: agoraMs + JANELA_RATE_MS };
+    ratePublico.set(chave, entrada);
+    if (ratePublico.size > 2000) {
+      for (const [k, v] of ratePublico) if (agoraMs >= v.reiniciaEm) ratePublico.delete(k);
+      while (ratePublico.size > 2000) ratePublico.delete(ratePublico.keys().next().value);
+    }
+  }
+  entrada.contagem++;
+  return entrada.contagem <= limite;
+}
+function limitarPublico(res, req, tipo, token, limites, agoraMs) {
+  const ip = ipDaRequisicao(req);
+  const okIp = dentroDoLimite(`${tipo}:ip:${ip}`, limites[`${tipo}Ip`], agoraMs);
+  const okToken = !token || dentroDoLimite(`${tipo}:token:${token}`, limites[`${tipo}Token`], agoraMs);
+  if (okIp && okToken) return false;
+  res.setHeader('Retry-After', '60');
+  sendJson(res, 429, { ok: false, error: 'muitas_requisicoes', message: 'Muitas requisições em pouco tempo. Aguarde um minuto e tente de novo.' });
+  return true;
+}
+function tokenInexistenteConhecido(token, agoraMs) {
+  const expira = tokensInexistentes.get(token);
+  if (!expira) return false;
+  if (agoraMs >= expira) { tokensInexistentes.delete(token); return false; }
+  return true;
+}
+function lembrarTokenInexistente(token, agoraMs) {
+  tokensInexistentes.delete(token);
+  tokensInexistentes.set(token, agoraMs + CACHE_NEGATIVO_MS);
+  while (tokensInexistentes.size > 500) tokensInexistentes.delete(tokensInexistentes.keys().next().value);
+}
+function _resetLimitesPropostas() {
+  ratePublico.clear();
+  tokensInexistentes.clear();
+}
 
 function origem(req) {
   const host = req.headers['x-forwarded-host'] || req.headers.host || 'crm-recuperacao.vercel.app';
@@ -30,6 +90,7 @@ function resumoPublico(id, d, req, agoraIso) {
   const link = linkPublico(req, id, d);
   const auto = etiquetasAutomaticas(d, agoraIso);
   const manuais = Array.isArray(d.etiquetas) ? d.etiquetas : [];
+  const aceite = aceiteSeguro(d.aceite);
   return {
     id, link, slug: d.slug || slugCliente(d.clienteNome),
     clienteNome: d.clienteNome || '', clienteCidade: d.clienteCidade || '',
@@ -55,54 +116,101 @@ function resumoPublico(id, d, req, agoraIso) {
     ultimoAcessoEm: d.ultimoAcessoEm || null,
     tempoLeituraSegundos: d.tempoLeituraSegundos || 0,
     paginaMaxima: d.paginaMaxima || 0, ultimaLeituraEm: d.ultimaLeituraEm || null,
-    aceite: d.aceite ? {
-      nome: d.aceite.nome || '', cpfMascarado: d.aceite.cpfMascarado || cpfMascarado(d.aceite.cpf),
-      aceitoEm: d.aceite.aceitoEm || null,
-    } : null,
+    aceite: aceite ? { nome: aceite.nome, cpfMascarado: aceite.cpfMascarado, aceitoEm: aceite.aceitoEm } : null,
     whatsapp: linkWhatsapp(d, link),
     queroContratar: linkQueroContratar(d),
   };
 }
+
+const MSG_NAO_ENCONTRADA = 'Proposta não encontrada.';
+const MSG_EXPIRADA = 'Esta proposta expirou. Fale com o consultor Leonardo pelo WhatsApp (11) 93415-2666 para receber uma nova.';
 
 function createPropostasHandler({
   requireDono = requireOwner,
   createStore = createDefaultPropostasStore,
   agora = () => new Date().toISOString(),
   novoToken = gerarToken,
+  relogio = () => Date.now(),
+  limitesPublicos = LIMITES_PUBLICOS,
 } = {}) {
   return async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.setHeader('Referrer-Policy', 'no-referrer');
     try {
-      const store = await createStore();
       const url = new URL(req.url || '/', 'https://crm.local');
       const action = url.searchParams.get('action') || '';
 
+      // Corpo: JSON invalido e 400 (nao 500); corpo precisa ser objeto.
+      let bodyReq = {};
+      if (req.method === 'POST' || req.method === 'PATCH' || req.method === 'DELETE') {
+        if (typeof req.body === 'string') {
+          try { bodyReq = JSON.parse(req.body || '{}'); }
+          catch { return sendJson(res, 400, { ok: false, error: 'json_invalido', message: 'Dados enviados em formato inválido.' }); }
+        } else bodyReq = req.body || {};
+        if (!bodyReq || typeof bodyReq !== 'object' || Array.isArray(bodyReq)) {
+          return sendJson(res, 400, { ok: false, error: 'json_invalido', message: 'Dados enviados em formato inválido.' });
+        }
+      }
 
-      const bodyReq = (req.method === 'POST' || req.method === 'PATCH' || req.method === 'DELETE')
-        ? (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {})) : {};
+      // Publico: beacon de leitura e aceite. Validacao barata primeiro
+      // (formato/sessao/CPF), depois metodo unico validar+registrar
+      // com 1 leitura de meta reusada no registro.
       if (req.method === 'POST' && (action === 'leitura' || action === 'aceite')) {
-        const token = bodyReq.token || '';
-        if (!tokenValido(token)) return sendJson(res, 404, { ok:false, error:'proposta_nao_encontrada', message:'Proposta não encontrada.' });
-        const meta = store.obterMeta ? await store.obterMeta(token) : null;
-        if (!meta) return sendJson(res, 404, { ok:false, error:'proposta_nao_encontrada', message:'Proposta não encontrada.' });
-        if (expirada(meta, agora())) {
-          return sendJson(res, 410, { ok:false, error:'proposta_expirada', message:'Esta proposta expirou. Fale com o consultor Leonardo pelo WhatsApp (11) 93415-2666 para receber uma nova.' });
+        const token = typeof bodyReq.token === 'string' ? bodyReq.token : '';
+        if (limitarPublico(res, req, action, tokenValido(token) ? token : '', limitesPublicos, relogio())) return;
+        if (!tokenValido(token) || tokenInexistenteConhecido(token, relogio())) {
+          return sendJson(res, 404, { ok:false, error:'proposta_nao_encontrada', message: MSG_NAO_ENCONTRADA });
         }
+        let dados;
         if (action === 'leitura') {
-          await store.registrarLeitura(token, bodyReq, agora());
-          return sendJson(res, 200, { ok:true });
+          const validada = validarLeitura(bodyReq);
+          if (validada.erro) return sendJson(res, 400, { ok:false, error:'leitura_invalida', message: validada.erro });
+          dados = validada.leitura;
+        } else {
+          const validado = validarAceite(bodyReq);
+          if (validado.erro) return sendJson(res, 400, { ok:false, error:'aceite_invalido', message: validado.erro });
+          dados = validado.aceite; // so mascarado (+hash), nunca CPF puro
         }
-        const validado = validarAceite(bodyReq);
-        if (validado.erro) return sendJson(res, 400, { ok:false, error:'aceite_invalido', message:validado.erro });
-        const atualizada = await store.registrarAceite(token, validado.aceite, agora());
+        const agoraIso = agora();
+        const store = await createStore();
+        const validarMeta = meta => (expirada(meta, agoraIso) ? 'expirada' : null);
+        let resultado;
+        if (store.validarERegistrar) {
+          resultado = await store.validarERegistrar(token, action, dados, agoraIso, validarMeta);
+        } else {
+          // Store antigo sem metodo unico: caminho compativel.
+          const meta = store.obterMeta ? await store.obterMeta(token) : null;
+          if (!meta) resultado = { meta: null };
+          else if (validarMeta(meta)) resultado = { meta, erro: 'expirada' };
+          else resultado = { meta: action === 'leitura'
+            ? await store.registrarLeitura(token, dados, agoraIso)
+            : await store.registrarAceite(token, dados, agoraIso) };
+        }
+        if (resultado.erro === 'expirada') {
+          return sendJson(res, 410, { ok:false, error:'proposta_expirada', message: MSG_EXPIRADA });
+        }
+        const atualizada = resultado.meta;
+        if (!atualizada) {
+          lembrarTokenInexistente(token, relogio());
+          return sendJson(res, 404, { ok:false, error:'proposta_nao_encontrada', message: MSG_NAO_ENCONTRADA });
+        }
+        if (action === 'leitura') return sendJson(res, 200, { ok:true });
+        if (atualizada._aceiteResultado === 'ja_existia') {
+          return sendJson(res, 409, { ok:false, error:'aceite_ja_registrado', message:'Seu interesse já foi confirmado nesta proposta.' });
+        }
+        if (atualizada._aceiteResultado === 'encerrada') {
+          return sendJson(res, 409, { ok:false, error:'proposta_encerrada', message:'Esta proposta já foi encerrada. Fale com o consultor Leonardo pelo WhatsApp (11) 93415-2666.' });
+        }
+        const aceite = aceiteSeguro(atualizada.aceite);
         return sendJson(res, 200, {
           ok:true, statusComercial:'aceitou',
-          aceite:{ nome:atualizada.aceite.nome, cpfMascarado:cpfMascarado(atualizada.aceite.cpf), aceitoEm:atualizada.aceite.aceitoEm },
+          aceite:{ nome: aceite.nome, cpfMascarado: aceite.cpfMascarado, aceitoEm: aceite.aceitoEm },
           queroContratar: linkQueroContratar(atualizada),
         });
       }
+
+      const store = await createStore();
 
       if (req.method === 'POST') {
         const dono = await requireDono(req);
@@ -118,6 +226,7 @@ function createPropostasHandler({
           tempoLeituraSegundos: 0, paginaMaxima: 0, aceite: null,
         };
         await store.criar(token, { html: validada.html, resumo, criadoEm, userId: dono.uid });
+        tokensInexistentes.delete(token);
         const link = linkPublico(req, token, resumo);
         return sendJson(res, 201, {
           ok: true, id: token, link,
@@ -130,32 +239,60 @@ function createPropostasHandler({
       if (req.method === 'PATCH' || req.method === 'DELETE') {
         const dono = await requireDono(req);
         const body = bodyReq;
-        const ids = (Array.isArray(body.ids) ? body.ids : [body.id || url.searchParams.get('id') || ''])
-          .filter(id => tokenValido(id)).slice(0, 100);
-        if (!ids.length) return sendJson(res, 400, { ok:false, error:'id_invalido', message:'Proposta nao identificada.' });
+        const brutos = Array.isArray(body.ids) ? body.ids : [body.id || url.searchParams.get('id') || ''];
+        // Sem corte silencioso: lote acima do teto e erro claro.
+        if (brutos.length > 100) {
+          return sendJson(res, 400, { ok:false, error:'lote_muito_grande', message:'Lote com mais de 100 propostas. Divida em lotes de até 100.' });
+        }
+        const ids = [...new Set(brutos.map(id => String(id || '')))]; // dedupe
+        if (!ids.length || (ids.length === 1 && !tokenValido(ids[0]))) {
+          return sendJson(res, 400, { ok:false, error:'id_invalido', message:'Proposta nao identificada.' });
+        }
+        // Resultado por id: sucesso, nao encontrada ou id invalido.
+        const resultados = [];
         if (req.method === 'DELETE') {
           let apagadas = 0;
-          for (const id of ids) { if (await store.apagar(id, dono.uid)) apagadas++; }
-          return sendJson(res, 200, { ok:true, apagadas });
+          for (const id of ids) {
+            if (!tokenValido(id)) { resultados.push({ id, ok:false, error:'id_invalido' }); continue; }
+            const apagou = await store.apagar(id, dono.uid);
+            if (apagou) { apagadas++; tokensInexistentes.delete(id); }
+            resultados.push(apagou ? { id, ok:true } : { id, ok:false, error:'proposta_nao_encontrada' });
+          }
+          return sendJson(res, 200, { ok:true, apagadas, resultados });
         }
         if (body.action === 'renovar') {
+          const dias = validadeDiasEstrita(body.validadeDias);
+          if (dias == null) {
+            return sendJson(res, 400, { ok:false, error:'validade_invalida', message:'Validade inválida: informe de 1 a 90 dias.' });
+          }
           const renovadas = [];
           for (const id of ids) {
-            const meta = await store.renovar(id, validadeDiasValida(body.validadeDias), agora(), dono.uid);
-            if (meta) renovadas.push(resumoPublico(id, meta, req, agora()));
+            if (!tokenValido(id)) { resultados.push({ id, ok:false, error:'id_invalido' }); continue; }
+            const meta = await store.renovar(id, dias, agora(), dono.uid);
+            if (meta) {
+              tokensInexistentes.delete(id);
+              const proposta = resumoPublico(id, meta, req, agora());
+              renovadas.push(proposta);
+              resultados.push({ id, ok:true, proposta });
+            } else resultados.push({ id, ok:false, error:'proposta_nao_encontrada' });
           }
-          if (!renovadas.length) return sendJson(res, 404, { ok:false, error:'proposta_nao_encontrada', message:'Proposta nao encontrada.' });
-          return sendJson(res, 200, { ok:true, propostas: renovadas });
+          if (!renovadas.length) return sendJson(res, 404, { ok:false, error:'proposta_nao_encontrada', message:'Proposta nao encontrada.', resultados });
+          return sendJson(res, 200, { ok:true, propostas: renovadas, resultados });
         }
         const validada = validarEdicaoProposta(body.patch || body);
         if (validada.erro) return sendJson(res, 400, { ok:false, error:'edicao_invalida', message: validada.erro });
         const atualizadas = [];
         for (const id of ids) {
-          const meta = await store.atualizarMeta(id, validada.patch, dono.uid);
-          if (meta) atualizadas.push(resumoPublico(id, meta, req, agora()));
+          if (!tokenValido(id)) { resultados.push({ id, ok:false, error:'id_invalido' }); continue; }
+          const meta = await store.atualizarMeta(id, validada.patch, dono.uid, agora());
+          if (meta) {
+            const proposta = resumoPublico(id, meta, req, agora());
+            atualizadas.push(proposta);
+            resultados.push({ id, ok:true, proposta });
+          } else resultados.push({ id, ok:false, error:'proposta_nao_encontrada' });
         }
-        if (!atualizadas.length) return sendJson(res, 404, { ok:false, error:'proposta_nao_encontrada', message:'Proposta nao encontrada.' });
-        return sendJson(res, 200, { ok:true, propostas: atualizadas });
+        if (!atualizadas.length) return sendJson(res, 404, { ok:false, error:'proposta_nao_encontrada', message:'Proposta nao encontrada.', resultados });
+        return sendJson(res, 200, { ok:true, propostas: atualizadas, resultados });
       }
 
       if (req.method === 'GET' && action === 'list') {
@@ -181,7 +318,8 @@ function createPropostasHandler({
 
       if (req.method === 'GET') {
         const token = url.searchParams.get('token') || '';
-        if (!tokenValido(token)) {
+        if (limitarPublico(res, req, 'abertura', tokenValido(token) ? token : '', limitesPublicos, relogio())) return;
+        if (!tokenValido(token) || tokenInexistenteConhecido(token, relogio())) {
           return sendJson(res, 404, { ok: false, error: 'proposta_nao_encontrada', message: 'Proposta não encontrada. Confira o link ou peça um novo ao consultor.' });
         }
         const doc = await store.obter(token);
@@ -191,10 +329,12 @@ function createPropostasHandler({
             message:'Esta proposta expirou. Fale com o consultor Leonardo pelo WhatsApp (11) 93415-2666 para receber uma nova proposta.' });
         }
         if (!doc || !doc.html) {
+          lembrarTokenInexistente(token, relogio());
           return sendJson(res, 404, { ok: false, error: 'proposta_nao_encontrada', message: 'Proposta não encontrada. Confira o link ou peça um novo ao consultor.' });
         }
-        // Registra abertura nos metadados; falha nao bloqueia o cliente.
-        try { await store.registrarAcesso(token, agora()); }
+        // Registra abertura reusando a meta do doc ja lido (sem reler);
+        // falha nao bloqueia o cliente.
+        try { await store.registrarAcesso(token, agora(), dados); }
         catch { /* acesso nao registrado; proposta continua visivel */ }
         // Publico recebe so a folha e o nome para o titulo da aba:
         // nada de telefone, valores estruturados ou dados de outros.
@@ -229,4 +369,4 @@ function createPropostasHandler({
 }
 
 export default createPropostasHandler();
-export { createPropostasHandler, resumoPublico, linkPublico };
+export { createPropostasHandler, resumoPublico, linkPublico, _resetLimitesPropostas };
