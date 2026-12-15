@@ -8,8 +8,13 @@
   var PRACAS = {
     sp: 'São Paulo/SP', santos: 'Santos/SP', campinas: 'Campinas/SP', jundiai: 'Jundiaí/SP',
     mogi: 'Mogi das Cruzes/SP', sbc: 'São Bernardo do Campo/SP', sorocaba: 'Sorocaba/SP',
-    americana: 'Americana/SP', rj: 'Rio de Janeiro/RJ', fortaleza: 'Fortaleza/CE', goiania: 'Goiânia/GO'
+    americana: 'Americana/SP', rj: 'Rio de Janeiro/RJ', fortaleza: 'Fortaleza/CE', goiania: 'Goiânia/GO',
+    anapolis: 'Anápolis/GO', 'rio-verde': 'Rio Verde/GO', quirinopolis: 'Quirinópolis/GO', juazeiro: 'Juazeiro do Norte/CE'
   };
+  // Filiais regionais Hapvida (NotreOne 15/12/2026): sem NotreDame, sem
+  // 75% OFF SP/RJ e sem desconto familia PF presumido.
+  var PRACAS_REGIONAIS = { fortaleza: 1, goiania: 1, anapolis: 1, 'rio-verde': 1, quirinopolis: 1, juazeiro: 1 };
+  function pracaRegional(regiao) { return !!PRACAS_REGIONAIS[regiao]; }
   function rotuloPraca(regiao) { return PRACAS[regiao] || String(regiao || '').toUpperCase(); }
   var TIPOS_DOC = ['RG/CNH','CPF','Comprovante de residência','CNPJ/CAEPF','Proposta assinada','Boleto','Outro'];
   function faixaEtaria(idade) {
@@ -126,8 +131,8 @@
     }
     var empresarial = opts.modalidade === 'mei' || opts.modalidade === 'pj';
     // Desconto familia PF 2+ vidas (tabela dez/2026): Smart/Nosso Medico 7%.
-    var descontoFamiliaPct = (opts.modalidade === 'pf' && vidas >= 2 && opts.regiao !== 'fortaleza' && opts.regiao !== 'goiania' && operadoraDoPlano(opts.plano) === 'hapvida') ? 7 : 0;
-    var desconto75 = empresarial && opts.regiao !== 'fortaleza' && opts.regiao !== 'goiania' && !!PRACAS[opts.regiao] && operadoraDoPlano(opts.plano) === 'hapvida' && vidas <= 29;
+    var descontoFamiliaPct = (opts.modalidade === 'pf' && vidas >= 2 && !pracaRegional(opts.regiao) && operadoraDoPlano(opts.plano) === 'hapvida') ? 7 : 0;
+    var desconto75 = empresarial && !pracaRegional(opts.regiao) && !!PRACAS[opts.regiao] && operadoraDoPlano(opts.plano) === 'hapvida' && vidas <= 29;
     return {
       linhas: linhas, vidas: vidas, modalidade: opts.modalidade, regiao: opts.regiao, operadora: operadoraDoPlano(opts.plano),
       plano: opts.plano, acomodacao: opts.acomodacao,
@@ -158,14 +163,14 @@
     // Dezembro/2026 (Hapvida): Individual/Familiar e Super Simples 1 a 29
     // vidas sem carencia em consultas/exames simples, propostas ate
     // 31/12/2026. NotreDame nao presume a isencao (confirmar no fechamento).
-    if (operadoraDoPlano(s.plano) === 'notredame' || s.regiao === 'fortaleza' || s.regiao === 'goiania') return false;
+    if (operadoraDoPlano(s.plano) === 'notredame' || pracaRegional(s.regiao)) return false;
     var d = hoje ? new Date(hoje) : new Date();
     if (d > new Date(2026, 11, 31, 23, 59, 59)) return false;
     return s.modalidade === 'pf' || s.vidas <= 29;
   }
   function carenciaZeroPME(s) { return s.modalidade !== 'pf' && s.vidas >= 30; }
   function carenciasPadrao(s, hoje) {
-    if (s.regiao === 'goiania') return 'Carências Goiânia a confirmar no fechamento (não presumir isenção de dezembro). Sem 75% OFF em Goiânia.';
+    if (pracaRegional(s.regiao) && s.regiao !== 'fortaleza') return 'Carências ' + rotuloPraca(s.regiao) + ' a confirmar no fechamento (não presumir isenção de dezembro). Sem 75% OFF em ' + rotuloPraca(s.regiao) + '.';
     if (s.regiao === 'fortaleza') return 'Carências Fortaleza a confirmar no fechamento (material indica 60 dias até 29 vidas e isenção 30+ no bloco odonto; não presumir isenção médica). Sem 75% OFF em Fortaleza. Taxa de adesão R$ 20,00/usuário.';
     if (carenciaZeroPME(s)) return 'Carências empresarial 30+ vidas: carência zero (tabela PME 30+).';
     var simples = isencaoDezembro(s, hoje)
@@ -243,7 +248,7 @@
   function carenciasGrupos(s, hoje) {
     var ambulatorial = /ambulatorial/.test(s.plano) || s.acomodacao === 'ambulatorial';
     var zero = carenciaZeroPME(s);
-    var prazoB = (s.regiao === 'fortaleza' || s.regiao === 'goiania') ? 'A confirmar no fechamento (' + rotuloPraca(s.regiao) + ')' : zero ? 'Sem carência (PME 30+ vidas)'
+    var prazoB = pracaRegional(s.regiao) ? 'A confirmar no fechamento (' + rotuloPraca(s.regiao) + ')' : zero ? 'Sem carência (PME 30+ vidas)'
       : isencaoDezembro(s, hoje)
       ? '24 horas (sem carência em dezembro, propostas até 31/12/2026)'
       : (s.modalidade === 'pf' ? '90 dias' : '60 dias');
@@ -277,21 +282,39 @@
     return mapa[s.plano] || null;
   }
   function redeDoPlano(unidades, s) {
-    if (s.regiao === 'goiania') {
-      var nmG = s.plano.indexOf('nosso-medico') === 0;
-      var avisoG = 'Rede própria Goiás: 18 unidades em Goiânia no NotreOne (15/12/2026). Lista completa de unidades a confirmar na contratação — nenhum nome presumido nesta proposta.';
-      return { rotulo: nmG ? 'Nosso Médico Goiânia' : 'Nosso Plano Goiânia', praca: 'Goiânia/GO', total: 18,
-        cidades: ['Goiânia - GO'], aviso: avisoG,
-        porCidade: { 'Goiânia - GO': [{ city: 'Goiânia - GO', name: 'Lista de unidades a confirmar na contratação (18 unidades em Goiânia)', address: '', type: 'Aviso de rede', network: 'Própria', plans: [] }] } };
-    }
-    if (s.regiao === 'fortaleza') {
-      var nm = s.plano.indexOf('nosso-medico') === 0;
-      var lista = [];
-      if (nm) ['Nosso Médico Rodrigues Jr','Nosso Médico MSF Conjunto Ceará','Nosso Médico MSF Montese','Nosso Médico MSF Maracanaú'].forEach(function(n){lista.push({city:n.indexOf('Maracanaú')!==-1?'Maracanaú - CE':'Fortaleza - CE',name:n,address:'',type:'Núcleo Nosso Médico',network:'Própria',plans:[]});});
-      [['Hospital Aldeota','Urgência e Emergência'],['Hospital Antônio Prudente','Urgência e Emergência'],['Hosp. e Maternidade Eugênia Pinheiro','Urgência e Emergência'],['Pronto Atendimento Parangaba','Urgência e Emergência'],['Diagnóstico Heráclito Graça','Laboratório'],['Diagnóstico Parangaba','Laboratório'],['Diagnóstico Conjunto Ceará','Laboratório'],['Diagnóstico Padre Valdevino','Laboratório'],['Clínica Barão de Studart','Centro Clínico'],['Clínica Joaquim Távora','Centro Clínico'],['Clínica Lobo Filho','Centro Clínico'],['Clínica Rodrigues Júnior','Centro Clínico']].forEach(function(u){lista.push({city:'Fortaleza - CE',name:u[0],address:'',type:u[1],network:'Própria',plans:[]});});
-      var pc={}; lista.forEach(function(u){(pc[u.city]=pc[u.city]||[]).push(u);});
-      return { rotulo: nm ? 'Nosso Médico Fortaleza' : 'Nosso Plano Fortaleza', praca: 'Fortaleza/CE', total: lista.length, cidades: Object.keys(pc).sort(), porCidade: pc,
-        aviso: 'NotreOne (15/12/2026) indica 40 unidades em 4 cidades, 33 em Fortaleza; abaixo as unidades nomeadas na base do cotador — lista completa a confirmar na contratação.' };
+    if (pracaRegional(s.regiao)) {
+      var nmR = s.plano.indexOf('nosso-medico') === 0;
+      var redesRegionais = {
+        goiania: { cidade: 'Goiânia - GO', aviso: 'Rede própria Goiás no NotreOne (15/12/2026): 18 unidades em Goiânia. Confirmar lista vigente na contratação.',
+          unidades: [['Hospital América','Hospital materno-infantil/pediátrico','Al. Cel. Joaquim de Bastos, 120, Setor Marista'],['Hospital Jardim América','Hospital geral adulto','Rua C-148, 1280, Jardim América'],['Hospital Promed','Hospital','Rua C-184, 401, Jardim América'],['Pronto Atendimento Cora Coralina','Pronto Atendimento','Av. Anhanguera, 11231, Esplanada dos Anicuns'],['Centro de Imagem Jardim América','Clínica/Imagem',''],['Clínica Areião','Clínica',''],['Clínica Avenida 85','Clínica',''],['Clínica C-139','Clínica',''],['Clínica C-147','Clínica',''],['Clínica Castelo Branco','Clínica',''],['Clínica Cardiologia Jardim América','Clínica',''],['Clínica Nova Suíça','Clínica',''],['Clínica Rio Araguaia','Clínica',''],['Clínica Setor Bueno','Clínica',''],['Clínica Setor dos Funcionários','Clínica',''],['Clínica Setor Oeste','Clínica',''],['Clínica Setor Sul','Clínica',''],['Diagnóstico Goiânia','Diagnóstico','Rua C-149, 1400, Jardim América']] },
+        anapolis: { cidade: 'Anápolis - GO', aviso: 'Rede própria Anápolis no NotreOne (15/12/2026): 3 unidades, sem hospital próprio listado — internação depende da rede regional (Goiânia), confirmar na contratação.',
+          unidades: [['Pronto Atendimento Anápolis','Pronto Atendimento',''],['Clínica Anápolis','Clínica',''],['Diagnóstico Anápolis','Diagnóstico','']] },
+        'rio-verde': { cidade: 'Rio Verde - GO', aviso: 'Rede própria Rio Verde no NotreOne (15/12/2026): 3 unidades. Confirmar lista vigente na contratação.',
+          unidades: [['Hospital Santa Terezinha','Hospital/PS',''],['Clínica Rio Verde','Clínica',''],['Diagnóstico Rio Verde','Diagnóstico','']] },
+        quirinopolis: { cidade: 'Quirinópolis - GO', aviso: 'Rede própria Quirinópolis no NotreOne (15/12/2026): 3 unidades, sem hospital próprio listado — confirmar internação/rede regional na contratação.',
+          unidades: [['Pronto Atendimento Quirinópolis','Pronto Atendimento',''],['Clínica Quirinópolis','Clínica',''],['Diagnóstico Quirinópolis','Diagnóstico','']] },
+        juazeiro: { cidade: 'Juazeiro do Norte - CE', aviso: 'Rede própria Juazeiro do Norte no NotreOne (15/12/2026): 3 unidades. Confirmar lista vigente na contratação.',
+          unidades: [['Hospital Padre Cícero','Hospital/PS',''],['Clínica Juazeiro do Norte','Clínica',''],['Diagnóstico Juazeiro do Norte','Diagnóstico','']] }
+      };
+      if (redesRegionais[s.regiao]) {
+        var rr = redesRegionais[s.regiao];
+        var listaR = rr.unidades.map(function (u) { return { city: rr.cidade, name: u[0], address: u[2] || '', type: u[1], network: 'Própria', plans: [] }; });
+        var pcR = {}; pcR[rr.cidade] = listaR;
+        return { rotulo: rotuloPlano(s.plano), praca: rotuloPraca(s.regiao), total: listaR.length,
+          cidades: [rr.cidade], porCidade: pcR, aviso: rr.aviso };
+      }
+      if (s.regiao === 'fortaleza') {
+        var lista = [];
+        if (nmR) ['Nosso Médico MSF Maracanaú'].forEach(function(n){lista.push({city:n.indexOf('Maracanaú')!==-1?'Maracanaú - CE':'Fortaleza - CE',name:n,address:'',type:'Núcleo Nosso Médico',network:'Própria',plans:[]});});
+        [['Hospital Aldeota','Hospital','Av. Pe. Antônio Tomás, 2056, Aldeota'],['Hospital Antônio Prudente','Hospital','Av. Aguanambi, 1827, Fátima'],['Hosp. e Maternidade Eugênia Pinheiro','Maternidade','Av. Heráclito Graça, 500, Centro'],['Hospital Luís França','Hospital pediátrico','Av. Heráclito Graça, 100, Centro'],['Hospital Santa Maria','Hospital','Rua Eusébio de Souza, 1560, José Bonifácio'],['Pronto Atendimento Bezerra de Menezes','Pronto Atendimento','Rua Ribeiro da Silva, 727, São Geraldo'],['Pronto Atendimento Mário Barreto','Pronto Atendimento','Rua São Raimundo, 1781, Cambeba'],['Pronto Atendimento Parangaba','Pronto Atendimento','Av. Godofredo Maciel, 88, Parangaba']].forEach(function(u){lista.push({city:'Fortaleza - CE',name:u[0],address:u[2],type:u[1],network:'Própria',plans:[]});});
+        ['Antônio Sales','Aquarela','Barão de Studart','Conjunto Ceará','Dom Manuel','Francisco Sá','Harmony','Heráclito Graça','Isaac Newton','Joaquim Távora','José Walter','Lobo Filho','Messejana','Monte Castelo','Montese','Pereira Filgueiras','Presidente Kennedy','Rodrigues Júnior','Santos Dumont','São Gerardo'].forEach(function(n){lista.push({city:'Fortaleza - CE',name:'Clínica ' + n,address:'',type:'Clínica',network:'Própria',plans:[]});});
+        ['Conjunto Ceará','Heráclito Graça','Lobo Filho','Padre Valdevino','Parangaba'].forEach(function(n){lista.push({city:'Fortaleza - CE',name:'Diagnóstico ' + n,address:'',type:'Diagnóstico',network:'Própria',plans:[]});});
+        var pc={}; lista.forEach(function(u){(pc[u.city]=pc[u.city]||[]).push(u);});
+        var mix = /mix/.test(s.plano);
+        return { rotulo: rotuloPlano(s.plano), praca: 'Fortaleza/CE', total: mix ? 233 : lista.length, cidades: Object.keys(pc).sort(), porCidade: pc,
+          aviso: mix ? 'Nosso Plano Mix PF: 233 unidades em Fortaleza no NotreOne (33 próprias + 3 hospitais credenciados + 197 clínicas/laboratórios credenciados); abaixo as próprias nomeadas — lista credenciada completa a confirmar na contratação.'
+            : 'Rede própria Fortaleza no NotreOne (15/12/2026): 33 unidades na cidade (40 em 4 cidades da região). Confirmar lista vigente na contratação.' };
+      }
     }
     var rotulo = rotuloRede(s);
     if (!rotulo || !Array.isArray(unidades)) return null;
@@ -356,10 +379,10 @@
     ['Fortaleza/CE','fortaleza','CE','Fortaleza|Aquiraz|Caucaia|Eusébio|Itaitinga|Maracanaú|Maranguape|Pacatuba'],
     ['Fortaleza/CE','fortaleza','CE','Pacajus|São Gonçalo do Amarante','somente ambulatorial nesta área (PDF) — confirmar plano/acomodação elegível'],
     ['Goiânia/GO','goiania','GO','Goiânia|Abadia de Goiás|Aparecida de Goiânia|Araçu|Aragoiânia|Goianira|Guapó|Nerópolis|Santo Antônio de Goiás|Senador Canedo|Trindade'],
-    ['Anápolis/GO',null,'GO','Anápolis|Abadiânia|Campo Limpo de Goiás|Goianápolis|Ouro Verde de Goiás|Terezópolis de Goiás'],
-    ['Rio Verde/GO',null,'GO','Rio Verde|Jataí|Montividiu|Santa Helena de Goiás','filial Super Simples/PME no PDF'],
-    ['Quirinópolis/GO',null,'GO','Quirinópolis|Paranaiguara','filial Super Simples/PME no PDF'],
-    ['Juazeiro do Norte/CE',null,'CE','Juazeiro do Norte|Barbalha|Caririaçu|Crato|Missão Velha'],
+    ['Anápolis/GO','anapolis','GO','Anápolis|Abadiânia|Campo Limpo de Goiás|Goianápolis|Ouro Verde de Goiás|Terezópolis de Goiás'],
+    ['Rio Verde/GO','rio-verde','GO','Rio Verde|Jataí|Montividiu|Santa Helena de Goiás','filial Super Simples/PME no PDF'],
+    ['Quirinópolis/GO','quirinopolis','GO','Quirinópolis|Paranaiguara','filial Super Simples/PME no PDF'],
+    ['Juazeiro do Norte/CE','juazeiro','CE','Juazeiro do Norte|Barbalha|Caririaçu|Crato|Missão Velha'],
     ['Brasília/DF',null,'DF','Brasília'],
     ['Brasília/DF',null,'GO','Águas Lindas de Goiás|Cidade Ocidental|Formosa|Novo Gama|Planaltina|Santo Antônio do Descoberto|Valparaíso de Goiás'],
     ['Belo Horizonte/MG',null,'MG','Belo Horizonte|Contagem|Santa Luzia|Juatuba|Igarapé|Sabará|Lagoa Santa|Nova Lima|Brumadinho|São José da Lapa|Esmeraldas|Vespasiano|Ibirité|Betim|Confins|Sarzedo|Rio Acima|Raposos|Ribeirão das Neves|São Joaquim de Bicas|Pedro Leopoldo|Mário Campos'],
@@ -562,7 +585,7 @@
   }
   function odontoInfo(s, incluir) {
     if (!incluir) return null;
-    if (s.regiao === 'goiania') return { nome: 'Odonto Goiânia', mensal: null, texto: 'Odonto em Goiânia: valor e condições a confirmar na contratação (não presumido nesta proposta).' };
+    if (pracaRegional(s.regiao) && s.regiao !== 'fortaleza') return { nome: 'Odonto ' + rotuloPraca(s.regiao), mensal: null, texto: 'Odonto em ' + rotuloPraca(s.regiao) + ': valor e condições a confirmar na contratação (tabela sem odonto, não presumido nesta proposta).' };
     if (s.regiao === 'fortaleza' && s.modalidade === 'pf') return { nome: 'Odonto Fortaleza', mensal: null, texto: 'Odonto PF Fortaleza: valor e condições a confirmar na contratação (tabela PF sem odonto). Taxa de adesão médica R$ 20,00/usuário.' };
     if (s.regiao === 'fortaleza') return { nome: 'Odonto Fortaleza', mensal: s.vidas >= 30 ? 14.87 : 23.25, texto: 'Odonto Premium Fortaleza promocional ' + (s.vidas >= 30 ? 'R$ 14,87' : 'R$ 23,25') + '/mês em contrato separado' + (s.vidas < 30 ? '; Odonto Proteção R$ 0,00 nas tabelas SS' : '') + '. Taxa de adesão médica R$ 20,00/usuário.' };
     var empresarial = s.modalidade !== 'pf';
@@ -641,7 +664,7 @@
     var chips = [vidasTxt, plano, 'Coparticipação total e parcial', acomTxt];
     if (s.desconto75) chips.push('75% OFF na 1ª mensalidade');
     if (comparacao) chips.push('Comparando com ' + (comparacao.rotulo || comparacao.simulacao.plano));
-    if (extras.odonto !== false) chips.push((s.regiao === 'fortaleza' || s.regiao === 'goiania') ? 'Odonto a confirmar' : 'Odonto Premium incluso');
+    if (extras.odonto !== false) chips.push(pracaRegional(s.regiao) ? 'Odonto a confirmar' : 'Odonto Premium incluso');
     chips.push('Clube de Vantagens + TotalPass');
     var capa = '<section class="prop-pagina prop-capa">' +
       logoHtml('prop-logo-capa') +
@@ -660,7 +683,7 @@
       '<div><strong>Total e parcial</strong><span>Modalidades cotadas</span></div></div></section>';
     // Página 2 — resumo do investimento
     function linhaResumo(copart, mensal, primeira) {
-      return '<tr><td>' + esc(plano) + (extras.odonto !== false ? ' <span class="prop-selo">Odonto Premium grátis</span>' : '') + '</td>' +
+      return '<tr><td>' + esc(plano) + (extras.odonto !== false ? ' <span class="prop-selo">' + (pracaRegional(s.regiao) ? 'Odonto a confirmar' : 'Odonto Premium grátis') + '</span>' : '') + '</td>' +
         '<td>' + esc(acomTxt) + '</td><td>' + copart + '</td>' +
         '<td class="prop-num">' + moeda(mensal) + '</td>' +
         '<td class="prop-num">' + (s.desconto75 ? moeda(primeira) : '—') + '</td></tr>';
@@ -1026,11 +1049,12 @@
       fetch('assets/data/praca-prices.json').then(function (r) { return r.json(); }).catch(function () { return null; }),
       fetch('assets/data/notredame-prices.json').then(function (r) { return r.json(); }).catch(function () { return null; }),
       fetch('assets/data/fortaleza-prices.json').then(function (r) { return r.json(); }).catch(function () { return null; }),
-      fetch('assets/data/goiania-prices.json').then(function (r) { return r.json(); }).catch(function () { return null; })
+      fetch('assets/data/goiania-prices.json').then(function (r) { return r.json(); }).catch(function () { return null; }),
+      fetch('assets/data/filiais-prices.json').then(function (r) { return r.json(); }).catch(function () { return null; })
     ]).then(function (res) {
-      var defaults = res[0], config = res[1], pracas = res[2], notre = res[3], fortaleza = res[4], goiania = res[5];
+      var defaults = res[0], config = res[1], pracas = res[2], notre = res[3], fortaleza = res[4], goiania = res[5], filiais = res[6];
       if (!defaults || !defaults.prices) throw new Error('Tabela de preços indisponível.');
-      var prices = Object.assign({}, defaults.prices, pracas && pracas.prices ? pracas.prices : {}, notre && notre.prices ? notre.prices : {}, fortaleza && fortaleza.prices ? fortaleza.prices : {}, goiania && goiania.prices ? goiania.prices : {});
+      var prices = Object.assign({}, defaults.prices, pracas && pracas.prices ? pracas.prices : {}, notre && notre.prices ? notre.prices : {}, fortaleza && fortaleza.prices ? fortaleza.prices : {}, goiania && goiania.prices ? goiania.prices : {}, filiais && filiais.prices ? filiais.prices : {});
       if (config && config.config && config.config.prices) Object.assign(prices, config.config.prices);
       var campanha = config && config.config && config.config.campaign;
       precosCache = { prices: prices, referenceDate: defaults.referenceDate || '', publicada: !!(config && config.config && config.config.prices),
@@ -1043,7 +1067,11 @@
     'nosso-medico-fortaleza': 'Nosso Médico Fortaleza', 'nosso-medico-fortaleza-sem-odonto': 'Nosso Médico Fortaleza (sem odonto PME)',
     'nosso-plano-fortaleza': 'Nosso Plano Fortaleza', 'nosso-plano-fortaleza-sem-odonto': 'Nosso Plano Fortaleza (sem odonto PME)',
     'nosso-plano-mix-fortaleza': 'Nosso Plano Mix Fortaleza (só parcial)',
-    'nosso-medico-goiania': 'Nosso Médico Goiânia', 'nosso-plano-goiania': 'Nosso Plano Goiânia' };
+    'nosso-medico-goiania': 'Nosso Médico Goiânia', 'nosso-plano-goiania': 'Nosso Plano Goiânia',
+    'nosso-medico-anapolis': 'Nosso Médico Anápolis', 'nosso-plano-anapolis': 'Nosso Plano Anápolis',
+    'integrado-rio-verde': 'Integrado Rio Verde', 'pleno-rio-verde': 'Pleno Rio Verde',
+    'integrado-quirinopolis': 'Integrado Quirinópolis', 'pleno-quirinopolis': 'Pleno Quirinópolis',
+    'nosso-medico-juazeiro': 'Nosso Médico Juazeiro do Norte', 'nosso-plano-juazeiro': 'Nosso Plano Juazeiro do Norte' };
   function rotuloPlano(plano) {
     if (PLANOS_NOTREDAME[plano]) return PLANOS_NOTREDAME[plano];
     if (ROTULOS_PLANO[plano]) return ROTULOS_PLANO[plano];
@@ -1295,8 +1323,12 @@
     btnND.classList.toggle('ativo', cot.operadora === 'notredame');
     document.getElementById('cotOperadoraAjuda').textContent = (cot.aviso ? cot.aviso + ' ' : '') + (cot.operadora === 'notredame'
       ? 'Em ' + cotCidadeTxt() + ': NotreDame Linha Metais e Tradicional (Advance, Premium, Infinity).'
-      : document.getElementById('calcRegiao').value === 'fortaleza' ? 'Em Fortaleza/CE: Hapvida Nosso Médico, Nosso Plano e Mix PF (sem 75% OFF).'
-      : document.getElementById('calcRegiao').value === 'goiania' ? 'Em Goiânia/GO: Hapvida Nosso Médico e Nosso Plano — PF e empresarial a partir de 2 vidas (PJ 1 vida sem tabela; sem 75% OFF).' : 'Em ' + cotCidadeTxt() + ': Hapvida Linha Smart, Nosso Médico' + (cot.tipo === 'pf' ? ', Ambulatorial e 50+.' : '.'));
+      : regiaoAtual === 'fortaleza' ? 'Em Fortaleza/CE: Hapvida Nosso Médico, Nosso Plano e Mix PF (sem 75% OFF).'
+      : regiaoAtual === 'goiania' ? 'Em Goiânia/GO: Hapvida Nosso Médico e Nosso Plano — PF e empresarial a partir de 2 vidas (PJ 1 vida sem tabela; sem 75% OFF).'
+      : regiaoAtual === 'anapolis' ? 'Em Anápolis/GO: Hapvida Nosso Médico e Nosso Plano — PF e empresarial a partir de 2 vidas (PJ 1 vida sem tabela; sem 75% OFF).'
+      : regiaoAtual === 'juazeiro' ? 'Em Juazeiro do Norte/CE: Hapvida Nosso Médico e Nosso Plano — PF e empresarial a partir de 2 vidas (PJ 1 vida sem tabela; sem 75% OFF).'
+      : (regiaoAtual === 'rio-verde' || regiaoAtual === 'quirinopolis') ? 'Em ' + cotCidadeTxt() + ': Hapvida Integrado e Pleno — só empresarial a partir de 2 vidas (PF e PJ 1 vida sem tabela; sem 75% OFF).'
+      : 'Em ' + cotCidadeTxt() + ': Hapvida Linha Smart, Nosso Médico' + (cot.tipo === 'pf' ? ', Ambulatorial e 50+.' : '.'));
     document.getElementById('cotTabelaAplicada').textContent = cotCidadeTxt();
     cotSyncLegado(); cotResumo();
   }
@@ -1341,8 +1373,12 @@
     if (cot.operadora === 'notredame' && cotVidas() < 2) {
       area.innerHTML = '<p class="cot-ajuda">NotreDame nesta tabela é Demais empresas a partir de 2 vidas. Para 1 vida, cote Hapvida ou confirme no NotreOne.</p>'; cotResumo(); return;
     }
-    if (document.getElementById('calcRegiao').value === 'goiania' && cot.tipo === 'empresa' && cotVidas() === 1) {
-      area.innerHTML = '<p class="cot-ajuda">Goiânia empresarial 1 vida não tem tabela no NotreOne — sem preço presumido. Cote a partir de 2 vidas ou PF, ou confirme no NotreOne.</p>'; cotResumo(); return;
+    var regProdutos = document.getElementById('calcRegiao').value;
+    if ((regProdutos === 'rio-verde' || regProdutos === 'quirinopolis') && cot.tipo === 'pf') {
+      area.innerHTML = '<p class="cot-ajuda">' + esc(rotuloPraca(regProdutos)) + ' não cota PF no NotreOne — só empresarial a partir de 2 vidas (Integrado/Pleno), sem preço presumido.</p>'; cotResumo(); return;
+    }
+    if (['goiania','anapolis','rio-verde','quirinopolis','juazeiro'].indexOf(regProdutos) !== -1 && cot.tipo === 'empresa' && cotVidas() === 1) {
+      area.innerHTML = '<p class="cot-ajuda">' + esc(rotuloPraca(regProdutos)) + ' empresarial 1 vida não tem tabela no NotreOne — sem preço presumido. Cote a partir de 2 vidas' + ((regProdutos === 'rio-verde' || regProdutos === 'quirinopolis') ? '' : ' ou PF') + ', ou confirme no NotreOne.</p>'; cotResumo(); return;
     }
     var combos = cotCombinacoes();
     if (!combos.length) { area.innerHTML = '<p class="cot-ajuda">Sem produto nesta combinação de tipo, praça e operadora na tabela de dezembro — confirmar no NotreOne, sem preço presumido.</p>'; cotResumo(); return; }
@@ -2264,7 +2300,7 @@
     htmlProposta: htmlProposta, carenciasPadrao: carenciasPadrao, coparticipacaoPlano: coparticipacaoPlano, isencaoDezembro: isencaoDezembro,
     carenciasGrupos: carenciasGrupos, redeDoPlano: redeDoPlano, eventosBoletos: eventosBoletos,
     checklistDocs: checklistDocs, PRACAS: PRACAS, rotuloPraca: rotuloPraca, TIPOS_DOC: TIPOS_DOC, dataHoraBR: dataHoraBR,
-    operadoraDoPlano: operadoraDoPlano, operadoraDisponivelNaPraca: operadoraDisponivelNaPraca, PRACAS_NOTREDAME: PRACAS_NOTREDAME, PLANOS_NOTREDAME: PLANOS_NOTREDAME, rotuloPlano: rotuloPlano, rotuloAcomodacao: rotuloAcomodacao, aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
+    operadoraDoPlano: operadoraDoPlano, pracaRegional: pracaRegional, PRACAS_REGIONAIS: PRACAS_REGIONAIS, operadoraDisponivelNaPraca: operadoraDisponivelNaPraca, PRACAS_NOTREDAME: PRACAS_NOTREDAME, PLANOS_NOTREDAME: PLANOS_NOTREDAME, rotuloPlano: rotuloPlano, rotuloAcomodacao: rotuloAcomodacao, aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
     PROP_AUTO_REFRESH_MS: PROP_AUTO_REFRESH_MS, deveAutoAtualizarPropostas: deveAutoAtualizarPropostas,
     avisoValidadeTabela: avisoValidadeTabela, alertaCidadeCliente: alertaCidadeCliente, AREAS_COMERCIALIZACAO: AREAS_COMERCIALIZACAO,
     FILIAIS_COMERCIALIZACAO: FILIAIS_COMERCIALIZACAO, mapearCidadeComercializacao: mapearCidadeComercializacao, buscarCidadesComercializacao: buscarCidadesComercializacao, buscarHospital: buscarHospital,

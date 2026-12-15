@@ -132,7 +132,7 @@ test('NotreDame somente Advance Premium Infinity Metais; Smart e Hapvida', () =>
   const src = readFileSync(new URL('../modules/crm-calc-cal-docs.js', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /btnND\.disabled = !ndOk/);
   // NotreDame so SP/RJ: Fortaleza/Goiania so Hapvida, opcao escondida.
-  for (const reg of ['fortaleza', 'goiania']) {
+  for (const reg of ['fortaleza', 'goiania', 'anapolis', 'rio-verde', 'quirinopolis', 'juazeiro']) {
     assert.equal(M.operadoraDisponivelNaPraca(reg, 'notredame'), false);
     assert.equal(M.operadoraDisponivelNaPraca(reg, 'hapvida'), true);
     const a = M.ajustarParaOperadora({ tipo: 'empresa', modalidade: 'pj', operadora: 'hapvida', acom: 'ambas', regiao: reg }, 'notredame');
@@ -316,7 +316,7 @@ test('propostas recarrega automaticamente 30s so aba visivel sem modal/edicao', 
 test('praças têm tabela própria PF/MEI/PJ e rede local por plano', () => {
   const base = JSON.parse(readFileSync(new URL('../assets/data/praca-prices.json', import.meta.url), 'utf8'));
   const prices = base.prices;
-  assert.equal(Object.keys(M.PRACAS).length, 11);
+  assert.equal(Object.keys(M.PRACAS).length, 15);
   assert.ok(Object.keys(prices).length >= 6000);
   const sp = M.simular(prices, { modalidade: 'pf', regiao: 'sp', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40] });
   const santos = M.simular(prices, { modalidade: 'pf', regiao: 'santos', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40] });
@@ -478,7 +478,7 @@ test('Fortaleza tabelas SS/PME sem 75 rede copart proprios', () => {
   const pme = M.simular(base.prices,{modalidade:'pj',regiao:'fortaleza',plano:'nosso-plano-fortaleza',acomodacao:'apartamento',idades:Array(30).fill(40)});
   assert.equal(pme.erro,undefined); assert.ok(M.planosDisponiveis(base.prices,'pj','fortaleza')['nosso-plano-fortaleza-sem-odonto']);
   assert.match(M.carenciasPadrao(tres),/Sem 75% OFF/); assert.equal(M.coparticipacaoPlano(tres).tetos[0],40);
-  const rede=M.redeDoPlano([],tres); assert.equal(rede.total,16); assert.match(rede.cidades.join(' '),/Maracanaú/);
+  const rede=M.redeDoPlano([],tres); assert.equal(rede.total,34); assert.match(rede.cidades.join(' '),/Maracanaú/);
   assert.match(index,/Fortaleza - CE/);
 });
 
@@ -501,9 +501,9 @@ test('Fortaleza PF e Goiania PF/PJ2+ NotreOne sem 75, PJ1 Goiania sem tabela', (
   assert.match(M.carenciasPadrao(gpj),/Sem 75% OFF em Goiânia/);
   const rede=M.redeDoPlano([],gpj); assert.equal(rede.total,18); assert.match(rede.aviso,/18 unidades/);
   assert.match(index,/Goiânia - GO/);
-  assert.match(M.alertaCidadeCliente('Anápolis/GO',rede,gpj),/filial Anápolis\/GO.*não tem tabela/);
+  assert.match(M.alertaCidadeCliente('Anápolis/GO',rede,gpj),/filial Anápolis\/GO.*tabela Anápolis\/GO/);
   assert.match(M.alertaCidadeCliente('Brasília/DF',rede,gpj),/filial Brasília\/DF.*não tem tabela/);
-  assert.match(M.alertaCidadeCliente('Juazeiro do Norte/CE',M.redeDoPlano([],pf),pf),/filial Juazeiro do Norte\/CE.*não tem tabela/);
+  assert.match(M.alertaCidadeCliente('Juazeiro do Norte/CE',M.redeDoPlano([],pf),pf),/filial Juazeiro do Norte\/CE.*tabela Juazeiro do Norte\/CE/);
 });
 
 
@@ -513,14 +513,14 @@ test('mapa comercializacao PDF: cidade -> filial -> tabela, sem presumir', () =>
     ['Guarulhos/SP','sp'],['Indaiatuba/SP','campinas'],['Itatiba/SP','jundiai'],
     ['Santa Bárbara d\'Oeste/SP','americana'],['Itu/SP','sorocaba'],
     ['Niterói/RJ','rj'],['Maracanaú/CE','fortaleza'],['Aparecida de Goiânia/GO','goiania'],
-    ['Senador Canedo/GO','goiania'],['Caucaia/CE','fortaleza']
+    ['Senador Canedo/GO','goiania'],['Caucaia/CE','fortaleza'],['Anápolis/GO','anapolis'],['Goianápolis/GO','anapolis'],['Jataí/GO','rio-verde'],['Quirinópolis/GO','quirinopolis'],['Crato/CE','juazeiro']
   ];
   for (const [cidade,praca] of casos) {
     const m = M.mapearCidadeComercializacao(cidade);
     assert.equal(m.praca, praca, cidade); assert.match(m.alerta, /tabela aplicada/);
   }
   // Filiais do PDF sem tabela com fonte no cotador: alerta, praca nula.
-  for (const cidade of ['Anápolis/GO','Rio Verde/GO','Quirinópolis/GO','Juazeiro do Norte/CE','Belo Horizonte/MG','Salvador/BA','Ribeirão Preto/SP','Curitiba/PR']) {
+  for (const cidade of ['Belo Horizonte/MG','Salvador/BA','Ribeirão Preto/SP','Curitiba/PR']) {
     const m = M.mapearCidadeComercializacao(cidade);
     assert.equal(m.praca, null, cidade); assert.match(m.alerta, /não tem tabela com fonte no cotador/);
     assert.match(m.alerta, /não cotar pela tabela de outra praça/);
@@ -546,7 +546,7 @@ test('autocomplete cidade NotreOne: digitar filtra, selecionar aplica filial/tab
   assert.equal(M.buscarCidadesComercializacao('forta')[0].praca, 'fortaleza');
   assert.equal(M.buscarCidadesComercializacao('aparecida')[0].praca, 'goiania');
   const anapolis = M.buscarCidadesComercializacao('anapolis');
-  assert.equal(anapolis[0].rotulo, 'Anápolis/GO'); assert.equal(anapolis[0].praca, null);
+  assert.equal(anapolis[0].rotulo, 'Anápolis/GO'); assert.equal(anapolis[0].praca, 'anapolis');
   // Homonimas aparecem com UF/filial para escolher, sem presumir.
   const vera = M.buscarCidadesComercializacao('vera cruz');
   assert.ok(vera.some(c => c.rotulo === 'Vera Cruz/BA'));
@@ -557,4 +557,36 @@ test('autocomplete cidade NotreOne: digitar filtra, selecionar aplica filial/tab
   assert.match(index, /id="calcClienteCidade"[^>]*crmCotCidadeBusca/);
   assert.match(index, /id="calcClienteCidade2"[^>]*crmCotCidadeBusca/);
   assert.match(index, /escolha a cidade na lista/);
+});
+
+
+test('filiais Anapolis RioVerde Quirinopolis Juazeiro NotreOne so Hapvida sem 75', () => {
+  const fil = JSON.parse(readFileSync(new URL('../assets/data/filiais-prices.json', import.meta.url), 'utf8'));
+  assert.equal(Object.keys(fil.prices).length, 680);
+  const sim = (modalidade,regiao,plano,acomodacao,idades) => M.simular(fil.prices,{modalidade,regiao,plano,acomodacao,idades});
+  const apf = sim('pf','anapolis','nosso-medico-anapolis','enfermaria',[30]);
+  assert.equal(apf.mensalTotal,416.72); assert.equal(apf.mensalParcial,546.18); assert.equal(apf.desconto75,false);
+  const apj = sim('pj','anapolis','nosso-plano-anapolis','apartamento',[30,30]);
+  assert.equal(apj.mensalTotal,763.32); assert.equal(apj.mensalParcial,1019.86);
+  assert.ok(sim('pj','anapolis','nosso-medico-anapolis','enfermaria',[30]).erro);
+  const rv = sim('pj','rio-verde','integrado-rio-verde','enfermaria',[30,30]);
+  assert.equal(rv.mensalTotal,330.78); assert.equal(rv.mensalParcial,602.14); assert.equal(rv.desconto75,false);
+  const qu = sim('pj','quirinopolis','pleno-quirinopolis','apartamento',[30,30]);
+  assert.equal(qu.mensalTotal,557.68); assert.equal(qu.mensalParcial,1014.44);
+  assert.ok(sim('pf','rio-verde','integrado-rio-verde','enfermaria',[30]).erro);
+  assert.ok(sim('pj','quirinopolis','integrado-quirinopolis','enfermaria',[30]).erro);
+  const jpf = sim('pf','juazeiro','nosso-medico-juazeiro','enfermaria',[30]);
+  assert.equal(jpf.mensalTotal,434.21); assert.equal(jpf.mensalParcial,577.54);
+  const jpj = sim('pj','juazeiro','nosso-plano-juazeiro','enfermaria',[30,30]);
+  assert.equal(jpj.mensalTotal,608.76); assert.equal(jpj.mensalParcial,1190.74);
+  assert.ok(sim('mei','juazeiro','nosso-medico-juazeiro','enfermaria',[30]).erro);
+  for (const [s,nome] of [[apf,/Pronto Atendimento Anápolis/],[rv,/Hospital Santa Terezinha/],[qu,/Diagnóstico Quirinópolis/],[jpf,/Hospital Padre Cícero/]]) {
+    const rede=M.redeDoPlano([],s); assert.equal(rede.total,3); assert.match(JSON.stringify(rede.porCidade),nome);
+    assert.match(M.carenciasPadrao(s),/Sem 75% OFF/); assert.equal(M.isencaoDezembro(s,new Date(2026,11,15)),false);
+    assert.equal(M.odontoInfo(s,true).mensal,null);
+  }
+  assert.match(index,/Anápolis - GO/); assert.match(index,/Rio Verde - GO/);
+  assert.match(index,/Quirinópolis - GO/); assert.match(index,/Juazeiro do Norte - CE/);
+  assert.match(src,/filiais-prices\.json/);
+  assert.match(src,/não cota PF no NotreOne/);
 });
