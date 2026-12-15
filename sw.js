@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v35-20261215-calc-bonita';
+const CACHE_NAME = 'crm-recupera-v36-20261215-cotador-4etapas';
 // Nunca cachear index.html/navegação: HTML velho prende login/App Check velhos.
 const URLS_TO_CACHE = [
   './logo.png',

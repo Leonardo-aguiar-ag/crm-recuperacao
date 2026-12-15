@@ -324,7 +324,7 @@ test('melhorias na UI: comparar, validade, aceite, leitura, resumo', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const calc = fs.readFileSync(new URL('../modules/crm-calc-cal-docs.js', import.meta.url), 'utf8');
   const publica = fs.readFileSync(new URL('../proposta.html', import.meta.url), 'utf8');
-  for (const trecho of ['calcPlano2', 'calcValidadeDias', 'Comparar com outro plano']) assert.ok(html.includes(trecho), trecho);
+  for (const trecho of ['calcPlano2', 'calcValidadeDias', 'Calcular cotação']) assert.ok(html.includes(trecho), trecho);
   for (const trecho of ['Comparativo de planos', 'crmPropRenovar', 'tempoLeituraTxt', 'valor em aberto', '🔥 quente', '❄️ frio', 'ultimaComparacao']) {
     assert.ok(calc.includes(trecho), trecho);
   }

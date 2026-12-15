@@ -85,22 +85,37 @@ test('index tem calculadora boletos e anexos por tipo sem polling novo', () => {
   assert.equal((src.match(/setInterval/g)||[]).length,1); // só auto-refresh Propostas 30s aba visível
 });
 
-test('calculadora redesenhada: hero, cards, precos em destaque e mobile', () => {
+test('cotador 4 etapas escuro laranja Dados Vidas Produtos Resultado', () => {
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
-  assert.match(index, /class="calc-hero"/);
-  assert.match(index, /class="calc-grid"/);
-  assert.match(index, /calc-btn-simular/);
-  assert.match(index, /calc-secao/);
-  assert.match(css, /Calculadora refinada/);
-  assert.match(css, /#calculadoraTab \.calc-resultado-card\{position:sticky/);
-  assert.match(src, /calc-preco-total/);
-  assert.match(src, /calc-preco-parcial/);
-  assert.match(src, /calc-primeira/);
-  assert.match(src, /crmCalcCopiar/);
-  assert.match(src, /crmCalcSalvar/);
-  assert.match(css, /\.calc-grid\{display:grid/);
-  assert.match(css, /\.calc-precos\{grid-template-columns:1fr\}/);
-  assert.match(css, /body\.dark-mode \.calc-preco-parcial/);
+  assert.match(index, /Etapa 1 de 4/);
+  assert.match(index, /Tipo de cotação e dados/);
+  assert.match(index, /Distribuir vidas por idade/);
+  assert.match(index, /data-cot-etapa="3"/);
+  assert.match(index, /Calcular cotação/);
+  assert.match(index, /Enviar imagem da cotação/);
+  assert.match(css, /Cotador 4 etapas/);
+  assert.match(src, /crmCotCalcular/);
+  assert.match(src, /crmCotColarDatas/);
+});
+
+test('NotreDame somente Advance Premium Infinity Metais; Smart e Hapvida', () => {
+  const nd = JSON.parse(readFileSync(new URL('../assets/data/notredame-prices.json', import.meta.url), 'utf8'));
+  assert.equal(Object.keys(nd.prices).length, 7200);
+  assert.equal(M.operadoraDoPlano('smart-up'), 'hapvida');
+  assert.equal(M.operadoraDoPlano('nosso-medico'), 'hapvida');
+  assert.equal(M.operadoraDoPlano('nd-advance-600'), 'notredame');
+  assert.equal(M.operadoraDoPlano('nd-prata'), 'notredame');
+  const planosND = M.planosDisponiveis(nd.prices, 'pj', 'sp', 'notredame');
+  assert.ok(planosND['nd-advance-600'] && planosND['nd-infinity-1000'] && planosND['nd-prata']);
+  assert.equal(planosND['smart-up'], undefined);
+  const s = M.simular(nd.prices, { modalidade: 'pj', regiao: 'sp', plano: 'nd-prata', acomodacao: 'enfermaria', idades: [40, 8] });
+  assert.equal(s.operadora, 'notredame');
+  assert.equal(s.desconto75, false);
+  assert.ok(s.mensalParcial > 0 && s.mensalTotal > 0);
+  const s30 = M.simular(nd.prices, { modalidade: 'pj', regiao: 'rj', plano: 'nd-infinity-1000', acomodacao: 'apartamento', idades: Array(30).fill(40) });
+  assert.ok(!s30.erro && s30.mensalParcial > 0);
+  assert.match(M.textoProposta(s, { nome: 'Empresa' }, M.rotuloPlano(s.plano), 'dezembro/2026'), /Proposta NotreDame/);
+  assert.match(M.htmlProposta(s, { nome: 'Empresa' }, M.rotuloPlano(s.plano), 'dezembro/2026', '15/12/2026', { prices: nd.prices }), /NotreDame · Demais empresas/);
 });
 
 test('proposta estilo NotreOne com cliente, milhar pt-BR e carencias rotuladas', () => {
