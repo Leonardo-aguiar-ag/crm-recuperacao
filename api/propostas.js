@@ -212,8 +212,11 @@ function createPropostasHandler({
       return sendJson(res, 405, { ok: false, error: 'metodo_nao_permitido', message: 'Método não permitido.' });
     } catch (error) {
       console.error('propostas_falhou', error && error.message);
-      const status = error.statusCode || 500;
-      const message = error.statusCode ? error.message : 'Não consegui processar a proposta agora. Tente de novo em instantes.';
+      const quota = /429|quota|resource_exhausted/i.test(String(error&&error.message));
+      const status = error.statusCode || (quota ? 503 : 500);
+      const message = error.statusCode ? error.message
+        : quota ? 'Limite diário de leituras atingido. Tente de novo em instantes.'
+        : 'Não consegui processar a proposta agora. Tente de novo em instantes.';
       const diag = /429|quota|resource_exhausted/i.test(String(error&&error.message)) ? 'firestore_quota'
         : /firestore_indisponivel|google_auth/i.test(String(error&&error.message)) ? 'firestore_config'
         : /token|unauthor|forbidden|403|401/i.test(String(error&&error.message)) ? 'auth' : 'interno';
