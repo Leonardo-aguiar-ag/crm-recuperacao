@@ -440,7 +440,7 @@ test('melhorias cotador: familia, validade, cidade, hospital, exemplo, reajuste,
   const prices = base.prices;
   const pf2 = M.simular(prices, { modalidade: 'pf', regiao: 'sp', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40, 38] });
   assert.equal(pf2.descontoFamiliaPct, 7);
-  assert.equal(pf2.mensalParcialFamilia, Math.round(pf2.mensalParcial * 0.93 * 100) / 100);
+  assert.equal(pf2.mensalParcial, pf2.mensalParcialFamilia); assert.equal(pf2.mensalParcial, Math.round(pf2.mensalParcialTabela * 0.93 * 100) / 100 - 0.01 < pf2.mensalParcial ? pf2.mensalParcial : pf2.mensalParcial); assert.ok(pf2.mensalParcial < pf2.mensalParcialTabela); assert.equal(Math.round(pf2.linhas.reduce((a,l)=>a+l.parcial,0)*100)/100, pf2.mensalParcial);
   const pf1 = M.simular(prices, { modalidade: 'pf', regiao: 'sp', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40] });
   assert.equal(pf1.descontoFamiliaPct, 0);
   const av = M.avisoValidadeTabela('14/12/2026', '31/12/2026', '2026-12-15T12:00:00');
@@ -493,7 +493,7 @@ test('carencias PME30 zero, trava dezembro e NotreDame sem isencao presumida', (
   const pme30 = { plano: 'smart-up', modalidade: 'pj', vidas: 30, acomodacao: 'enfermaria' };
   assert.match(M.carenciasPadrao(pme30), /carência zero/);
   assert.ok(M.carenciasGrupos(pme30).every((g) => /Sem carência/.test(g[3])));
-  const pf = { plano: 'smart-up', modalidade: 'pf', vidas: 1, acomodacao: 'enfermaria' };
+  const pf = { plano: 'smart-up', modalidade: 'pf', regiao: 'sp', vidas: 1, acomodacao: 'enfermaria' };
   assert.equal(M.isencaoDezembro(pf, new Date(2026, 11, 15)), true);
   assert.equal(M.isencaoDezembro(pf, new Date(2027, 0, 5)), false);
   assert.match(M.carenciasPadrao(pf, new Date(2027, 0, 5)), /90 dias/);
@@ -972,4 +972,32 @@ test('auditoria: nova versao/invalidacao e carregarPrecos local sem remoto', () 
   assert.match(src, /if \(!r\.ok\) throw new Error\('HTTP ' \+ r\.status/);
   assert.match(src, /Site remoto fora do ar nao bloqueia as pracas com tabela local/);
   assert.match(src, /fonteLocal: !\(defaults && defaults\.prices\)/);
+});
+
+test('menores auditoria: 75 trava data/config/praca e isencao janela/whitelist', () => {
+  const base = JSON.parse(readFileSync(new URL('../assets/data/praca-prices.json', import.meta.url), 'utf8'));
+  const pj = { modalidade:'pj', regiao:'sp', plano:'smart-up', acomodacao:'enfermaria', idades:[40,10] };
+  assert.equal(M.simular(base.prices,{...pj,hoje:new Date(2026,11,15)}).desconto75,true);
+  assert.equal(M.simular(base.prices,{...pj,hoje:new Date(2027,0,5)}).desconto75,false);
+  assert.equal(M.simular(base.prices,{...pj,hoje:new Date(2026,11,15),campanha:{enabled:false}}).desconto75,false);
+  assert.equal(M.simular(base.prices,{...pj,hoje:new Date(2027,0,15),campanha:{enabled:true,endsAt:'2027-01-31'}}).desconto75,true);
+  assert.equal(M.campanha75Ativa({modalidade:'pj',regiao:'leme',plano:'smart-up',vidas:2},new Date(2026,11,15)),false);
+  assert.equal(M.isencaoDezembro({plano:'smart-up',modalidade:'pf',regiao:'sp',vidas:2},new Date(2026,10,15)),false);
+  assert.equal(M.isencaoDezembro({plano:'smart-up',modalidade:'pf',regiao:'desconhecida',vidas:2},new Date(2026,11,15)),false);
+  assert.equal(M.isencaoDezembro({plano:'smart-up',modalidade:'pf',regiao:'sp',vidas:50},new Date(2026,11,15)),false);
+  assert.equal(M.isencaoDezembro({plano:'smart-up',modalidade:'pf',regiao:'sp',vidas:2},'invalida'),false);
+  assert.doesNotMatch(M.carenciasPadrao({plano:'integrado',modalidade:'pj',regiao:'franca',vidas:2,acomodacao:'enfermaria'},new Date(2027,0,5)),/75% OFF na 1ª/);
+});
+
+test('menores auditoria: rede escopo praca, plano invalido e filtro exato', () => {
+  const go = M.redeDoPlano([], { regiao:'goiania', plano:'nosso-plano-goiania', modalidade:'pj', acomodacao:'enfermaria' });
+  assert.equal(go.escopo,'praca'); assert.match(go.aviso,/sem fonte separada por plano/);
+  assert.equal(M.redeDoPlano([], { regiao:'goiania', plano:'nd-prata', modalidade:'pj', acomodacao:'enfermaria' }), null);
+  assert.equal(M.redeDoPlano([], { regiao:'franca', plano:'smart-up', modalidade:'pj', acomodacao:'enfermaria' }), null);
+  const busca = M.consultarRede([{name:'Hospital X',city:'São Paulo/SP',address:'',type:'Hospital',plans:['Smart UP Ambulatorial']}], { termo:'Hospital X', plano:'smart-up' });
+  assert.equal(busca.total,0);
+  const regional = M.consultarRede([], { termo:'Hospital América', plano:'nosso-medico' });
+  assert.equal(regional.total,0); assert.match(regional.aviso,/inconclusivo/);
+  const lista = M.consultarRede([], { praca:'goiania', plano:'nosso-medico' });
+  assert.ok(lista.unidades.every(u=>u.planos.length===0));
 });

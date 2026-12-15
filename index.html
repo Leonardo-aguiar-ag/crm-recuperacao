@@ -1520,24 +1520,34 @@ function ehErroAppCheck(e){const code=String(e?.code||'').toLowerCase(),message=
 function registrarFalhaAppCheck(e,area){if(!ehErroAppCheck(e))return false;const monitor=window.__CRM_APP_CHECK_MONITORING__||(window.__CRM_APP_CHECK_MONITORING__={rejeicoes:0});monitor.rejeicoes++;monitor.ultimaFalhaEm=new Date().toISOString();monitor.area=String(area||'firebase').slice(0,40);console.warn('Falha explícita de App Check detectada.',{code:String(e?.code||'unknown'),area:monitor.area,rejeicoes:monitor.rejeicoes});return true;}
 function mensagemErroAppCheck(){return 'A verificação de segurança do Firebase não foi concluída. Atualize a página; se o problema continuar, confirme a chave reCAPTCHA v3 e se este domínio está autorizado no Firebase App Check.';}
 function descricaoErroFirestore(e){const c=e?.code||'unknown';if(registrarFalhaAppCheck(e,'firestore'))return mensagemErroAppCheck();if(c==='permission-denied')return 'Acesso recusado pelo Firebase. Atualize a página; se o App Check foi ativado recentemente, confirme a chave reCAPTCHA v3 e o domínio autorizado.';if(c==='failed-precondition')return 'índice/configuração pendente';if(c==='unavailable')return 'Firebase indisponível ou sem conexão';if(c==='not-found')return 'banco ou documento não encontrado';if(c==='unauthenticated')return 'sessão não autenticada';return mensagemErroAmigavel(e);}
-let _leadsUnsub=null,_leadsListenerUid=null;
+let _leadsUnsub=null,_leadsListenerUid=null,_leadsPrimeiraPromise=null,_leadsRetryMs=15000;
 function iniciarListenerLeads(){
-  if(!currentUser||_leadsListenerUid===currentUser.uid)return;
+  if(!currentUser)return Promise.resolve();
+  if(_leadsListenerUid===currentUser.uid&&_leadsPrimeiraPromise)return _leadsPrimeiraPromise;
   if(_leadsUnsub)_leadsUnsub();
   _leadsListenerUid=currentUser.uid;let primeira=true;
-  _leadsUnsub=db.collection('leads').where('userId','==',currentUser.uid).onSnapshot(snap=>{
-    const novos=snap.docChanges().filter(c=>c.type==='added'&&!c.doc.metadata.hasPendingWrites);
-    leadsData=snap.docs.map(d=>({id:d.id,...d.data()}));window.leadsData=leadsData;
-    renderLeads();renderPipeline();updateDashboard();
-    if(window.siteHapvidaLeadsAtualizados)window.siteHapvidaLeadsAtualizados();
-    if(!primeira&&novos.length){const n=novos[0].doc.data();showToast(`Lead novo: ${n.nome||'sem nome'}${n.cidade?' · '+n.cidade:''}`,'success',8000);}
-    primeira=false;
-  },e=>{console.warn('Listener leads:',e);_leadsListenerUid=null;if(_leadsUnsub){try{_leadsUnsub();}catch(_){}_leadsUnsub=null;}setTimeout(()=>{if(currentUser)iniciarListenerLeads();},15000);});
+  _leadsPrimeiraPromise=new Promise(resolve=>{
+    let resolvida=false;const fim=()=>{if(!resolvida){resolvida=true;resolve();}};
+    _leadsUnsub=db.collection('leads').where('userId','==',currentUser.uid).onSnapshot(snap=>{
+      _leadsRetryMs=15000;
+      const novos=snap.docChanges().filter(c=>c.type==='added'&&!c.doc.metadata.hasPendingWrites);
+      leadsData=snap.docs.map(d=>({id:d.id,...d.data()}));window.leadsData=leadsData;
+      renderLeads();renderPipeline();updateDashboard();
+      if(window.siteHapvidaLeadsAtualizados)window.siteHapvidaLeadsAtualizados();
+      if(!primeira&&novos.length){const n=novos[0].doc.data();showToast(`Lead novo: ${n.nome||'sem nome'}${n.cidade?' · '+n.cidade:''}`,'success',8000);}
+      primeira=false;fim();
+    },e=>{console.warn('Listener leads:',e);_leadsListenerUid=null;_leadsPrimeiraPromise=null;if(_leadsUnsub){try{_leadsUnsub();}catch(_){}_leadsUnsub=null;}
+      // Backoff: quota estourada nao martela o Firestore a cada 15s.
+      const espera=/resource-exhausted|quota/i.test(String(e?.code||e?.message||''))?Math.min(_leadsRetryMs*4,30*60*1000):_leadsRetryMs;
+      _leadsRetryMs=Math.min(espera*2,30*60*1000);
+      setTimeout(()=>{if(currentUser)iniciarListenerLeads();},espera);fim();});
+  });
+  return _leadsPrimeiraPromise;
 }
 async function loadAll(){
   if(isLoading)return;isLoading=true;
   try {
-    let qClients=db.collection('clients'),qTarefas=db.collection('tarefas'),qLeads=db.collection('leads').where('userId','==',currentUser.uid);
+    let qClients=db.collection('clients'),qTarefas=db.collection('tarefas');
     if(userRole==='vendedor'){
       qClients=qClients.where('userId','==',currentUser.uid);
       qTarefas=qTarefas.where('userId','==',currentUser.uid);
@@ -1546,12 +1556,13 @@ async function loadAll(){
       ['clients',()=>loadPaged(qClients).then(docs=>clients=docs.map(d=>({id:d.id,...d.data()})))],
       ['tarefas',()=>loadPaged(qTarefas).then(docs=>tarefas=docs.map(d=>({id:d.id,...d.data()})))],
       ['statuses',loadStatuses],['pracas',loadPracas],['administradoras',loadAdministradoras],['acomodacoes',loadAcomodacoes],['coparticipacoes',loadCoparticipacoes],['modalidades',loadModalidades],['fontesVenda',loadFontesVenda],
-      ['leads',()=>loadPaged(qLeads).then(docs=>{leadsData=docs.map(d=>({id:d.id,...d.data()}));window.leadsData=leadsData;if(window.siteHapvidaLeadsAtualizados)window.siteHapvidaLeadsAtualizados();})],
+      ['leads',()=>iniciarListenerLeads()], // 1o snapshot do listener: sem reler leads inteiros
       ['leadStatuses',loadLeadStatuses],['pessoas',loadPessoas],['filtrosSalvos',loadFiltrosSalvos]
     ];
     const fails = [];
     await Promise.all(tasks.map(async ([n,fn])=>{try{await fn();}catch(e){const detalhe=`${n}: ${descricaoErroFirestore(e)}`;console.warn('Falha '+detalhe,e);fails.push(detalhe);}}));
     if (fails.length){const resumo=fails.slice(0,4).join(' · ')+(fails.length>4?` · +${fails.length-4} outra(s)`:'' );showToast(`Firestore: ${fails.length} carga(s) falharam. ${resumo}`, 'danger', 15000);}
+    if(clients.length&&!clientesPaginacao.currentDocs.length){clientesPaginacao.currentDocs=[...clients].sort((a,b)=>String(b.updatedAt||b.data||'').localeCompare(String(a.updatedAt||a.data||''))).slice(0,clientesPorPagina);clientesPaginacao.hasMore=clients.length>clientesPorPagina;clientesPaginacao.semeada=true;}
     popularFiltroPraca();preencherSelectsFicha();popularFiltroCodigo();
     renderTable();updateDashboard();renderTarefasPaginadas();renderCalendarioTarefa();renderDashboardTarefas();renderLeads();renderFiltrosSalvos();carregarVendedoresSelect();carregarNotificacoes();if(notificationTimer)clearInterval(notificationTimer);notificationTimer=setInterval(carregarNotificacoes,60000);
     setTimeout(()=>{try{updateDashboard()}catch(e){console.warn(e)}},400);
@@ -1641,7 +1652,7 @@ function buscaDebounce(){clearTimeout(window._buscaTimer);window._buscaTimer=set
 function mudarPaginaCliente(delta){
   if(clientesTemFiltros()){paginaClientes+=delta;if(paginaClientes<1)paginaClientes=1;renderTable();return;}
   if(clientesPaginacao.loading)return;
-  if(delta>0&&clientesPaginacao.hasMore){clientesPaginacao.cursorStack[paginaClientes]=clientesPaginacao.nextCursor;paginaClientes++;carregarPaginaClientesVisual({cursor:clientesPaginacao.nextCursor});}
+  if(delta>0&&clientesPaginacao.hasMore){if(clientesPaginacao.semeada&&!clientesPaginacao.nextCursor){clientesPaginacao.semeada=false;carregarPaginaClientesVisual({reset:true}).then(()=>mudarPaginaCliente(1));return;}clientesPaginacao.cursorStack[paginaClientes]=clientesPaginacao.nextCursor;paginaClientes++;carregarPaginaClientesVisual({cursor:clientesPaginacao.nextCursor});}
   else if(delta<0&&paginaClientes>1){paginaClientes--;clientesPaginacao.cursorStack.length=paginaClientes;carregarPaginaClientesVisual({cursor:clientesPaginacao.cursorStack[paginaClientes-1]||null});}
 }
 function renderTable(){
@@ -2079,7 +2090,7 @@ function aplicarFiltroSalvo(id){const f=filtrosSalvos.find(x=>x.id===id);if(!f||
 async function excluirFiltroSalvo(id){if(!confirm('Excluir filtro?'))return;try{await db.collection('filtrosSalvos').doc(id).delete();filtrosSalvos=filtrosSalvos.filter(f=>f.id!==id);renderFiltrosSalvos();showToast('Excluído','info');}catch(e){showToast(mensagemErroAmigavel(e),'danger');}}
 
 // ADICIONADO 'lixeira' NA LISTA DE COLEÇÕES PARA BACKUP
-async function coletarDadosBackup(){if(!currentUser)throw new Error('Não logado');const uid=currentUser.uid;const cols=['clients','leads','tarefas','pessoas','statuses','leadStatuses','pracas','administradoras','acomodacoes','coparticipacoes','modalidades','fontesVenda','filtrosSalvos','configuracoes','lixeira'];const out={meta:{uid,exportadoEm:new Date().toISOString(),app:'CRM Recupera AI',versao:1},dados:{}};for(const c of cols){try{const s=await db.collection(c).where('userId','==',uid).get();out.dados[c]=s.docs.map(d=>({id:d.id,...d.data()}));}catch(e){out.dados[c]=[];}}try{const u=await db.collection('usuarios').doc(uid).get();if(u.exists)out.dados.usuario={id:u.id,...u.data()};}catch(e){}return out;}
+async function coletarDadosBackup(usarCache=false){if(!currentUser)throw new Error('Não logado');const uid=currentUser.uid;const cols=['clients','leads','tarefas','pessoas','statuses','leadStatuses','pracas','administradoras','acomodacoes','coparticipacoes','modalidades','fontesVenda','filtrosSalvos','configuracoes','lixeira'];const cache={clients,leads:leadsData,tarefas,pessoas,statuses,leadStatuses,pracas,administradoras,acomodacoes,coparticipacoes,modalidades,fontesVenda,filtrosSalvos};const out={meta:{uid,exportadoEm:new Date().toISOString(),app:'CRM Recupera AI',versao:1,fonte:usarCache?'memoria':'firestore'},dados:{}};for(const c of cols){if(usarCache&&Array.isArray(cache[c])){out.dados[c]=cache[c];continue;}const s=await db.collection(c).where('userId','==',uid).get();out.dados[c]=s.docs.map(d=>({id:d.id,...d.data()}));}const u=await db.collection('usuarios').doc(uid).get();if(u.exists)out.dados.usuario={id:u.id,...u.data()};return out;}
 async function salvarBackupStorage(data){if(!currentUser)return null;const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});if(blob.size>4.5*1024*1024)throw new Error('Backup maior que 4,5 MB: use Exportar backup para baixar o arquivo.');const result=await enviarArquivoBlob(blob,`${new Date().toISOString().replace(/[:.]/g,'-')}.json`,'backup','application/json');return result.pathname;}
 
 /* EXPORTAÇÃO CSV — cópia de segurança, só dados do usuário logado */
@@ -2088,7 +2099,11 @@ function _baixarCSV(nome,cols,rows){const linhas=[cols.join(';')].concat(rows.ma
 async function exportarLeadsClientesCSV(){if(!currentUser)return showToast('Faça login','danger');const uid=currentUser.uid;const meu=r=>r&&(r.userId===uid||(!r.userId&&r.organizationId===uid));const leads=(leadsData||[]).filter(meu);const clientes=(clients||[]).filter(meu);const data=new Date().toISOString().slice(0,10);_baixarCSV(`leads-${data}.csv`,['id','abertura','nome','telefone','email','cidade','uf','status','obs','origin','ultimoContato','followUpDate','updatedAt'],leads);_baixarCSV(`clientes-${data}.csv`,['id','numeroProposta','nomeTitular','cpfTitular','telefoneTitular','emailTitular','cidade','uf','status','valorComDesconto','qtdVidas','praca','administradora','codigo','dataPagamento','updatedAt'],clientes);await logAuditoria('EXPORT_CSV_LEADS_CLIENTES',{leads:leads.length,clientes:clientes.length});showToast(`CSV exportado: ${leads.length} lead(s) e ${clientes.length} cliente(s)`,'success');}
 async function exportBackup(){if(!currentUser)return showToast('Faça login','danger');try{showToast('Coletando dados...','info');const d=await coletarDadosBackup();await logAuditoria('EXPORT_BACKUP',{clientes:d.dados.clients?.length||0,leads:d.dados.leads?.length||0});const blob=new Blob([JSON.stringify(d,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`backup-crm-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);localStorage.setItem('lastBackupTime',new Date().toISOString());const lg=document.getElementById('lgpdInfo');if(lg)lg.innerText='Último backup: '+new Date().toLocaleString('pt-BR');showToast('Backup exportado!','success');}catch(e){showToast(mensagemErroAmigavel(e),'danger',6000);}}
 async function importBackup(ev){const f=ev?.target?.files?.[0];if(!f||!currentUser)return;if(!confirm('Importar backup irá SOBRESCREVER dados com mesmos IDs. Continuar?')){ev.target.value='';return;}try{showToast('Lendo backup...','info');const text=await f.text();const d=JSON.parse(text);if(!d.dados||!d.meta)throw new Error('Formato inválido');let n=0;for(const col of Object.keys(d.dados)){const arr=d.dados[col]||[];if(!Array.isArray(arr))continue;for(const it of arr){const{id,...dados}=it;if(col==='usuario'){await db.collection('usuarios').doc(currentUser.uid).set(dados,{merge:true});n++;continue;}dados.userId=currentUser.uid;dados.importadoEm=new Date().toISOString();if(id)await db.collection(col).doc(id).set(_stripUndefined(dados),{merge:true});else await db.collection(col).add(_stripUndefined(dados));n++;}}await logAuditoria('IMPORT_BACKUP',{registros:n});showToast(`Restaurado: ${n} registros`,'success',5000);await loadAll();}catch(e){showToast(mensagemErroAmigavel(e),'danger',6000);}finally{if(ev)ev.target.value='';}}
-async function iniciarBackupAutomatico(){if(backupIntervalId)return;const INTERVAL=6*60*60*1000;backupIntervalId=setInterval(async()=>{if(!currentUser)return;try{backupRunning=true;const d=await coletarDadosBackup();await salvarBackupStorage(d);lastBackupTime=new Date();nextBackupTime=new Date(Date.now()+INTERVAL);atualizarInfoBackup();}catch(e){console.warn('auto backup:',e);}finally{backupRunning=false;}},INTERVAL);lastBackupTime=new Date();nextBackupTime=new Date(Date.now()+INTERVAL);atualizarInfoBackup();}
+async function executarBackupAutomatico(){if(!currentUser||backupRunning||document.visibilityState==='hidden')return;const INTERVAL=6*60*60*1000;const ultimo=Number(localStorage.getItem('lastBackupAutoMs')||0);if(Date.now()-ultimo<INTERVAL){nextBackupTime=new Date(ultimo+INTERVAL);atualizarInfoBackup();return;}
+  // Trava entre abas/dispositivos do mesmo navegador: so uma executa.
+  const trava=Number(localStorage.getItem('backupAutoLockMs')||0);if(Date.now()-trava<10*60*1000)return;localStorage.setItem('backupAutoLockMs',String(Date.now()));
+  try{backupRunning=true;const d=await coletarDadosBackup(true);await salvarBackupStorage(d);lastBackupTime=new Date();localStorage.setItem('lastBackupAutoMs',String(Date.now()));localStorage.setItem('lastBackupTime',lastBackupTime.toISOString());nextBackupTime=new Date(Date.now()+INTERVAL);atualizarInfoBackup();}catch(e){console.warn('auto backup:',e);}finally{backupRunning=false;localStorage.removeItem('backupAutoLockMs');}}
+async function iniciarBackupAutomatico(){if(backupIntervalId)return;const ultimo=localStorage.getItem('lastBackupTime');if(ultimo)lastBackupTime=new Date(ultimo);atualizarInfoBackup();executarBackupAutomatico();backupIntervalId=setInterval(executarBackupAutomatico,60*60*1000);}
 function pararBackupAutomatico(){if(backupIntervalId){clearInterval(backupIntervalId);backupIntervalId=null;}}
 function atualizarInfoBackup(){const el=document.getElementById('lgpdInfo');if(!el)return;const lb=lastBackupTime||localStorage.getItem('lastBackupTime');if(lb)el.innerText='Último backup: '+new Date(lb).toLocaleString('pt-BR');}
 // ADICIONADO 'lixeira' NA LISTA DE COLEÇÕES PARA EXCLUSÃO LGPD

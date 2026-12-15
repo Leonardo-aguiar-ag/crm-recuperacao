@@ -16,7 +16,7 @@ import { createDefaultPropostasStore } from '../lib/propostas-store.js';
 import {
   gerarToken, tokenValido, validarNovaProposta, validarEdicaoProposta, linkWhatsapp, mensagemWhatsapp,
   slugCliente, validadeDiasValida, validadeDiasEstrita, aceiteSeguro, validarAceite, validarLeitura,
-  etiquetasAutomaticas, linkQueroContratar,
+  etiquetasAutomaticas, linkQueroContratar, sanitizarHtmlProposta,
 } from '../lib/propostas.js';
 
 // Rate-limit em memoria (por instancia): janela fixa de 1 min.
@@ -339,7 +339,7 @@ function createPropostasHandler({
         // Publico recebe so a folha e o nome para o titulo da aba:
         // nada de telefone, valores estruturados ou dados de outros.
         return sendJson(res, 200, {
-          ok: true, html: doc.html,
+          ok: true, html: sanitizarHtmlProposta(doc.html), // re-sanitiza legado na leitura
           resumo: {
             clienteNome: dados.clienteNome || '', plano: dados.plano || '',
             planoComparado: dados.planoComparado || '',

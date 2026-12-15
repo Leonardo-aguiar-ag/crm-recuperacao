@@ -193,9 +193,9 @@
     const db = window.db;
     const user = window.currentUser;
     if (!db || !user?.uid) return null;
-    // Sem orderBy: where(userId)+orderBy(search*) exige indice composto e a
-    // busca remota falhava. Filtra o prefixo no cliente (ja feito abaixo).
-    return db.collection(collection).where('userId', '==', user.uid).limit(500);
+    // Prefixo no servidor (indices userId+search* em firestore.indexes.json):
+    // le so os matches, nao 500 docs/colecao por busca.
+    return buildPrefixQuery(db.collection(collection).where('userId', '==', user.uid).orderBy(field), term);
   }
 
   function remoteSpecs(term) {
@@ -219,7 +219,12 @@
       const queryTerm = normalizedRemoteTerm(term, spec.mode);
       const query = queryFor(spec.collection, spec.field, queryTerm);
       if (!query) return { spec, docs: [] };
-      const snapshot = await query.get();
+      let snapshot;
+      try { snapshot = await query.get(); }
+      catch (e) {
+        if (!/failed-precondition|index/i.test(String(e?.code || e?.message || ''))) throw e;
+        snapshot = await window.db.collection(spec.collection).where('userId', '==', window.currentUser.uid).limit(50).get();
+      }
       return { spec, docs: snapshot.docs, hasMore: false,
         cursor: snapshot.docs.length ? snapshot.docs[snapshot.docs.length - 1] : null };
     }));

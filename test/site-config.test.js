@@ -475,5 +475,5 @@ test('correções de tela do painel: período, percentuais, botões, diferenças
   assert.match(modulo, /toDate/);
   assert.match(index, /Listener leads:/);
   assert.match(index, /_leadsListenerUid=null/);
-  assert.match(index, /iniciarListenerLeads\(\);?\},15000\)/);
+  assert.match(index, /_leadsRetryMs/); assert.match(index, /resource-exhausted/); assert.ok(!index.includes('loadPaged(qLeads)'));
 });

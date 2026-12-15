@@ -133,7 +133,7 @@ test('menu Propostas em Vendas, rota publica e Amels na folha', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const vercel = JSON.parse(fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
   const calc = fs.readFileSync(new URL('../modules/crm-calc-cal-docs.js', import.meta.url), 'utf8');
-  const publica = fs.readFileSync(new URL('../proposta.html', import.meta.url), 'utf8');
+  const publica = fs.readFileSync(new URL('../proposta.html', import.meta.url), 'utf8') + fs.readFileSync(new URL('../modules/proposta-publica.js', import.meta.url), 'utf8');
   const rules = fs.readFileSync(new URL('../firebase/firestore.rules', import.meta.url), 'utf8');
   assert.ok(html.includes('data-tab="propostasTab"'));
   assert.ok(html.includes('id="propostasConteudo"'));
@@ -180,7 +180,7 @@ test('seguranca: folha sem link p/ CRM, publico sem dados extras, headers', asyn
   const pub = vercel.headers.find(x => x.source.includes('proposta'));
   assert.ok(pub.headers.some(x => x.key === 'X-Robots-Tag'));
   assert.ok(pub.headers.some(x => x.key === 'Referrer-Policy' && x.value === 'no-referrer'));
-  const publica = fs.readFileSync(new URL('../proposta.html', import.meta.url), 'utf8');
+  const publica = fs.readFileSync(new URL('../proposta.html', import.meta.url), 'utf8') + fs.readFileSync(new URL('../modules/proposta-publica.js', import.meta.url), 'utf8');
   assert.ok(!publica.includes('data-tab'));
   assert.ok(!publica.includes('/dashboard'));
   assert.ok(publica.includes('noreferrer'));
@@ -330,7 +330,7 @@ test('melhorias: validade, leitura, aceite, renovar e resumo', async () => {
 test('melhorias na UI: comparar, validade, aceite, leitura, resumo', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const calc = fs.readFileSync(new URL('../modules/crm-calc-cal-docs.js', import.meta.url), 'utf8');
-  const publica = fs.readFileSync(new URL('../proposta.html', import.meta.url), 'utf8');
+  const publica = fs.readFileSync(new URL('../proposta.html', import.meta.url), 'utf8') + fs.readFileSync(new URL('../modules/proposta-publica.js', import.meta.url), 'utf8');
   for (const trecho of ['calcPlano2', 'calcValidadeDias', 'Calcular cotação']) assert.ok(html.includes(trecho), trecho);
   for (const trecho of ['Comparativo de planos', 'crmPropRenovar', 'tempoLeituraTxt', 'valor em aberto', '🔥 quente', '❄️ frio', 'ultimaComparacao']) {
     assert.ok(calc.includes(trecho), trecho);
@@ -391,7 +391,7 @@ test('regressao 15/12: cache CDN do Blob + corrida acesso/leitura/aceite nao som
   const calc = fs.readFileSync(new URL('../modules/crm-calc-cal-docs.js', import.meta.url), 'utf8');
   assert.ok(!calc.includes('Date.now() - propostasListaCache.em < 60000'));
   assert.ok(calc.includes('↻ Atualizar'));
-  const publica = fs.readFileSync(new URL('../proposta.html', import.meta.url), 'utf8');
+  const publica = fs.readFileSync(new URL('../proposta.html', import.meta.url), 'utf8') + fs.readFileSync(new URL('../modules/proposta-publica.js', import.meta.url), 'utf8');
   assert.ok(publica.includes('bruto.slice(-32)'));
 });
 
@@ -806,7 +806,7 @@ test('auditoria custo: abertura 1 leitura, beacon 1 leitura e sem indice, aceite
   assert.equal(res.body.error, 'aceite_ja_registrado');
   assert.equal(db.docs.get('propostas/' + token).resumo.aceite.nome, 'Maria Silva');
 
-  const publica = fs.readFileSync(new URL('../proposta.html', import.meta.url), 'utf8');
+  const publica = fs.readFileSync(new URL('../proposta.html', import.meta.url), 'utf8') + fs.readFileSync(new URL('../modules/proposta-publica.js', import.meta.url), 'utf8');
   assert.ok(publica.includes('setInterval(enviarLeitura, 60000)'));
   assert.ok(!publica.includes('15000'));
   assert.ok(!publica.includes('paginaMaxima = idx; enviarLeitura()'));
@@ -1112,4 +1112,27 @@ test('auditoria caches/freio: teto LRU de metas, freio Blob de modulo, outro don
   assert.equal(rows3.length, 0);
   assert.equal(rows3.parcial, false);
   assert.equal(db3.docs.get('propostas_migracao/blob').completa, true);
+});
+
+test('menores auditoria: sanitizador allowlist barra payloads do regex antigo', () => {
+  const payloads = [
+    '<div class="prop-folha"><img src="x"onerror="alert(1)"></div>',
+    '<div class="prop-folha" /onclick=alert(1)>oi</div>',
+    '<div class="prop-folha"><svg><animate/onbegin=alert(1)></svg></div>',
+    '<div class="prop-folha"><script>alert(1)</div>',
+    '<div class="prop-folha"><area href="&#106;avascript:alert(1)"><map><area href="https://evil.example"></map></div>',
+    '<div class="prop-folha"><img srcset="https://evil.example/a.png 1x" src="https://evil.example/p.png"></div>',
+    '<div class="prop-folha"><p style=background:url(https://evil.example/x)>oi</p><div style="position:fixed;inset:0;z-index:99999">x</div></div>',
+    '<div class="prop-folha" id="propAceiteBtn" name="propAceiteNome">oi</div>',
+    '<div class="prop-folha"><isindex formaction="javascript:alert(1)"></div>',
+  ];
+  for (const payload of payloads) {
+    const h = sanitizarHtmlProposta(payload);
+    assert.doesNotMatch(h, /onerror|onclick|onbegin|javascript:|evil\.example|srcset|position:fixed|propAceite|<script|<svg|<area|<isindex/i, payload + ' -> ' + h);
+  }
+  const ok = sanitizarHtmlProposta(folha);
+  assert.ok(ok.includes('prop-folha')); assert.ok(ok.includes('src="/logo-nd-hv.svg')); assert.ok(ok.includes('Corretora Amels'));
+  const t0 = Date.now();
+  sanitizarHtmlProposta('<div class="prop-folha">' + '<script'.repeat(20000) + '</div>');
+  assert.ok(Date.now() - t0 < 2000, 'sem ReDoS');
 });

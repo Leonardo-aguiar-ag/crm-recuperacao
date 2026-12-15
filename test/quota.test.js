@@ -312,3 +312,16 @@ test('cliente: degradacao mantem ultimo bom, banner e trava de escrita', () => {
   assert.match(modulo, /90 \* 1000/);
   assert.match(modulo, /site-config\?confirmar=/);
 });
+
+test('menores auditoria: backup cliente com trava/cache e login sem duplicar leads', () => {
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(!index.includes('loadPaged(qLeads)'));
+  assert.match(index, /iniciarListenerLeads\(\)\]/);
+  assert.match(index, /backupAutoLockMs/);
+  assert.match(index, /coletarDadosBackup\(true\)/);
+  assert.match(index, /visibilityState==='hidden'/);
+  assert.ok(!index.includes("catch(e){out.dados[c]=[];}"));
+  const busca = readFileSync(new URL('../modules/crm-global-search.js', import.meta.url), 'utf8');
+  assert.match(busca, /buildPrefixQuery/);
+  assert.ok(!busca.includes('.limit(500)'));
+});

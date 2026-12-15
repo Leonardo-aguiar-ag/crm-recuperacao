@@ -160,6 +160,32 @@
     }
     return null;
   }
+  var PRACAS_CAMPANHA75 = { sp:1, santos:1, campinas:1, jundiai:1, mogi:1, sbc:1, sorocaba:1, americana:1, rj:1,
+    'ribeirao-preto':1, araraquara:1, barretos:1, jaboticabal:1, limeira:1, lins:1, marilia:1, franca:1,
+    piracicaba:1, pirassununga:1, sertaozinho:1, 'sao-carlos':1, bauru:1, sjc:1 };
+  function dataCampanha(v, fimDia) {
+    if (!v) return null;
+    var m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/) || String(v).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    var d = m && m[1].length === 4 ? new Date(+m[1], +m[2]-1, +m[3]) : m ? new Date(+m[3], +m[2]-1, +m[1]) : new Date(v);
+    if (isNaN(d)) return null;
+    if (fimDia) d.setHours(23,59,59,999); else d.setHours(0,0,0,0);
+    return d;
+  }
+  // Fonte unica 75%: empresarial Hapvida, praca da campanha, ate 29 vidas
+  // e dentro da janela. Config do painel (enabled/endsAt) trava de verdade;
+  // sem config, janela documentada 01-31/12/2026.
+  function campanha75Ativa(s, hoje, campanha) {
+    if (!s || (s.modalidade !== 'mei' && s.modalidade !== 'pj')) return false;
+    if (!PRACAS_CAMPANHA75[s.regiao] || operadoraDoPlano(s.plano) !== 'hapvida') return false;
+    if (!(s.vidas >= 1 && s.vidas <= 29)) return false;
+    var cfg = campanha || s.campanha || null;
+    if (cfg && (cfg.enabled === false || cfg.discount75Enabled === false)) return false;
+    var d = hoje ? new Date(hoje) : new Date();
+    if (isNaN(d)) return false;
+    var inicio = dataCampanha(cfg && (cfg.startsAt || cfg.inicio), false) || new Date(2026,11,1);
+    var fim = dataCampanha(cfg && (cfg.endsAt || cfg.fim), true) || new Date(2026,11,31,23,59,59);
+    return d >= inicio && d <= fim;
+  }
   function simular(prices, opts) {
     var idades = (opts.idades || []).map(Number).filter(function (i) { return Number.isFinite(i); });
     if (!idades.length) return { erro: 'Informe ao menos uma idade.' };
@@ -187,23 +213,35 @@
       parcial: linhas.every(function (l) { return l.parcial != null && l.parcial > 0; }) };
     if (!ofertada.total) total.total = 0;
     if (!ofertada.parcial) total.parcial = 0;
-    var empresarial = opts.modalidade === 'mei' || opts.modalidade === 'pj';
-    // Desconto familia PF 2+ vidas (tabela dez/2026): Smart/Nosso Medico 7%.
+    // Desconto familia PF 2+ vidas SP/RJ (NotreOne 14/12/2026, decisao
+    // Leonardo): e o TOTAL PRINCIPAL, nao linha paralela. Tabela cheia
+    // fica em mensal*Tabela p/ DE/POR; linhas por pessoa ja com desconto.
     var descontoFamiliaPct = (opts.modalidade === 'pf' && vidas >= 2 && !pracaRegional(opts.regiao) && !pracaRegional1(opts.regiao) && operadoraDoPlano(opts.plano) === 'hapvida') ? 7 : 0;
-    var desconto75 = empresarial && !pracaRegional(opts.regiao) && !!PRACAS[opts.regiao] && operadoraDoPlano(opts.plano) === 'hapvida' && vidas <= 29;
+    var fatorFamilia = 1 - descontoFamiliaPct / 100;
+    var tabela = { total: total.total, parcial: total.parcial };
+    if (descontoFamiliaPct) {
+      linhas.forEach(function (l) {
+        ['total','parcial'].forEach(function (cop) {
+          l[cop + 'Tabela'] = l[cop];
+          if (l[cop] != null) l[cop] = Math.round(l[cop] * fatorFamilia * 100) / 100;
+        });
+      });
+      total = { total: ofertada.total ? linhas.reduce(function(a,l){return a+l.total;},0) : 0,
+        parcial: ofertada.parcial ? linhas.reduce(function(a,l){return a+l.parcial;},0) : 0 };
+    }
+    var desconto75 = campanha75Ativa({ modalidade: opts.modalidade, regiao: opts.regiao, plano: opts.plano, vidas: vidas }, opts.hoje, opts.campanha);
+    function r2(v){return Math.round(v*100)/100;}
     return {
       linhas: linhas, vidas: vidas, idadesExatas: opts.idadesExatas !== false,
       totalOfertada: ofertada.total, parcialOfertada: ofertada.parcial,
       modalidade: opts.modalidade, regiao: opts.regiao, operadora: operadoraDoPlano(opts.plano),
-      plano: opts.plano, acomodacao: opts.acomodacao,
-      mensalTotal: Math.round(total.total * 100) / 100,
-      mensalParcial: Math.round(total.parcial * 100) / 100,
-      primeiraTotal: desconto75 ? Math.round(total.total * 0.25 * 100) / 100 : Math.round(total.total * 100) / 100,
-      primeiraParcial: desconto75 ? Math.round(total.parcial * 0.25 * 100) / 100 : Math.round(total.parcial * 100) / 100,
-      desconto75: desconto75,
-      descontoFamiliaPct: descontoFamiliaPct,
-      mensalTotalFamilia: descontoFamiliaPct ? Math.round(total.total * (1 - descontoFamiliaPct / 100) * 100) / 100 : Math.round(total.total * 100) / 100,
-      mensalParcialFamilia: descontoFamiliaPct ? Math.round(total.parcial * (1 - descontoFamiliaPct / 100) * 100) / 100 : Math.round(total.parcial * 100) / 100
+      plano: opts.plano, acomodacao: opts.acomodacao, campanha: opts.campanha || null,
+      mensalTotal: r2(total.total), mensalParcial: r2(total.parcial),
+      mensalTotalTabela: r2(tabela.total), mensalParcialTabela: r2(tabela.parcial),
+      primeiraTotal: desconto75 ? r2(total.total * 0.25) : r2(total.total),
+      primeiraParcial: desconto75 ? r2(total.parcial * 0.25) : r2(total.parcial),
+      desconto75: desconto75, descontoFamiliaPct: descontoFamiliaPct,
+      mensalTotalFamilia: r2(total.total), mensalParcialFamilia: r2(total.parcial)
     };
   }
   function moedaOuNao(v) { return v == null || !(Number(v) > 0) ? 'não ofertada' : moeda(v); }
@@ -243,7 +281,7 @@
     var t = 'Simulação ' + (rotuloPlano || s.plano) + ' (' + (tabelaEmpresarialUnica(s.regiao) && s.modalidade !== 'pf' ? 'EMPRESARIAL' : s.modalidade.toUpperCase()) + ' ' + rotuloPraca(s.regiao) + ', ' + s.acomodacao + ')\n' + linhas +
       '\nCoparticipação total: ' + moedaOuNao(s.mensalTotal) + (s.mensalTotal > 0 ? '/mês' : '') +
       '\nCoparticipação parcial: ' + moedaOuNao(s.mensalParcial) + (s.mensalParcial > 0 ? '/mês' : '');
-    if (s.descontoFamiliaPct) t += '\nCom desconto família de ' + s.descontoFamiliaPct + '% (PF 2+ vidas): total ' + moedaOuNao(copartOfertada(s, 'total') ? s.mensalTotalFamilia : null) + (copartOfertada(s, 'total') ? '/mês' : '') + ' | parcial ' + moedaOuNao(copartOfertada(s, 'parcial') ? s.mensalParcialFamilia : null) + (copartOfertada(s, 'parcial') ? '/mês' : '');
+    if (s.descontoFamiliaPct) t += '\nValores já com desconto família de ' + s.descontoFamiliaPct + '% (PF 2+ vidas). Tabela cheia: total ' + moedaOuNao(copartOfertada(s, 'total') ? s.mensalTotalTabela : null) + ' | parcial ' + moedaOuNao(copartOfertada(s, 'parcial') ? s.mensalParcialTabela : null) + '.';
     if (s.desconto75) t += '\n1ª mensalidade com 75% OFF: total ' + moedaOuNao(copartOfertada(s, 'total') ? s.primeiraTotal : null) + ' | parcial ' + moedaOuNao(copartOfertada(s, 'parcial') ? s.primeiraParcial : null);
     return t;
   }
@@ -251,10 +289,11 @@
     // Dezembro/2026 (Hapvida): Individual/Familiar e Super Simples 1 a 29
     // vidas sem carencia em consultas/exames simples, propostas ate
     // 31/12/2026. NotreDame nao presume a isencao (confirmar no fechamento).
-    if (operadoraDoPlano(s.plano) === 'notredame' || pracaRegional(s.regiao)) return false;
+    if (!s || operadoraDoPlano(s.plano) === 'notredame' || !PRACAS_CAMPANHA75[s.regiao]) return false;
+    if (['pf','mei','pj'].indexOf(s.modalidade) === -1 || !(s.vidas >= 1 && s.vidas <= 29)) return false;
     var d = hoje ? new Date(hoje) : new Date();
-    if (d > new Date(2026, 11, 31, 23, 59, 59)) return false;
-    return s.modalidade === 'pf' || s.vidas <= 29;
+    if (isNaN(d)) return false;
+    return d >= new Date(2026, 11, 1) && d <= new Date(2026, 11, 31, 23, 59, 59);
   }
   function carenciaZeroPME(s) { return s.modalidade !== 'pf' && s.vidas >= 30 && operadoraDoPlano(s.plano) !== 'notredame' && !pracaRegional(s.regiao); }
   function carenciasPadrao(s, hoje) {
@@ -265,7 +304,7 @@
       var bR1 = isencaoDezembro(s, hoje) ? 'consultas e exames simples 24h promocional (dezembro, propostas até 31/12/2026)' : 'consultas e exames simples ' + (s.modalidade === 'pf' ? '90' : '60') + ' dias';
       var cR1 = s.modalidade === 'pf' ? '90 dias' : s.vidas <= 1 ? '180 dias' : s.vidas <= 15 ? '60 dias' : '24h';
       return 'Carências ' + (s.modalidade === 'pf' ? 'PF' : 'empresarial ' + s.vidas + (s.vidas === 1 ? ' vida' : ' vidas')) + ' ' + rotuloPraca(s.regiao) + ': urgência/emergência 24h · ' + bR1 + ' · outros exames ' + cR1 + ' · internações/cirurgias/terapias/exames especiais 180 dias · parto 300 dias · CPT 730 dias.' +
-        (s.modalidade === 'pf' ? ' Sem 75% OFF no PF; taxa de adesão R$ 35,00.' : ' 75% OFF na 1ª mensalidade empresarial até 31/12/2026.');
+        (s.modalidade === 'pf' ? ' Sem 75% OFF no PF; taxa de adesão R$ 35,00.' : campanha75Ativa(s, hoje) ? ' 75% OFF na 1ª mensalidade empresarial na campanha vigente.' : ' Sem 75% OFF fora da campanha vigente.');
     }
     if (operadoraDoPlano(s.plano) === 'notredame') return 'Carências NotreDame a confirmar no fechamento (isenção de dezembro não presumida para NotreDame).';
     var simples = isencaoDezembro(s, hoje)
@@ -389,7 +428,21 @@
     return (/ambulatorial/.test(s.plano || '') || s.acomodacao === 'ambulatorial')
       ? 'Plano ambulatorial: sem internação/acomodação — hospitais/unidades listados atendem consultas, exames e urgência até 12h, sem internação.' : '';
   }
+  function planoBaseRede(plano) {
+    return String(plano || '').replace(/-sem-odonto$/, '')
+      .replace(/-(fortaleza|goiania|anapolis|juazeiro|rio-verde|quirinopolis)$/, '')
+      .replace(/-vale-do-paraiba$/, function(m){ return m; });
+  }
+  function planoValidoNaPraca(regiao, plano) {
+    var lista = (typeof PLANOS_REDE_PRACA !== 'undefined' && PLANOS_REDE_PRACA[regiao]) || null;
+    if (!lista) return true;
+    var base = planoBaseRede(plano);
+    return lista.indexOf(plano) !== -1 || lista.indexOf(base) !== -1 ||
+      lista.some(function (x) { return planoBaseRede(x) === base; });
+  }
+  var AVISO_ESCOPO_PRACA = 'Rede própria da praça (base NotreOne 15/12/2026), sem fonte separada por plano — atendimento de cada plano a confirmar na contratação.';
   function redeDoPlano(unidades, s) {
+    if (!s || !planoValidoNaPraca(s.regiao, s.plano)) return null;
     if (pracaRegional(s.regiao)) {
       var nmR = s.plano.indexOf('nosso-medico') === 0;
       var redesRegionais = {
@@ -408,8 +461,8 @@
         var rr = redesRegionais[s.regiao];
         var listaR = rr.unidades.map(function (u) { return { city: rr.cidade, name: u[0], address: u[2] || '', type: u[1], network: 'Própria', plans: [] }; });
         var pcR = {}; pcR[rr.cidade] = listaR;
-        return { rotulo: rotuloPlano(s.plano), praca: rotuloPraca(s.regiao), total: listaR.length, listadas: listaR.length,
-          cidades: [rr.cidade], porCidade: pcR, aviso: [rr.aviso, avisoAmbulatorialRede(s)].filter(Boolean).join(' ') };
+        return { rotulo: rotuloPlano(s.plano), escopo: 'praca', praca: rotuloPraca(s.regiao), total: listaR.length, listadas: listaR.length,
+          cidades: [rr.cidade], porCidade: pcR, aviso: [AVISO_ESCOPO_PRACA, rr.aviso, avisoAmbulatorialRede(s)].filter(Boolean).join(' ') };
       }
       if (s.regiao === 'fortaleza') {
         var lista = [];
@@ -419,13 +472,13 @@
         ['Conjunto Ceará','Heráclito Graça','Lobo Filho','Padre Valdevino','Parangaba'].forEach(function(n){lista.push({city:'Fortaleza - CE',name:'Diagnóstico ' + n,address:'',type:'Diagnóstico',network:'Própria',plans:[]});});
         var pc={}; lista.forEach(function(u){(pc[u.city]=pc[u.city]||[]).push(u);});
         var mix = /mix/.test(s.plano);
-        return { rotulo: rotuloPlano(s.plano), praca: 'Fortaleza/CE', total: mix ? 233 : lista.length, listadas: lista.length, cidades: Object.keys(pc).sort(), porCidade: pc,
-          aviso: [mix ? 'Nosso Plano Mix PF: 233 unidades na base em Fortaleza no NotreOne (33 próprias + 3 hospitais credenciados + 197 clínicas/laboratórios credenciados); listadas nesta proposta: ' + lista.length + ' próprias nomeadas — as 200 credenciadas não estão listadas, lista completa a confirmar na contratação.'
+        return { rotulo: rotuloPlano(s.plano), escopo: 'praca', praca: 'Fortaleza/CE', total: mix ? 233 : lista.length, listadas: lista.length, cidades: Object.keys(pc).sort(), porCidade: pc,
+          aviso: [AVISO_ESCOPO_PRACA, mix ? 'Nosso Plano Mix PF: 233 unidades na base em Fortaleza no NotreOne (33 próprias + 3 hospitais credenciados + 197 clínicas/laboratórios credenciados); listadas nesta proposta: ' + lista.length + ' próprias nomeadas — as 200 credenciadas não estão listadas, lista completa a confirmar na contratação.'
             : 'Rede própria Fortaleza no NotreOne (15/12/2026): 33 unidades na cidade (40 em 4 cidades da região). Confirmar lista vigente na contratação.',
             avisoAmbulatorialRede(s)].filter(Boolean).join(' ') };
       }
     }
-    if (s.regiao === 'sjc') return { rotulo: rotuloPlano(s.plano), praca: rotuloPraca(s.regiao), total: 0, listadas: 0, cidades: [], porCidade: {}, aviso: ['Rede Vale do Paraíba (São José dos Campos e cidades da filial no PDF de comercialização) a confirmar na contratação — sem unidade presumida.', avisoAmbulatorialRede(s)].filter(Boolean).join(' ') };
+    if (s.regiao === 'sjc') return { rotulo: rotuloPlano(s.plano), escopo: 'praca', praca: rotuloPraca(s.regiao), total: 0, listadas: 0, cidades: [], porCidade: {}, aviso: ['Rede Vale do Paraíba (São José dos Campos e cidades da filial no PDF de comercialização) a confirmar na contratação — sem unidade presumida.', avisoAmbulatorialRede(s)].filter(Boolean).join(' ') };
     if (pracaRegional1(s.regiao)) {
       var redesR1 = {
         'ribeirao-preto': { cidade: 'Ribeirão Preto - SP', total: 12, unidades: [['Hospital Ribeirão Preto','Hospital'],['PA Ribeirão','Pronto Atendimento'],['PA Infantil','Pronto Atendimento'],['Clínica Jardim Sumaré','Clínica'],['Clínica Vila Seixas','Clínica'],['Clínica Ipiranga','Clínica'],['Clínica Campos Elíseos','Clínica'],['Clínica Ribeirão','Clínica'],['Diagnóstico Imagem','Diagnóstico'],['Hapvida Diagnóstico Brasil','Diagnóstico'],['HEMAC','Diagnóstico'],['Laboratório','Laboratório']] },
@@ -446,9 +499,9 @@
       var listaR1 = r1.unidades.map(function (u) { return { city: r1.cidade, name: u[0], address: '', type: u[1], network: 'Própria', plans: [] }; });
       var pcR1 = {}; pcR1[r1.cidade] = listaR1;
       var totalR1 = r1.total || listaR1.length;
-      return { rotulo: rotuloPlano(s.plano), praca: rotuloPraca(s.regiao), total: totalR1, listadas: listaR1.length,
+      return { rotulo: rotuloPlano(s.plano), escopo: 'praca', praca: rotuloPraca(s.regiao), total: totalR1, listadas: listaR1.length,
         cidades: [r1.cidade], porCidade: pcR1,
-        aviso: (avisoAmbulatorialRede(s) ? avisoAmbulatorialRede(s) + ' ' : '') + 'Rede própria ' + rotuloPraca(s.regiao) + ' no NotreOne (15/12/2026): ' + totalR1 + ' unidade(s) na base, ' + listaR1.length + ' listada(s)' +
+        aviso: AVISO_ESCOPO_PRACA + ' ' + (avisoAmbulatorialRede(s) ? avisoAmbulatorialRede(s) + ' ' : '') + 'Rede própria ' + rotuloPraca(s.regiao) + ' no NotreOne (15/12/2026): ' + totalR1 + ' unidade(s) na base, ' + listaR1.length + ' listada(s)' +
           (listaR1.length ? ' — ' + listaR1.map(function (u) { return u.name; }).join('; ') + '.' : ' (nomes a confirmar na contratação, sem unidade presumida).') +
           (r1.nota ? ' ' + r1.nota : '') + ' Confirmar lista vigente na contratação.' };
     }
@@ -681,15 +734,15 @@
   // das listas nomeadas do NotreOne. Sem unidade inventada: praca sem
   // lista nomeada devolve aviso de confirmar na contratacao.
   var PLANOS_REDE_PRACA = {
-    sp: ['nosso-medico','smart-up','smart-flex','smart-prime'],
-    santos: ['nosso-medico','smart-up','smart-flex','smart-prime','smart-300','smart-500'],
+    sp: ['nosso-medico','smart-up','smart-flex','smart-prime','smart-up-ambulatorial','smart-up-50mais'],
+    santos: ['nosso-medico','smart-up','smart-flex','smart-prime'],
     campinas: ['nosso-medico','smart-up','smart-flex','smart-prime','smart-300','smart-500'],
     jundiai: ['nosso-medico','smart-up','smart-flex','smart-prime','smart-300','smart-500'],
     mogi: ['nosso-medico','smart-up','smart-flex','smart-prime'],
     sbc: ['nosso-medico','smart-up','smart-flex','smart-prime'],
     sorocaba: ['nosso-medico','smart-up','smart-flex','smart-prime','smart-300','smart-500'],
     americana: ['nosso-medico','smart-up','smart-flex','smart-prime','smart-300','smart-500'],
-    rj: ['smart-200-rio','smart-300-rj','smart-500-rj','smart-prime-rj','smart-rio-ambulatorial'],
+    rj: ['smart-rio','smart-200-rio','smart-300-rj','smart-500-rj','smart-prime-rj','smart-rio-ambulatorial','smart-rio-50mais'],
     sjc: ['nosso-medico-vale-do-paraiba','nosso-plano-vale-do-paraiba','pleno-vale-do-paraiba'],
     fortaleza: ['nosso-plano','nosso-medico','nosso-plano-mix'],
     goiania: ['nosso-medico','nosso-plano'], anapolis: ['nosso-medico','nosso-plano'],
@@ -700,7 +753,7 @@
     sertaozinho: ['nosso-medico','nosso-plano','pleno'], bauru: ['nosso-medico','nosso-plano','pleno'],
     limeira: ['nosso-medico','nosso-plano'],
     barretos: ['integrado','pleno'], marilia: ['integrado','pleno'], piracicaba: ['integrado','pleno'],
-    pirassununga: ['integrado','pleno'], 'sao-carlos': ['integrado','pleno'], jaboticabal: ['integrado','pleno'],
+    pirassununga: ['integrado','pleno'], 'sao-carlos': ['integrado','pleno'], jaboticabal: ['integrado','pleno','nosso-plano'],
     leme: []
   };
   function planosRedePraca(regiao) { return (PLANOS_REDE_PRACA[regiao] || []).slice(); }
@@ -714,7 +767,7 @@
       Object.keys(rede.porCidade || {}).forEach(function (cidade) {
         rede.porCidade[cidade].forEach(function (u) {
           out.push({ nome: u.name, cidade: u.city, endereco: u.address || '', tipo: u.type || '',
-            rede: u.network || 'Própria', planos: planosRedePraca(regiao).map(function (pl) { return rotuloPlano(pl); }), praca: rotuloPraca(regiao) });
+            rede: u.network || 'Própria', planos: [], escopo: 'praca', praca: rotuloPraca(regiao) });
         });
       });
     });
@@ -761,13 +814,12 @@
         });
       }
       if (praca) achados = achados.filter(function (u) { return u._pracaCodigo === praca; });
+      var inconclusivos = 0;
       if (filtros.plano) {
         var rotuloFiltro = normTexto(rotuloPlano(filtros.plano));
         achados = achados.filter(function (u) {
-          return (u.planos || []).some(function (pl) {
-            var n = normTexto(pl);
-            return n === rotuloFiltro || n.indexOf(rotuloFiltro) !== -1 || rotuloFiltro.indexOf(n) !== -1;
-          });
+          if (!(u.planos || []).length) { inconclusivos++; return false; }
+          return (u.planos || []).some(function (pl) { return normTexto(pl) === rotuloFiltro; });
         });
       }
       var totalAchados = achados.length;
@@ -775,6 +827,7 @@
       achados.forEach(function (u) { delete u._pracaCodigo; });
       var avisoBusca = avisoCidade || (totalAchados ? 'Confira se o plano do cliente atende na unidade antes de confirmar — rede sujeita a alteração.'
         : 'Nenhuma unidade com esse nome' + (filtros.cidade || praca || filtros.plano ? ' nesta combinação de cidade/praça/plano' : '') + ' na base do CRM — confirmar no NotreOne, sem presumir atendimento.');
+      if (inconclusivos) avisoBusca += ' ' + inconclusivos + ' unidade(s) da rede própria da praça sem atribuição por plano na base — resultado inconclusivo para este plano, confirmar no NotreOne.';
       if (totalAchados > achados.length) avisoBusca += ' Mostrando ' + achados.length + ' de ' + totalAchados + ' unidades encontradas — refine a busca.';
       return { praca: praca, rotulo: filtros.plano ? rotuloPlano(filtros.plano) : '', total: totalAchados,
         listadas: achados.length, unidades: achados, aviso: avisoBusca };
@@ -784,14 +837,14 @@
     if (praca === 'leme') return { praca: praca, rotulo: '', total: 0, unidades: [],
       aviso: 'Leme/SP consta no PDF de comercialização, mas Hapvida/NotreDame não cotam nesta filial (sem venda) — não confirmar rede.' };
     var plano = filtros.plano || planosRedePraca(praca)[0] || '';
-    var rede = redeDoPlano(unidades, { regiao: praca, plano: plano, modalidade: 'pj', acomodacao: 'enfermaria' });
+    var rede = redeDoPlano(unidades, { regiao: praca, plano: plano, modalidade: filtros.modalidade || 'pj', acomodacao: filtros.acomodacao || 'enfermaria' });
     if (!rede) return { praca: praca, rotulo: rotuloPlano(plano), total: 0, unidades: [],
       aviso: 'Sem unidades nomeadas deste plano/praça na base do CRM — confirmar rede vigente no NotreOne na contratação, sem inventar unidade.' };
     var lista = [];
     Object.keys(rede.porCidade || {}).sort().forEach(function (cidade) {
       rede.porCidade[cidade].forEach(function (u) {
         lista.push({ nome: u.name, cidade: u.city, endereco: u.address || '', tipo: u.type || u.category || '',
-          rede: u.network || '', planos: Array.isArray(u.plans) && u.plans.length ? u.plans.slice() : [rede.rotulo],
+          rede: u.network || '', planos: Array.isArray(u.plans) && u.plans.length ? u.plans.slice() : (rede.escopo === 'praca' ? [] : [rede.rotulo]), escopo: rede.escopo || 'plano',
           praca: rotuloPraca(praca) });
       });
     });
@@ -820,7 +873,7 @@
     var linhas = (r.unidades || []).map(function (u) {
       return '<tr><td><strong>' + esc(u.nome) + '</strong>' + (u.rede ? '<br><span class="mut">' + esc(u.rede) + '</span>' : '') +
         '</td><td>' + esc(u.tipo || '—') + '</td><td>' + esc(u.cidade || '—') + '</td><td>' + esc(u.endereco || '—') +
-        '</td><td>' + esc((u.planos || []).join(', ') || '—') + '</td></tr>';
+        '</td><td>' + esc((u.planos || []).join(', ') || 'confirmar por plano') + '</td></tr>';
     }).join('');
     return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Rede de Atendimento</title><style>' +
       '@page{size:A4;margin:14mm}body{font:12px Arial,Helvetica,sans-serif;color:#22303d;margin:0}' +
@@ -888,7 +941,7 @@
       ['Achou caro', (nome ? nome + ', ' : '') + 'na coparticipação ' + (copartOfertada(s, 'total') ? 'total' : 'parcial (total não ofertada nesta tabela)') + ' o ' + plano + ' fica ' + moeda(copartOfertada(s, 'total') ? s.mensalTotal : s.mensalParcial) +
         '/mês' + (s.desconto75 ? ' e a 1ª mensalidade sai ' + moeda(copartOfertada(s, 'total') ? s.primeiraTotal : s.primeiraParcial) + ' com 75% OFF' : '') +
         '. Quer que eu compare com uma opção mais enxuta ou prefere manter a rede deste plano?'],
-      ['Vou pensar', 'Sem problema. Só reforçando: as condições de dezembro valem para propostas fechadas até 31/12/2026. ' +
+      ['Vou pensar', 'Sem problema. ' + ((s.desconto75 || isencaoDezembro(s)) ? 'Só reforçando: as condições de dezembro valem para propostas fechadas até 31/12/2026. ' : '') +
         'Posso te chamar amanhã para saber o que pesou mais: valor, rede ou carência?'],
       ['Rede / hospital', 'Me fala o hospital ou bairro que você mais usa que eu confirmo se o ' + plano +
         ' atende lá antes de fechar — não quero te vender rede que não serve para você.'],
@@ -974,7 +1027,7 @@
     if (cop && copartOfertada(s, 'parcial')) t += '\nCoparticipação parcial: consultas e exames sem coparticipação; só terapias (' + moeda(cop.tetos[4]) + '/' + moeda(cop.tetos[5]) + ').';
     else if (!copartOfertada(s, 'parcial')) t += '\nCoparticipação parcial: não ofertada nesta tabela.';
     var rede = redeDoPlano(extras.rede, s);
-    if (rede) t += '\nRede ' + rede.rotulo + ': ' + rede.total + ' unidades na base' + (rede.listadas != null && rede.listadas !== rede.total ? ', ' + rede.listadas + ' listadas na proposta' : '') + ' em ' + rede.cidades.length + ' cidade(s).' + (rede.aviso ? ' ' + rede.aviso : '');
+    if (rede) t += '\nRede ' + (rede.escopo === 'praca' ? 'própria da praça ' + rede.praca + ' (plano ' + rede.rotulo + ')' : rede.rotulo) + ': ' + rede.total + ' unidades na base' + (rede.listadas != null && rede.listadas !== rede.total ? ', ' + rede.listadas + ' listadas na proposta' : '') + ' em ' + rede.cidades.length + ' cidade(s).' + (rede.aviso ? ' ' + rede.aviso : '');
     if (extras.comparacao && extras.comparacao.simulacao) {
       var c2 = extras.comparacao.simulacao;
       var t2 = totaisComOdonto(c2, extras.odonto !== false);
@@ -1497,7 +1550,7 @@
         referenceDate: (defaults && defaults.referenceDate) || (pracas && pracas.referenceDate) || 'dezembro/2026',
         publicada: !!(config && config.config && config.config.prices),
         fonteLocal: !(defaults && defaults.prices),
-        campanhaFim: campanha && campanha.endsAt ? campanha.endsAt.split('-').reverse().join('/') : '' };
+        campanhaFim: campanha && campanha.endsAt ? campanha.endsAt.split('-').reverse().join('/') : '', campanha: campanha || null };
       return precosCache;
     });
   }
@@ -1583,7 +1636,7 @@
         regiao: document.getElementById('calcRegiao').value,
         plano: document.getElementById('calcPlano').value,
         acomodacao: document.getElementById('calcAcomodacao').value,
-        idades: idades
+        idades: idades, campanha: t.campanha
       });
       var el = document.getElementById('calcResultado');
       if (s.erro) { el.innerHTML = '<div class="calc-erro"><i class="bi bi-exclamation-triangle-fill"></i><span>' + esc(s.erro) + '</span></div>'; ultimaSimulacao = null; return; }
@@ -1593,7 +1646,7 @@
       if (plano2El && plano2El.value && plano2El.value !== s.plano) {
         var s2 = simular(t.prices, {
           modalidade: s.modalidade, regiao: s.regiao, plano: plano2El.value,
-          acomodacao: document.getElementById('calcAcomodacao2').value || s.acomodacao, idades: idades
+          acomodacao: document.getElementById('calcAcomodacao2').value || s.acomodacao, idades: idades, campanha: t.campanha
         });
         if (!s2.erro) ultimaComparacao = { simulacao: s2, rotulo: rotuloPlano(s2.plano) };
       }
@@ -1857,7 +1910,7 @@
       ordenarAcomodacoes(Object.keys(planos[plano])).forEach(function (acom) {
         if (somenteAmbulatorial && acom !== 'ambulatorial') return;
         if (cot.acom !== 'ambas' && cot.acom !== acom) return;
-        var s = simular(precosCache.prices, { modalidade: cot.modalidade, regiao: reg, plano: plano, acomodacao: acom, idades: cotIdades(), idadesExatas: false });
+        var s = simular(precosCache.prices, { modalidade: cot.modalidade, regiao: reg, plano: plano, acomodacao: acom, idades: cotIdades(), idadesExatas: false, campanha: precosCache.campanha });
         if (s.erro) return;
         ['parcial', 'total'].forEach(function (cop) {
           if (cot.cop !== 'ambas' && cot.cop !== cop) return;
@@ -2000,7 +2053,7 @@
       '<p class="cot-validade' + (avisoVal.expirada ? ' expirada' : '') + '">⏳ ' + esc(avisoVal.texto) + '</p>' +
       (s0.descontoFamiliaPct ? '<p class="cot-validade">👨‍👩‍👧 Desconto família PF de ' + s0.descontoFamiliaPct + '% já calculado: total <strong>' +
         moedaOuNao(copartOfertada(s0, 'total') ? s0.mensalTotalFamilia : null) + '</strong> · parcial <strong>' + moedaOuNao(copartOfertada(s0, 'parcial') ? s0.mensalParcialFamilia : null) + '</strong> (tabela: ' +
-        moedaOuNao(copartOfertada(s0, 'total') ? s0.mensalTotal : null) + ' / ' + moedaOuNao(copartOfertada(s0, 'parcial') ? s0.mensalParcial : null) + ').</p>' : '') +
+        moedaOuNao(copartOfertada(s0, 'total') ? s0.mensalTotalTabela : null) + ' / ' + moedaOuNao(copartOfertada(s0, 'parcial') ? s0.mensalParcialTabela : null) + ').</p>' : '') +
       '<div class="cot-resultado-cards">' + cards + '</div>' + comparativo +
       '<div id="cotCompararOperadoras"></div>' +
       '<div class="cot-acoes-rapidas">' + (operadoraDisponivelNaPraca(document.getElementById('calcRegiao').value, 'notredame') ? '<button class="cot-btn-secundario" type="button" onclick="crmCotCompararOperadoras()">Comparar Hapvida x NotreDame</button>' : '') +
@@ -2018,7 +2071,7 @@
         '</p><p>' + esc(exUI.vigenciaTexto) + '</p>') +
       detalhe('Carências — ' + (cot.tipo === 'pf' ? 'Pessoa Física' : 'Empresarial'), '<p>' + esc(carenciasPadrao(s0)) + '</p>') +
       detalhe('Textos prontos para objeções', objecoesHtml) +
-      detalhe('Observações', '<p>Valores confirmados na contratação. ' + (s0.desconto75 ? '75% OFF na 1ª mensalidade empresarial até 31/12/2026. ' : '') +
+      detalhe('Observações', '<p>Valores confirmados na contratação. ' + (s0.desconto75 ? '75% OFF na 1ª mensalidade empresarial na campanha vigente. ' : '') +
         'Aproveitamento de carência depende de análise da operadora.</p>');
     carregarRede().then(function (rede) {
       var el = document.getElementById('cotRedeResumo'); if (!el) return;
@@ -2217,7 +2270,7 @@
     Object.keys(planos).forEach(function (plano) {
       Object.keys(planos[plano]).forEach(function (a) {
         if (acom && a !== acom) return;
-        var sim = simular(precosCache.prices, { modalidade: cot.modalidade, regiao: reg, plano: plano, acomodacao: a, idades: cotIdades(), idadesExatas: false });
+        var sim = simular(precosCache.prices, { modalidade: cot.modalidade, regiao: reg, plano: plano, acomodacao: a, idades: cotIdades(), idadesExatas: false, campanha: precosCache.campanha });
         if (sim.erro || !copartOfertada(sim, cop)) return;
         var tt = totaisComOdonto(sim, cot.odonto);
         var valor = cop === 'total' ? tt.mensalTotal : tt.mensalParcial;
@@ -3041,7 +3094,7 @@
             r.unidades.map(function (u) {
               return '<tr><td><strong>' + esc(u.nome) + '</strong>' + (u.rede ? '<br><span class="small text-muted">' + esc(u.rede) + '</span>' : '') +
                 '</td><td>' + esc(u.tipo || '—') + '</td><td>' + esc(u.cidade) + '</td><td>' + esc(u.endereco || '—') +
-                '</td><td class="small">' + esc((u.planos || []).join(', ') || '—') + '</td></tr>';
+                '</td><td class="small">' + esc((u.planos || []).join(', ') || 'confirmar por plano') + '</td></tr>';
             }).join('') + '</tbody></table></div>'
           : '<p class="text-muted small">Nenhuma unidade para mostrar.</p>');
     });
@@ -3115,7 +3168,7 @@
     FILIAIS_COMERCIALIZACAO: FILIAIS_COMERCIALIZACAO, mapearCidadeComercializacao: mapearCidadeComercializacao, buscarCidadesComercializacao: buscarCidadesComercializacao, buscarHospital: buscarHospital, consultarRede: consultarRede, planosRedePraca: planosRedePraca, htmlRedePdf: htmlRedePdf,
     exemploUsoCopart: exemploUsoCopart, reajusteProximaFaixa: reajusteProximaFaixa, vigenciaVencimento: vigenciaVencimento,
     textosObjecoes: textosObjecoes, odontoInfo: odontoInfo, odontoToggle: odontoToggle, totaisComOdonto: totaisComOdonto,
-    erroPorte: erroPorte, copartOfertada: copartOfertada, rotuloVidasSimulacao: rotuloVidasSimulacao, moedaOuNao: moedaOuNao,
+    erroPorte: erroPorte, campanha75Ativa: campanha75Ativa, copartOfertada: copartOfertada, rotuloVidasSimulacao: rotuloVidasSimulacao, moedaOuNao: moedaOuNao,
     assinaturaPropostaDados: assinaturaPropostaDados, cacheLinkValido: cacheLinkValido
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = global.crmCalcCalDocs;
