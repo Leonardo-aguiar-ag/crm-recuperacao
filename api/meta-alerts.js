@@ -2,13 +2,12 @@
 // verificação agendada do Muse enviar ao Leonardo no WhatsApp.
 // Autenticação: segredo de servidor CRM_ALERTS_SECRET (header
 // "x-crm-secret" ou "Authorization: Bearer ...", fail-closed sem a
-// variável) OU dono logado (token Firebase do dono + App Check).
+// variável) OU dono logado (token Firebase do dono; App Check só monitoramento desde 15/12/2026).
 // Somente leitura na Meta; nenhum token Meta sai daqui. Resposta enxuta:
 // alertas novos (dedupe diário persistido), total avaliado e a mensagem
 // curta pronta em português (null quando não há alerta novo).
 // Ver docs/ALERTAS-WHATSAPP.md.
 import { requireFirebaseUser, sendJson } from '../lib/firebase-auth.js';
-import { requireAppCheck } from '../lib/app-check.js';
 import { createFirestoreClient } from '../lib/firestore-rest.js';
 import { hasValidServerSecret } from '../lib/server-secret.js';
 import {
@@ -78,7 +77,6 @@ function createMetaAlertsHandler({
   createDb = createFirestoreClient,
   fetchImpl = fetch,
   requireUser = requireFirebaseUser,
-  verifyAppCheck = requireAppCheck,
   now = () => new Date(),
 } = {}) {
   return async function handler(req, res) {
@@ -86,12 +84,12 @@ function createMetaAlertsHandler({
     if (!['GET', 'POST'].includes(req.method)) {
       return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
     }
-    // Segredo do agente/cron OU dono + App Check. Sem nenhum dos dois: 401.
+    // Segredo do agente/cron OU dono logado. Sem nenhum dos dois: 401.
     if (!hasValidServerSecret(req, ['CRM_ALERTS_SECRET'], env)) {
       let user = null;
       try { user = await requireUser(req); } catch { /* cai no 401 abaixo */ }
       const ownerUid = env.CRM_LEAD_OWNER_UID || '';
-      if (!user || !ownerUid || user.uid !== ownerUid || !(await verifyAppCheck(req))) {
+      if (!user || !ownerUid || user.uid !== ownerUid) {
         return sendJson(res, 401, { ok: false, error: 'unauthorized' });
       }
     }

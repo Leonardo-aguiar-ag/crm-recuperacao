@@ -1,12 +1,12 @@
 // POST /api/site-admin — painel administrativo do site Hapvida (autenticado).
 // Exige ID token Firebase válido E uid === CRM_LEAD_OWNER_UID (só o Leonardo);
-// as ações de escrita exigem também App Check válido (lib/app-check.js).
+// Decisão 15/12/2026 (Brave aceito): App Check é só monitoramento,
+// não exigência do servidor; dono autenticado lê e escreve.
 // Ações: getState | saveDraft | publish | restore | funnel | metaAds | resetMetrics.
 // Publicar/restaurar exigem confirm:true e validam a config no servidor;
 // preços só publicam como tabela completa conferida contra o
 // price-defaults.json do site (sem conseguir conferir, recusa os preços).
 import { requireFirebaseUser, sendJson } from '../lib/firebase-auth.js';
-import { requireAppCheck } from '../lib/app-check.js';
 import { createFirestoreClient } from '../lib/firestore-rest.js';
 import {
   EVENT_CODES, PRICE_DEFAULTS_URL, aggregateAnalytics, aggregateFunnel,
@@ -84,20 +84,12 @@ async function validateForPublish(config, fetchDefaults = fetchPriceDefaults) {
 const fail = (res, status, error) =>
   sendJson(res, status, { ok: false, error, message: siteAdminErrorMessage(error) });
 
-// Ações que gravam: exigem dono + App Check. Leituras (getState, funnel,
-// metaAds) seguem só com o dono, para uma falha do reCAPTCHA nunca esconder
-// o estado do painel de quem já está logado como dono.
-const WRITE_ACTIONS = new Set([
-  'saveDraft', 'publish', 'restore', 'resetMetrics', 'saveMetaAlertThresholds',
-]);
-
-// Dependências injetáveis para teste (Firestore/auth/App Check falsos);
+// Dependências injetáveis para teste (Firestore/auth falsos);
 // produção usa as reais.
 function createSiteAdminHandler({
   requireUser = requireFirebaseUser,
   createDb = createFirestoreClient,
   fetchDefaults = fetchPriceDefaults,
-  verifyAppCheck = requireAppCheck,
   ownerUid = null,
 } = {}) {
   return async function handler(req, res) {
@@ -123,18 +115,20 @@ function createSiteAdminHandler({
   const action = payload?.action;
   const actor = user.email || 'dono do CRM';
 
-  if (WRITE_ACTIONS.has(action) && !(await verifyAppCheck(req))) {
-    return fail(res, 403, 'app_check_required');
-  }
-
   try {
     if (action === 'getState') {
-      const [published, draftDoc, historyRows, meta] = await Promise.all([
+      // Cada fonte degrada sozinha: histórico/meta/rascunho falhando não
+      // derruba o painel inteiro com 502 (causa do erro 15/12 no Brave).
+      const settled = await Promise.allSettled([
         readPublished(db),
         db.getDoc('site_config/draft'),
         db.query('site_config_history', { orderBy: { field: 'version', direction: 'DESCENDING' }, limit: 30 }),
         db.getDoc('site_meta/events'),
       ]);
+      const [published, draftDoc, historyRows, meta] = settled.map((r,i)=>
+        r.status==='fulfilled' ? r.value : [ {version:0,publishedAt:null,publishedBy:null,config:defaultConfig()}, null, [], null ][i]);
+      const unavailable = settled.map((r,i)=>r.status==='rejected'?['published','draft','history','meta'][i]:null).filter(Boolean);
+      if (unavailable.length) console.error('site-admin getState degradado:', unavailable.join(','), settled.filter(r=>r.status==='rejected').map(r=>r.reason?.message).join(';'));
       let draft = null;
       if (draftDoc?.config) {
         const validated = validateConfig(draftDoc.config);
@@ -148,6 +142,7 @@ function createSiteAdminHandler({
         })),
         eventsStartedAt: meta?.startedAt || null,
         metricsResetAt: metricsResetCutoff(meta),
+        unavailable,
       });
     }
 
@@ -534,8 +529,10 @@ function createSiteAdminHandler({
 
     return fail(res, 400, 'unknown_action');
   } catch (error) {
-    console.error('site-admin:', error.message);
-    return fail(res, 502, 'site_admin_failed');
+    const causa = String(error?.message || 'erro').replace(/[^a-z0-9_:-]/gi,'').slice(0,60);
+    console.error('site-admin:', action, causa);
+    return sendJson(res, 502, { ok:false, error:'site_admin_failed',
+      message: siteAdminErrorMessage('site_admin_failed') + ` (código: ${action || 'sem-acao'}:${causa})` });
   }
   }
 }

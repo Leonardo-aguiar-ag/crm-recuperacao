@@ -1,7 +1,7 @@
 // Integração painel → site Hapvida ponta a ponta (Firestore/auth falsos):
 // rascunho não vaza para a config pública, publicar reflete com versão e
-// histórico, restaurar republica, validação bloqueia e só dono + App Check
-// escreve. Nasceu do episódio 15/12/2026: campanha publicada com data final
+// histórico, restaurar republica, validação bloqueia e só o dono escreve
+// (App Check só monitoramento, Brave aceito 15/12/2026). Nasceu do episódio 15/12/2026: campanha publicada com data final
 // 31/01/2027 e o site mostrando a data antiga por minutos (cache).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -48,13 +48,12 @@ function fakeRes() {
   };
 }
 
-function montar({ uid = DONO, appCheck = true, defaults = null } = {}) {
-  const db = fakeDb();
+function montar({ uid = DONO, defaults = null, db: dbInjetado = null } = {}) {
+  const db = dbInjetado || fakeDb();
   const admin = createSiteAdminHandler({
     requireUser: async () => ({ uid, email: 'dono@exemplo.com' }),
     createDb: () => db,
     fetchDefaults: async () => defaults,
-    verifyAppCheck: async () => appCheck,
     ownerUid: DONO,
   });
   const publico = createSiteConfigHandler({ createDb: () => db });
@@ -173,24 +172,40 @@ test('validação server-side: preço zero/incompleto e depoimento sem autoriza�
   assert.equal((await getPublico()).body.config.prices['a.1'], 110);
 });
 
-test('só o dono publica; escrita sem App Check é recusada, leitura do dono segue', async () => {
+test('só o dono publica; dono sem App Check (Brave) lê e escreve', async () => {
   const outro = montar({ uid: 'uid-de-outra-pessoa' });
   assert.equal((await outro.post({ action: 'publish', config: CAMPANHA, confirm: true })).status, 403);
   assert.equal((await outro.post({ action: 'getState' })).status, 403);
+  assert.equal((await outro.post({ action: 'saveDraft', config: CAMPANHA })).status, 403);
+  assert.equal((await outro.post({ action: 'resetMetrics', confirmText: 'ZERAR' })).status, 403);
 
-  const semAppCheck = montar({ appCheck: false });
-  const recusado = await semAppCheck.post({ action: 'publish', config: CAMPANHA, confirm: true });
-  assert.equal(recusado.status, 403);
-  assert.equal(recusado.body.error, 'app_check_required');
-  assert.match(recusado.body.message, /App Check/);
-  assert.equal((await semAppCheck.post({ action: 'saveDraft', config: CAMPANHA })).status, 403);
-  // Leitura não trava: o dono continua vendo o estado do painel.
-  assert.equal((await semAppCheck.post({ action: 'getState' })).status, 200);
-  assert.equal((await semAppCheck.getPublico()).body.version, 0);
+  // Brave reprova o token App Check: dono autenticado não pode ficar fora.
+  const dono = montar();
+  assert.equal((await dono.post({ action: 'saveDraft', config: CAMPANHA })).status, 200);
+  assert.equal((await dono.post({ action: 'publish', config: CAMPANHA, confirm: true })).status, 200);
+  assert.equal((await dono.post({ action: 'getState' })).status, 200);
+  assert.equal((await dono.getPublico()).body.version, 1);
 
   // Sem confirm:true também não publica.
   const { post } = montar();
   assert.equal((await post({ action: 'publish', config: CAMPANHA })).status, 400);
+});
+
+test('getState degrada por fonte e 502 traz código de diagnóstico', async () => {
+  const db = fakeDb();
+  db.query = async () => { throw Object.assign(new Error('firestore_http_400'), { status: 400 }); };
+  const { post } = montar({ db });
+  const estado = await post({ action: 'getState' });
+  assert.equal(estado.status, 200);
+  assert.deepEqual(estado.body.unavailable, ['history']);
+  assert.deepEqual(estado.body.history, []);
+
+  const dbQuebrado = fakeDb();
+  dbQuebrado.setDoc = async () => { throw new Error('firestore_http_503'); };
+  const quebrado = montar({ db: dbQuebrado });
+  const erro = await quebrado.post({ action: 'saveDraft', config: CAMPANHA });
+  assert.equal(erro.status, 502);
+  assert.match(erro.body.message, /código: saveDraft:firestore_http_503/);
 });
 
 test('cache da config pública não prende versão velha e CORS varia por Origin', async () => {

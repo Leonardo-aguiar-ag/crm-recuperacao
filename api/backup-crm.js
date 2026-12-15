@@ -4,12 +4,11 @@
 // - GET  ?action=status  última execução/sucesso/erro (só contagens/tamanhos)
 // Autenticação: segredo de servidor CRON_SECRET (o cron da Vercel manda
 // "Authorization: Bearer $CRON_SECRET") ou CRM_BACKUP_SECRET
-// (x-crm-secret), fail-closed sem variável; OU dono logado + App Check.
+// (x-crm-secret), fail-closed sem variável; OU dono logado (App Check só monitoramento desde 15/12/2026).
 // Resposta nunca traz dado pessoal nem pathname: só contagens, tamanho e
 // datas. Ver docs/BACKUP-CRM.md.
 import { put, list, del } from '@vercel/blob';
 import { requireFirebaseUser, sendJson } from '../lib/firebase-auth.js';
-import { requireAppCheck } from '../lib/app-check.js';
 import { createFirestoreClient } from '../lib/firestore-rest.js';
 import { hasValidServerSecret } from '../lib/server-secret.js';
 import { readBackupStatus, runBackup } from '../lib/backup-crm.js';
@@ -19,7 +18,6 @@ function createBackupHandler({
   createDb = createFirestoreClient,
   blob = { put, list, del },
   requireUser = requireFirebaseUser,
-  verifyAppCheck = requireAppCheck,
   now = () => new Date(),
 } = {}) {
   return async function handler(req, res) {
@@ -31,7 +29,7 @@ function createBackupHandler({
       let user = null;
       try { user = await requireUser(req); } catch { /* cai no 401 abaixo */ }
       const ownerUid = env.CRM_LEAD_OWNER_UID || '';
-      if (!user || !ownerUid || user.uid !== ownerUid || !(await verifyAppCheck(req))) {
+      if (!user || !ownerUid || user.uid !== ownerUid) {
         return sendJson(res, 401, { ok: false, error: 'unauthorized' });
       }
     }

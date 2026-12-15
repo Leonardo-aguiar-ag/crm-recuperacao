@@ -153,3 +153,10 @@ appId, site key e domínios conferidos).
   `usuarios/{uid}` + uid igual + cadastro fechado (`allow create: if false`)
   + sem autoatribuição de papel. Estranho autenticado continua recusado
   e deslogado; ninguém lê dados de outro usuário.
+- Servidor (mesma decisão, painel no Brave): escritas do painel
+  (`api/site-admin.js`) e caminho do dono em `api/meta-alerts.js` e
+  `api/backup-crm.js` não exigem mais App Check; dono autenticado
+  (uid === CRM_LEAD_OWNER_UID) lê e escreve, estranho segue 401/403.
+  `getState` degrada por fonte (publicado/rascunho/histórico/meta) em
+  vez de 502 inteiro, e o 502 restante traz código de diagnóstico
+  `ação:causa` na mensagem amigável.
