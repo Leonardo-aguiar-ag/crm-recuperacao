@@ -116,6 +116,21 @@ test('NotreDame somente Advance Premium Infinity Metais; Smart e Hapvida', () =>
   assert.ok(!s30.erro && s30.mensalParcial > 0);
   assert.match(M.textoProposta(s, { nome: 'Empresa' }, M.rotuloPlano(s.plano), 'dezembro/2026'), /Proposta NotreDame/);
   assert.match(M.htmlProposta(s, { nome: 'Empresa' }, M.rotuloPlano(s.plano), 'dezembro/2026', '15/12/2026', { prices: nd.prices }), /NotreDame · Demais empresas/);
+  // Regressao: selecionar NotreDame vindo de MEI/PF/ambulatorial ajusta
+  // para Demais empresas com aviso, em vez de nao mostrar plano nenhum.
+  for (const estado of [
+    { tipo: 'empresa', modalidade: 'mei', operadora: 'hapvida', acom: 'ambas' },
+    { tipo: 'pf', modalidade: 'pf', operadora: 'hapvida', acom: 'ambulatorial' }
+  ]) {
+    const a = M.ajustarParaOperadora(estado, 'notredame');
+    assert.equal(a.tipo, 'empresa'); assert.equal(a.modalidade, 'pj');
+    assert.equal(a.operadora, 'notredame'); assert.equal(a.acom, 'ambas');
+    assert.match(a.aviso, /Demais empresas a partir de 2 vidas/);
+    const planos = M.planosDisponiveis(nd.prices, a.modalidade, 'sp', a.operadora);
+    assert.ok(planos['nd-advance-600'] && planos['nd-premium-900'] && planos['nd-infinity-1000'] && planos['nd-prata']);
+  }
+  const src = readFileSync(new URL('../modules/crm-calc-cal-docs.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /btnND\.disabled = !ndOk/);
 });
 
 test('proposta estilo NotreOne com cliente, milhar pt-BR e carencias rotuladas', () => {

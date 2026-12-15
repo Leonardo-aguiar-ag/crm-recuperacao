@@ -32,6 +32,23 @@
     'nd-premium-900': 'Premium 900', 'nd-infinity-1000': 'Infinity 1000'
   };
   function operadoraDoPlano(plano) { return PLANOS_NOTREDAME[plano] ? 'notredame' : 'hapvida'; }
+  // NotreDame na tabela dez/2026: somente Demais empresas (pj), 2+ vidas.
+  // Ao selecionar NotreDame, ajusta tipo/modalidade/acomodacao em vez de
+  // desabilitar o botao em silencio (planos "nao apareciam" em MEI/PF).
+  function ajustarParaOperadora(estado, op) {
+    var e = Object.assign({}, estado);
+    e.aviso = '';
+    if (op === 'notredame') {
+      if (e.tipo !== 'empresa' || e.modalidade !== 'pj') {
+        e.aviso = 'NotreDame nesta tabela é Demais empresas a partir de 2 vidas (sem PF, MEI ou 1 vida) — ajustei para Empresa · Demais empresas para os planos aparecerem.';
+      }
+      e.tipo = 'empresa'; e.modalidade = 'pj'; e.operadora = 'notredame';
+      if (e.acom === 'ambulatorial') e.acom = 'ambas';
+    } else {
+      e.operadora = 'hapvida';
+    }
+    return e;
+  }
   function chavePreco(modalidade, regiao, vidas, plano, acomodacao, copart, faixa) {
     if (modalidade === 'pf') return ['pf', regiao, plano, acomodacao, copart, faixa].join('.');
     var porte = vidas <= 1 ? '1-vida' : (vidas <= 29 ? '2-29' : '30-99');
@@ -957,16 +974,14 @@
     document.getElementById('cotTipoAjuda').textContent = cot.tipo === 'pf'
       ? 'Plano individual ou familiar: titular e dependentes, somente Hapvida.'
       : 'Plano empresarial PME (1 a 99 vidas).';
-    var ndOk = cot.tipo === 'empresa' && cot.modalidade === 'pj';
     var btnND = document.getElementById('cotOpNotre');
-    btnND.disabled = !ndOk;
-    btnND.title = ndOk ? '' : 'NotreDame nesta tabela: Demais empresas, a partir de 2 vidas';
-    if (!ndOk && cot.operadora === 'notredame') cot.operadora = 'hapvida';
+    btnND.disabled = false;
+    btnND.title = 'NotreDame nesta tabela: Demais empresas, a partir de 2 vidas';
     document.getElementById('cotOpHapvida').classList.toggle('ativo', cot.operadora === 'hapvida');
     btnND.classList.toggle('ativo', cot.operadora === 'notredame');
-    document.getElementById('cotOperadoraAjuda').textContent = cot.operadora === 'notredame'
+    document.getElementById('cotOperadoraAjuda').textContent = (cot.aviso ? cot.aviso + ' ' : '') + (cot.operadora === 'notredame'
       ? 'Em ' + cotCidadeTxt() + ': NotreDame Linha Metais e Tradicional (Advance, Premium, Infinity).'
-      : 'Em ' + cotCidadeTxt() + ': Hapvida Linha Smart, Nosso Médico' + (cot.tipo === 'pf' ? ', Ambulatorial e 50+.' : '.');
+      : 'Em ' + cotCidadeTxt() + ': Hapvida Linha Smart, Nosso Médico' + (cot.tipo === 'pf' ? ', Ambulatorial e 50+.' : '.'));
     document.getElementById('cotTabelaAplicada').textContent = cotCidadeTxt();
     cotSyncLegado(); cotResumo();
   }
@@ -1164,11 +1179,28 @@
   global.crmCotTipo = function (tipo) {
     cot.tipo = tipo;
     cot.modalidade = tipo === 'pf' ? 'pf' : (cot.modalidade === 'pf' ? 'pj' : cot.modalidade);
+    cot.aviso = '';
+    if (cot.operadora === 'notredame' && (cot.tipo !== 'empresa' || cot.modalidade !== 'pj')) {
+      cot.operadora = 'hapvida';
+      cot.aviso = 'NotreDame nesta tabela é Demais empresas a partir de 2 vidas (sem PF, MEI ou 1 vida) — voltei para Hapvida nesta combinação.';
+    }
     cot.selecionadas = []; cot.resultados = [];
     cotRenderDados();
   };
-  global.crmCotModalidade = function (mod) { cot.modalidade = mod; cot.selecionadas = []; cot.resultados = []; cotRenderDados(); };
-  global.crmCotOperadora = function (op) { cot.operadora = op; cot.selecionadas = []; cot.resultados = []; cotRenderDados(); };
+  global.crmCotModalidade = function (mod) {
+    cot.modalidade = mod; cot.aviso = '';
+    if (cot.operadora === 'notredame' && mod !== 'pj') {
+      cot.operadora = 'hapvida';
+      cot.aviso = 'NotreDame nesta tabela é Demais empresas a partir de 2 vidas (sem PF, MEI ou 1 vida) — voltei para Hapvida nesta combinação.';
+    }
+    cot.selecionadas = []; cot.resultados = []; cotRenderDados();
+  };
+  global.crmCotOperadora = function (op) {
+    var ajustado = ajustarParaOperadora(cot, op);
+    cot.tipo = ajustado.tipo; cot.modalidade = ajustado.modalidade;
+    cot.operadora = ajustado.operadora; cot.acom = ajustado.acom; cot.aviso = ajustado.aviso;
+    cot.selecionadas = []; cot.resultados = []; cotRenderDados();
+  };
   global.crmCotCidade = function () { cot.selecionadas = []; cot.resultados = []; cotRenderDados(); };
   global.crmCotFaixa = function (faixa, delta) {
     cot.faixas[faixa] = Math.max(0, Math.min(99, (cot.faixas[faixa] || 0) + delta));
@@ -1907,7 +1939,7 @@
   global.renderCalendarioBoletos = renderCalendario;
 
   global.crmCalcCalDocs = {
-    faixaEtaria: faixaEtaria, chavePreco: chavePreco, planosDisponiveis: planosDisponiveis,
+    faixaEtaria: faixaEtaria, chavePreco: chavePreco, planosDisponiveis: planosDisponiveis, ajustarParaOperadora: ajustarParaOperadora,
     ordenarAcomodacoes: ordenarAcomodacoes, avisoAcomodacao: avisoAcomodacao,
     simular: simular, textoSimulacao: textoSimulacao, textoProposta: textoProposta,
     htmlProposta: htmlProposta, carenciasPadrao: carenciasPadrao, coparticipacaoPlano: coparticipacaoPlano,

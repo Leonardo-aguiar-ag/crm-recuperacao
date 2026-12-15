@@ -105,7 +105,7 @@ test('limpar cache, SW sem index velho e leitura de perfil do servidor com retry
   assert.match(index, /appCheckTokenStatus/);
   assert.ok(!sw.includes("'./index.html'"));
   assert.match(sw, /isNavigation/);
-  assert.match(sw, /crm-recupera-v40-20261215-cotador-melhorias/);
+  assert.match(sw, /crm-recupera-v41-20261215-notredame-fix/);
 });
 
 test('regra de update aceita perfil legado do dono sem autoatribuicao', async () => {
