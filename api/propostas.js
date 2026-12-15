@@ -9,6 +9,7 @@ import { requireOwner, sendJson } from '../lib/firebase-auth.js';
 import { createDefaultPropostasStore } from '../lib/propostas-store.js';
 import {
   gerarToken, tokenValido, validarNovaProposta, validarEdicaoProposta, linkWhatsapp, mensagemWhatsapp,
+  slugCliente, validadeDiasValida, cpfMascarado, validarAceite, etiquetasAutomaticas, linkQueroContratar,
 } from '../lib/propostas.js';
 
 
@@ -17,29 +18,48 @@ function origem(req) {
   const proto = req.headers['x-forwarded-proto'] || 'https';
   return `${proto}://${host}`;
 }
-function linkPublico(req, token) {
-  return `${origem(req)}/proposta/${token}`;
+function linkPublico(req, token, resumo) {
+  const slug = (resumo && resumo.slug) || slugCliente(resumo && resumo.clienteNome);
+  return `${origem(req)}/proposta/${slug}--${token}`;
 }
-function resumoPublico(id, d, req) {
-  const link = linkPublico(req, id);
+function expirada(d, agoraIso) {
+  return !!(d && d.expiraEm && new Date(d.expiraEm).getTime() <= new Date(agoraIso || Date.now()).getTime());
+}
+function resumoPublico(id, d, req, agoraIso) {
+  const link = linkPublico(req, id, d);
+  const auto = etiquetasAutomaticas(d, agoraIso);
+  const manuais = Array.isArray(d.etiquetas) ? d.etiquetas : [];
   return {
-    id, link,
+    id, link, slug: d.slug || slugCliente(d.clienteNome),
     clienteNome: d.clienteNome || '', clienteCidade: d.clienteCidade || '',
     clienteTelefone: d.clienteTelefone || '', plano: d.plano || '',
+    planoComparado: d.planoComparado || '',
+    mensalTotalComparado: d.mensalTotalComparado || 0,
+    mensalParcialComparado: d.mensalParcialComparado || 0,
     modalidade: d.modalidade || '', regiao: d.regiao || '',
     acomodacao: d.acomodacao || '', vidas: d.vidas || 0,
     mensalTotal: d.mensalTotal || 0, mensalParcial: d.mensalParcial || 0,
     primeiraTotal: d.primeiraTotal || 0, primeiraParcial: d.primeiraParcial || 0,
     desconto75: !!d.desconto75, criadoEm: d.criadoEm || null,
+    validadeDias: validadeDiasValida(d.validadeDias), expiraEm: d.expiraEm || null,
+    expirada: expirada(d, agoraIso), renovadoEm: d.renovadoEm || null,
     codigo: String(id||'').slice(0,6).toUpperCase(),
     corretora: d.corretora || 'Amels', fonte: d.fonte || 'Calculadora',
     statusComercial: d.statusComercial || ((d.aberturas||0)>0?'acessou':'enviada'),
-    etiquetas: Array.isArray(d.etiquetas)?d.etiquetas:[], observacao: d.observacao||'',
+    etiquetas: [...new Set([...manuais, ...auto])], etiquetasManuais: manuais,
+    etiquetasAutomaticas: auto, observacao: d.observacao||'',
     atualizadoEm: d.atualizadoEm||null,
     acessou: (d.aberturas || 0) > 0, aberturas: d.aberturas || 0,
     primeiroAcessoEm: d.primeiroAcessoEm || null,
     ultimoAcessoEm: d.ultimoAcessoEm || null,
+    tempoLeituraSegundos: d.tempoLeituraSegundos || 0,
+    paginaMaxima: d.paginaMaxima || 0, ultimaLeituraEm: d.ultimaLeituraEm || null,
+    aceite: d.aceite ? {
+      nome: d.aceite.nome || '', cpfMascarado: cpfMascarado(d.aceite.cpf),
+      aceitoEm: d.aceite.aceitoEm || null,
+    } : null,
     whatsapp: linkWhatsapp(d, link),
+    queroContratar: linkQueroContratar(d),
   };
 }
 
@@ -58,30 +78,57 @@ function createPropostasHandler({
       const url = new URL(req.url || '/', 'https://crm.local');
       const action = url.searchParams.get('action') || '';
 
+
+      const bodyReq = (req.method === 'POST' || req.method === 'PATCH' || req.method === 'DELETE')
+        ? (typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {})) : {};
+      if (req.method === 'POST' && (action === 'leitura' || action === 'aceite')) {
+        const token = bodyReq.token || '';
+        if (!tokenValido(token)) return sendJson(res, 404, { ok:false, error:'proposta_nao_encontrada', message:'Proposta não encontrada.' });
+        const meta = store.obterMeta ? await store.obterMeta(token) : null;
+        if (!meta) return sendJson(res, 404, { ok:false, error:'proposta_nao_encontrada', message:'Proposta não encontrada.' });
+        if (expirada(meta, agora())) {
+          return sendJson(res, 410, { ok:false, error:'proposta_expirada', message:'Esta proposta expirou. Fale com o consultor Leonardo pelo WhatsApp (11) 93415-2666 para receber uma nova.' });
+        }
+        if (action === 'leitura') {
+          await store.registrarLeitura(token, bodyReq, agora());
+          return sendJson(res, 200, { ok:true });
+        }
+        const validado = validarAceite(bodyReq);
+        if (validado.erro) return sendJson(res, 400, { ok:false, error:'aceite_invalido', message:validado.erro });
+        const atualizada = await store.registrarAceite(token, validado.aceite, agora());
+        return sendJson(res, 200, {
+          ok:true, statusComercial:'aceitou',
+          aceite:{ nome:atualizada.aceite.nome, cpfMascarado:cpfMascarado(atualizada.aceite.cpf), aceitoEm:atualizada.aceite.aceitoEm },
+          queroContratar: linkQueroContratar(atualizada),
+        });
+      }
+
       if (req.method === 'POST') {
         const dono = await requireDono(req);
-        const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+        const body = bodyReq;
         const validada = validarNovaProposta(body);
         if (validada.erro) return sendJson(res, 400, { ok: false, error: 'proposta_invalida', message: validada.erro });
         const token = novoToken();
         const criadoEm = agora();
+        const expiraEm = new Date(new Date(criadoEm).getTime() + validada.resumo.validadeDias * 86400000).toISOString();
         const resumo = {
-          ...validada.resumo, userId: dono.uid, criadoEm,
+          ...validada.resumo, expiraEm, userId: dono.uid, criadoEm,
           aberturas: 0, primeiroAcessoEm: null, ultimoAcessoEm: null,
+          tempoLeituraSegundos: 0, paginaMaxima: 0, aceite: null,
         };
-        await store.criar(token, { html: validada.html, resumo: validada.resumo, criadoEm, userId: dono.uid });
-        const link = linkPublico(req, token);
+        await store.criar(token, { html: validada.html, resumo, criadoEm, userId: dono.uid });
+        const link = linkPublico(req, token, resumo);
         return sendJson(res, 201, {
           ok: true, id: token, link,
           whatsapp: linkWhatsapp(validada.resumo, link),
           mensagem: mensagemWhatsapp(validada.resumo, link),
-          proposta: resumoPublico(token, resumo, req),
+          proposta: resumoPublico(token, resumo, req, criadoEm),
         });
       }
 
       if (req.method === 'PATCH' || req.method === 'DELETE') {
         await requireDono(req);
-        const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+        const body = bodyReq;
         const ids = (Array.isArray(body.ids) ? body.ids : [body.id || url.searchParams.get('id') || ''])
           .filter(id => tokenValido(id)).slice(0, 100);
         if (!ids.length) return sendJson(res, 400, { ok:false, error:'id_invalido', message:'Proposta nao identificada.' });
@@ -90,12 +137,21 @@ function createPropostasHandler({
           for (const id of ids) { if (await store.apagar(id)) apagadas++; }
           return sendJson(res, 200, { ok:true, apagadas });
         }
+        if (body.action === 'renovar') {
+          const renovadas = [];
+          for (const id of ids) {
+            const meta = await store.renovar(id, validadeDiasValida(body.validadeDias), agora());
+            if (meta) renovadas.push(resumoPublico(id, meta, req, agora()));
+          }
+          if (!renovadas.length) return sendJson(res, 404, { ok:false, error:'proposta_nao_encontrada', message:'Proposta nao encontrada.' });
+          return sendJson(res, 200, { ok:true, propostas: renovadas });
+        }
         const validada = validarEdicaoProposta(body.patch || body);
         if (validada.erro) return sendJson(res, 400, { ok:false, error:'edicao_invalida', message: validada.erro });
         const atualizadas = [];
         for (const id of ids) {
           const meta = await store.atualizarMeta(id, validada.patch);
-          if (meta) atualizadas.push(resumoPublico(id, meta, req));
+          if (meta) atualizadas.push(resumoPublico(id, meta, req, agora()));
         }
         if (!atualizadas.length) return sendJson(res, 404, { ok:false, error:'proposta_nao_encontrada', message:'Proposta nao encontrada.' });
         return sendJson(res, 200, { ok:true, propostas: atualizadas });
@@ -104,12 +160,18 @@ function createPropostasHandler({
       if (req.method === 'GET' && action === 'list') {
         await requireDono(req);
         const rows = await store.listar(100);
-        const propostas = rows.map(r => resumoPublico(r.id, r.data, req));
+        const propostas = rows.map(r => resumoPublico(r.id, r.data, req, agora()));
         return sendJson(res, 200, {
           ok: true, propostas,
           total: propostas.length,
           acessaram: propostas.filter(p => p.acessou).length,
           naoAcessaram: propostas.filter(p => !p.acessou).length,
+          negociando: propostas.filter(p => p.statusComercial === 'negociando').length,
+          fechadas: propostas.filter(p => p.statusComercial === 'fechada').length,
+          aceitaram: propostas.filter(p => p.statusComercial === 'aceitou').length,
+          valorAberto: Math.round(propostas
+            .filter(p => !['fechada','perdida'].includes(p.statusComercial))
+            .reduce((a,p)=>a+Math.max(p.mensalTotal||0,p.mensalParcial||0),0)*100)/100,
         });
       }
 
@@ -119,6 +181,12 @@ function createPropostasHandler({
           return sendJson(res, 404, { ok: false, error: 'proposta_nao_encontrada', message: 'Proposta não encontrada. Confira o link ou peça um novo ao consultor.' });
         }
         const doc = await store.obter(token);
+        const meta = store.obterMeta ? await store.obterMeta(token) : null;
+        const dados = meta || (doc && doc.resumo) || {};
+        if (doc && expirada(dados, agora())) {
+          return sendJson(res, 410, { ok:false, error:'proposta_expirada',
+            message:'Esta proposta expirou. Fale com o consultor Leonardo pelo WhatsApp (11) 93415-2666 para receber uma nova proposta.' });
+        }
         if (!doc || !doc.html) {
           return sendJson(res, 404, { ok: false, error: 'proposta_nao_encontrada', message: 'Proposta não encontrada. Confira o link ou peça um novo ao consultor.' });
         }
@@ -129,7 +197,14 @@ function createPropostasHandler({
         // nada de telefone, valores estruturados ou dados de outros.
         return sendJson(res, 200, {
           ok: true, html: doc.html,
-          resumo: { clienteNome: (doc.resumo && doc.resumo.clienteNome) || '' },
+          resumo: {
+            clienteNome: dados.clienteNome || '', plano: dados.plano || '',
+            planoComparado: dados.planoComparado || '',
+            mensalTotal: dados.mensalTotal || 0, mensalParcial: dados.mensalParcial || 0,
+            validadeDias: validadeDiasValida(dados.validadeDias), expiraEm: dados.expiraEm || null,
+            aceitou: !!dados.aceite,
+          },
+          queroContratar: linkQueroContratar(dados),
           criadoEm: doc.criadoEm || null,
         });
       }

@@ -737,7 +737,7 @@ body.dark-mode .calc-btn-salvar:hover{background:#0b5cad;color:#fff}
 .prop-coluna h6{font-weight:800;color:#0f3355}
 .prop-cartao{background:#fff;border:1px solid #d3dde7;border-radius:10px;padding:.7rem;margin:.6rem 0;cursor:grab}
 .prop-cartao-valor{font-weight:800;color:#0b5cad;margin:.3rem 0}
-@media(max-width:768px){.prop-pipeline{grid-template-columns:repeat(5,82vw)}}
+@media(max-width:768px){.prop-pipeline{grid-template-columns:repeat(6,82vw)}}
 
 /* Tabela Propostas compacta (15/12/2026): larguras proporcionais fixas,
    linha baixa, sem quebrar palavra, acoes visiveis sem scroll exagerado. */

@@ -7,51 +7,142 @@
 <meta name="referrer" content="no-referrer">
 <title>Proposta Hapvida NotreDame</title>
 <link rel="icon" href="/logo.png">
-<link rel="stylesheet" href="/styles.css?v=20261215-propostas-tabela">
+<link rel="stylesheet" href="/styles.css?v=20261215-proposta-melhorias">
 <style>
   body{margin:0;background:#eef2f6;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
   .prop-publica-topo{max-width:860px;margin:0 auto;padding:1rem 1rem .5rem;display:flex;gap:.7rem;flex-wrap:wrap;justify-content:flex-end}
   .prop-publica-btn{border:none;border-radius:12px;min-height:48px;padding:0 1.1rem;font-weight:800;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
   .prop-publica-imprimir{background:#0b5cad;color:#fff}
   .prop-publica-whats{background:#067a5f;color:#fff}
-  .prop-publica-area{padding:.5rem 1rem 2rem}
+  .prop-publica-contratar{background:#e85d04;color:#fff;box-shadow:0 8px 22px rgba(232,93,4,.3)}
+  .prop-publica-area{padding:.5rem 1rem 1rem}
   .prop-publica-estado{max-width:640px;margin:3rem auto;background:#fff;border-radius:16px;padding:2rem;text-align:center;color:#22384d;box-shadow:0 12px 32px rgba(15,51,85,.14)}
   .prop-publica-estado h1{font-size:1.35rem;color:#0f3355}
-  @media print{.prop-publica-topo{display:none!important}.prop-publica-area{padding:0}body{background:#fff}}
+  .prop-publica-validade{max-width:860px;margin:.4rem auto 0;padding:.75rem 1rem;background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;border-radius:12px;font-weight:700;text-align:center}
+  .prop-aceite{max-width:860px;margin:1rem auto 2.5rem;background:#fff;border:1px solid #d3dde7;border-radius:16px;padding:1.4rem;box-shadow:0 12px 32px rgba(15,51,85,.12);color:#22384d}
+  .prop-aceite h2{margin:0 0 .4rem;color:#0f3355;font-size:1.3rem}
+  .prop-aceite p{color:#54687c;line-height:1.55}
+  .prop-aceite-campos{display:grid;grid-template-columns:1.4fr 1fr;gap:.8rem;margin:1rem 0}
+  .prop-aceite label{font-weight:800;font-size:.85rem;color:#0f3355}
+  .prop-aceite input{display:block;width:100%;box-sizing:border-box;margin-top:.3rem;min-height:50px;border:1px solid #b8c7d6;border-radius:12px;padding:.7rem .9rem;font-size:1rem}
+  .prop-aceite-erro{color:#b42318;font-weight:700}
+  .prop-aceite-ok{background:#e2f3ea;color:#0b5c40;border-radius:12px;padding:1rem;font-weight:800}
+  @media(max-width:640px){.prop-aceite-campos{grid-template-columns:1fr}.prop-publica-topo{justify-content:stretch}.prop-publica-btn{flex:1;justify-content:center}}
+  @media print{.prop-publica-topo,.prop-publica-validade,.prop-aceite{display:none!important}.prop-publica-area{padding:0}body{background:#fff}}
 </style>
 </head>
 <body>
 <div class="prop-publica-topo">
+  <a class="prop-publica-btn prop-publica-contratar" id="propQueroContratar" href="https://wa.me/5511934152666" target="_blank" rel="noopener noreferrer">Quero contratar</a>
   <button class="prop-publica-btn prop-publica-imprimir" type="button" onclick="window.print()">Imprimir / salvar PDF</button>
   <a class="prop-publica-btn prop-publica-whats" id="propWhatsConsultor" href="https://wa.me/5511934152666" target="_blank" rel="noopener noreferrer">Falar com o consultor</a>
 </div>
+<div class="prop-publica-validade" id="propValidade" hidden></div>
 <main class="prop-publica-area" id="propArea" aria-live="polite">
   <div class="prop-publica-estado"><h1>Carregando sua proposta…</h1><p>Um instante.</p></div>
 </main>
+<section class="prop-aceite" id="propAceite" hidden>
+  <h2>Confirmar interesse</h2>
+  <p>Preencha nome completo e CPF para o consultor Leonardo saber que você quer seguir com esta proposta. Isso não fecha contrato nem gera cobrança.</p>
+  <div class="prop-aceite-campos">
+    <label>Nome completo<input id="propAceiteNome" autocomplete="name" placeholder="Seu nome completo"></label>
+    <label>CPF<input id="propAceiteCpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14"></label>
+  </div>
+  <p class="prop-aceite-erro" id="propAceiteErro" role="alert"></p>
+  <button class="prop-publica-btn prop-publica-contratar" id="propAceiteBtn" type="button">Confirmar interesse</button>
+  <div class="prop-aceite-ok" id="propAceiteOk" hidden></div>
+</section>
 <script>
 (function () {
   var area = document.getElementById('propArea');
   var partes = location.pathname.split('/').filter(Boolean);
-  var token = partes[partes.length - 1] || '';
+  var bruto = decodeURIComponent(partes[partes.length - 1] || '');
+  var token = bruto.indexOf('--') >= 0 ? bruto.split('--').pop() : bruto;
+  var inicio = Date.now(), paginaMaxima = 1, sessao = Math.random().toString(36).slice(2) + Date.now().toString(36);
   function estado(titulo, texto) {
     area.innerHTML = '<div class="prop-publica-estado"><h1></h1><p></p></div>';
     area.querySelector('h1').textContent = titulo;
     area.querySelector('p').textContent = texto;
   }
+  function enviarLeitura() {
+    if (!/^[A-Za-z0-9_-]{32,64}$/.test(token)) return;
+    var corpo = JSON.stringify({ token: token, sessao: sessao,
+      segundos: Math.round((Date.now() - inicio) / 1000), pagina: paginaMaxima });
+    try {
+      if (navigator.sendBeacon) navigator.sendBeacon('/api/propostas?action=leitura', new Blob([corpo], { type: 'application/json' }));
+      else fetch('/api/propostas?action=leitura', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: corpo, keepalive: true });
+    } catch (e) {}
+  }
+  function observarPaginas() {
+    var paginas = area.querySelectorAll('.prop-pagina');
+    if (!paginas.length || !('IntersectionObserver' in window)) return;
+    var obs = new IntersectionObserver(function (entradas) {
+      entradas.forEach(function (en) {
+        if (en.isIntersecting) {
+          var idx = Array.prototype.indexOf.call(paginas, en.target) + 1;
+          if (idx > paginaMaxima) { paginaMaxima = idx; enviarLeitura(); }
+        }
+      });
+    }, { threshold: 0.35 });
+    paginas.forEach(function (p) { obs.observe(p); });
+  }
+  setInterval(enviarLeitura, 15000);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) enviarLeitura(); });
+  window.addEventListener('pagehide', enviarLeitura);
+  var cpfEl = document.getElementById('propAceiteCpf');
+  cpfEl.addEventListener('input', function () {
+    var d = cpfEl.value.replace(/\D/g, '').slice(0, 11);
+    cpfEl.value = d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+  });
+  document.getElementById('propAceiteBtn').addEventListener('click', function () {
+    var nome = document.getElementById('propAceiteNome').value.trim();
+    var erro = document.getElementById('propAceiteErro');
+    erro.textContent = '';
+    fetch('/api/propostas?action=aceite', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: token, nome: nome, cpf: cpfEl.value })
+    }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        if (!res.ok) { erro.textContent = (res.d && res.d.message) || 'Confira nome e CPF.'; return; }
+        var ok = document.getElementById('propAceiteOk');
+        ok.hidden = false;
+        ok.textContent = 'Interesse confirmado, ' + nome.split(' ')[0] + '! O consultor Leonardo já consegue ver seu aceite. Toque em Quero contratar para falar com ele agora.';
+        if (res.d.queroContratar) document.getElementById('propQueroContratar').href = res.d.queroContratar;
+      }).catch(function () { erro.textContent = 'Não consegui confirmar agora. Tente de novo ou fale com o consultor.'; });
+  });
   if (!/^[A-Za-z0-9_-]{32,64}$/.test(token)) {
     estado('Proposta não encontrada', 'Confira o link ou peça um novo ao consultor Leonardo Aguiar Nogueira Moreira pelo WhatsApp (11) 93415-2666.');
     return;
   }
   fetch('/api/propostas?token=' + encodeURIComponent(token), { headers: { Accept: 'application/json' } })
-    .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+    .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
     .then(function (res) {
       if (!res.ok || !res.d.html) {
-        estado('Proposta não encontrada', (res.d && res.d.message) || 'Confira o link ou peça um novo ao consultor.');
+        estado(res.status === 410 ? 'Proposta expirada' : 'Proposta não encontrada',
+          (res.d && res.d.message) || 'Confira o link ou peça um novo ao consultor.');
         return;
       }
       area.innerHTML = res.d.html;
-      var nome = res.d.resumo && res.d.resumo.clienteNome;
-      if (nome) document.title = 'Proposta Hapvida NotreDame — ' + nome;
+      var resumo = res.d.resumo || {};
+      if (resumo.clienteNome) {
+        document.title = 'Proposta Hapvida NotreDame — ' + resumo.clienteNome;
+        document.getElementById('propAceiteNome').value = resumo.clienteNome;
+      }
+      if (res.d.queroContratar) document.getElementById('propQueroContratar').href = res.d.queroContratar;
+      if (resumo.expiraEm) {
+        var validade = document.getElementById('propValidade');
+        validade.hidden = false;
+        validade.textContent = 'Proposta válida até ' + new Date(resumo.expiraEm).toLocaleDateString('pt-BR') +
+          ' (' + resumo.validadeDias + ' dias). Depois disso, peça uma nova ao consultor.';
+      }
+      document.getElementById('propAceite').hidden = false;
+      if (resumo.aceitou) {
+        var ok = document.getElementById('propAceiteOk');
+        ok.hidden = false;
+        ok.textContent = 'Seu interesse já foi confirmado nesta proposta.';
+      }
+      observarPaginas();
+      enviarLeitura();
     })
     .catch(function () {
       estado('Não consegui abrir a proposta', 'Verifique sua conexão e tente de novo. Se continuar, fale com o consultor pelo WhatsApp (11) 93415-2666.');

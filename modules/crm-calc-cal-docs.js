@@ -199,6 +199,13 @@
       '\nCoparticipação parcial: consultas e exames sem coparticipação; só terapias (R$ 79,00/R$ 42,00).';
     var rede = redeDoPlano(extras.rede, s);
     if (rede) t += '\nRede ' + rede.rotulo + ': ' + rede.total + ' unidades em ' + rede.cidades.length + ' cidades (lista completa na proposta em PDF).';
+    if (extras.comparacao && extras.comparacao.simulacao) {
+      var c2 = extras.comparacao.simulacao;
+      t += '\n\nComparando com ' + (extras.comparacao.rotulo || c2.plano) + ': total ' + moeda(c2.mensalTotal) +
+        '/mês | parcial ' + moeda(c2.mensalParcial) + '/mês' +
+        (c2.desconto75 ? ' | 1ª mensalidade total ' + moeda(c2.primeiraTotal) + ' | parcial ' + moeda(c2.primeiraParcial) : '');
+    }
+    if (extras.validadeDias) t += '\nLink da proposta válido por ' + extras.validadeDias + ' dias.';
     if (referencia) t += '\nTabela ref. ' + referencia + '. Valores sujeitos a confirmação no fechamento.';
     t += '\nLeonardo Aguiar Nogueira Moreira · Consultor Hapvida NotreDame · Corretora: Amels · (11) 93415-2666';
     return t;
@@ -219,7 +226,8 @@
     var redeInfo = redeDoPlano(extras.rede, s);
     var UNIDADES_POR_PAGINA = 24;
     var paginasRede = redeInfo ? Math.max(1, Math.ceil(redeInfo.total / UNIDADES_POR_PAGINA)) : 1;
-    var totalPaginas = 6 + paginasRede;
+    var comparacao = extras.comparacao && extras.comparacao.simulacao ? extras.comparacao : null;
+    var totalPaginas = 6 + paginasRede + (comparacao ? 1 : 0);
     function logoHtml(classe) {
       return '<span class="prop-logo ' + classe + '"><img src="logo-nd-hv.svg?v=20261214-nd-hv" alt="NotreDame Saúde e Hapvida" ' +
         'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'block\'">' +
@@ -241,6 +249,7 @@
     // Página 1 — capa
     var chips = [vidasTxt, plano, 'Coparticipação total e parcial', acomTxt];
     if (s.desconto75) chips.push('75% OFF na 1ª mensalidade');
+    if (comparacao) chips.push('Comparando com ' + (comparacao.rotulo || comparacao.simulacao.plano));
     chips.push('Odonto Premium incluso', 'Clube de Vantagens + TotalPass');
     var capa = '<section class="prop-pagina prop-capa">' +
       logoHtml('prop-logo-capa') +
@@ -251,7 +260,7 @@
       '<div class="prop-chips">' + chips.map(function (c) { return '<span class="prop-chip">' + esc(c) + '</span>'; }).join('') + '</div>' +
       '<div class="prop-capa-cards">' +
       '<div><strong>Leonardo Aguiar Nogueira Moreira</strong><span>Consultor responsável · Corretora: Amels · (11) 93415-2666</span></div>' +
-      '<div><strong>' + esc(data || '') + '</strong><span>Data da proposta</span></div>' +
+       '<div><strong>' + esc(data || '') + '</strong><span>Data da proposta' + (extras.validadeDias ? ' · link válido por ' + extras.validadeDias + ' dias' : '') + '</span></div>' +
       '<div><strong>Confirmados na contratação</strong><span>Valores</span></div>' +
       '<div><strong>Total e parcial</strong><span>Modalidades cotadas</span></div></div></section>';
     // Página 2 — resumo do investimento
@@ -298,6 +307,30 @@
       '<p class="prop-nota">Beneficiários: ' + s.linhas.map(function (l, i) {
         return 'Beneficiário ' + (i + 1) + ' (' + l.idade + ' anos, faixa ' + l.faixa + ')';
       }).join('; ') + '. Enfermaria × apartamento diferem na acomodação de internação, com a mesma cobertura e rede do plano.</p>');
+    var desloc = comparacao ? 1 : 0;
+    var pComparacao = '';
+    if (comparacao) {
+      var s2 = comparacao.simulacao, plano2 = comparacao.rotulo || s2.plano;
+      var cop1 = coparticipacaoPlano(s), cop2 = coparticipacaoPlano(s2);
+      var rede1 = redeDoPlano(extras.rede, s), rede2 = redeDoPlano(extras.rede, s2);
+      function resumoCop(cop) {
+        return cop ? (cop.grupo === 'maior' ? 'Tetos maiores (30/80/20/100) e internação com coparticipação na total' : 'Tetos menores (20/55/15/55), internação sem coparticipação') : 'Confirmar com o consultor';
+      }
+      function resumoRede(rede) { return rede ? rede.total + ' unidades em ' + rede.cidades.length + ' cidades' : 'Confirmar na contratação'; }
+      pComparacao = pagina(3,
+        '<h6 class="prop-secao">Comparativo de planos</h6>' +
+        '<p class="prop-texto">Mesmas vidas e idades nos dois planos, para você escolher entre preço e rede.</p>' +
+        tabela(['', plano, plano2], [
+          ['Acomodação', acomTxt, s2.acomodacao.charAt(0).toUpperCase() + s2.acomodacao.slice(1)],
+          ['Coparticipação total', moeda(s.mensalTotal) + '/mês', moeda(s2.mensalTotal) + '/mês'],
+          ['Coparticipação parcial', moeda(s.mensalParcial) + '/mês', moeda(s2.mensalParcial) + '/mês'],
+          ['1ª mensalidade', s.desconto75 ? moeda(s.primeiraTotal) + ' total · ' + moeda(s.primeiraParcial) + ' parcial' : 'Valor integral',
+            s2.desconto75 ? moeda(s2.primeiraTotal) + ' total · ' + moeda(s2.primeiraParcial) + ' parcial' : 'Valor integral'],
+          ['Coparticipação', resumoCop(cop1), resumoCop(cop2)],
+          ['Rede de atendimento', resumoRede(rede1), resumoRede(rede2)]
+        ].map(function (l) { return '<tr><td><strong>' + esc(l[0]) + '</strong></td><td>' + esc(l[1]) + '</td><td>' + esc(l[2]) + '</td></tr>'; }).join('')) +
+        '<p class="prop-nota">Na parcial, consultas e exames não têm coparticipação nos dois planos; o extra fica nas terapias. Rede completa de cada plano confirmada na contratação.</p>');
+    }
     // Página 3 — tabela completa por faixa
     var linhasTabela = FAIXAS.map(function (f) {
       var t = precoFaixa(extras.prices, s, 'total', f);
@@ -307,7 +340,7 @@
         '<td class="prop-num">' + (t == null ? '—' : moeda(t)) + '</td>' +
         '<td class="prop-num">' + (pa == null ? '—' : moeda(pa)) + '</td></tr>';
     }).join('');
-    var p3 = pagina(3,
+    var p3 = pagina(3 + desloc,
       '<h6 class="prop-secao">Tabela de valores por faixa etária</h6>' +
       '<p class="prop-texto">Valor mensal por beneficiário em cada faixa, ' + esc(plano) + ' ' + esc(acomTxt.toLowerCase()) +
       ', tabela ' + esc(porte) + ' ' + s.regiao.toUpperCase() + (referencia ? ' (ref. ' + esc(referencia) + ')' : '') + '.</p>' +
@@ -321,7 +354,7 @@
           return '<tr><td>' + esc(l[0]) + '</td><td>' + esc(l[1]) + '</td></tr>';
         }).join(''));
     }
-    var p4 = pagina(4,
+    var p4 = pagina(4 + desloc,
       '<h6 class="prop-secao">Coparticipação</h6>' +
       '<p class="prop-texto">Cobrança por procedimento apenas quando há utilização. Na <strong>total</strong>, a mensalidade é menor e há coparticipação em consultas, exames e urgência; na <strong>parcial</strong>, consultas e exames não têm coparticipação e o extra fica só nas terapias.</p>' +
       (cop ? tabelaCopart('total', cop.total) + tabelaCopart('parcial', cop.parcial)
@@ -341,7 +374,7 @@
     condicoes.push(['Clube de Vantagens', 'parceiros com descontos em medicamentos, faculdades e cursos, cinema, academias e TotalPass, conforme regras do clube.']);
     condicoes.push(['Fidelidade', '12 meses' + (empresarial ? '; cancelamento empresarial antes do prazo sujeito a multa contratual.' : '.')]);
     condicoes.push(['Rede de atendimento', 'pode mudar e deve ser confirmada na contratação.']);
-    var p5 = pagina(5,
+    var p5 = pagina(5 + desloc,
       '<h6 class="prop-secao">Carências</h6>' +
       '<p class="prop-texto">Prazos a partir do início da vigência, para ' + vidasTxt + ' — ' + esc(plano) + '.</p>' +
       tabela(['Grupo', 'Cobertura', 'Carência'], carenciasGrupos(s).map(function (g) {
@@ -361,7 +394,7 @@
       linhasReajuste.push('<tr><td>' + FAIXAS[i] + ' → ' + FAIXAS[i + 1].replace('59+', '59 ou mais') + '</td>' +
         '<td class="prop-num">' + pctFaixa('total') + '</td><td class="prop-num">' + pctFaixa('parcial') + '</td></tr>');
     }
-    var p6 = pagina(6,
+    var p6 = pagina(6 + desloc,
       '<h6 class="prop-secao">Reajuste por mudança de faixa etária</h6>' +
       '<p class="prop-texto">Percentual de aumento da mensalidade quando o beneficiário muda de faixa, calculado da tabela desta cotação (' + esc(plano) + '). Não inclui reajuste anual do contrato.</p>' +
       tabela(['Mudança de faixa', { t: plano + ' — total', num: 1 }, { t: plano + ' — parcial', num: 1 }], linhasReajuste.join('')));
@@ -396,17 +429,17 @@
             '<td>' + esc(u.name || '—') + '</td><td>' + esc(u.address || '—') + '</td></tr>');
         });
         fecharCidade();
-        paginasRedeHtml += pagina(7 + bloco,
+        paginasRedeHtml += pagina(7 + desloc + bloco,
           '<h6 class="prop-secao">Rede de atendimento — Hapvida' + (paginasRede > 1 ? ' (' + (bloco + 1) + '/' + paginasRede + ')' : '') + '</h6>' +
           cabRede + corpoRede, 'prop-pagina-rede');
       }
     } else {
-      paginasRedeHtml = pagina(7, '<h6 class="prop-secao">Rede de atendimento — Hapvida</h6>' +
+      paginasRedeHtml = pagina(7 + desloc, '<h6 class="prop-secao">Rede de atendimento — Hapvida</h6>' +
         '<p class="prop-texto">Planos: ' + esc(plano) + '. Atendimento na rede própria e credenciada do plano na região ' + s.regiao.toUpperCase() + '.</p>' +
         '<p class="prop-texto">A lista completa e atualizada de unidades deste plano é confirmada com o consultor na contratação — nenhuma unidade é presumida nesta proposta.</p>',
         'prop-pagina-rede');
     }
-    return '<article class="prop-folha" aria-label="Proposta de cotação">' + capa + p2 + p3 + p4 + p5 + p6 + paginasRedeHtml + '</article>' +
+    return '<article class="prop-folha" aria-label="Proposta de cotação">' + capa + p2 + pComparacao + p3 + p4 + p5 + p6 + paginasRedeHtml + '</article>' +
       '<div class="calc-acoes prop-acoes"><button class="btn calc-btn-whats" onclick="crmCalcEnviarLink()"><i class="bi bi-whatsapp me-2"></i>Enviar link no WhatsApp do cliente</button>' +
       '<button class="btn calc-btn-proposta" onclick="crmCalcCopiarLink()"><i class="bi bi-link-45deg me-2"></i>Copiar link da proposta</button>' +
       '<button class="btn calc-btn-proposta" onclick="crmCalcImprimir()"><i class="bi bi-printer-fill me-2"></i>Imprimir / salvar PDF</button>' +
@@ -461,7 +494,8 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>\"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' }[c]; }); }
 
   // ---------- UI calculadora ----------
-  var precosCache = null, ultimaSimulacao = null, ultimoCliente = {}, ultimaReferencia = '', redeCache = null;
+  var precosCache = null, ultimaSimulacao = null, ultimaComparacao = null, ultimoCliente = {}, ultimaReferencia = '', redeCache = null;
+  function validadeDiasUI(){var el=document.getElementById('calcValidadeDias');var n=el?Math.trunc(Number(el.value)):7;return Number.isFinite(n)&&n>=1&&n<=90?n:7;}
   function dadosCliente() {
     var v = function (id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; };
     return { nome: v('calcClienteNome'), cidade: v('calcClienteCidade'), telefone: v('calcClienteTelefone') };
@@ -494,7 +528,16 @@
       var planoAnterior = sel.value;
       sel.innerHTML = Object.keys(planos).sort().map(function (p) { return '<option value="' + esc(p) + '">' + esc(rotuloPlano(p)) + '</option>'; }).join('');
       if (planoAnterior && planos[planoAnterior]) sel.value = planoAnterior;
+      var sel2 = document.getElementById('calcPlano2');
+      if (sel2) {
+        var anterior2 = sel2.value;
+        sel2.innerHTML = '<option value="">Não comparar</option>' + Object.keys(planos).sort().map(function (p) {
+          return '<option value="' + esc(p) + '">' + esc(rotuloPlano(p)) + '</option>';
+        }).join('');
+        if (anterior2 && planos[anterior2] && anterior2 !== sel.value) sel2.value = anterior2;
+      }
       atualizarAcomodacoes(planos);
+      atualizarAcomodacoes2(planos);
       document.getElementById('calcFonte').textContent = 'Tabela ref. ' + t.referenceDate + (t.publicada ? ' + preços publicados no painel' : ' (valores embutidos do site)');
     }).catch(function (e) { document.getElementById('calcResultado').innerHTML = '<div class="alert alert-warning">' + esc(e.message) + '</div>'; });
   }
@@ -515,6 +558,18 @@
       aviso.hidden = !texto;
     }
   }
+  function atualizarAcomodacoes2(planos) {
+    var sel2 = document.getElementById('calcPlano2'), selA = document.getElementById('calcAcomodacao2');
+    if (!sel2 || !selA) return;
+    var mod = document.getElementById('calcModalidade').value;
+    var reg = document.getElementById('calcRegiao').value;
+    var fonte = planos || planosDisponiveis(precosCache ? precosCache.prices : {}, mod, reg);
+    var acoms = sel2.value ? ordenarAcomodacoes(Object.keys((fonte[sel2.value] || {}))) : [];
+    var anterior = selA.value || document.getElementById('calcAcomodacao').value;
+    selA.innerHTML = acoms.map(function (a) { return '<option value="' + esc(a) + '">' + esc(rotuloPlano(a)) + '</option>'; }).join('');
+    if (anterior && acoms.indexOf(anterior) !== -1) selA.value = anterior;
+    selA.disabled = !sel2.value;
+  }
   function calcular() {
     carregarPrecos().then(function (t) {
       var idades = document.getElementById('calcIdades').value.split(/[,\s;]+/).filter(Boolean);
@@ -528,6 +583,15 @@
       var el = document.getElementById('calcResultado');
       if (s.erro) { el.innerHTML = '<div class="calc-erro"><i class="bi bi-exclamation-triangle-fill"></i><span>' + esc(s.erro) + '</span></div>'; ultimaSimulacao = null; return; }
       ultimaSimulacao = s; ultimoCliente = dadosCliente(); ultimaReferencia = t.referenceDate || '';
+      ultimaComparacao = null;
+      var plano2El = document.getElementById('calcPlano2');
+      if (plano2El && plano2El.value && plano2El.value !== s.plano) {
+        var s2 = simular(t.prices, {
+          modalidade: s.modalidade, regiao: s.regiao, plano: plano2El.value,
+          acomodacao: document.getElementById('calcAcomodacao2').value || s.acomodacao, idades: idades
+        });
+        if (!s2.erro) ultimaComparacao = { simulacao: s2, rotulo: rotuloPlano(s2.plano) };
+      }
       el.innerHTML =
         '<div class="calc-resumo"><span class="calc-resumo-plano">' + esc(rotuloPlano(s.plano)) + '</span>' +
         '<span class="calc-chip">' + esc(s.modalidade.toUpperCase()) + ' · ' + esc(s.regiao.toUpperCase()) + '</span>' +
@@ -544,6 +608,7 @@
         (s.desconto75
           ? '<div class="calc-primeira"><i class="bi bi-tag-fill"></i><div><strong>1ª mensalidade com 75% OFF</strong><span>Empresarial SP/RJ · total ' + moeda(s.primeiraTotal) + ' · parcial ' + moeda(s.primeiraParcial) + '</span></div></div>'
           : '<div class="calc-primeira calc-primeira-neutra"><i class="bi bi-info-circle-fill"></i><div><strong>Sem 75% OFF nesta simulação</strong><span>O desconto da 1ª mensalidade é só empresarial SP/RJ.</span></div></div>') +
+        (ultimaComparacao ? '<div class="calc-primeira"><i class="bi bi-arrow-left-right"></i><div><strong>Comparando com ' + esc(ultimaComparacao.rotulo) + '</strong><span>total ' + moeda(ultimaComparacao.simulacao.mensalTotal) + '/mês · parcial ' + moeda(ultimaComparacao.simulacao.mensalParcial) + '/mês</span></div></div>' : '') +
         '<div class="calc-pessoas"><h6>Valor por pessoa</h6>' +
         s.linhas.map(function (l) {
           return '<div class="calc-pessoa"><span class="calc-pessoa-idade">' + l.idade + ' anos</span><span class="calc-pessoa-faixa">faixa ' + l.faixa + '</span><span class="calc-pessoa-valor">total <strong>' + moeda(l.total) + '</strong></span><span class="calc-pessoa-valor">parcial <strong>' + moeda(l.parcial) + '</strong></span></div>';
@@ -569,8 +634,8 @@
   }
   function extrasProposta() {
     return carregarRede().then(function (rede) {
-      return { prices: precosCache ? precosCache.prices : null, rede: rede,
-        campanhaFim: precosCache ? precosCache.campanhaFim : '' };
+      return { prices: precosCache ? precosCache.prices : null, rede: rede, comparacao: ultimaComparacao,
+        validadeDias: validadeDiasUI(), campanhaFim: precosCache ? precosCache.campanhaFim : '' };
     });
   }
   global.crmCalcProposta = function () {
@@ -589,7 +654,7 @@
   global.crmCalcCopiar = function () {
     if (!ultimaSimulacao) return;
     ultimoCliente = dadosCliente();
-    var texto = textoProposta(ultimaSimulacao, ultimoCliente, rotuloPlano(ultimaSimulacao.plano), ultimaReferencia, { rede: redeCache });
+    var texto = textoProposta(ultimaSimulacao, ultimoCliente, rotuloPlano(ultimaSimulacao.plano), ultimaReferencia, { rede: redeCache, comparacao: ultimaComparacao, validadeDias: validadeDiasUI() });
     if (navigator.clipboard) navigator.clipboard.writeText(texto).then(function () { if (global.showToast) global.showToast('Simulação copiada.', 'success'); });
   };
   global.crmCalcSalvar = function () {
@@ -599,7 +664,7 @@
     ultimoCliente = dadosCliente();
     var simulacoes = ((cliente && cliente.simulacoes) || []).concat([{
       data: new Date().toISOString(), cliente: ultimoCliente,
-      texto: textoProposta(ultimaSimulacao, ultimoCliente, rotuloPlano(ultimaSimulacao.plano), ultimaReferencia, { rede: redeCache }),
+      texto: textoProposta(ultimaSimulacao, ultimoCliente, rotuloPlano(ultimaSimulacao.plano), ultimaReferencia, { rede: redeCache, comparacao: ultimaComparacao, validadeDias: validadeDiasUI() }),
       mensalTotal: ultimaSimulacao.mensalTotal, mensalParcial: ultimaSimulacao.mensalParcial
     }]);
     global.db.collection('clients').doc(sel.value).update({ simulacoes: simulacoes }).then(function () {
@@ -613,7 +678,7 @@
   var propostasListaCache = { em: 0, dados: null };
   function toastCalc(msg, tipo) { if (global.showToast) global.showToast(msg, tipo || 'info'); }
   function assinaturaProposta(cliente) {
-    return JSON.stringify([ultimaSimulacao, cliente, ultimaReferencia]);
+    return JSON.stringify([ultimaSimulacao, ultimaComparacao, validadeDiasUI(), cliente, ultimaReferencia]);
   }
   function criarLinkProposta() {
     if (!ultimaSimulacao) { toastCalc('Simule primeiro para gerar o link.', 'warning'); return Promise.reject(new Error('sem simulacao')); }
@@ -636,7 +701,7 @@
           body: JSON.stringify({
             cliente: ultimoCliente, simulacao: ultimaSimulacao,
             planoRotulo: rotuloPlano(ultimaSimulacao.plano),
-            referencia: ultimaReferencia, html: folha
+            referencia: ultimaReferencia, html: folha, validadeDias: validadeDiasUI(), comparativo: ultimaComparacao
           })
         });
       }).then(function (r) {
@@ -670,7 +735,7 @@
     return isNaN(d) ? '—' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
   var propEstado = { lista: [], modo: 'lista', selecionadas: {}, filtros: null };
-  var PROP_STATUS = [['enviada','Enviada'],['acessou','Acessou'],['negociando','Negociando'],['fechada','Fechada'],['perdida','Perdida']];
+  var PROP_STATUS = [['enviada','Enviada'],['acessou','Acessou'],['negociando','Negociando'],['aceitou','Aceitou'],['fechada','Fechada'],['perdida','Perdida']];
   function propStatusRotulo(s){var f=PROP_STATUS.filter(function(x){return x[0]===s;})[0];return f?f[1]:s;}
   function propTipo(p){var m=String(p.modalidade||'').toLowerCase();return m==='pf'?'PF':m==='mei'?'MEI':'Demais empresas';}
   function propPraca(p){return (String(p.regiao||'').toUpperCase()||'')+(p.clienteCidade?' · '+p.clienteCidade:'');}
@@ -689,7 +754,9 @@
       if(f.codigo&&!String(p.codigo).toLowerCase().includes(f.codigo.toLowerCase()))return false;
       if(f.status==='acessou'&&!p.acessou)return false;
       if(f.status==='nao-acessou'&&p.acessou)return false;
-      if(f.status&&f.status!=='acessou'&&f.status!=='nao-acessou'&&p.statusComercial!==f.status)return false;
+      if(f.status==='expirada'&&!p.expirada)return false;
+      if((f.status==='quente'||f.status==='frio')&&!(p.etiquetas||[]).includes(f.status))return false;
+      if(f.status&&!['acessou','nao-acessou','expirada','quente','frio'].includes(f.status)&&p.statusComercial!==f.status)return false;
       if(f.modalidade&&String(p.modalidade).toLowerCase()!==f.modalidade)return false;
       if(f.praca&&String(p.regiao).toLowerCase()!==f.praca)return false;
       if(f.corretora&&p.corretora!==f.corretora)return false;
@@ -726,7 +793,7 @@
     return '<div class="prop-filtros">'+
       campoFiltro('🔍 Busca Geral','busca',inputF('busca','text','Nome, telefone, proposta...',f.busca))+
       campoFiltro('🔑 Código','codigo',inputF('codigo','text','Código',f.codigo))+
-      campoFiltro('📌 Status','status',selectF('status',opcoes([['acessou','Acessou'],['nao-acessou','Não acessou']].concat(PROP_STATUS),f.status,'Todos')))+
+      campoFiltro('📌 Status','status',selectF('status',opcoes([['acessou','Acessou'],['nao-acessou','Não acessou'],['expirada','Expirada'],['quente','🔥 Quente'],['frio','❄️ Frio']].concat(PROP_STATUS),f.status,'Todos')))+
       campoFiltro('📋 Modalidade','modalidade',selectF('modalidade',opcoes([['pf','PF'],['mei','MEI'],['pj','Demais empresas']],f.modalidade,'Todas')))+
       campoFiltro('📍 Praça','praca',selectF('praca',opcoes([['sp','SP'],['rj','RJ']],f.praca,'Todas')))+
       campoFiltro('🏢 Admin./Corretora','corretora',selectF('corretora',opcoes(['Amels'],f.corretora,'Todas')))+
@@ -804,6 +871,14 @@
     if(global.renderCalculadora)global.renderCalculadora();
     toastCalc('Dados carregados. Confira idades/plano, simule e gere o novo link.','info');
   };
+  global.crmPropRenovar=function(id){
+    var p=propEstado.lista.find(function(x){return x.id===id;});
+    var dias=global.prompt('Renovar validade por quantos dias?',String((p&&p.validadeDias)||7));
+    if(dias===null)return;
+    apiPropostas('PATCH',{id:id,action:'renovar',validadeDias:Number(dias)}).then(function(d){
+      atualizarLocal(d.propostas);renderPropTela();toastCalc('Validade renovada.','success');
+    }).catch(function(e){toastCalc(e.message,'danger');});
+  };
   global.crmPropApagar=function(id){
     var p=propEstado.lista.find(function(x){return x.id===id;});
     if(!global.confirm('Apagar a proposta de '+(p?p.clienteNome:id)+'?\n\nO link do cliente deixa de abrir (404).'))return;
@@ -848,10 +923,20 @@
     ev.preventDefault();var id=ev.dataTransfer.getData('text/plain');
     if(id)crmPropStatus(id,status);
   };
+  function tempoLeituraTxt(seg){
+    seg=Number(seg)||0; if(!seg)return '0s';
+    if(seg<60)return seg+'s';
+    var m=Math.floor(seg/60),r=seg%60;
+    return m+'min'+(r?' '+r+'s':'');
+  }
   function badgeAcesso(p){
-    return p.acessou
-      ? '<span class="badge bg-success">Acessou '+p.aberturas+(p.aberturas===1?' vez':' vezes')+'</span><br><small>1º: '+dataHoraBR(p.primeiroAcessoEm)+'<br>Último: '+dataHoraBR(p.ultimoAcessoEm)+'</small>'
+    var base=p.acessou
+      ? '<span class="badge bg-success">Acessou '+p.aberturas+(p.aberturas===1?' vez':' vezes')+'</span><br><small>1º: '+dataHoraBR(p.primeiroAcessoEm)+'<br>Último: '+dataHoraBR(p.ultimoAcessoEm)+
+        '<br>⏱️ Leu '+tempoLeituraTxt(p.tempoLeituraSegundos)+(p.paginaMaxima?' · até a página '+p.paginaMaxima:'')+'</small>'
       : '<span class="badge bg-warning text-dark">Não acessou · 0 vezes</span>';
+    if(p.expiraEm)base+='<br><small>'+(p.expirada?'⛔ Expirada em ':'⏳ Válida até ')+dataHoraBR(p.expiraEm)+'</small>';
+    if(p.aceite)base+='<br><span class="badge bg-primary">Aceitou</span><br><small>'+esc(p.aceite.nome)+' · CPF '+esc(p.aceite.cpfMascarado)+'<br>'+dataHoraBR(p.aceite.aceitoEm)+'</small>';
+    return base;
   }
   function acoesProp(p){
     return '<div class="prop-lista-acoes">'+
@@ -860,6 +945,7 @@
       '<button class="btn btn-sm btn-outline-primary" onclick="crmPropostasCopiar(\''+esc(p.link)+'\')">Copiar</button>'+
       '<button class="btn btn-sm btn-outline-dark" onclick="crmPropEditar(\''+p.id+'\')">Editar</button>'+
       '<button class="btn btn-sm btn-outline-info" onclick="crmPropNovaVersao(\''+p.id+'\')">Nova versão</button>'+
+       '<button class="btn btn-sm btn-outline-warning" onclick="crmPropRenovar(\''+p.id+'\')">Renovar</button>'+
       '<button class="btn btn-sm btn-outline-danger" onclick="crmPropApagar(\''+p.id+'\')">Apagar</button></div>';
   }
   function htmlTabela(lista){
@@ -869,7 +955,7 @@
       '<th>Proposta</th><th>Titular</th><th>Telefone</th><th>Modalidade</th><th>Status</th><th>Valor</th><th>Vidas</th><th>Praça</th><th>Admin.</th><th>Código</th><th>Etiquetas</th><th>Ações</th></tr></thead><tbody>'+
       lista.map(function(p){
         return '<tr><td><input type="checkbox" '+(propEstado.selecionadas[p.id]?'checked':'')+' onchange="crmPropSelecionar(\''+p.id+'\',this.checked)"></td>'+
-        '<td data-label="Proposta" class="pc-proposta"><strong>'+esc(p.plano)+'</strong><br><small>'+esc(p.acomodacao)+' · '+dataHoraBR(p.criadoEm)+(p.desconto75?' · 75% OFF':'')+'</small></td>'+
+         '<td data-label="Proposta" class="pc-proposta"><strong>'+esc(p.plano)+'</strong>'+(p.planoComparado?'<br><small>× '+esc(p.planoComparado)+'</small>':'')+'<br><small>'+esc(p.acomodacao)+' · '+dataHoraBR(p.criadoEm)+(p.desconto75?' · 75% OFF':'')+'</small></td>'+
         '<td data-label="Titular" class="pc-titular"><strong>'+esc(p.clienteNome)+'</strong>'+(p.observacao?'<br><small>'+esc(p.observacao)+'</small>':'')+'</td>'+
         '<td data-label="Telefone" class="pc-telefone">'+esc(p.clienteTelefone||'—')+'</td><td data-label="Modalidade" class="pc-modalidade">'+esc(propTipo(p))+'</td>'+
         '<td data-label="Status" class="pc-status">'+badgeAcesso(p)+'<br><select class="form-select form-select-sm prop-status-select" onchange="crmPropStatus(\''+p.id+'\',this.value)">'+
@@ -877,7 +963,7 @@
         '<td data-label="Valor" class="prop-num pc-valor">total '+moeda(p.mensalTotal)+'<br><small>parcial '+moeda(p.mensalParcial)+'</small></td>'+
         '<td data-label="Vidas" class="pc-vidas">'+p.vidas+'</td><td data-label="Praça" class="pc-praca">'+esc(propPraca(p))+'</td><td data-label="Admin." class="pc-admin">'+esc(p.corretora||'Amels')+'</td>'+
         '<td data-label="Código" class="pc-codigo"><code>'+esc(p.codigo)+'</code></td>'+
-        '<td data-label="Etiquetas" class="pc-etiquetas">'+(p.etiquetas||[]).map(function(e){return '<span class="badge bg-secondary me-1">'+esc(e)+'</span>';}).join('')+'</td>'+
+        '<td data-label="Etiquetas" class="pc-etiquetas">'+(p.etiquetas||[]).map(function(e){var auto=(p.etiquetasAutomaticas||[]).includes(e);var rot=e==='quente'?'🔥 quente':e==='frio'?'❄️ frio':e;return '<span class="badge '+(auto?'bg-danger':'bg-secondary')+' me-1">'+esc(rot)+'</span>';}).join('')+'</td>'+
         '<td data-label="Ações" class="pc-acoes">'+acoesProp(p)+'</td></tr>';
       }).join('')+'</tbody></table></div>';
   }
@@ -889,7 +975,7 @@
         col.map(function(p){
           return '<article class="prop-cartao" draggable="true" ondragstart="crmPropArrastar(event,\''+p.id+'\')">'+
             '<strong>'+esc(p.clienteNome)+'</strong><br><small>'+esc(p.plano)+' · '+p.vidas+' vida(s) · '+esc(propPraca(p))+'</small>'+
-            '<div class="prop-cartao-valor">'+moeda(propValor(p))+'/mês</div>'+badgeAcesso(p)+
+             '<div class="prop-cartao-valor">'+moeda(propValor(p))+'/mês</div>'+badgeAcesso(p)+((p.etiquetas||[]).length?'<div>'+p.etiquetas.map(function(e){return '<span class="badge bg-danger me-1">'+esc(e==='quente'?'🔥 quente':e==='frio'?'❄️ frio':e)+'</span>';}).join('')+'</div>':'')+
             '<div class="mt-2">'+acoesProp(p)+'</div>'+
             '<select class="form-select form-select-sm mt-2" onchange="crmPropStatus(\''+p.id+'\',this.value)">'+
             PROP_STATUS.map(function(x){return '<option value="'+x[0]+'"'+(p.statusComercial===x[0]?' selected':'')+'>Mover: '+x[1]+'</option>';}).join('')+'</select></article>';
@@ -916,11 +1002,15 @@
     var el=document.getElementById('propostasConteudo');if(!el)return;
     if(!propEstado.filtros)propEstado.filtros=filtrosPadrao();
     var lista=propEstado.lista;
+    var valorAberto=lista.filter(function(p){return p.statusComercial!=='fechada'&&p.statusComercial!=='perdida';})
+      .reduce(function(a,p){return a+propValor(p);},0);
     el.innerHTML='<div class="prop-lista-resumo">'+
-      '<div><strong>'+lista.length+'</strong><span>propostas enviadas</span></div>'+
-      '<div><strong>'+lista.filter(function(p){return p.acessou;}).length+'</strong><span>clientes acessaram</span></div>'+
-      '<div><strong>'+lista.filter(function(p){return !p.acessou;}).length+'</strong><span>ainda não acessaram</span></div>'+
-      '<div><strong>'+moeda(lista.reduce(function(a,p){return a+propValor(p);},0))+'</strong><span>valor cotado</span></div></div>'+
+      '<div><strong>'+lista.length+'</strong><span>enviadas</span></div>'+
+      '<div><strong>'+lista.filter(function(p){return p.acessou;}).length+'</strong><span>acessaram</span></div>'+
+      '<div><strong>'+lista.filter(function(p){return p.statusComercial==='negociando';}).length+'</strong><span>negociando</span></div>'+
+      '<div><strong>'+lista.filter(function(p){return p.statusComercial==='aceitou';}).length+'</strong><span>aceitaram</span></div>'+
+      '<div><strong>'+lista.filter(function(p){return p.statusComercial==='fechada';}).length+'</strong><span>fechadas</span></div>'+
+      '<div><strong>'+moeda(valorAberto)+'</strong><span>valor em aberto/mês</span></div></div>'+
       htmlFiltros(lista,propEstado.filtros)+'<div id="propResultados"></div>'+
       (lista.length?'':'<p class="text-muted">Nenhuma proposta com link ainda. Na Calculadora, simule e toque em “Enviar link no WhatsApp do cliente”.</p>');
     renderPropResultados();
@@ -955,6 +1045,7 @@
   global.renderCalculadora = function () { atualizarPlanos(); };
   global.crmCalcCalcular = calcular;
   global.crmCalcAcom = function () { atualizarAcomodacoes(); };
+  global.crmCalcAcom2 = function () { atualizarAcomodacoes2(); };
 
   // ---------- UI calendário boletos ----------
   var calRef = new Date();

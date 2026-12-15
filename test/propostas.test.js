@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import {
   gerarToken, tokenValido, sanitizarHtmlProposta, validarNovaProposta,
-  linkWhatsapp, telefoneWhatsapp,
+  linkWhatsapp, telefoneWhatsapp, slugCliente, cpfValido, cpfMascarado, etiquetasAutomaticas, linkQueroContratar,
 } from '../lib/propostas.js';
 import { createPropostasHandler } from '../api/propostas.js';
 import { createPropostasStore } from '../lib/propostas-store.js';
@@ -85,7 +85,7 @@ test('criar so dono, listar so dono, abrir com token registra acesso', async () 
   let res = fakeRes();
   await handler({ ...reqBase, method: 'POST', url: '/api/propostas', body: corpo }, res);
   assert.equal(res.statusCode, 201);
-  assert.equal(res.body.link, 'https://crm-recuperacao.vercel.app/proposta/' + 'A'.repeat(32));
+  assert.equal(res.body.link, 'https://crm-recuperacao.vercel.app/proposta/maria-silva--' + 'A'.repeat(32));
   assert.ok(res.body.whatsapp.includes('wa.me/5511988887777'));
 
   res = fakeRes();
@@ -168,7 +168,9 @@ test('seguranca: folha sem link p/ CRM, publico sem dados extras, headers', asyn
   res = fakeRes();
   await handler({ ...reqBase, method: 'GET', url: '/api/propostas?token=' + 'C'.repeat(32) }, res);
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(Object.keys(res.body.resumo), ['clienteNome']);
+  assert.deepEqual(Object.keys(res.body.resumo), ['clienteNome','plano','planoComparado','mensalTotal','mensalParcial','validadeDias','expiraEm','aceitou']);
+  assert.ok(res.body.queroContratar.startsWith('https://wa.me/5511934152666?text='));
+  assert.ok(decodeURIComponent(res.body.queroContratar).includes('Quero contratar'));
   assert.ok(!JSON.stringify(res.body).includes('98888-7777'));
   assert.equal(res.headers['X-Robots-Tag'], 'noindex, nofollow');
   assert.equal(res.headers['Referrer-Policy'], 'no-referrer');
@@ -241,4 +243,92 @@ test('CRM cotacoes: editar/apagar/lote dono, link apagado 404, filtros', async (
   assert.match(css, /\.prop-crm-tabela\{table-layout:fixed/);
   assert.match(css, /\.prop-crm-tabela col\.pc-acoes\{width:12%\}/);
   assert.match(css, /@media\(max-width:768px\)\{[\s\S]*\.prop-crm-tabela tbody tr\{display:grid/);
+});
+
+
+test('melhorias: slug, CPF, etiquetas automaticas e quero contratar', () => {
+  assert.equal(slugCliente('Maria da Silva Ávila'), 'maria-da-silva-avila');
+  assert.ok(cpfValido('529.982.247-25'));
+  assert.ok(!cpfValido('111.111.111-11'));
+  assert.equal(cpfMascarado('52998224725'), '***.982.247-**');
+  assert.deepEqual(etiquetasAutomaticas({ aberturas: 3, criadoEm: '2026-12-15T00:00:00Z' }, '2026-12-15T01:00:00Z'), ['quente']);
+  assert.deepEqual(etiquetasAutomaticas({ aberturas: 0, criadoEm: '2026-12-14T00:00:00Z' }, '2026-12-15T01:00:00Z'), ['frio']);
+  const wa = linkQueroContratar({ clienteNome: 'Maria', plano: 'Smart Up', mensalParcial: 448.73 });
+  assert.ok(wa.startsWith('https://wa.me/5511934152666?text='));
+  assert.ok(decodeURIComponent(wa).includes('Smart Up'));
+});
+
+test('melhorias: validade, leitura, aceite, renovar e resumo', async () => {
+  const blob = fakeBlob();
+  blob.del = async (paths) => { paths.forEach(x => blob.arquivos.delete(x)); };
+  const store = createPropostasStore(blob);
+  let instante = '2026-12-15T16:00:00.000Z';
+  const handler = createPropostasHandler({
+    requireDono: dono, createStore: async () => store,
+    agora: () => instante, novoToken: () => 'D'.repeat(32),
+  });
+  const corpo2 = { ...corpo, validadeDias: 7,
+    comparativo: { rotulo: 'Nosso Medico', simulacao: { plano: 'nosso-medico', mensalTotal: 210.05, mensalParcial: 280.07 } } };
+  let res = fakeRes();
+  await handler({ ...reqBase, method: 'POST', url: '/api/propostas', body: corpo2 }, res);
+  assert.equal(res.statusCode, 201);
+  assert.ok(res.body.link.includes('/proposta/maria-silva--'));
+  assert.equal(res.body.proposta.validadeDias, 7);
+  assert.equal(res.body.proposta.expiraEm, '2026-12-22T16:00:00.000Z');
+  assert.equal(res.body.proposta.planoComparado, 'Nosso Medico');
+
+  // leitura: mesma sessao nao duplica, pagina maxima sobe
+  for (const leitura of [{ sessao: 's1', segundos: 40, pagina: 3 }, { sessao: 's1', segundos: 75, pagina: 5 }, { sessao: 's2', segundos: 20, pagina: 2 }]) {
+    res = fakeRes();
+    await handler({ ...reqBase, method: 'POST', url: '/api/propostas?action=leitura', body: { token: 'D'.repeat(32), ...leitura } }, res);
+    assert.equal(res.statusCode, 200);
+  }
+  // aceite invalido e valido
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'POST', url: '/api/propostas?action=aceite', body: { token: 'D'.repeat(32), nome: 'Maria Silva', cpf: '111.111.111-11' } }, res);
+  assert.equal(res.statusCode, 400);
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'POST', url: '/api/propostas?action=aceite', body: { token: 'D'.repeat(32), nome: 'Maria Silva', cpf: '529.982.247-25' } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.aceite.cpfMascarado, '***.982.247-**');
+  assert.ok(!JSON.stringify(res.body).includes('52998224725'));
+
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'GET', url: '/api/propostas?action=list' }, res);
+  const p = res.body.propostas[0];
+  assert.equal(p.tempoLeituraSegundos, 95);
+  assert.equal(p.paginaMaxima, 5);
+  assert.equal(p.statusComercial, 'aceitou');
+  assert.equal(p.aceite.cpfMascarado, '***.982.247-**');
+  assert.ok(!JSON.stringify(res.body).includes('52998224725'));
+  assert.equal(res.body.aceitaram, 1);
+  assert.equal(res.body.valorAberto, 448.73);
+
+  // expirada: publico 410, renovar reabre
+  instante = '2026-12-23T16:00:00.000Z';
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'GET', url: '/api/propostas?token=' + 'D'.repeat(32) }, res);
+  assert.equal(res.statusCode, 410);
+  assert.equal(res.body.error, 'proposta_expirada');
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'PATCH', url: '/api/propostas', body: { id: 'D'.repeat(32), action: 'renovar', validadeDias: 3 } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.propostas[0].expirada, false);
+  assert.equal(res.body.propostas[0].expiraEm, '2026-12-26T16:00:00.000Z');
+  res = fakeRes();
+  await handler({ ...reqBase, method: 'GET', url: '/api/propostas?token=' + 'D'.repeat(32) }, res);
+  assert.equal(res.statusCode, 200);
+});
+
+test('melhorias na UI: comparar, validade, aceite, leitura, resumo', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const calc = fs.readFileSync(new URL('../modules/crm-calc-cal-docs.js', import.meta.url), 'utf8');
+  const publica = fs.readFileSync(new URL('../proposta.html', import.meta.url), 'utf8');
+  for (const trecho of ['calcPlano2', 'calcValidadeDias', 'Comparar com outro plano']) assert.ok(html.includes(trecho), trecho);
+  for (const trecho of ['Comparativo de planos', 'crmPropRenovar', 'tempoLeituraTxt', 'valor em aberto', '🔥 quente', '❄️ frio', 'ultimaComparacao']) {
+    assert.ok(calc.includes(trecho), trecho);
+  }
+  for (const trecho of ['Quero contratar', 'Confirmar interesse', 'propAceiteCpf', 'action=leitura', 'action=aceite', 'IntersectionObserver', 'Proposta expirada']) {
+    assert.ok(publica.includes(trecho), trecho);
+  }
 });
