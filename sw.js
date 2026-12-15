@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v12-20261215-zerar-metricas';
+const CACHE_NAME = 'crm-recupera-v13-20261215-brilho-contraste';
 const URLS_TO_CACHE = [
   './',
   './index.html',

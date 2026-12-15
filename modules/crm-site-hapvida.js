@@ -162,9 +162,10 @@
     if (canvas && canvas.parentElement) canvas.parentElement.style.display = mensagem ? 'none' : '';
     if (vazio) { vazio.style.display = mensagem ? '' : 'none'; vazio.textContent = mensagem || ''; }
   }
-  var LEGENDA = { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 12, color: '#33475e', font: { size: 11, weight: '600' } } };
+  function legenda(){return { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 12, color: document.body.classList.contains('dark-mode')?'#cfe0ef':'#33475e', font: { size: 11, weight: '600' } } };}
   var TOOLTIP = { backgroundColor: '#003d82', titleFont: { weight: '700' }, bodyFont: { weight: '600' }, padding: 12, cornerRadius: 10 };
-  var EIXO = { grid: { color: 'rgba(0,87,184,.10)' }, ticks: { color: '#52677d', precision: 0 }, border: { display: false } };
+  function eixo(){var escuro=document.body.classList.contains('dark-mode');return { grid: { color: escuro?'rgba(167,188,207,.15)':'rgba(84,104,124,.15)' }, ticks: { color: escuro?'#a7bccf':'#54687c', precision: 0 }, border: { display: false } };}
+  function corTick(){return document.body.classList.contains('dark-mode')?'#cfe0ef':'#33475e';}
 
   function graficoRosca(canvasId, vazioId, contagem, mensagemVazio) {
     var entradas = Object.entries(contagem).filter(function (e) { return e[1] > 0; })
@@ -177,7 +178,7 @@
         labels: entradas.map(function (e) { return e[0]; }),
         datasets: [{ data: entradas.map(function (e) { return e[1]; }), backgroundColor: PALETA, borderColor: '#fff', borderWidth: 3, hoverOffset: 8, borderRadius: 6, spacing: 2 }],
       },
-      options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: LEGENDA, tooltip: TOOLTIP } },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: legenda(), tooltip: TOOLTIP } },
     });
   }
   function graficoBarras(canvasId, vazioId, contagem, mensagemVazio, limite) {
@@ -199,7 +200,7 @@
       options: {
         indexAxis: 'y', responsive: true, maintainAspectRatio: false,
         plugins: { legend: { display: false }, tooltip: TOOLTIP },
-        scales: { x: Object.assign({ beginAtZero: true }, EIXO), y: { grid: { display: false }, ticks: { color: '#33475e', font: { size: 11, weight: '600' } } } },
+        scales: { x: Object.assign({ beginAtZero: true }, eixo()), y: { grid: { display: false }, ticks: { color: corTick(), font: { size: 11, weight: '600' } } } },
       },
     });
   }
@@ -282,7 +283,7 @@
         options: {
           indexAxis: 'y', responsive: true, maintainAspectRatio: false,
           plugins: { legend: { display: false }, tooltip: TOOLTIP },
-          scales: { x: Object.assign({ beginAtZero: true }, EIXO), y: { grid: { display: false }, ticks: { color: '#33475e', font: { size: 11, weight: '600' } } } },
+          scales: { x: Object.assign({ beginAtZero: true }, eixo()), y: { grid: { display: false }, ticks: { color: corTick(), font: { size: 11, weight: '600' } } } },
         },
       });
       el('shFunilTaxas').innerHTML =
@@ -326,8 +327,8 @@
         },
         options: {
           responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-          plugins: { legend: LEGENDA, tooltip: TOOLTIP },
-          scales: { y: Object.assign({ beginAtZero: true }, EIXO), x: { grid: { display: false }, ticks: { color: '#52677d', maxTicksLimit: 10 } } },
+          plugins: { legend: legenda(), tooltip: TOOLTIP },
+          scales: { y: Object.assign({ beginAtZero: true }, eixo()), x: { grid: { display: false }, ticks: { color: corTick(), maxTicksLimit: 10 } } },
         },
       });
     }
@@ -359,11 +360,11 @@
         },
         options: {
           responsive: true, maintainAspectRatio: false,
-          plugins: { legend: LEGENDA, tooltip: TOOLTIP },
+          plugins: { legend: legenda(), tooltip: TOOLTIP },
           scales: {
-            y: Object.assign({ beginAtZero: true, title: { display: true, text: 'Leads' } }, EIXO),
+            y: Object.assign({ beginAtZero: true, title: { display: true, text: 'Leads' } }, eixo()),
             y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, ticks: { color: '#f26522' }, title: { display: true, text: '% lead/visita' } },
-            x: { grid: { display: false }, ticks: { color: '#33475e', font: { weight: '600' } } },
+            x: { grid: { display: false }, ticks: { color: corTick(), font: { weight: '600' } } },
           },
         },
       });
@@ -457,8 +458,8 @@
         },
         options: {
           responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-          plugins: { legend: LEGENDA, tooltip: TOOLTIP },
-          scales: { y: Object.assign({ beginAtZero: true }, EIXO), x: { grid: { display: false }, ticks: { color: '#52677d', maxTicksLimit: 10 } } },
+          plugins: { legend: legenda(), tooltip: TOOLTIP },
+          scales: { y: Object.assign({ beginAtZero: true }, eixo()), x: { grid: { display: false }, ticks: { color: corTick(), maxTicksLimit: 10 } } },
         },
       });
     }
@@ -597,11 +598,11 @@
         },
         options: {
           responsive: true, maintainAspectRatio: false,
-          plugins: { legend: LEGENDA, tooltip: TOOLTIP },
+          plugins: { legend: legenda(), tooltip: TOOLTIP },
           scales: {
-            y: Object.assign({ beginAtZero: true, title: { display: true, text: 'Gasto (R$)' } }, EIXO),
+            y: Object.assign({ beginAtZero: true, title: { display: true, text: 'Gasto (R$)' } }, eixo()),
             y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, ticks: { color: '#f26522', precision: 0 }, title: { display: true, text: 'Conversas' } },
-            x: { grid: { display: false }, ticks: { color: '#52677d', maxTicksLimit: 10 } },
+            x: { grid: { display: false }, ticks: { color: corTick(), maxTicksLimit: 10 } },
           },
         },
       });
@@ -817,10 +818,10 @@
       },
       options: {
         indexAxis: 'y', responsive: true, maintainAspectRatio: false,
-        plugins: { legend: LEGENDA, tooltip: Object.assign({}, TOOLTIP, { callbacks: { label: function (ctx) { return ctx.dataset.label + ': ' + moeda(ctx.parsed.x); } } }) },
+        plugins: { legend: legenda(), tooltip: Object.assign({}, TOOLTIP, { callbacks: { label: function (ctx) { return ctx.dataset.label + ': ' + moeda(ctx.parsed.x); } } }) },
         scales: {
           x: { beginAtZero: true, grid: { color: 'rgba(0,87,184,.10)' }, ticks: { color: '#52677d', callback: function (v) { return moeda(v); } } },
-          y: { grid: { display: false }, ticks: { color: '#33475e', font: { size: 10 } } },
+          y: { grid: { display: false }, ticks: { color: corTick(), font: { size: 10 } } },
         },
       },
     });

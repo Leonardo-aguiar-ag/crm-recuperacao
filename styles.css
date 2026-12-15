@@ -292,3 +292,114 @@ label{color:var(--text)}
   #shEstadoBar{flex:1 1 100%;overflow-wrap:anywhere}
   #siteHapvidaTab .sh-card-resumo{padding:.85rem}
 }
+
+/* ===== Brilho e contraste equilibrados (15/12/2026) =====
+   Nem branco/preto puros estourados, nem texto apagado:
+   fundos suavizados, superficies separadas por borda/sombra leve
+   e texto principal/secundario em contraste AA (>=4.5:1). */
+:root{
+  --bg:#eef2f6;--card:#fbfcfd;--border:#d3dde7;
+  --text:#2b3a4a;--text-secondary:#54687c;
+  --primary:#0b5cad;--primary-dark:#084a8a;--primary-light:#e2ecf6;
+  --accent:#c85414;--accent-dark:#a8430f;
+  --success:#067a5f;--success-dark:#056550;
+  --warning:#f2b33d;--warning-dark:#d99a26;
+  --danger:#c2432b;--danger-dark:#a83622;
+  --info:#0b6fa4;--info-dark:#095d89;
+  --purple:#0b5cad;--pink:#c85414;
+  --shadow:0 4px 18px rgba(23,52,82,.07);
+  --shadow-hover:0 10px 28px rgba(23,52,82,.12);
+  --bs-body-bg:var(--bg);--bs-body-color:var(--text);
+  --bs-card-bg:var(--card);--bs-card-color:var(--text);
+  --bs-modal-bg:var(--card);--bs-modal-color:var(--text);
+  --bs-dropdown-bg:var(--card);--bs-dropdown-color:var(--text);
+  --bs-dropdown-link-color:var(--text);--bs-dropdown-link-hover-bg:var(--primary-light);--bs-dropdown-link-hover-color:var(--text);
+  --bs-list-group-bg:var(--card);--bs-list-group-color:var(--text);
+  --bs-table-bg:transparent;--bs-table-color:var(--text);
+  --bs-border-color:var(--border);--bs-secondary-color:var(--text-secondary);
+  --bs-link-color:#0b5cad;--bs-link-hover-color:#084a8a;
+}
+body{background:linear-gradient(180deg,#e7edf4 0,#eef2f6 260px,var(--bg) 100%);color:var(--text)}
+body.dark-mode{
+  --bg:#101a24;--card:#182635;--border:#2c3f52;
+  --text:#dde8f1;--text-secondary:#a7bccf;
+  --primary:#4d94d6;--primary-dark:#8fc0ec;--primary-light:#1d3a56;
+  --accent:#e07a3a;--accent-dark:#eda06c;
+  --success:#2fb894;--warning:#f2b33d;--danger:#e88a72;--info:#5db2dd;
+  --shadow:0 4px 18px rgba(0,0,0,.35);--shadow-hover:0 10px 28px rgba(0,0,0,.45);
+  --bs-link-color:#8fc0ec;--bs-link-hover-color:#b3d4f2;
+}
+body.dark-mode.oled{--bg:#05080c;--card:#0d141c;--border:#22303f}
+/* Filtro de tela (brilho/contraste dos sliders) so quando fora do padrao:
+   filtro permanente no html forca repaint e quebra posicao fixa/sticky. */
+html{filter:none}
+html.tela-filtro-ativo{filter:var(--app-filter)}
+/* Menu lateral: azul Hapvida dessaturado, sem gradiente neon */
+.sidebar{background:linear-gradient(180deg,#123a5c,#17507e);box-shadow:4px 0 20px rgba(18,48,76,.18)}
+body.dark-mode .sidebar{background:linear-gradient(180deg,#0f2c47,#143d63)}
+.sidebar .logo{background:#f4f7fa}
+.sidebar .nav-items .nav-link{color:#d7e6f2}
+.sidebar .nav-items .nav-link:hover{background:rgba(255,255,255,.12);color:#f2f7fc}
+.sidebar .nav-items .nav-link.active{background:linear-gradient(90deg,#a8430f,#b84a10);color:#fff;box-shadow:0 6px 16px rgba(168,67,15,.30)}
+.sidebar .user-profile .email,.sidebar-size-control span{color:#b9d2e8}
+/* Superficies e componentes Bootstrap acompanham o tema (claro e escuro) */
+.card,.card-custom,.topbar,.modal-content,.dropdown-menu,.list-group-item,.popover,.toast{background:var(--card);color:var(--text)}
+.modal-header{background:#17507e;border-bottom:3px solid var(--accent)}
+body.dark-mode .modal-header{background:#143d63}
+.modal-footer{background:var(--bg)}
+.dropdown-item{color:var(--text)}
+.dropdown-item:hover,.dropdown-item:focus{background:var(--primary-light);color:var(--text)}
+.form-control,.form-select{background:var(--card);color:var(--text);border-color:var(--border)}
+.form-control::placeholder{color:#5f7488;opacity:1}
+body.dark-mode .form-control::placeholder{color:#8fa9bf}
+.text-muted,.text-secondary,small,.small,.form-text{color:var(--text-secondary)!important}
+body.dark-mode .text-muted,body.dark-mode .text-secondary{color:#a7bccf!important}
+a{color:#0b5cad}body.dark-mode a{color:#8fc0ec}
+/* Botoes: cor cheia dessaturada com texto AA; aviso amarelo com texto escuro */
+.btn-primary{background:#0b5cad;color:#fff;box-shadow:0 4px 12px rgba(11,92,173,.22)}
+.btn-primary:hover,.btn-primary:focus{background:#084a8a;color:#fff}
+.btn-success{background:#067a5f;color:#fff}.btn-success:hover{background:#056550;color:#fff}
+.btn-warning{background:#f2b33d;color:#2b3a4a}.btn-warning:hover{background:#d99a26;color:#2b3a4a}
+.btn-danger{background:#c2432b;color:#fff}.btn-danger:hover{background:#a83622;color:#fff}
+.btn-info{background:#0b6fa4;color:#fff}.btn-info:hover{background:#095d89;color:#fff}
+.btn-secondary{background:#54687c;color:#fff}
+.btn-light,.btn-outline-secondary{color:#33506e;border:2px solid #b7c9dc;background:var(--card)}
+body.dark-mode .btn-light,body.dark-mode .btn-outline-secondary{color:#cfe0ef;border-color:#3a526b}
+.btn-outline-primary{border:2px solid #0b5cad;color:#0b5cad}
+body.dark-mode .btn-outline-primary{border-color:#8fc0ec;color:#8fc0ec}
+.btn-outline-primary:hover{background:#0b5cad;color:#fff}
+.btn:focus-visible,.nav-link:focus-visible,a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid rgba(200,84,20,.65);outline-offset:2px}
+/* Cards do dashboard: gradientes fechados o bastante p/ texto branco */
+.dashboard-card{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.22)}
+.dashboard-card.bg-primary,.dashboard-card.bg-purple{background:linear-gradient(145deg,#084a8a,#0b5cad)}
+.dashboard-card.bg-success{background:linear-gradient(145deg,#056550,#067a5f)}
+.dashboard-card.bg-warning{background:linear-gradient(145deg,#a8430f,#b84a10);color:#fff}
+.dashboard-card.bg-info{background:linear-gradient(145deg,#095d89,#0b6fa4)}
+.dashboard-card.bg-danger{background:linear-gradient(145deg,#a83622,#c2432b)}
+.dashboard-card.bg-secondary{background:linear-gradient(145deg,#43576b,#54687c)}
+.dashboard-card .text-muted,.dashboard-card small{color:#fff!important;opacity:.92}
+/* Tabelas, abas, pipeline/Leads */
+.table thead th{background:#17507e;color:#fff}
+body.dark-mode .table thead th{background:#143d63}
+.table tbody td{background:var(--card);color:var(--text)}
+.table tbody tr:hover td{background:var(--primary-light)}
+.nav-tabs .nav-link{color:var(--text-secondary)}
+.nav-tabs .nav-link.active{background:#0b5cad!important;color:#fff!important}
+.pipeline-column,#pipelineContainer .lead-col{background:#e4ebf2}
+body.dark-mode .pipeline-column,body.dark-mode #pipelineContainer .lead-col{background:#131f2c}
+.pipeline-card,#pipelineContainer .lead-card{background:var(--card);border-left-color:var(--accent)}
+/* Login sem laranja estourado em area grande */
+.login-screen{background:linear-gradient(150deg,#0f3355,#17507e 60%,#7a3c14 135%)}
+.login-box{background:var(--card);border-top:6px solid var(--accent)}
+/* Painel Site Hapvida: valores e tabelas legiveis nos dois temas */
+.sh-card-valor{color:#084a8a}
+body.dark-mode .sh-card-valor{color:#9cc8f2}
+.sh-card-resumo{border-top-color:#0b5cad}
+.sh-preco-grupo td{background:rgba(11,92,173,.08);color:#084a8a}
+body.dark-mode .sh-preco-grupo td{background:rgba(77,148,214,.14);color:#b3d4f2}
+.sh-preco-mudou td{background:rgba(200,84,20,.12)}
+.sh-dim-barra{background:rgba(11,92,173,.12)}
+body.dark-mode .sh-dim-barra{background:rgba(77,148,214,.18)}
+::-webkit-scrollbar-thumb{background:#b3c3d4}
+body.dark-mode ::-webkit-scrollbar-thumb{background:#33495f}
+::-webkit-scrollbar-thumb:hover{background:var(--primary)}

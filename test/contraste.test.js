@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+
+function luminancia(hex) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+function contraste(a, b) {
+  const [x, y] = [luminancia(a), luminancia(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+test('brilho/contraste equilibrados: pares principais em AA e sem branco/preto puros', () => {
+  const pares = [
+    ['#2b3a4a', '#fbfcfd'], // texto principal claro
+    ['#54687c', '#fbfcfd'], // texto secundario claro
+    ['#54687c', '#eef2f6'], // secundario sobre fundo claro
+    ['#5f7488', '#fbfcfd'], // placeholder claro
+    ['#ffffff', '#0b5cad'], // botao primario
+    ['#ffffff', '#b84a10'], // item ativo do menu (laranja)
+    ['#2b3a4a', '#f2b33d'], // botao aviso amarelo
+    ['#dde8f1', '#182635'], // texto principal escuro
+    ['#a7bccf', '#182635'], // texto secundario escuro
+    ['#8fa9bf', '#182635'], // placeholder escuro
+    ['#9cc8f2', '#182635'], // valor painel Site Hapvida escuro
+  ];
+  for (const [fg, bg] of pares) {
+    assert.ok((css.includes(fg)||(fg==='#ffffff'&&css.includes('#fff'))) && css.includes(bg), `cor ausente no CSS: ${fg} / ${bg}`);
+    assert.ok(contraste(fg, bg) >= 4.5, `contraste abaixo de AA: ${fg} sobre ${bg} = ${contraste(fg, bg).toFixed(2)}`);
+  }
+  assert.ok(css.includes('--card:#fbfcfd'));
+  assert.ok(css.includes('body.dark-mode.oled{--bg:#05080c'));
+});
+
+test('filtro de tela so fora do padrao e valores salvos limitados', () => {
+  assert.ok(css.includes('html{filter:none}'));
+  assert.ok(css.includes('html.tela-filtro-ativo{filter:var(--app-filter)}'));
+  assert.ok(html.includes("classList.toggle('tela-filtro-ativo'"));
+  assert.ok(html.includes('clamp(savedFilters.b,50,150,100)'));
+  assert.ok(html.includes('styles.css?v=20261215-brilho-contraste'));
+});

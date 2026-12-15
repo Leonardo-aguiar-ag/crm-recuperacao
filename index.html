@@ -28,7 +28,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jquery-ui@1.13.2/dist/jquery-ui.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pivottable@2.23.0/dist/pivot.min.js"></script>
 <script type="module" src="botid-client.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261215-site-hapvida" />
+<link rel="stylesheet" href="styles.css?v=20261215-brilho-contraste" />
 </head>
 <body>
 
@@ -1117,7 +1117,7 @@ function executarBuscaGlobal(idx){const r=(window._buscaGlobalResults||[])[idx];
 async function logAuditoria(acao,detalhes={}){if(!currentUser)return false;try{await aguardarComTimeout(db.collection('audit_events').add({userId:currentUser.uid,userEmail:currentUser.email||'',organizationId:_organizationId(),acao,detalhes,timestamp:new Date().toISOString(),createdAt:_serverNow(),userAgent:navigator.userAgent.substring(0,200)}),10000,'Auditoria não respondeu.');return true;}catch(e){console.warn('audit:',e);return false;}}
 
 /* === THEME & DARK READER === */
-function setTheme(t){document.body.classList.remove('dark-mode','oled');if(t==='dark')document.body.classList.add('dark-mode');if(t==='oled'){document.body.classList.add('dark-mode','oled');}else if(t==='system'&&window.matchMedia('(prefers-color-scheme:dark)').matches){document.body.classList.add('dark-mode');}localStorage.setItem('theme',t);atualizarBotoesTema(t);}
+function setTheme(t){document.body.classList.remove('dark-mode','oled');if(t==='dark')document.body.classList.add('dark-mode');if(t==='oled'){document.body.classList.add('dark-mode','oled');}else if(t==='system'&&window.matchMedia('(prefers-color-scheme:dark)').matches){document.body.classList.add('dark-mode');}localStorage.setItem('theme',t);atualizarBotoesTema(t);if(window.Chart){Chart.defaults.color=document.body.classList.contains('dark-mode')?'#a7bccf':'#54687c';Chart.defaults.borderColor=document.body.classList.contains('dark-mode')?'rgba(167,188,207,.15)':'rgba(84,104,124,.15)';}}
 function atualizarBotoesTema(t){document.querySelectorAll('.tema-opcoes .btn').forEach(b=>b.classList.toggle('active',b.dataset.theme===t));}
 function setFontSize(s){document.body.classList.remove('fonte-menor','fonte-padrao','fonte-maior','fonte-extra');document.body.classList.add('fonte-'+s);localStorage.setItem('fontSize',s);atualizarBotoesFonte(s);}
 function atualizarBotoesFonte(s){document.querySelectorAll('.fonte-opcoes .btn').forEach(b=>b.classList.toggle('active',b.dataset.size===s));}
@@ -1125,10 +1125,11 @@ function aplicarFiltrosTela() {
   const b = document.getElementById('rangeBrightness').value; const c = document.getElementById('rangeContrast').value; const s = document.getElementById('rangeSepia').value; const g = document.getElementById('rangeGrayscale').value;
   document.getElementById('valBrightness').innerText = b + '%'; document.getElementById('valContrast').innerText = c + '%'; document.getElementById('valSepia').innerText = s + '%'; document.getElementById('valGrayscale').innerText = g + '%';
   document.documentElement.style.setProperty('--filter-brightness', b + '%'); document.documentElement.style.setProperty('--filter-contrast', c + '%'); document.documentElement.style.setProperty('--filter-sepia', s + '%'); document.documentElement.style.setProperty('--filter-grayscale', g + '%');
+  document.documentElement.classList.toggle('tela-filtro-ativo', !(b==100&&c==100&&s==0&&g==0));
   localStorage.setItem('telaFiltros', JSON.stringify({b, c, s, g}));
 }
 function resetarFiltrosTela() { document.getElementById('rangeBrightness').value = 100; document.getElementById('rangeContrast').value = 100; document.getElementById('rangeSepia').value = 0; document.getElementById('rangeGrayscale').value = 0; aplicarFiltrosTela(); }
-function carregarPreferencias(){setTheme(localStorage.getItem('theme')||'light');setFontSize(localStorage.getItem('fontSize')||'padrao');const savedFilters = JSON.parse(localStorage.getItem('telaFiltros') || '{}');if(savedFilters.b){document.getElementById('rangeBrightness').value = savedFilters.b;document.getElementById('rangeContrast').value = savedFilters.c;document.getElementById('rangeSepia').value = savedFilters.s;document.getElementById('rangeGrayscale').value = savedFilters.g;aplicarFiltrosTela();}}
+function carregarPreferencias(){setTheme(localStorage.getItem('theme')||'light');setFontSize(localStorage.getItem('fontSize')||'padrao');let savedFilters={};try{savedFilters=JSON.parse(localStorage.getItem('telaFiltros')||'{}')}catch(e){}const clamp=(v,min,max,pad)=>{const n=parseInt(v,10);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):pad};document.getElementById('rangeBrightness').value=clamp(savedFilters.b,50,150,100);document.getElementById('rangeContrast').value=clamp(savedFilters.c,50,150,100);document.getElementById('rangeSepia').value=clamp(savedFilters.s,0,100,0);document.getElementById('rangeGrayscale').value=clamp(savedFilters.g,0,100,0);aplicarFiltrosTela();}
 
 /* === AUTH & CAPTCHA === */
 let recaptchaVerifier;
@@ -2047,6 +2048,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="modules/crm-parcelas.js?v=20261214"></script>
 <script src="modules/crm-tags.js?v=20261214-blob"></script>
 <script src="modules/crm-global-search.js?v=20261214-modais"></script>
-<script src="modules/crm-site-hapvida.js?v=20261215e"></script>
+<script src="modules/crm-site-hapvida.js?v=20261215f"></script>
 </body>
 </html>
