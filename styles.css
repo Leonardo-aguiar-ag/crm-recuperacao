@@ -430,3 +430,20 @@ body.dark-mode #shBtnDescartar:disabled,body.dark-mode #shBtnSalvarRascunho:disa
 /* Ranking de criativos Meta: thumbnail pequeno, placeholder sem quebrar */
 .sh-meta-thumb{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;object-fit:cover;border-radius:10px;border:1px solid var(--border);background:var(--primary-light);color:var(--text-secondary);font-size:1.2rem}
 @media (max-width:576px){.sh-meta-thumb{width:44px;height:44px}}
+
+/* ===== Mobile 360/390 (15/12/2026): sem rolagem horizontal da pagina,
+   alvos de toque >=44px, tabelas legiveis com rolagem propria ===== */
+@media (max-width:480px){
+  html,body{overflow-x:clip}
+  .login-screen{padding:12px}
+  .login-box{padding:1.6rem 1.2rem;max-width:100%}
+  .btn,.btn-sm{min-height:44px}
+  .table-responsive{font-size:.8rem;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .modal-dialog{margin:.5rem}
+  .topbar{flex-wrap:wrap;gap:.5rem}
+  #searchLead{width:100%!important}
+  #siteHapvidaTab .form-select,#siteHapvidaTab .form-control{width:100%}
+  .sh-chart-wrap{height:200px}.sh-chart-wrap-lg{height:240px}
+  .dashboard-card{min-height:104px;padding:1rem}
+  .ranking-card{padding:1rem}
+}

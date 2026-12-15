@@ -108,35 +108,51 @@
     });
   }
 
-  async function apiAdmin(payload) {
+  var ACOES_ESCRITA = ['saveDraft', 'publish', 'restore', 'resetMetrics', 'saveMetaAlertThresholds'];
+
+  async function tokenAppCheck(forcarRenovar) {
+    try {
+      if (typeof firebase === 'undefined' || !firebase.appCheck) return null;
+      var resultado = await Promise.race([
+        firebase.appCheck().getToken(!!forcarRenovar),
+        new Promise(function (resolve) { setTimeout(function () { resolve(null); }, 8000); }),
+      ]);
+      return resultado && resultado.token ? resultado.token : null;
+    } catch (e) { return null; }
+  }
+
+  async function apiAdmin(payload, jaTentouAppCheck) {
     var user = await aguardarUsuario();
     if (!user) throw new Error('Faça login para usar o painel do site.');
     var token = await user.getIdToken();
     var headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token };
     // App Check: o servidor exige o token nas acoes de escrita (publicar,
-    // rascunho, restaurar...), alem do login do dono. Falha aqui nao trava
-    // a leitura; na escrita o servidor responde com mensagem amigavel.
-    try {
-      if (typeof firebase !== 'undefined' && firebase.appCheck) {
-        var appCheckToken = await Promise.race([
-          firebase.appCheck().getToken(),
-          new Promise(function (resolve) { setTimeout(function () { resolve(null); }, 3000); }),
-        ]);
-        if (appCheckToken && appCheckToken.token) headers['X-Firebase-AppCheck'] = appCheckToken.token;
-      }
-    } catch (e) { /* sem token: servidor decide */ }
+    // rascunho, restaurar...), alem do login do dono. Na escrita esperamos o
+    // token (ate 8s) e, se o servidor recusar por App Check, renovamos o
+    // token e repetimos UMA vez antes de mostrar erro. Leitura nao trava.
+    var ehEscrita = ACOES_ESCRITA.indexOf(payload && payload.action) >= 0;
+    var appCheck = await tokenAppCheck(!!jaTentouAppCheck);
+    if (appCheck) headers['X-Firebase-AppCheck'] = appCheck;
+    else if (ehEscrita && !jaTentouAppCheck) {
+      appCheck = await tokenAppCheck(true);
+      if (appCheck) headers['X-Firebase-AppCheck'] = appCheck;
+    }
     var r = await fetch('/api/site-admin', {
       method: 'POST',
       headers: headers,
       body: JSON.stringify(payload),
     });
     var data = await r.json().catch(function () { return {}; });
+    if (ehEscrita && data.error === 'app_check_required' && !jaTentouAppCheck) {
+      return apiAdmin(payload, true);
+    }
     if (!r.ok || data.ok === false) {
       var mensagens = {
         site_admin_failed: 'Não consegui carregar os dados do painel agora. Tente de novo em instantes.',
         site_admin_not_configured: 'O painel do site ainda não está configurado no servidor.',
         unauthorized: 'Sua sessão expirou. Faça login de novo para usar o painel do site.',
         forbidden: 'Este painel é só do dono do CRM.',
+        app_check_required: 'A verificação de segurança não foi concluída. Atualize a página e tente publicar de novo.',
       };
       throw new Error(data.message || mensagens[data.error] ||
         'Algo deu errado no painel do site. Tente de novo em instantes.');

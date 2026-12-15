@@ -49,7 +49,15 @@ test('filtro de tela so fora do padrao e valores salvos limitados', () => {
   assert.ok(css.includes('html.tela-filtro-ativo{filter:var(--app-filter)}'));
   assert.ok(html.includes("classList.toggle('tela-filtro-ativo'"));
   assert.ok(html.includes('clamp(savedFilters.b,50,150,100)'));
-  assert.ok(html.includes('styles.css?v=20261215-meta-melhorias'));
+  assert.ok(html.includes('styles.css?v=20261215-mobile-appcheck'));
+});
+
+test('mobile 360/390: sem rolagem horizontal, alvos 44px, tabelas legiveis', () => {
+  assert.ok(css.includes('@media (max-width:480px)'));
+  assert.ok(css.includes('html,body{overflow-x:clip}'));
+  assert.ok(css.includes('.btn,.btn-sm{min-height:44px}'));
+  assert.ok(css.includes('.table-responsive{font-size:.8rem;overflow-x:auto'));
+  assert.ok(css.includes('.login-box{padding:1.6rem 1.2rem;max-width:100%}'));
 });
 
 test('rodape da barra lateral e cards coloridos com texto claro forcado', () => {

@@ -258,7 +258,13 @@ test('tela do painel: rótulos de estado, confirmação no site e token App Chec
   assert.match(modulo, /Já está no site: versão /);
   // Escritas mandam o token do App Check.
   assert.match(modulo, /X-Firebase-AppCheck/);
-  assert.match(modulo, /firebase\.appCheck\(\)\.getToken\(\)/);
+  assert.match(modulo, /firebase\.appCheck\(\)\.getToken\(!!forcarRenovar\)/);
+  // Primeira publicação pós-App Check: espera o token, renova e repete uma
+  // vez se o servidor recusar, com mensagem amigável no fim.
+  assert.match(modulo, /ACOES_ESCRITA/);
+  assert.match(modulo, /app_check_required' && !jaTentouAppCheck/);
+  assert.match(modulo, /return apiAdmin\(payload, true\)/);
+  assert.match(modulo, /verificação de segurança não foi concluída/);
 });
 
 test('App Check: token válido do projeto passa; ausente/errado não', async () => {

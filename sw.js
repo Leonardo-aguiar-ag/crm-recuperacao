@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v19-20261215-meta-ajustes';
+const CACHE_NAME = 'crm-recupera-v20-20261215-appcheck-mobile';
 const URLS_TO_CACHE = [
   './',
   './index.html',
