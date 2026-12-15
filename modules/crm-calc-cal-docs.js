@@ -61,7 +61,7 @@
       desconto75: desconto75
     };
   }
-  function moeda(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); }
+  function moeda(v) { return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/ /g, ' '); }
   function textoSimulacao(s, rotuloPlano) {
     var linhas = s.linhas.map(function (l) {
       return l.idade + ' anos: total ' + moeda(l.total) + ' | parcial ' + moeda(l.parcial);

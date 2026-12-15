@@ -42,6 +42,17 @@ test('simulacao PF sem 75 e PJ com 75 na primeira', () => {
   assert.match(M.simular(prices, { modalidade: 'pf', regiao: 'rj', plano: 'x', acomodacao: 'enfermaria', idades: [40] }).erro, /Sem preço/);
 });
 
+test('valores pt-BR com milhar no texto da simulacao', () => {
+  const s = { plano: 'Smart Up', modalidade: 'mei', regiao: 'sp', acomodacao: 'enfermaria',
+    linhas: [{ idade: 50, total: 372.30, parcial: 496.38 }],
+    mensalTotal: 1883.73, mensalParcial: 2511.54, desconto75: true, primeiraTotal: 470.93, primeiraParcial: 627.89 };
+  const t = M.textoSimulacao(s, 'Smart Up');
+  assert.match(t, /R\$ 1\.883,73/);
+  assert.match(t, /R\$ 2\.511,54/);
+  assert.match(t, /R\$ 470,93/);
+  assert.doesNotMatch(t, /1883,73|2511,54/);
+});
+
 test('calendario boletos status total e proximos 7', () => {
   const hoje = new Date(2026, 11, 15);
   const clients = [
