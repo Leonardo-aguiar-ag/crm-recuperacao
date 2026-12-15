@@ -336,7 +336,7 @@ test('proposta completa 7 paginas estilo NotreOne por plano', () => {
 });
 
 test('propostas recarrega automaticamente 30s so aba visivel sem modal/edicao', () => {
-  assert.equal(M.PROP_AUTO_REFRESH_MS, 30000);
+  assert.equal(M.PROP_AUTO_REFRESH_MS, 5 * 60 * 1000);
   const base={visivel:true,abaAtiva:true,modalAberto:false,editando:false,carregando:false};
   assert.equal(M.deveAutoAtualizarPropostas(base), true);
   for (const k of ['visivel','abaAtiva']) assert.equal(M.deveAutoAtualizarPropostas({...base,[k]:false}), false);

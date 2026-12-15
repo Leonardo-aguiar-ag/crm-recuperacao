@@ -56,7 +56,7 @@ function resumoPublico(id, d, req, agoraIso) {
     tempoLeituraSegundos: d.tempoLeituraSegundos || 0,
     paginaMaxima: d.paginaMaxima || 0, ultimaLeituraEm: d.ultimaLeituraEm || null,
     aceite: d.aceite ? {
-      nome: d.aceite.nome || '', cpfMascarado: cpfMascarado(d.aceite.cpf),
+      nome: d.aceite.nome || '', cpfMascarado: d.aceite.cpfMascarado || cpfMascarado(d.aceite.cpf),
       aceitoEm: d.aceite.aceitoEm || null,
     } : null,
     whatsapp: linkWhatsapp(d, link),
@@ -163,7 +163,10 @@ function createPropostasHandler({
         const rows = await store.listar(100, dono.uid, { force: url.searchParams.get('force') === '1' });
         const propostas = rows.map(r => resumoPublico(r.id, r.data, req, agora()));
         return sendJson(res, 200, {
-          ok: true, propostas, parcial: !!rows.parcial,
+          ok: true, propostas, parcial: !!rows.parcial, cota: !!rows.cota, fonte: rows.fonte || '',
+          aviso: rows.cota
+            ? 'Limite diário de leituras atingido: mostrando o índice/cache guardado. As propostas não foram apagadas.'
+            : rows.parcial ? 'Lista parcial: recuperação das propostas antigas ainda em andamento.' : '',
           total: propostas.length,
           acessaram: propostas.filter(p => p.acessou).length,
           naoAcessaram: propostas.filter(p => !p.acessou).length,

@@ -417,18 +417,21 @@ function fakeFirestore() {
     },
     async setDoc(path, data) { docs.set(path, clone(data)); },
     async commit(writes) {
+      const partes = path => [...String(path).matchAll(/`([^`]+)`|([^.]+)/g)].map(m => m[1] || m[2]);
+      const lerCaminho = (obj, path) => partes(path).reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), obj);
+      const gravarCaminho = (obj, path, valor) => {
+        const ks = partes(path); let o = obj;
+        for (const k of ks.slice(0, -1)) { o[k] = o[k] && typeof o[k] === 'object' ? o[k] : {}; o = o[k]; }
+        if (valor === undefined) delete o[ks[ks.length - 1]];
+        else o[ks[ks.length - 1]] = clone(valor);
+      };
       for (const w of writes) {
         if (w.delete) { docs.delete(w.path); continue; }
+        if (!w.updateMask) { docs.set(w.path, clone(w.data || {})); continue; }
         const doc = docs.get(w.path) || {};
-        for (const path of w.updateMask || []) {
-          const [pai, filho] = path.split('.');
-          doc[pai] = doc[pai] || {};
-          doc[pai][filho] = clone(w.data[pai][filho]);
-        }
+        for (const path of w.updateMask) gravarCaminho(doc, path, lerCaminho(w.data || {}, path));
         for (const [path, by] of Object.entries(w.increments || {})) {
-          const [pai, filho] = path.split('.');
-          doc[pai] = doc[pai] || {};
-          doc[pai][filho] = (doc[pai][filho] || 0) + by;
+          gravarCaminho(doc, path, (lerCaminho(doc, path) || 0) + by);
         }
         docs.set(w.path, doc);
       }
@@ -533,9 +536,11 @@ test('lista: cache 5min sem reler, force rele, cota serve ultima lista', async (
   // auto-refresh de 30s: servido do cache de 5 min, sem leitura nova
   assert.equal((await store.listar(100, 'dono-cache')).length, 1);
   assert.equal(queries, 1);
-  // botao Atualizar (force=1) relê
+  // botao Atualizar (force=1) le so o indice persistente (1 documento),
+  // sem consultar a colecao de novo
   assert.equal((await store.listar(100, 'dono-cache', { force: true })).length, 1);
-  assert.equal(queries, 2);
+  assert.equal(queries, 1);
+  assert.equal(db.docs.get('propostas_migracao/indice_dono-cache').completa, true);
   // cota estourada: nao zera, serve a ultima lista boa
   estourar = true;
   assert.equal((await store.listar(100, 'dono-cache', { force: true })).length, 1);
@@ -595,6 +600,69 @@ test('recuperar antigas: legadas exibidas com Firestore em cota', async () => {
   assert.equal(db.docs.get('propostas_migracao/blob').completa, false);
   const calc = fs.readFileSync(new URL('../modules/crm-calc-cal-docs.js', import.meta.url), 'utf8');
   for (const trecho of ['unirListasPropostas', 'd.parcial', 'Lista parcial']) {
+    assert.ok(calc.includes(trecho), trecho);
+  }
+});
+
+
+test('indice persistente: backfill uma vez, lista le 1 documento, mutacao atualiza indice', async () => {
+  _resetCachesPropostas();
+  const db = fakeFirestore();
+  let queries = 0; let leiturasIndice = 0;
+  const queryOriginal = db.query.bind(db);
+  const getOriginal = db.getDoc.bind(db);
+  db.query = async (...a) => { queries++; return queryOriginal(...a); };
+  db.getDoc = async (path, opts) => {
+    if (String(path).startsWith('propostas_migracao/indice_')) leiturasIndice++;
+    return getOriginal(path, opts);
+  };
+  const store = createFirestorePropostasStore(db);
+  for (const [token, nome] of [['M'.repeat(32), 'Indice Um'], ['N'.repeat(32), 'Indice Dois']]) {
+    await store.criar(token, {
+      html: '<article class="prop-folha">indice</article>',
+      resumo: { clienteNome: nome, plano: 'Smart Up', mensalTotal: 100, mensalParcial: 130, validadeDias: 7, expiraEm: '2026-12-22T16:00:00.000Z', statusComercial: 'enviada', sessoesLeitura: { a: { segundos: 9 } } },
+      criadoEm: '2026-12-15T16:00:00.000Z', userId: 'dono-indice',
+    });
+  }
+  // Primeira lista monta o indice (consulta unica); as seguintes leem
+  // so o documento do indice, mesmo forcando e mesmo apos "reiniciar"
+  // a instancia (caches de memoria limpos).
+  assert.equal((await store.listar(100, 'dono-indice')).length, 2);
+  assert.equal(queries, 1);
+  const indice = db.docs.get('propostas_migracao/indice_dono-indice');
+  assert.equal(indice.completa, true);
+  assert.equal(indice.total, 2);
+  assert.equal(indice.itens['M'.repeat(32)].sessoesLeitura, undefined);
+  _resetCachesPropostas();
+  const rows = await store.listar(100, 'dono-indice', { force: true });
+  assert.equal(rows.length, 2);
+  assert.equal(rows.fonte, 'indice');
+  assert.equal(queries, 1);
+  assert.ok(leiturasIndice >= 2);
+  // Acesso atualiza o indice na mesma escrita; apagar remove o item.
+  await store.registrarAcesso('M'.repeat(32), '2026-12-15T17:00:00.000Z');
+  assert.equal(db.docs.get('propostas_migracao/indice_dono-indice').itens['M'.repeat(32)].aberturas, 1);
+  assert.equal(await store.apagar('N'.repeat(32), 'dono-indice'), true);
+  assert.equal(db.docs.get('propostas_migracao/indice_dono-indice').itens['N'.repeat(32)], undefined);
+  _resetCachesPropostas();
+  assert.equal((await store.listar(100, 'dono-indice', { force: true })).length, 1);
+  assert.equal(queries, 1);
+});
+
+test('cota sem indice: lista parcial sem consultar a colecao nem zerar', async () => {
+  _resetCachesPropostas();
+  const db = fakeFirestore();
+  let queries = 0;
+  db.query = async () => { queries++; throw new Error('nao deveria consultar'); };
+  db.getDoc = async () => { const e = new Error('quota 429'); e.status = 429; throw e; };
+  const store = createFirestorePropostasStore(db);
+  const rows = await store.listar(100, 'dono-cota-indice', { force: true });
+  assert.equal(rows.length, 0);
+  assert.equal(rows.parcial, true);
+  assert.equal(rows.cota, true);
+  assert.equal(queries, 0);
+  const calc = fs.readFileSync(new URL('../modules/crm-calc-cal-docs.js', import.meta.url), 'utf8');
+  for (const trecho of ['registrarPropostaLocal', 'd.parcial||d.cota', 'auto 5min']) {
     assert.ok(calc.includes(trecho), trecho);
   }
 });

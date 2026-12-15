@@ -2055,11 +2055,24 @@
   var propostaLinkCache = { assinatura: '', dados: null, promessa: null };
   var propostasListaCache = { em: 0, dados: null };
   var PROP_ULTIMA_LISTA_KEY='crmPropostasUltimaLista';
-  function salvarUltimaListaPropostas(d){try{if(typeof localStorage!=='undefined'&&d&&Array.isArray(d.propostas))localStorage.setItem(PROP_ULTIMA_LISTA_KEY,JSON.stringify({em:Date.now(),dados:d}));}catch(e){}}
+  function salvarUltimaListaPropostas(d){try{if(typeof localStorage!=='undefined'&&d&&Array.isArray(d.propostas)){var copia={};Object.keys(d).forEach(function(k){copia[k]=d[k];});copia.propostas=d.propostas.slice(0,100);copia.total=copia.propostas.length;localStorage.setItem(PROP_ULTIMA_LISTA_KEY,JSON.stringify({em:Date.now(),versao:2,dados:copia}));}}catch(e){}}
   function lerUltimaListaPropostas(){try{if(typeof localStorage==='undefined')return null;var bruto=localStorage.getItem(PROP_ULTIMA_LISTA_KEY);if(!bruto)return null;var salvo=JSON.parse(bruto);return salvo&&salvo.dados&&Array.isArray(salvo.dados.propostas)?salvo:null;}catch(e){return null;}}
   // Lista parcial do servidor (migracao/cota) nao sobrescreve as antigas
   // guardadas no aparelho: une por id, servidor vence nos repetidos.
   function unirListasPropostas(nova,antiga){if(!nova||!Array.isArray(nova.propostas)||!antiga||!Array.isArray(antiga.propostas))return nova;var ids={};nova.propostas.forEach(function(p){ids[p.id]=true;});var extras=antiga.propostas.filter(function(p){return p&&p.id&&!ids[p.id];});if(!extras.length)return nova;var unida=nova.propostas.concat(extras).sort(function(a,b){return String(b.criadoEm||'').localeCompare(String(a.criadoEm||''));});var out={};Object.keys(nova).forEach(function(k){out[k]=nova[k];});out.propostas=unida;out.total=unida.length;out.parcial=true;return out;}
+  // Proposta recem-criada entra no cache local na hora: mesmo com a
+  // cota de leitura estourada, ela aparece na aba neste aparelho.
+  function registrarPropostaLocal(proposta){
+    if(!proposta||!proposta.id)return;
+    var ultima=lerUltimaListaPropostas();
+    var base=ultima&&ultima.dados?ultima.dados:{propostas:[]};
+    var dados=unirListasPropostas({propostas:[proposta],total:1,parcial:!!base.parcial},base);
+    dados.parcial=!!base.parcial;
+    propostasListaCache={em:Date.now(),dados:dados};
+    salvarUltimaListaPropostas(dados);
+    var i=propEstado.lista.findIndex(function(x){return x.id===proposta.id;});
+    if(i>=0)propEstado.lista[i]=proposta;else if(propEstado.lista.length)propEstado.lista.unshift(proposta);
+  }
   function toastCalc(msg, tipo) { if (global.showToast) global.showToast(msg, tipo || 'info'); }
   function assinaturaProposta(cliente) {
     return JSON.stringify([ultimaSimulacao, ultimaComparacao, validadeDiasUI(), cliente, ultimaReferencia]);
@@ -2092,7 +2105,7 @@
         return r.json().then(function (d) {
           if (!r.ok || !d.link) throw new Error(d.message || 'Não consegui gerar o link da proposta.');
           propostaLinkCache.dados = d;
-          propostasListaCache = { em: 0, dados: null };
+          registrarPropostaLocal(d.proposta);
           return d;
         });
       });
@@ -2119,7 +2132,7 @@
     return isNaN(d) ? '—' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
   var propEstado = { lista: [], modo: 'lista', selecionadas: {}, filtros: null, atualizadoEm: null, carregando: false };
-  var PROP_AUTO_REFRESH_MS = 30000;
+  var PROP_AUTO_REFRESH_MS = 5 * 60 * 1000; // alinhado ao cache/indice do servidor: nao queima cota
   var propAutoTimer = null;
   function deveAutoAtualizarPropostas(e){return !!(e&&e.visivel&&e.abaAtiva&&!e.modalAberto&&!e.editando&&!e.carregando);}
   function horaProp(d){return d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});}
@@ -2250,7 +2263,7 @@
   function atualizarLocal(atualizadas){
     (atualizadas||[]).forEach(function(nova){
       var i=propEstado.lista.findIndex(function(p){return p.id===nova.id;});
-      if(i>=0)propEstado.lista[i]=nova;
+      if(i>=0)propEstado.lista[i]=nova;else propEstado.lista.unshift(nova);
     });
     propostasListaCache={em:Date.now(),dados:{propostas:propEstado.lista,total:propEstado.lista.length,
       acessaram:propEstado.lista.filter(function(p){return p.acessou;}).length,
@@ -2458,7 +2471,7 @@
       PROP_STATUS.map(function(s){return '<option value="'+s[0]+'">'+s[1]+'</option>';}).join('')+'</select> '+
       '<button class="btn btn-sm btn-outline-secondary" onclick="crmPropLoteEtiqueta()">Etiqueta</button> '+
       '<button class="btn btn-sm btn-outline-danger" onclick="crmPropLoteApagar()">Apagar</button></span></span>'+
-      '<span class="text-muted small" id="propAtualizadoEm">'+(propEstado.atualizadoEm?'Atualizado às '+horaProp(propEstado.atualizadoEm)+' · auto 30s':'Atualização automática a cada 30s')+'</span>'+'<button class="btn btn-sm btn-outline-secondary" onclick="renderPropostasCRM(true)">↻ Atualizar</button>'+'<span class="btn-group"><button class="btn btn-sm '+(propEstado.modo==='lista'?'btn-primary':'btn-outline-primary')+'" onclick="crmPropModo(\'lista\')">☰ Lista</button>'+
+      '<span class="text-muted small" id="propAtualizadoEm">'+(propEstado.atualizadoEm?'Atualizado às '+horaProp(propEstado.atualizadoEm)+' · auto 5min':'Atualização automática a cada 5min')+'</span>'+'<button class="btn btn-sm btn-outline-secondary" onclick="renderPropostasCRM(true)">↻ Atualizar</button>'+'<span class="btn-group"><button class="btn btn-sm '+(propEstado.modo==='lista'?'btn-primary':'btn-outline-primary')+'" onclick="crmPropModo(\'lista\')">☰ Lista</button>'+
       '<button class="btn btn-sm '+(propEstado.modo==='pipeline'?'btn-primary':'btn-outline-primary')+'" onclick="crmPropModo(\'pipeline\')">▦ Pipeline</button></span></div>'+
       (propEstado.modo==='pipeline'?htmlPipeline(lista):htmlTabela(lista));
   }
@@ -2468,7 +2481,7 @@
     var lista=propEstado.lista;
     var valorAberto=lista.filter(function(p){return p.statusComercial!=='fechada'&&p.statusComercial!=='perdida';})
       .reduce(function(a,p){return a+propValor(p);},0);
-    el.innerHTML=(propEstado.parcial?'<div class="alert alert-warning py-2">Lista parcial: mostrando também as propostas antigas guardadas neste aparelho enquanto a recuperação termina. Toque em ↻ Atualizar para tentar de novo.</div>':'')+
+    el.innerHTML=(propEstado.parcial? '<div class="alert alert-warning py-2">'+esc(propEstado.aviso||'Lista parcial: mostrando também as propostas guardadas neste aparelho.')+' Toque em ↻ Atualizar para tentar de novo.</div>':'')+
       htmlAbasStatus(lista,propEstado.filtros)+
       '<div class="prop-resumo-linha"><span><strong>'+lista.length+'</strong> propostas enviadas</span>'+
       '<span><strong>'+lista.filter(function(p){return p.acessou;}).length+'</strong> acessaram</span>'+
@@ -2480,6 +2493,7 @@
   function renderPropostasDados(d,em){
     propEstado.lista=d.propostas||[];
     propEstado.parcial=!!d.parcial;
+    propEstado.aviso=d.aviso||'';
     propEstado.atualizadoEm=em?new Date(em):new Date();
     var ids={};propEstado.lista.forEach(function(p){ids[p.id]=true;});
     Object.keys(propEstado.selecionadas).forEach(function(id){if(!ids[id])delete propEstado.selecionadas[id];});
@@ -2492,7 +2506,7 @@
       return fetch('/api/propostas?action=list'+(forcar?'&force=1':''),{headers:{Authorization:'Bearer '+token},cache:'no-store'});
     }).then(function(r){return r.json().then(function(d){
       if(!r.ok)throw new Error(d.message||'Não consegui carregar as propostas.');
-      if(d.parcial){var ultima=lerUltimaListaPropostas();if(ultima)d=unirListasPropostas(d,ultima.dados);}
+      if(d.parcial||d.cota){var ultima=lerUltimaListaPropostas();if(ultima){d=unirListasPropostas(d,ultima.dados);d.parcial=true;}}
       propostasListaCache={em:Date.now(),dados:d};salvarUltimaListaPropostas(d);return d;
     });});
   }
