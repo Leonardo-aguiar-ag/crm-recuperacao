@@ -45,6 +45,17 @@
     if (operadora !== 'notredame') return true;
     return !regiao || !!PRACAS_NOTREDAME[regiao];
   }
+  // Rotulo dos planos Hapvida de cada tabela/cidade (nunca Linha Smart
+  // fora de SP/RJ): Goiania Nosso Medico/Nosso Plano, Fortaleza PF
+  // Nosso Plano/Mix e PJ Nosso Medico/Nosso Plano, RJ Linha Smart Rio.
+  function rotuloPlanosPraca(regiao, tipo) {
+    if (regiao === 'goiania' || regiao === 'anapolis' || regiao === 'juazeiro') return 'Nosso Médico e Nosso Plano';
+    if (regiao === 'rio-verde' || regiao === 'quirinopolis') return 'Integrado e Pleno';
+    if (regiao === 'fortaleza') return tipo === 'pf' ? 'Nosso Plano e Mix' : 'Nosso Médico e Nosso Plano';
+    if (regiao === 'rj') return 'Linha Smart Rio';
+    if (PRACAS_NOTREDAME[regiao]) return 'Linha Smart e Nosso Médico';
+    return 'Planos da tabela local';
+  }
   // NotreDame na tabela dez/2026: somente Demais empresas (pj), 2+ vidas.
   // Ao selecionar NotreDame, ajusta tipo/modalidade/acomodacao em vez de
   // desabilitar o botao em silencio (planos "nao apareciam" em MEI/PF).
@@ -106,7 +117,7 @@
       return p !== plano && planos[p] && planos[p].apartamento;
     });
     if (outroTemApartamento) {
-      return 'Este plano só tem enfermaria na tabela. Apartamento existe nos Smart empresariais — troque o plano para simular.';
+      return 'Este plano só tem enfermaria na tabela. Apartamento existe em outro plano desta tabela — troque o plano para simular.';
     }
     return 'Este plano só tem enfermaria na tabela; não há apartamento nesta modalidade/região.';
   }
@@ -1321,14 +1332,14 @@
     btnND.title = 'NotreDame nesta tabela: Demais empresas, a partir de 2 vidas';
     document.getElementById('cotOpHapvida').classList.toggle('ativo', cot.operadora === 'hapvida');
     btnND.classList.toggle('ativo', cot.operadora === 'notredame');
+    var subHap = document.getElementById('cotOpHapvidaSub');
+    if (subHap) subHap.textContent = rotuloPlanosPraca(regiaoAtual, cot.tipo);
     document.getElementById('cotOperadoraAjuda').textContent = (cot.aviso ? cot.aviso + ' ' : '') + (cot.operadora === 'notredame'
       ? 'Em ' + cotCidadeTxt() + ': NotreDame Linha Metais e Tradicional (Advance, Premium, Infinity).'
-      : regiaoAtual === 'fortaleza' ? 'Em Fortaleza/CE: Hapvida Nosso Médico, Nosso Plano e Mix PF (sem 75% OFF).'
-      : regiaoAtual === 'goiania' ? 'Em Goiânia/GO: Hapvida Nosso Médico e Nosso Plano — PF e empresarial a partir de 2 vidas (PJ 1 vida sem tabela; sem 75% OFF).'
-      : regiaoAtual === 'anapolis' ? 'Em Anápolis/GO: Hapvida Nosso Médico e Nosso Plano — PF e empresarial a partir de 2 vidas (PJ 1 vida sem tabela; sem 75% OFF).'
-      : regiaoAtual === 'juazeiro' ? 'Em Juazeiro do Norte/CE: Hapvida Nosso Médico e Nosso Plano — PF e empresarial a partir de 2 vidas (PJ 1 vida sem tabela; sem 75% OFF).'
+      : regiaoAtual === 'fortaleza' ? 'Em Fortaleza/CE: Hapvida ' + rotuloPlanosPraca(regiaoAtual, cot.tipo) + ' (sem 75% OFF).'
+      : (regiaoAtual === 'goiania' || regiaoAtual === 'anapolis' || regiaoAtual === 'juazeiro') ? 'Em ' + cotCidadeTxt() + ': Hapvida Nosso Médico e Nosso Plano — PF e empresarial a partir de 2 vidas (PJ 1 vida sem tabela; sem 75% OFF).'
       : (regiaoAtual === 'rio-verde' || regiaoAtual === 'quirinopolis') ? 'Em ' + cotCidadeTxt() + ': Hapvida Integrado e Pleno — só empresarial a partir de 2 vidas (PF e PJ 1 vida sem tabela; sem 75% OFF).'
-      : 'Em ' + cotCidadeTxt() + ': Hapvida Linha Smart, Nosso Médico' + (cot.tipo === 'pf' ? ', Ambulatorial e 50+.' : '.'));
+      : 'Em ' + cotCidadeTxt() + ': Hapvida ' + rotuloPlanosPraca(regiaoAtual, cot.tipo) + (cot.tipo === 'pf' && regiaoAtual !== 'rj' ? ', Ambulatorial e 50+.' : '.'));
     document.getElementById('cotTabelaAplicada').textContent = cotCidadeTxt();
     cotSyncLegado(); cotResumo();
   }
@@ -2300,7 +2311,7 @@
     htmlProposta: htmlProposta, carenciasPadrao: carenciasPadrao, coparticipacaoPlano: coparticipacaoPlano, isencaoDezembro: isencaoDezembro,
     carenciasGrupos: carenciasGrupos, redeDoPlano: redeDoPlano, eventosBoletos: eventosBoletos,
     checklistDocs: checklistDocs, PRACAS: PRACAS, rotuloPraca: rotuloPraca, TIPOS_DOC: TIPOS_DOC, dataHoraBR: dataHoraBR,
-    operadoraDoPlano: operadoraDoPlano, pracaRegional: pracaRegional, PRACAS_REGIONAIS: PRACAS_REGIONAIS, operadoraDisponivelNaPraca: operadoraDisponivelNaPraca, PRACAS_NOTREDAME: PRACAS_NOTREDAME, PLANOS_NOTREDAME: PLANOS_NOTREDAME, rotuloPlano: rotuloPlano, rotuloAcomodacao: rotuloAcomodacao, aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
+    operadoraDoPlano: operadoraDoPlano, pracaRegional: pracaRegional, PRACAS_REGIONAIS: PRACAS_REGIONAIS, operadoraDisponivelNaPraca: operadoraDisponivelNaPraca, rotuloPlanosPraca: rotuloPlanosPraca, PRACAS_NOTREDAME: PRACAS_NOTREDAME, PLANOS_NOTREDAME: PLANOS_NOTREDAME, rotuloPlano: rotuloPlano, rotuloAcomodacao: rotuloAcomodacao, aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
     PROP_AUTO_REFRESH_MS: PROP_AUTO_REFRESH_MS, deveAutoAtualizarPropostas: deveAutoAtualizarPropostas,
     avisoValidadeTabela: avisoValidadeTabela, alertaCidadeCliente: alertaCidadeCliente, AREAS_COMERCIALIZACAO: AREAS_COMERCIALIZACAO,
     FILIAIS_COMERCIALIZACAO: FILIAIS_COMERCIALIZACAO, mapearCidadeComercializacao: mapearCidadeComercializacao, buscarCidadesComercializacao: buscarCidadesComercializacao, buscarHospital: buscarHospital,

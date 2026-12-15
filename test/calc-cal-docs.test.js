@@ -140,6 +140,27 @@ test('NotreDame somente Advance Premium Infinity Metais; Smart e Hapvida', () =>
   }
   for (const reg of ['sp', 'santos', 'campinas', 'rj']) assert.equal(M.operadoraDisponivelNaPraca(reg, 'notredame'), true);
   assert.match(src, /btnND\.hidden = !operadoraDisponivelNaPraca/);
+  // Rotulos/planos por cidade/tabela: sem Linha Smart fora de SP/RJ.
+  assert.equal(M.rotuloPlanosPraca('goiania', 'pf'), 'Nosso Médico e Nosso Plano');
+  assert.equal(M.rotuloPlanosPraca('goiania', 'empresa'), 'Nosso Médico e Nosso Plano');
+  assert.equal(M.rotuloPlanosPraca('fortaleza', 'pf'), 'Nosso Plano e Mix');
+  assert.equal(M.rotuloPlanosPraca('fortaleza', 'empresa'), 'Nosso Médico e Nosso Plano');
+  assert.equal(M.rotuloPlanosPraca('anapolis', 'pf'), 'Nosso Médico e Nosso Plano');
+  assert.equal(M.rotuloPlanosPraca('juazeiro', 'empresa'), 'Nosso Médico e Nosso Plano');
+  assert.equal(M.rotuloPlanosPraca('rio-verde', 'empresa'), 'Integrado e Pleno');
+  assert.equal(M.rotuloPlanosPraca('quirinopolis', 'empresa'), 'Integrado e Pleno');
+  assert.equal(M.rotuloPlanosPraca('sp', 'pf'), 'Linha Smart e Nosso Médico');
+  assert.equal(M.rotuloPlanosPraca('rj', 'pf'), 'Linha Smart Rio');
+  assert.match(src, /cotOpHapvidaSub/);
+  const goi = JSON.parse(readFileSync(new URL('../assets/data/goiania-prices.json', import.meta.url), 'utf8'));
+  const fort = JSON.parse(readFileSync(new URL('../assets/data/fortaleza-prices.json', import.meta.url), 'utf8'));
+  for (const [base, reg] of [[goi, 'goiania'], [fort, 'fortaleza']]) {
+    for (const mod of ['pf', 'mei', 'pj']) {
+      const planos = Object.keys(M.planosDisponiveis(base.prices, mod, reg, 'hapvida'));
+      assert.ok(planos.length, reg + ' ' + mod);
+      assert.ok(!planos.some(p => /smart/.test(p)), reg + ' ' + mod + ' sem Smart: ' + planos);
+    }
+  }
 });
 
 test('proposta estilo NotreOne com cliente, milhar pt-BR e carencias rotuladas', () => {
@@ -185,7 +206,7 @@ test('acomodacao: enfermaria antes de apartamento, aviso so-enfermaria e preserv
   };
   const mei = M.planosDisponiveis(precos, 'mei', 'sp');
   assert.equal(M.avisoAcomodacao(mei, 'smart-up'), '');
-  assert.match(M.avisoAcomodacao(mei, 'nosso-medico'), /só tem enfermaria.*Smart empresariais/);
+  assert.match(M.avisoAcomodacao(mei, 'nosso-medico'), /só tem enfermaria.*outro plano desta tabela/);
   const pf = M.planosDisponiveis(precos, 'pf', 'sp');
   assert.match(M.avisoAcomodacao(pf, 'smart-up'), /só tem enfermaria.*não há apartamento/);
   // UI: preserva acomodacao escolhida ao trocar de plano e mostra o aviso
