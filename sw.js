@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v14-20261215-painel-tela';
+const CACHE_NAME = 'crm-recupera-v15-20261215-meta-contas';
 const URLS_TO_CACHE = [
   './',
   './index.html',

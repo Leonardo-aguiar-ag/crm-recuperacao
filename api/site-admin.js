@@ -13,7 +13,7 @@ import {
   siteAdminErrorMessage, summarizeChanges, validateConfig,
 } from '../lib/site-config.js';
 import {
-  aggregateMetaInsights, metaConfigFromEnv, metaErrorMessage, metaInsightsUrl,
+  aggregateMetaInsights, metaAccountsFromEnv, metaErrorMessage, metaInsightsUrl, metaAccountUrl,
 } from '../lib/meta-ads.js';
 
 // Cache em memória das chaves/valores padrão de preços do site (5 min).
@@ -244,38 +244,60 @@ export default async function handler(req, res) {
     }
 
     if (action === 'metaAds') {
-      // Meta Ads SOMENTE LEITURA: insights por campanha/dia. Token e conta
-      // vivem só em variáveis de ambiente do servidor; sem elas, estado
-      // honesto de "não conectado" (nenhum número inventado).
+      // Meta Ads SOMENTE LEITURA, um par token+conta por portfólio
+      // (conta 1: META_ADS_ACCESS_TOKEN/META_AD_ACCOUNT_ID; conta N:
+      // sufixo _N). Tokens só em variáveis do servidor, no header.
+      // Conta faltando ou com erro não derruba as outras nem o painel.
       const days = Number(payload.days);
       if (![1, 7, 30, 90].includes(days)) return fail(res, 400, 'invalid_days');
-      const cfg = metaConfigFromEnv(process.env);
+      const accounts = metaAccountsFromEnv(process.env);
       const metricsResetAt = metricsResetCutoff(await db.getDoc('site_meta/events').catch(() => null));
-      if (!cfg.configured) {
-        return sendJson(res, 200, { ok: true, configured: false, missing: cfg.missing, days, metricsResetAt });
-      }
       const until = new Date();
       const since = new Date(until);
       since.setUTCDate(since.getUTCDate() - (days - 1));
       const range = { since: since.toISOString().slice(0, 10), until: until.toISOString().slice(0, 10) };
-      const rows = [];
-      let url = metaInsightsUrl(cfg.accountId, range);
-      for (let page = 0; page < 10 && url; page++) {
-        const r = await fetch(url, { headers: { Authorization: `Bearer ${cfg.token}`, Accept: 'application/json' } });
-        const data = await r.json().catch(() => ({}));
-        if (!r.ok || data.error) {
-          console.error('meta-ads:', data.error?.code || r.status);
-          return sendJson(res, 200, {
-            ok: true, configured: true, days, ...range,
-            error: 'meta_error', message: metaErrorMessage(data.error), metricsResetAt,
-          });
+
+      const fetchAccount = async cfg => {
+        const base = { slot: cfg.slot, accountId: cfg.accountId, configured: cfg.configured, missing: cfg.missing };
+        if (!cfg.configured) return { ...base, name: null, error: null, rows: [] };
+        const headers = { Authorization: `Bearer ${cfg.token}`, Accept: 'application/json' };
+        let name = null;
+        try {
+          const nr = await fetch(metaAccountUrl(cfg.accountId), { headers });
+          const nd = await nr.json().catch(() => ({}));
+          if (nr.ok && nd.name) name = String(nd.name);
+        } catch { /* nome é só rótulo do seletor */ }
+        const rows = [];
+        let url = metaInsightsUrl(cfg.accountId, range);
+        for (let page = 0; page < 10 && url; page++) {
+          const r = await fetch(url, { headers });
+          const data = await r.json().catch(() => ({}));
+          if (!r.ok || data.error) {
+            console.error('meta-ads:', cfg.slot, data.error?.code || r.status);
+            return { ...base, name, error: 'meta_error', message: metaErrorMessage(data.error, cfg.slot), rows: [] };
+          }
+          for (const row of (Array.isArray(data.data) ? data.data : [])) {
+            rows.push({ ...row, __account: { slot: cfg.slot, accountId: cfg.accountId, accountName: name } });
+          }
+          url = data.paging?.next || null;
         }
-        rows.push(...(Array.isArray(data.data) ? data.data : []));
-        url = data.paging?.next || null;
-      }
+        return { ...base, name, error: null, rows };
+      };
+
+      const results = await Promise.all(accounts.map(cfg =>
+        fetchAccount(cfg).catch(() => ({
+          slot: cfg.slot, accountId: cfg.accountId, configured: cfg.configured, missing: cfg.missing,
+          name: null, error: 'meta_error', message: metaErrorMessage(null, cfg.slot), rows: [],
+        }))));
+      const anyConfigured = results.some(a => a.configured);
+      const allRows = results.flatMap(a => a.rows);
       return sendJson(res, 200, {
-        ok: true, configured: true, days, ...range, metricsResetAt,
-        ...aggregateMetaInsights(rows),
+        ok: true, configured: anyConfigured, days, ...range, metricsResetAt,
+        missing: results.flatMap(a => a.missing),
+        accounts: results.map(({ rows, ...a }) => ({
+          ...a, ...(a.configured && !a.error ? aggregateMetaInsights(rows) : {}),
+        })),
+        ...aggregateMetaInsights(allRows),
       });
     }
 

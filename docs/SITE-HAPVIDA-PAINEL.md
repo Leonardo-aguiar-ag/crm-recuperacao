@@ -90,20 +90,33 @@ CRM para custo por lead/proposta/venda. **Somente leitura**: nada pausa, edita
 orçamento ou altera campanha. A consulta passa por `POST /api/site-admin`
 (ação `metaAds`, mesmo login do dono) e o token nunca chega ao frontend.
 
-### Como conectar (passo do Leonardo)
+### Como conectar (passo do Leonardo) — dois portfólios
+
+A seção suporta **várias contas de anúncios, uma por portfólio empresarial**
+(token de usuário do sistema é por portfólio). Conta 1 e conta 2 sempre
+aparecem na tela com o estado de cada uma; contas 3 e 4 entram se as
+variáveis delas existirem. Na tela há seletor **Todas as contas** (soma
+gasto/impressões/cliques/conversas; campanha identificada pela conta;
+lead do CRM contado uma única vez no custo por lead) ou cada conta.
+
+Para **cada portfólio**:
 
 1. No **Gerenciador de Negócios** da Meta (business.facebook.com →
    Configurações do negócio → Usuários → Usuários do sistema), crie um
-   usuário do sistema, atribua a ele a conta de anúncios e gere um token
-   com a permissão de leitura **`ads_read`** (nunca `ads_management`).
+   usuário do sistema, atribua a ele a conta de anúncios daquele
+   portfólio e gere um token com a permissão de leitura **`ads_read`**
+   (nunca `ads_management`).
 2. Na **Vercel**, projeto `crm-recuperacao` → Settings → Environment
-   Variables (Production), cadastre:
-   - `META_ADS_ACCESS_TOKEN` = token gerado;
-   - `META_AD_ACCOUNT_ID` = número da conta de anúncios (só os números,
-     sem o prefixo `act_`).
+   Variables (Production), cadastre o par da conta:
+   - **Conta 1** (portfólio Hapvida): `META_ADS_ACCESS_TOKEN` = token;
+     `META_AD_ACCOUNT_ID` = número da conta (só números, sem `act_`).
+   - **Conta 2** (portfólio Leonardo Aguiar Nogueira):
+     `META_ADS_ACCESS_TOKEN_2` = token daquele portfólio;
+     `META_AD_ACCOUNT_ID_2` = número da conta dele.
+   - Contas futuras seguem o padrão `_3`, `_4`.
 3. Faça um **redeploy** do CRM e abra CRM → Site Hapvida → Campanhas Meta.
 
-Nunca cole o token em chat, formulário do painel ou código — só na variável
-da Vercel. Sem as variáveis, a seção mostra "Meta Ads ainda não conectado"
-com este passo a passo e nenhum número. Token expirado/sem permissão vira
-mensagem amigável em português na tela.
+Nunca cole token em chat, formulário do painel ou código — só na variável
+da Vercel. Conta sem variáveis mostra "ainda não conectada" com os nomes
+que faltam, sem derrubar as conectadas; erro de uma conta (token
+expirado/sem permissão) vira mensagem amigável em português só nela.

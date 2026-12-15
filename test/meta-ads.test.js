@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   aggregateMetaInsights, conversationsFromActions, mapCampaignCode,
-  metaConfigFromEnv, metaErrorMessage, metaInsightsUrl, normalizeInsightRow,
+  metaAccountsFromEnv, metaConfigFromEnv, metaErrorMessage, metaInsightsUrl, normalizeInsightRow,
 } from '../lib/meta-ads.js';
 
 test('mapeia código pelo nome da campanha; sem código vira null', () => {
@@ -83,4 +83,41 @@ test('URL de insights é somente leitura e não carrega token', () => {
   assert.match(url, /act_123456789\/insights/);
   assert.match(url, /level=campaign/);
   assert.ok(!url.includes('access_token'));
+});
+
+test('dois portfólios: conta 1 sem sufixo, conta 2 com _2, 3/4 só se existirem', () => {
+  const so1 = metaAccountsFromEnv({ META_AD_ACCOUNT_ID: '1524724069485732' });
+  assert.equal(so1.length, 2);
+  assert.deepEqual(so1[0].missing, ['META_ADS_ACCESS_TOKEN']);
+  assert.deepEqual(so1[1].missing, ['META_ADS_ACCESS_TOKEN_2', 'META_AD_ACCOUNT_ID_2']);
+  const ambas = metaAccountsFromEnv({
+    META_ADS_ACCESS_TOKEN: 't1', META_AD_ACCOUNT_ID: '111111111',
+    META_ADS_ACCESS_TOKEN_2: 't2', META_AD_ACCOUNT_ID_2: 'act_222222222',
+  });
+  assert.deepEqual(ambas.map(a => [a.slot, a.configured, a.accountId]),
+    [[1, true, '111111111'], [2, true, '222222222']]);
+  const tres = metaAccountsFromEnv({ META_AD_ACCOUNT_ID_3: '333333333' });
+  assert.equal(tres.length, 3);
+  assert.deepEqual(tres[2].missing, ['META_ADS_ACCESS_TOKEN_3']);
+});
+
+test('Todas soma as contas e campanha carrega a conta de origem', () => {
+  const tag = (row, slot, name) => ({ ...row, __account: { slot, accountId: String(slot), accountName: name } });
+  const out = aggregateMetaInsights([
+    tag(ROW('2026-12-15', 'CALC1 - site', 100, 1000, 50, 5), 1, 'Conta Hapvida'),
+    tag(ROW('2026-12-15', 'CALC1 - site', 40, 400, 20, 2), 2, 'Conta Nogueira'),
+  ]);
+  assert.equal(out.totals.spend, 140);
+  assert.equal(out.totals.conversations, 7);
+  assert.equal(out.campaigns.length, 2); // mesmo nome, contas diferentes
+  assert.deepEqual(out.campaigns.map(c => c.accountName), ['Conta Hapvida', 'Conta Nogueira']);
+  const calc1 = out.codes.find(c => c.code === 'CALC1');
+  assert.equal(calc1.spend, 140); // gasto soma; lead é contado 1x na tela
+  assert.equal(out.series[0].spend, 140);
+});
+
+test('erro nomeia a variável da conta certa', () => {
+  assert.match(metaErrorMessage({ code: 190 }, 2), /META_ADS_ACCESS_TOKEN_2/);
+  assert.match(metaErrorMessage({ code: 100 }, 2), /META_AD_ACCOUNT_ID_2/);
+  assert.match(metaErrorMessage({ code: 190 }), /META_ADS_ACCESS_TOKEN /);
 });

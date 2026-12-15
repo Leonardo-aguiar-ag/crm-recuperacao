@@ -314,9 +314,12 @@ test('painel: leads/auth ligados ao index e falha de funil não apaga leads', as
   assert.ok(modulo.includes('onAuthStateChanged'));
   // Falha do funnel mantém o último funil bom e re-renderiza os leads.
   assert.ok(modulo.includes('if (SH.funnel) renderFunil();'));
-  // Campanhas Meta: tela pede exatamente as variáveis que o servidor lê.
-  assert.ok(modulo.includes('<code>META_ADS_ACCESS_TOKEN</code>'));
-  assert.ok(modulo.includes('<code>META_AD_ACCOUNT_ID</code>'));
+  // Campanhas Meta (dois portfólios): tela pede os pares que o servidor lê
+  // (conta 1 sem sufixo, conta 2 com _2) e tem seletor Todas/cada conta.
+  assert.ok(modulo.includes("<code>META_ADS_ACCESS_TOKEN' + sufixo + '</code>"));
+  assert.ok(modulo.includes("<code>META_AD_ACCOUNT_ID' + sufixo + '</code>"));
+  assert.ok(modulo.includes('Todas as contas'));
+  assert.ok(modulo.includes('siteHapvidaMetaConta'));
 });
 
 
