@@ -133,7 +133,7 @@
     if (sales === null) return;
     const value = prompt(`Meta em R$ para ${name}:`, String((window.pessoas || []).find(p => p.id === id)?.metaValor || 0));
     if (value === null) return;
-    try { await window.db.collection('pessoas').doc(id).update({ metaVendas: Math.max(0, parseInt(sales, 10) || 0), metaValor: Math.max(0, Number(String(value).replace(',', '.')) || 0), metaAtualizadaEm: new Date().toISOString() }); const p = (window.pessoas || []).find(x => x.id === id); if (p) { p.metaVendas = parseInt(sales, 10) || 0; p.metaValor = Number(String(value).replace(',', '.')) || 0; } renderSalesGoals(); window.showToast?.('Meta atualizada.', 'success'); } catch (error) { window.showToast?.('Não foi possível atualizar a meta: ' + error.message, 'danger'); }
+    try { await window.db.collection('pessoas').doc(id).update({ metaVendas: Math.max(0, parseInt(sales, 10) || 0), metaValor: Math.max(0, Number(String(value).replace(',', '.')) || 0), metaAtualizadaEm: new Date().toISOString() }); const p = (window.pessoas || []).find(x => x.id === id); if (p) { p.metaVendas = parseInt(sales, 10) || 0; p.metaValor = Number(String(value).replace(',', '.')) || 0; } renderSalesGoals(); window.showToast?.('Meta atualizada.', 'success'); } catch (error) { window.showToast?.('Não foi possível atualizar a meta: ' +mensagemErroAmigavel(error), 'danger'); }
   };
 
   function renderPostSaleAndFinance() {

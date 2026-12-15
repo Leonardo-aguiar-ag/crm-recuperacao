@@ -28,6 +28,13 @@ test('brilho/contraste equilibrados: pares principais em AA e sem branco/preto p
     ['#a7bccf', '#182635'], // texto secundario escuro
     ['#8fa9bf', '#182635'], // placeholder escuro
     ['#9cc8f2', '#182635'], // valor painel Site Hapvida escuro
+    ['#ffffff', '#17507e'], // nome do usuario no rodape da barra lateral (claro)
+    ['#cfe2f3', '#17507e'], // e-mail do usuario na barra lateral (claro)
+    ['#ffffff', '#007a5e'], // numero grande card verde do dashboard
+    ['#ffffff', '#c24e0d'], // numero grande card laranja do dashboard
+    ['#ffffff', '#0b6fa4'], // numero grande card azul do dashboard
+    ['#ffffff', '#b84a10'], // numero grande card vermelho/laranja do dashboard
+    ['#e8f2fb', '#0057b8'], // subtexto do ranking sobre azul
   ];
   for (const [fg, bg] of pares) {
     assert.ok((css.includes(fg)||(fg==='#ffffff'&&css.includes('#fff'))) && css.includes(bg), `cor ausente no CSS: ${fg} / ${bg}`);
@@ -42,5 +49,12 @@ test('filtro de tela so fora do padrao e valores salvos limitados', () => {
   assert.ok(css.includes('html.tela-filtro-ativo{filter:var(--app-filter)}'));
   assert.ok(html.includes("classList.toggle('tela-filtro-ativo'"));
   assert.ok(html.includes('clamp(savedFilters.b,50,150,100)'));
-  assert.ok(html.includes('styles.css?v=20261215-painel-tela'));
+  assert.ok(html.includes('styles.css?v=20261215-auditoria3'));
+});
+
+test('rodape da barra lateral e cards coloridos com texto claro forcado', () => {
+  assert.ok(css.includes('.sidebar .user-profile .info .name{color:#ffffff}'));
+  assert.ok(css.includes('.sidebar .user-profile .info .email{color:#cfe2f3}'));
+  assert.ok(css.includes('.dashboard-card h2,.dashboard-card h6,.dashboard-card .sub{color:#ffffff}'));
+  assert.ok(css.includes('.ranking-card .rank-item .val small'));
 });

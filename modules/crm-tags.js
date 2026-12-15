@@ -25,7 +25,7 @@
       state.loading = null;
       renderPicker(); renderSettings(); populateFilter(); window.renderTable?.();
       return state.tags;
-    }).catch(error => { state.loading = null; window.showToast?.('Não foi possível carregar as etiquetas: ' + (error.message || error), 'danger', 6000); return []; });
+    }).catch(error => { state.loading = null; window.showToast?.('Não foi possível carregar as etiquetas: ' + mensagemErroAmigavel(error), 'danger', 6000); return []; });
     return state.loading;
   }
   async function saveTags() {
@@ -69,13 +69,13 @@
     if (state.tags.some(x => x.name.toLowerCase() === name.toLowerCase())) return window.showToast?.('Essa etiqueta já existe.', 'warning');
     state.tags.push({ name, color });
     try { await saveTags(); if (input) input.value = ''; renderPicker(); renderSettings(); populateFilter(); window.showToast?.('Etiqueta criada.', 'success'); }
-    catch (error) { state.tags.pop(); window.showToast?.('Não foi possível salvar a etiqueta: ' + (error.message || error), 'danger', 6000); }
+    catch (error) { state.tags.pop(); window.showToast?.('Não foi possível salvar a etiqueta: ' + mensagemErroAmigavel(error), 'danger', 6000); }
   }
   window.crmRemoveTag = async function (index) {
     const removed = state.tags[index]; if (!removed || !confirm(`Excluir a etiqueta "${removed.name}"? Ela será removida das configurações, mas não apaga históricos.`)) return;
     state.tags.splice(index, 1);
     try { await saveTags(); renderPicker(); renderSettings(); populateFilter(); window.showToast?.('Etiqueta excluída.', 'success'); }
-    catch (error) { state.tags.splice(index, 0, removed); window.showToast?.('Não foi possível excluir: ' + (error.message || error), 'danger', 6000); }
+    catch (error) { state.tags.splice(index, 0, removed); window.showToast?.('Não foi possível excluir: ' + mensagemErroAmigavel(error), 'danger', 6000); }
   };
   window.crmAddTag = addTag;
   window.crmGetSelectedTags = selectedTags;
@@ -104,7 +104,7 @@
       const remove = await fetch(`/api/blob-delete?pathname=${encodeURIComponent(result.pathname)}`, { method: 'POST', headers });
       if (!remove.ok) throw new Error('Não foi possível excluir o arquivo de teste.');
       window.showToast?.('Vercel Blob funcionando: teste de envio, leitura e exclusão concluído.', 'success', 6000);
-    } catch (error) { window.showToast?.('Teste do Vercel Blob falhou: ' + (error.message || error), 'danger', 8000); }
+    } catch (error) { window.showToast?.('Teste do Vercel Blob falhou: ' + mensagemErroAmigavel(error), 'danger', 8000); }
     finally { if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-cloud-check"></i> Testar envio do Storage'; } }
   };
 

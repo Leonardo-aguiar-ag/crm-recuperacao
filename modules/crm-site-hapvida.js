@@ -14,7 +14,7 @@
     loaded: false, loading: false,
     published: null, draft: null, history: [], eventsStartedAt: null,
     defaults: null, defaultsError: false,
-    depoimentos: [], funnel: null, meta: null, metaConta: 'todas', charts: {}, precosTimer: null,
+    depoimentos: [], funnel: null, meta: null, charts: {}, precosTimer: null,
     autoTimer: null, autoAtualizando: false, ultimaAtualizacao: null, metricsResetAt: null,
   };
 
@@ -541,50 +541,26 @@
     return porCodigo;
   }
 
-  function rotuloContaMeta(a) {
-    var nome = a.name || ('Conta ' + a.slot);
-    var fim = a.accountId ? ' (…' + String(a.accountId).slice(-4) + ')' : '';
-    return nome + fim;
-  }
-
-  function instrucoesMeta(contasPendentes) {
-    var pares = contasPendentes.map(function (a) {
-      var sufixo = a.slot > 1 ? '_' + a.slot : '';
-      return '<li><strong>Conta ' + a.slot + ':</strong> <code>META_ADS_ACCESS_TOKEN' + sufixo + '</code> = token do portfólio dela; ' +
-        '<code>META_AD_ACCOUNT_ID' + sufixo + '</code> = número da conta de anúncios dela (só os números, sem <code>act_</code>).</li>';
-    }).join('');
-    return '<ol class="small">' +
-      '<li>Em <strong>cada portfólio empresarial</strong> da Meta (Gerenciador de Negócios → Configurações do negócio → Usuários do sistema), crie um <strong>usuário do sistema</strong> com acesso à conta de anúncios daquele portfólio e gere um token com a permissão de leitura <strong>ads_read</strong>. Um token por portfólio.</li>' +
-      '<li>Na Vercel do projeto <strong>crm-recuperacao</strong> (Settings → Environment Variables → Production), cadastre o par de cada conta:<ul>' + pares + '</ul></li>' +
-      '<li>Faça um redeploy do CRM e volte aqui. Nunca cole token em chat nem em formulário — só na variável da Vercel.</li></ol>';
-  }
-
-  window.siteHapvidaMetaConta = function (valor) {
-    SH.metaConta = valor; // sem nova consulta: os dados já vieram por conta
-    renderMeta();
-  };
-
   function renderMeta() {
     var alvo = el('shMetaConteudo');
     var m = SH.meta;
     if (!m) { alvo.innerHTML = '<p class="text-muted small">Carregando…</p>'; return; }
-    var contas = m.accounts || [];
     if (!m.configured) {
       alvo.innerHTML =
         '<div class="card card-custom"><h6 class="fw-bold mb-2"><i class="bi bi-plug me-2"></i>Meta Ads ainda não conectado</h6>' +
-        '<p class="small">Para ver gasto, cliques e conversas das campanhas aqui (dois portfólios, cada um com seu token de leitura):</p>' +
-        instrucoesMeta(contas.length ? contas : [{ slot: 1 }, { slot: 2 }]) +
+        '<p class="small">Para ver gasto, cliques e conversas das campanhas aqui, falta cadastrar duas variáveis na Vercel do projeto <strong>crm-recuperacao</strong> (Settings → Environment Variables → Production) e fazer um novo deploy:</p>' +
+        '<ol class="small">' +
+        '<li>No Gerenciador de Negócios da Meta, crie um <strong>usuário do sistema</strong> com acesso à conta de anúncios e gere um token com a permissão de leitura <strong>ads_read</strong>.</li>' +
+        '<li>Na Vercel, cadastre <code>META_ADS_ACCESS_TOKEN</code> com esse token e <code>META_AD_ACCOUNT_ID</code> com o número da conta de anúncios (só os números, sem <code>act_</code>).</li>' +
+        '<li>Faça um redeploy do CRM e volte aqui. Nunca cole o token em chat nem em formulário — só na variável da Vercel.</li></ol>' +
         '<p class="small text-muted mb-0">Faltando agora: ' + esc((m.missing || []).join(', ')) + '. Sem conexão, nenhum número é mostrado.</p></div>';
       return;
     }
-    // Seleção preservada entre atualizações automáticas; some -> Todas.
-    var selecionada = contas.filter(function (a) { return String(a.slot) === String(SH.metaConta); })[0] || null;
-    if (SH.metaConta !== 'todas' && !selecionada) SH.metaConta = 'todas';
-    var fonte = selecionada && selecionada.totals ? selecionada : m;
-    var t = fonte.totals || { spend: 0, impressions: 0, clicks: 0, conversations: 0, ctr: null, cpc: null, cpm: null, costPerConversation: null };
-    var campanhas = fonte.campaigns || [];
-    var codigos = fonte.codes || [];
-    var serie = fonte.series || [];
+    if (m.error) {
+      alvo.innerHTML = '<div class="alert alert-warning small mb-0"><strong>Meta Ads:</strong> ' + esc(m.message || 'Não consegui consultar a Meta agora.') + '</div>';
+      return;
+    }
+    var t = m.totals;
     var numFmt = function (v) { return Number(v || 0).toLocaleString('pt-BR'); };
     var pctFmt = function (v) { return v === null || v === undefined ? '—' : v.toFixed(2).replace('.', ',') + '%'; };
     var moedaFmt = function (v) { return v === null || v === undefined ? '—' : moeda(v); };
@@ -593,43 +569,7 @@
         '<div class="small text-muted"><i class="bi ' + icone + ' me-1"></i>' + titulo + '</div>' +
         '<div class="sh-card-valor">' + valor + '</div><div class="small text-muted">' + sub + '</div></div></div>';
     };
-
-    var html = '';
-    // Avisos por conta: pendente de variável ou com erro não derruba as outras.
-    contas.forEach(function (a) {
-      if (!a.configured) {
-        html += '<div class="alert alert-warning small"><strong>' + esc(rotuloContaMeta(a)) + ' ainda não conectada.</strong> ' +
-          'Faltando: ' + esc((a.missing || []).join(', ')) + ' na Vercel (Production) + redeploy. ' +
-          'Gere o token <strong>ads_read</strong> no portfólio dela. As contas conectadas seguem mostrando normalmente.</div>';
-      } else if (a.error) {
-        html += '<div class="alert alert-warning small"><strong>' + esc(rotuloContaMeta(a)) + ':</strong> ' + esc(a.message || 'Não consegui consultar esta conta agora.') + '</div>';
-      }
-    });
-
-    html += '<div class="row g-2 align-items-end mb-2"><div class="col-md-4 col-8">' +
-      '<label for="shMetaConta" class="small text-muted">Conta de anúncios</label>' +
-      '<select id="shMetaConta" class="form-select" onchange="siteHapvidaMetaConta(this.value)">' +
-      '<option value="todas"' + (SH.metaConta === 'todas' ? ' selected' : '') + '>Todas as contas</option>' +
-      contas.map(function (a) {
-        return '<option value="' + a.slot + '"' + (String(SH.metaConta) === String(a.slot) ? ' selected' : '') + '>' +
-          esc(rotuloContaMeta(a)) + (a.configured ? '' : ' — não conectada') + '</option>';
-      }).join('') + '</select></div></div>';
-
-    if (selecionada && !selecionada.configured) {
-      html += '<div class="card card-custom"><h6 class="fw-bold mb-2"><i class="bi bi-plug me-2"></i>' + esc(rotuloContaMeta(selecionada)) + ' ainda não conectada</h6>' +
-        instrucoesMeta([selecionada]) +
-        '<p class="small text-muted mb-0">Faltando agora: ' + esc((selecionada.missing || []).join(', ')) + '.</p></div>';
-      alvo.innerHTML = html;
-      return;
-    }
-    if (selecionada && selecionada.error) {
-      html += '<div class="alert alert-warning small mb-0"><strong>Meta Ads:</strong> ' + esc(selecionada.message || 'Não consegui consultar esta conta agora.') + '</div>';
-      alvo.innerHTML = html;
-      return;
-    }
-
-    html += '<p class="small text-muted">Período: ' + dataCurta(m.since) + ' a ' + dataCurta(m.until) +
-      ' · ' + (selecionada ? esc(rotuloContaMeta(selecionada)) : 'todas as contas conectadas somadas') +
+    var html = '<p class="small text-muted">Período: ' + dataCurta(m.since) + ' a ' + dataCurta(m.until) +
       ' · fonte: Meta Marketing API (insights, somente leitura). Conversas = conversas iniciadas após 7 dias sem mensagem.</p>' +
       '<div class="row g-3 mb-3">' +
       card('bi-cash-stack', 'Gasto', moeda(t.spend), 'no período') +
@@ -642,12 +582,10 @@
       '<p class="text-muted small mb-0 sh-vazio" id="shMetaChartVazio" style="display:none;"></p></div>';
 
     html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-3">Por campanha</h6>' +
-      (campanhas.length
-        ? '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Campanha</th><th>Conta</th><th>Código</th><th>Gasto</th><th>Impressões</th><th>Cliques</th><th>CTR</th><th>CPC</th><th>CPM</th><th>Conversas</th><th>Custo/conversa</th></tr></thead><tbody>' +
-          campanhas.map(function (c) {
-            var conta = contas.filter(function (a) { return a.slot === c.accountSlot; })[0];
-            return '<tr><td class="small">' + esc(c.campaignName) + '</td><td class="small">' +
-              esc(c.accountName || (conta ? rotuloContaMeta(conta) : '—')) + '</td><td>' + esc(c.code || 'sem código') + '</td><td>' + moeda(c.spend) +
+      (m.campaigns.length
+        ? '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Campanha</th><th>Código</th><th>Gasto</th><th>Impressões</th><th>Cliques</th><th>CTR</th><th>CPC</th><th>CPM</th><th>Conversas</th><th>Custo/conversa</th></tr></thead><tbody>' +
+          m.campaigns.map(function (c) {
+            return '<tr><td class="small">' + esc(c.campaignName) + '</td><td>' + esc(c.code || 'sem código') + '</td><td>' + moeda(c.spend) +
               '</td><td>' + numFmt(c.impressions) + '</td><td>' + numFmt(c.clicks) + '</td><td>' + pctFmt(c.ctr) +
               '</td><td>' + moedaFmt(c.cpc) + '</td><td>' + moedaFmt(c.cpm) + '</td><td>' + numFmt(c.conversations) +
               '</td><td>' + moedaFmt(c.costPerConversation) + '</td></tr>';
@@ -657,12 +595,11 @@
     var corteMeta = m.metricsResetAt && m.metricsResetAt.slice(0, 10) >= m.since ? m.metricsResetAt : null;
     var cruzamento = leadsComCodigoNoPeriodo(m.since, m.until, corteMeta);
     html += '<div class="card card-custom"><h6 class="fw-bold mb-2">Custo por lead / proposta / venda (cruzamento com o CRM)</h6>' +
-      '<p class="small text-muted">Gasto da Meta por código (nome da campanha contendo SM1, NT1, CALC1 ou RMKT1) dividido pelos leads do CRM com o mesmo código abertos no período. ' +
-      'Em <strong>Todas as contas</strong>, o gasto soma os portfólios e cada lead do CRM é contado <strong>uma única vez</strong>.' +
+      '<p class="small text-muted">Gasto da Meta por código (nome da campanha contendo SM1, NT1, CALC1 ou RMKT1) dividido pelos leads do CRM com o mesmo código abertos no período.' +
       (corteMeta ? ' Métricas zeradas em <strong>' + dataHora(corteMeta) + '</strong>: o cruzamento conta só leads abertos <strong>depois do corte</strong> (o gasto da Meta é o do período inteiro).' : '') +
       ' Proposta/venda usam o <strong>status atual</strong> do lead — o CRM não guarda a data da mudança de status, então trate como aproximação.</p>' +
       '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Código</th><th>Gasto Meta</th><th>Conversas</th><th>Leads CRM</th><th>Custo/lead</th><th>Propostas</th><th>Custo/proposta</th><th>Vendas</th><th>Custo/venda</th></tr></thead><tbody>' +
-      codigos.map(function (c) {
+      m.codes.map(function (c) {
         var crm = c.code ? (cruzamento[c.code] || { leads: 0, propostas: 0, vendas: 0 }) : null;
         var custo = function (n) { return crm && n > 0 ? moeda(c.spend / n) : '—'; };
         return '<tr><td><strong>' + esc(c.code || 'sem código') + '</strong></td><td>' + moeda(c.spend) + '</td><td>' + numFmt(c.conversations) +
@@ -672,16 +609,16 @@
       }).join('') + '</tbody></table></div></div>';
     alvo.innerHTML = html;
 
-    if (!serie.length) {
+    if (!m.series.length) {
       mostrarVazio('shMetaChart', 'shMetaChartVazio', 'Sem entrega no período.');
     } else {
       mostrarVazio('shMetaChart', 'shMetaChartVazio', null);
       desenharGrafico('shMetaChart', {
         data: {
-          labels: serie.map(function (x) { return x.date.slice(8, 10) + '/' + x.date.slice(5, 7); }),
+          labels: m.series.map(function (x) { return x.date.slice(8, 10) + '/' + x.date.slice(5, 7); }),
           datasets: [
-            { type: 'bar', label: 'Gasto (R$)', data: serie.map(function (x) { return x.spend; }), backgroundColor: '#0057b8', hoverBackgroundColor: '#f26522', borderRadius: 6, maxBarThickness: 36, yAxisID: 'y' },
-            { type: 'line', label: 'Conversas iniciadas', data: serie.map(function (x) { return x.conversations; }), borderColor: '#f26522', backgroundColor: '#f26522', tension: 0.3, yAxisID: 'y1' },
+            { type: 'bar', label: 'Gasto (R$)', data: m.series.map(function (x) { return x.spend; }), backgroundColor: '#0057b8', hoverBackgroundColor: '#f26522', borderRadius: 6, maxBarThickness: 36, yAxisID: 'y' },
+            { type: 'line', label: 'Conversas iniciadas', data: m.series.map(function (x) { return x.conversations; }), borderColor: '#f26522', backgroundColor: '#f26522', tension: 0.3, yAxisID: 'y1' },
           ],
         },
         options: {
@@ -708,7 +645,7 @@
       renderMeta();
     } catch (e) {
       if (!silencioso || !SH.meta) {
-        el('shMetaConteudo').innerHTML = '<div class="alert alert-warning small mb-0">' + esc(e.message) + '</div>';
+        el('shMetaConteudo').innerHTML = '<div class="alert alert-warning small mb-0">' + esc(mensagemErroAmigavel(e)) + '</div>';
       }
     }
   };
@@ -1067,7 +1004,7 @@
       SH.draft = { config: coletado.config, updatedAt: r.updatedAt };
       atualizarEstado();
       toast('Rascunho salvo. O site continua como está até você publicar.', 'success');
-    } catch (e) { toast(e.message, 'danger'); }
+    } catch (e) { toast(mensagemErroAmigavel(e), 'danger'); }
   };
 
   window.siteHapvidaDescartarRascunho = async function () {
@@ -1082,7 +1019,7 @@
       el('shPrecosBusca').value = '';
       aplicarConfigNaTela(SH.published.config);
       toast('Rascunho descartado.', 'success');
-    } catch (e) { toast(e.message, 'danger'); }
+    } catch (e) { toast(mensagemErroAmigavel(e), 'danger'); }
   };
 
   window.siteHapvidaAbrirPublicar = function () {
@@ -1133,7 +1070,7 @@
       toast('Publicado v' + r.version + ' no site Hapvida.', 'success');
       await carregarTudo(false);
     } catch (e) {
-      toast(e.message, 'danger');
+      toast(mensagemErroAmigavel(e), 'danger');
       btn.disabled = false;
     }
   };
@@ -1162,7 +1099,7 @@
       var r = await apiAdmin({ action: 'restore', historyId: historyId, confirm: true });
       toast('Versão v' + versao + ' restaurada como v' + r.version + '.', 'success');
       await carregarTudo(false);
-    } catch (e) { toast(e.message, 'danger'); }
+    } catch (e) { toast(mensagemErroAmigavel(e), 'danger'); }
   };
 
   // ---------- zerar métricas (marcador de corte, sem apagar nada) ----------
@@ -1211,7 +1148,7 @@
         await siteHapvidaFiltroMudou();
         marcarAtualizado();
       } catch (e) {
-        toast(e.message, 'danger');
+        toast(mensagemErroAmigavel(e), 'danger');
         btn.disabled = input.value !== 'ZERAR';
       }
     });
@@ -1294,7 +1231,7 @@
       renderFunil();
     } catch (e) {
       // Mantém o último funil bom e os leads já exibidos: só avisa o erro.
-      toast(e.message, 'danger');
+      toast(mensagemErroAmigavel(e), 'danger');
       if (SH.funnel) renderFunil();
       renderLeadsRecentes();
     }
@@ -1345,16 +1282,16 @@
       } catch (e) {
         // Funil falhou, mas conteúdo/preços/leads já estão na tela: mantém
         // o último funil bom (se houver) e os leads; só avisa.
-        toast(e.message, 'danger');
+        toast(mensagemErroAmigavel(e), 'danger');
         if (SH.funnel) renderFunil();
         renderLeadsRecentes();
       }
     } catch (e) {
       if (!SH.loaded) {
-        el('shEstadoBar').innerHTML = '<span class="text-danger">Não foi possível carregar o painel do site: ' + esc(e.message) + '</span>';
+        el('shEstadoBar').innerHTML = '<span class="text-danger">Não foi possível carregar o painel do site: ' + esc(mensagemErroAmigavel(e)) + '</span>';
       }
       renderLeadsRecentes();
-      toast(e.message, 'danger');
+      toast(mensagemErroAmigavel(e), 'danger');
     } finally {
       SH.loading = false;
     }
