@@ -926,6 +926,7 @@ body.dark-mode #calculadoraTab .calc-preco-parcial{background:#241a12}
 .cot-segmento{background:#eef3f9;border:1px solid #d3dde7}
 .cot-segmento button{color:#33475c}
 .cot-segmento button.ativo{background:#fff;border-color:#c85414;color:#0f3355;box-shadow:0 4px 12px rgba(200,84,20,.16)}
+.cot-segmento button:disabled{opacity:.45;cursor:not-allowed}
 .cot-ajuda{color:#54687c}
 .cot-destaque{color:#b84a10}
 .cot-input{background:#fff;border:1.5px solid #c3d2e2;color:#22384d}

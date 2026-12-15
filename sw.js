@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v61-20261215-odonto-pracas';
+const CACHE_NAME = 'crm-recupera-v62-20261215-odonto-toggle-notreone';
 // Nunca cachear index.html/navegação: HTML velho prende login/App Check velhos.
 const URLS_TO_CACHE = [
   './logo.png',

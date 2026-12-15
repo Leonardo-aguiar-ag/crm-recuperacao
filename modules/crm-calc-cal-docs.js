@@ -801,6 +801,14 @@
   // inclui; onde e opcional/separado o valor medico NAO embute o odonto.
   function odontoInfo(s, incluir) {
     if (!incluir) return null;
+    var info = odontoRegra(s);
+    info.incluir = true;
+    return info;
+  }
+  // Regra do toggle igual NotreOne: disponivel/padrao/rotulo por praca e
+  // segmento. mensal = delta ja somado ao total medico quando "com odonto"
+  // (negativo no PF Regional 1, 0 em SP/RJ, null = a confirmar, sem presumir).
+  function odontoRegra(s) {
     if (pracaRegional1(s.regiao)) {
       if (s.modalidade === 'pf') return { nome: 'Odonto ' + rotuloPraca(s.regiao), tipo: 'opcional-com-desconto', selo: 'Odonto opcional', mensal: -6 * s.vidas, texto: 'Odonto PF opcional ' + rotuloPraca(s.regiao) + ': com odonto o total fica cerca de R$ 6,00/vida/mês menor (desconto médico ~R$ 30,50 − odonto R$ 24,50/vida; ambulatorial R$ 3,85), já somado no NotreOne. Taxa de adesão médica R$ 35,00.' };
       return { nome: 'Odonto Premium Nacional', tipo: 'opcional-separado', selo: 'Odonto opcional', mensal: Math.round(23.25 * s.vidas * 100) / 100, texto: 'Odonto empresarial opcional ' + rotuloPraca(s.regiao) + ': Premium Nacional promocional R$ 23,25/vida/mês somado ao total (contratação separada, carências próprias do odonto; Pro R$ 54,90/vida/mês).' };
@@ -824,6 +832,28 @@
       texto: 'Odonto Premium R$ 0,00/mês junto com o plano médico (contrato separado)' +
         (empresarial ? ' + taxa de implantação de R$ 25,00' : '') + '.' };
   }
+  function odontoToggle(s) {
+    var r = odontoRegra(s);
+    var disponivel = r.mensal != null;
+    var porVida = disponivel && s.vidas ? Math.round(r.mensal / s.vidas * 100) / 100 : null;
+    var rotulo = !disponivel ? 'Odonto a confirmar nesta praça'
+      : r.tipo === 'incluso-separado' ? 'Com odonto — R$ 0,00/mês junto ao médico (contrato separado)'
+      : r.tipo === 'condicionado' ? 'Com odonto (separado) — ' + moeda(porVida) + '/vida/mês; preço médico condicionado'
+      : r.tipo === 'opcional-com-desconto' ? 'Com odonto — total cerca de R$ 6,00/vida/mês menor (já somado)'
+      : 'Com odontologia — +' + moeda(porVida) + '/vida/mês somado ao total (separado)';
+    return { disponivel: disponivel, padrao: disponivel, porVida: porVida, rotulo: rotulo,
+      tipo: r.tipo, selo: r.selo, texto: r.texto };
+  }
+  // Totais com o toggle aplicado: 75% OFF so no medico; odonto separado
+  // entra integral tambem na 1a mensalidade (PF Regional 1: delta negativo).
+  function totaisComOdonto(s, incluir) {
+    var od = incluir ? odontoInfo(s, true) : null;
+    var delta = od && od.mensal != null ? od.mensal : 0;
+    function r2(v) { return Math.round(v * 100) / 100; }
+    return { odonto: od, odontoMensal: delta,
+      mensalTotal: r2(s.mensalTotal + delta), mensalParcial: r2(s.mensalParcial + delta),
+      primeiraTotal: r2(s.primeiraTotal + delta), primeiraParcial: r2(s.primeiraParcial + delta) };
+  }
   function textoProposta(s, cliente, rotuloPlano, referencia, extras) {
     cliente = cliente || {}; extras = extras || {};
     var t = 'Proposta ' + (operadoraDoPlano(s.plano) === 'notredame' ? 'NotreDame' : 'Hapvida') + ' — ' + (rotuloPlano || s.plano) + '\n';
@@ -840,12 +870,17 @@
     if (rede) t += '\nRede ' + rede.rotulo + ': ' + rede.total + ' unidades em ' + rede.cidades.length + ' cidades (lista completa na proposta em PDF).' + (rede.aviso ? ' ' + rede.aviso : '');
     if (extras.comparacao && extras.comparacao.simulacao) {
       var c2 = extras.comparacao.simulacao;
-      t += '\n\nComparando com ' + (extras.comparacao.rotulo || c2.plano) + ': total ' + moeda(c2.mensalTotal) +
-        '/mês | parcial ' + moeda(c2.mensalParcial) + '/mês' +
-        (c2.desconto75 ? ' | 1ª mensalidade total ' + moeda(c2.primeiraTotal) + ' | parcial ' + moeda(c2.primeiraParcial) : '');
+      var t2 = totaisComOdonto(c2, extras.odonto !== false);
+      t += '\n\nComparando com ' + (extras.comparacao.rotulo || c2.plano) + ': total ' + moeda(t2.mensalTotal) +
+        '/mês | parcial ' + moeda(t2.mensalParcial) + '/mês' +
+        (c2.desconto75 ? ' | 1ª mensalidade total ' + moeda(t2.primeiraTotal) + ' | parcial ' + moeda(t2.primeiraParcial) : '');
     }
     var od = odontoInfo(s, extras.odonto !== false);
     if (od) t += '\n' + od.texto;
+    var totOd = totaisComOdonto(s, extras.odonto !== false);
+    if (totOd.odontoMensal) t += '\nTotal já com odonto: coparticipação total ' + moeda(totOd.mensalTotal) +
+      '/mês | parcial ' + moeda(totOd.mensalParcial) + '/mês' +
+      (s.desconto75 ? ' | 1ª mensalidade total ' + moeda(totOd.primeiraTotal) + ' | parcial ' + moeda(totOd.primeiraParcial) + ' (75% OFF só no médico)' : '') + '.';
     if (extras.vigenciaTexto) t += '\n' + extras.vigenciaTexto;
     var alertaCid = alertaCidadeCliente(cliente.cidade, rede, s);
     if (alertaCid) t += '\n' + alertaCid;
@@ -912,6 +947,7 @@
        '<div><strong>' + esc(data || '') + '</strong><span>Data da proposta' + (extras.validadeDias ? ' · link válido por ' + extras.validadeDias + ' dias' : '') + '</span></div>' +
       '<div><strong>Confirmados na contratação</strong><span>Valores</span></div>' +
       '<div><strong>Total e parcial</strong><span>Modalidades cotadas</span></div></div></section>';
+    var tot = totaisComOdonto(s, extras.odonto !== false);
     // Página 2 — resumo do investimento
     function linhaResumo(copart, mensal, primeira) {
       return '<tr><td>' + esc(plano) + (extras.odonto !== false ? ' <span class="prop-selo">' + esc(odontoInfo(s, true).selo === 'Odonto Premium incluso' ? 'Odonto Premium grátis' : odontoInfo(s, true).selo) + '</span>' : '') + '</td>' +
@@ -929,8 +965,10 @@
       return '<tr class="prop-destaque"><td>' + f.replace('59+', '59 ou mais') + ' anos</td><td>' + d.vidas + '</td>' +
         '<td class="prop-num">' + moeda(d.total) + '</td><td class="prop-num">' + moeda(d.parcial) + '</td></tr>';
     }).join('') +
-      '<tr class="prop-total"><td>Total mensal</td><td>' + s.vidas + '</td>' +
-      '<td class="prop-num">' + moeda(s.mensalTotal) + '</td><td class="prop-num">' + moeda(s.mensalParcial) + '</td></tr>';
+      (tot.odontoMensal ? '<tr><td>Odonto (' + esc(tot.odonto.selo) + ')</td><td>' + s.vidas + '</td>' +
+        '<td class="prop-num">' + moeda(tot.odontoMensal) + '</td><td class="prop-num">' + moeda(tot.odontoMensal) + '</td></tr>' : '') +
+      '<tr class="prop-total"><td>Total mensal' + (tot.odontoMensal ? ' já com odonto' : '') + '</td><td>' + s.vidas + '</td>' +
+      '<td class="prop-num">' + moeda(tot.mensalTotal) + '</td><td class="prop-num">' + moeda(tot.mensalParcial) + '</td></tr>';
     var dados = [
       [empresarial ? 'Empresa' : 'Cliente', cliente.nome || '—'],
       ['Cidade do contrato', cliente.cidade || '—'],
@@ -953,7 +991,7 @@
         (s.desconto75 ? ', com a primeira mensalidade com 75% de desconto.' : '.') + '</p>' +
       tabela(['Produto', 'Acomodação', 'Coparticipação', { t: 'Total mensal', num: 1 },
         { t: s.desconto75 ? '1ª mensalidade (75% OFF)' : '1ª mensalidade', num: 1 }],
-        linhaResumo('Total', s.mensalTotal, s.primeiraTotal) + linhaResumo('Parcial', s.mensalParcial, s.primeiraParcial)) +
+        linhaResumo('Total', tot.mensalTotal, tot.primeiraTotal) + linhaResumo('Parcial', tot.mensalParcial, tot.primeiraParcial)) +
       '<h6 class="prop-secao">Dados da cotação</h6><div class="prop-grade">' +
       dados.map(function (d) { return '<div><span>' + esc(d[0]) + '</span><strong>' + esc(d[1]) + '</strong></div>'; }).join('') + '</div>' +
       '<h6 class="prop-secao">Investimento por faixa etária (valor por vida × vidas)</h6>' +
@@ -965,6 +1003,7 @@
     var pComparacao = '';
     if (comparacao) {
       var s2 = comparacao.simulacao, plano2 = comparacao.rotulo || s2.plano;
+      var tot2 = totaisComOdonto(s2, extras.odonto !== false);
       var cop1 = coparticipacaoPlano(s), cop2 = coparticipacaoPlano(s2);
       var rede1 = redeDoPlano(extras.rede, s), rede2 = redeDoPlano(extras.rede, s2);
       function resumoCop(cop) {
@@ -976,10 +1015,10 @@
         '<p class="prop-texto">Mesmas vidas e idades nos dois planos, para você escolher entre preço e rede.</p>' +
         tabela(['', plano, plano2], [
           ['Acomodação', acomTxt, s2.acomodacao.charAt(0).toUpperCase() + s2.acomodacao.slice(1)],
-          ['Coparticipação total', moeda(s.mensalTotal) + '/mês', moeda(s2.mensalTotal) + '/mês'],
-          ['Coparticipação parcial', moeda(s.mensalParcial) + '/mês', moeda(s2.mensalParcial) + '/mês'],
-          ['1ª mensalidade', s.desconto75 ? moeda(s.primeiraTotal) + ' total · ' + moeda(s.primeiraParcial) + ' parcial' : 'Valor integral',
-            s2.desconto75 ? moeda(s2.primeiraTotal) + ' total · ' + moeda(s2.primeiraParcial) + ' parcial' : 'Valor integral'],
+          ['Coparticipação total', moeda(tot.mensalTotal) + '/mês', moeda(tot2.mensalTotal) + '/mês'],
+          ['Coparticipação parcial', moeda(tot.mensalParcial) + '/mês', moeda(tot2.mensalParcial) + '/mês'],
+          ['1ª mensalidade', s.desconto75 ? moeda(tot.primeiraTotal) + ' total · ' + moeda(tot.primeiraParcial) + ' parcial' : 'Valor integral',
+            s2.desconto75 ? moeda(tot2.primeiraTotal) + ' total · ' + moeda(tot2.primeiraParcial) + ' parcial' : 'Valor integral'],
           ['Coparticipação', resumoCop(cop1), resumoCop(cop2)],
           ['Rede de atendimento', resumoRede(rede1), resumoRede(rede2)]
         ].map(function (l) { return '<tr><td><strong>' + esc(l[0]) + '</strong></td><td>' + esc(l[1]) + '</td><td>' + esc(l[2]) + '</td></tr>'; }).join('')) +
@@ -1025,7 +1064,7 @@
         ', em propostas fechadas até 31/12/2026.' : '') +
       (operadoraTxt === 'NotreDame' && !carenciaZeroPME(s) ? ' Isenção de carência de dezembro a confirmar no fechamento, sem presunção nesta proposta.' : '') +
       ' Redução ou aproveitamento de carências de plano anterior depende de análise da operadora e não é confirmado nesta proposta.']);
-    if (extras.odonto !== false) { var odCond = odontoInfo(s, true); condicoes.push(['Plano odontológico', pracaRegional1(s.regiao) || pracaRegional(s.regiao) ? odCond.texto : 'Odonto Premium ' + (empresarial ? '(ANS 495.614/23-1) a R$ 0,00 quando contratado junto com o plano médico, em contrato separado, com taxa de implantação de R$ 25,00.' : '(ANS 495.617/23-6) a R$ 0,00 quando contratado junto com o plano médico.')]); }
+    if (extras.odonto !== false || odontoInfo(s, true).mensal == null) { var odCond = odontoInfo(s, true); condicoes.push(['Plano odontológico', pracaRegional1(s.regiao) || pracaRegional(s.regiao) ? odCond.texto : 'Odonto Premium ' + (empresarial ? '(ANS 495.614/23-1) a R$ 0,00 quando contratado junto com o plano médico, em contrato separado, com taxa de implantação de R$ 25,00.' : '(ANS 495.617/23-6) a R$ 0,00 quando contratado junto com o plano médico.')]); }
     if (extras.vigenciaTexto) condicoes.push(['Vigência e vencimento', extras.vigenciaTexto]);
     condicoes.push(['Validade da tabela/campanha', avisoValidadeTabela(referencia, fimCampanha).texto + '.']);
     condicoes.push(['Clube de Vantagens', 'parceiros com descontos em medicamentos, faculdades e cursos, cinema, academias e TotalPass, conforme regras do clube.']);
@@ -1425,10 +1464,11 @@
   }
   function extrasUI() {
     var od = document.getElementById('calcOdonto');
+    if (od && !od.disabled) cot.odonto = od.value !== 'nao';
     var vig = document.getElementById('calcVigenciaInicio');
     var dia = document.getElementById('calcDiaVencimento');
     var vv = vigenciaVencimento(vig ? vig.value : '', dia ? dia.value : '');
-    return { odonto: !od || od.value !== 'nao', vigenciaInicio: vig ? vig.value : '',
+    return { odonto: !!cot.odonto, vigenciaInicio: vig ? vig.value : '',
       diaVencimento: dia ? dia.value : '', vigenciaTexto: vv.texto, vencimento: vv.vencimento };
   }
   function extrasProposta() {
@@ -1473,8 +1513,40 @@
   };
 
   // ---------- Cotador em 4 etapas (Dados, Vidas, Produtos, Resultado) ----------
-  var cot = { etapa: 1, tipo: 'empresa', modalidade: 'pj', operadora: 'hapvida',
+  var cot = { etapa: 1, tipo: 'empresa', modalidade: 'pj', operadora: 'hapvida', odonto: true,
     faixas: {}, acom: 'ambas', cop: 'ambas', selecionadas: [], resultados: [] };
+  function cotOdontoRegra() {
+    return odontoToggle({ regiao: document.getElementById('calcRegiao').value,
+      modalidade: cot.modalidade, vidas: cotVidas() || 1, plano: '' });
+  }
+  function cotRenderOdonto() {
+    var regra = cotOdontoRegra();
+    if (!regra.disponivel) cot.odonto = false;
+    document.querySelectorAll('[data-cot-odonto]').forEach(function (el) {
+      var com = el.getAttribute('data-cot-odonto') === 'com';
+      el.classList.toggle('ativo', com === !!cot.odonto);
+      el.disabled = com && !regra.disponivel;
+    });
+    var ajuda = document.getElementById('cotOdontoAjuda');
+    if (ajuda) ajuda.textContent = regra.disponivel
+      ? (cot.odonto ? regra.rotulo + '. Preços dos produtos já somam o odonto, igual ao NotreOne.'
+                     : 'Sem odonto: preços só do plano médico nesta praça.')
+      : regra.texto;
+    var sel = document.getElementById('calcOdonto');
+    if (sel) {
+      sel.innerHTML = '<option value="sim">' + esc(regra.rotulo) + '</option><option value="nao">Sem odonto — só o médico</option>';
+      sel.value = cot.odonto ? 'sim' : 'nao';
+      sel.disabled = !regra.disponivel;
+    }
+    var rot = document.getElementById('calcOdontoRotulo');
+    if (rot) rot.textContent = regra.disponivel ? 'Odonto (igual ao NotreOne)' : 'Odonto a confirmar nesta praça';
+  }
+  global.crmCotOdonto = function (com) {
+    cot.odonto = !!com && cotOdontoRegra().disponivel;
+    cotRenderOdonto();
+    if (cot.etapa === 3) cotRenderProdutos();
+    if (cot.resultados.length) { global.crmCotCalcular(); }
+  };
   FAIXAS.forEach(function (f) { cot.faixas[f] = 0; });
   function cotIdades() {
     var idades = [];
@@ -1494,7 +1566,8 @@
       Object.keys(planos[plano]).forEach(function (acom) {
         var s = simular(precosCache.prices, { modalidade: cot.modalidade, regiao: document.getElementById('calcRegiao').value,
           plano: plano, acomodacao: acom, idades: cotIdades() });
-        if (!s.erro) menor = menor == null ? Math.min(s.mensalTotal, s.mensalParcial) : Math.min(menor, s.mensalTotal, s.mensalParcial);
+        if (!s.erro) { var tt = totaisComOdonto(s, cot.odonto);
+          menor = menor == null ? Math.min(tt.mensalTotal, tt.mensalParcial) : Math.min(menor, tt.mensalTotal, tt.mensalParcial); }
       });
     });
     return menor;
@@ -1569,7 +1642,7 @@
       : (regiaoAtual === 'rio-verde' || regiaoAtual === 'quirinopolis') ? 'Em ' + cotCidadeTxt() + ': Hapvida Integrado e Pleno — só empresarial a partir de 2 vidas (PF e PJ 1 vida sem tabela; sem 75% OFF).'
       : 'Em ' + cotCidadeTxt() + ': Hapvida ' + rotuloPlanosPraca(regiaoAtual, cot.tipo) + (cot.tipo === 'pf' && regiaoAtual !== 'rj' ? ', Ambulatorial e 50+.' : '.'));
     document.getElementById('cotTabelaAplicada').textContent = cotCidadeTxt();
-    cotSyncLegado(); cotResumo();
+    cotRenderOdonto(); cotSyncLegado(); cotResumo();
   }
   function cotRenderFaixas() {
     document.getElementById('cotFaixas').innerHTML = FAIXAS.map(function (f) {
@@ -1590,21 +1663,31 @@
     var planos = planosDisponiveis(precosCache.prices, cot.modalidade, reg, cot.operadora);
     var combos = [];
     Object.keys(planos).sort().forEach(function (plano) {
+      // Fortaleza PME 30+: toggle escolhe a variante (Medica1 com odonto x
+      // Medica2 sem odonto), igual ao NotreOne — nao mistura as duas.
+      if (reg === 'fortaleza' && cotVidas() >= 30) {
+        if (cot.odonto && /sem-odonto/.test(plano)) return;
+        if (!cot.odonto && !/sem-odonto/.test(plano)) return;
+      }
       ordenarAcomodacoes(Object.keys(planos[plano])).forEach(function (acom) {
         if (cot.acom !== 'ambas' && cot.acom !== acom) return;
         var s = simular(precosCache.prices, { modalidade: cot.modalidade, regiao: reg, plano: plano, acomodacao: acom, idades: cotIdades() });
         if (s.erro) return;
         ['parcial', 'total'].forEach(function (cop) {
           if (cot.cop !== 'ambas' && cot.cop !== cop) return;
-          var valor = cop === 'total' ? s.mensalTotal : s.mensalParcial;
+          var tt = totaisComOdonto(s, cot.odonto);
+          var valor = cop === 'total' ? tt.mensalTotal : tt.mensalParcial;
           if (!(valor > 0)) return;
-          combos.push({ chave: plano + '|' + acom + '|' + cop, plano: plano, acomodacao: acom, copart: cop, valor: valor, simulacao: s });
+          combos.push({ chave: plano + '|' + acom + '|' + cop, plano: plano, acomodacao: acom, copart: cop, valor: valor,
+            valorMedico: cop === 'total' ? s.mensalTotal : s.mensalParcial, odontoMensal: tt.odontoMensal,
+            primeira: cop === 'total' ? tt.primeiraTotal : tt.primeiraParcial, simulacao: s });
         });
       });
     });
     return combos;
   }
   function cotRenderProdutos() {
+    cotRenderOdonto();
     document.querySelectorAll('[data-cot-acom]').forEach(function (el) { el.classList.toggle('ativo', el.getAttribute('data-cot-acom') === cot.acom); });
     document.querySelectorAll('[data-cot-cop]').forEach(function (el) { el.classList.toggle('ativo', el.getAttribute('data-cot-cop') === cot.cop); });
     var area = document.getElementById('cotProdutos');
@@ -1659,7 +1742,8 @@
         '<small>' + (cot.operadora === 'notredame' ? 'NotreDame' : 'Hapvida') + '</small><strong>' + esc(rotuloPlano(r.plano)) + '</strong>' +
         '<span>' + rotuloAcomodacao(r.acomodacao) + ' · copart. ' + r.copart + '</span>' +
         '<b>' + moeda(r.valor) + '<small>/mês</small></b><span>' + moeda(r.valor / s0.vidas) + ' por vida</span>' +
-        (r.simulacao.desconto75 ? '<span>1ª mensalidade: ' + moeda(r.copart === 'total' ? r.simulacao.primeiraTotal : r.simulacao.primeiraParcial) + ' (75% OFF)</span>' : '') + '</div>';
+        (r.odontoMensal ? '<span>médico ' + moeda(r.valorMedico) + ' + odonto ' + moeda(r.odontoMensal) + ' já somado</span>' : '') +
+        (r.simulacao.desconto75 ? '<span>1ª mensalidade: ' + moeda(r.primeira) + ' (75% OFF só no médico)</span>' : '') + '</div>';
     }).join('');
     var faixasUsadas = FAIXAS.filter(function (f) { return cot.faixas[f] > 0; });
     function valorFaixa(r, f) {
@@ -1673,7 +1757,10 @@
       '</tr></thead><tbody>' + faixasUsadas.map(function (f) {
         return '<tr><td>' + (f === '59+' ? '59 ou mais' : f.replace('-', ' a ')) + '</td><td>' + cot.faixas[f] + '</td>' +
           ordenados.map(function (r) { var v = valorFaixa(r, f); return '<td>' + moeda(v) + '<small>' + moeda(v / cot.faixas[f]) + ' un.</small></td>'; }).join('') + '</tr>';
-      }).join('') + '<tr class="cot-total"><td>Total mensal</td><td>' + s0.vidas + '</td>' +
+      }).join('') + (ordenados.some(function (r) { return r.odontoMensal; })
+        ? '<tr><td>Odonto já somado</td><td>' + s0.vidas + '</td>' +
+          ordenados.map(function (r) { return '<td>' + moeda(r.odontoMensal || 0) + '</td>'; }).join('') + '</tr>' : '') +
+      '<tr class="cot-total"><td>Total mensal</td><td>' + s0.vidas + '</td>' +
       ordenados.map(function (r) { return '<td>' + moeda(r.valor) + '</td>'; }).join('') + '</tr>' +
       '<tr><td>Média por vida</td><td></td>' + ordenados.map(function (r) { return '<td>' + moeda(r.valor / s0.vidas) + '</td>'; }).join('') + '</tr>' +
       '</tbody></table></div></details>';
@@ -1682,6 +1769,7 @@
       var v = precoFaixa(precosCache.prices, s0, ordenados[0].copart, f);
       return '<tr><td>' + (f === '59+' ? '59 ou mais' : f.replace('-', ' a ')) + ' anos</td><td>' + (v == null ? '—' : moeda(v)) + '</td></tr>';
     }).join('');
+    cotRenderOdonto();
     var cliRes = dadosCliente(), exUI = extrasUI();
     var odRes = odontoInfo(s0, exUI.odonto);
     var avisoVal = avisoValidadeTabela(precosCache.referenceDate, precosCache.campanhaFim);
@@ -1925,8 +2013,10 @@
         if (acom && a !== acom) return;
         var sim = simular(precosCache.prices, { modalidade: cot.modalidade, regiao: reg, plano: plano, acomodacao: a, idades: cotIdades() });
         if (sim.erro) return;
-        var valor = cop === 'total' ? sim.mensalTotal : sim.mensalParcial;
-        if (valor > 0 && (!melhor || valor < melhor.valor)) melhor = { plano: plano, acomodacao: a, copart: cop, valor: valor, simulacao: sim };
+        var tt = totaisComOdonto(sim, cot.odonto);
+        var valor = cop === 'total' ? tt.mensalTotal : tt.mensalParcial;
+        if (valor > 0 && (!melhor || valor < melhor.valor)) melhor = { plano: plano, acomodacao: a, copart: cop, valor: valor,
+          primeira: cop === 'total' ? tt.primeiraTotal : tt.primeiraParcial, simulacao: sim };
       });
     });
     return melhor;
@@ -1945,7 +2035,7 @@
     function cel(x) {
       return x ? '<strong>' + esc(rotuloPlano(x.plano)) + '</strong><br>' + rotuloAcomodacao(x.acomodacao) + ' · copart. ' + x.copart +
         '<br><strong>' + moeda(x.valor) + '/mês</strong>' +
-        (x.simulacao.desconto75 ? '<br>1ª mensalidade: ' + moeda(x.copart === 'total' ? x.simulacao.primeiraTotal : x.simulacao.primeiraParcial) + ' (75% OFF)' : '') : 'Sem preço nesta combinação.';
+        (x.simulacao.desconto75 ? '<br>1ª mensalidade: ' + moeda(x.primeira) + ' (75% OFF só no médico)' : '') : 'Sem preço nesta combinação.';
     }
     el.innerHTML = '<details class="cot-detalhes" open><summary><strong>Hapvida x NotreDame — menor preço de cada operadora (mesmas vidas)</strong></summary>' +
       '<div class="cot-detalhe-corpo"><div class="cot-tabela-wrap"><table class="cot-tabela"><thead><tr><th>Hapvida</th><th>NotreDame</th></tr></thead>' +
@@ -2007,7 +2097,7 @@
     preencherCliente(duplicar ? Object.assign({}, c.cliente, { nome: (c.cliente && c.cliente.nome ? c.cliente.nome + ' (cópia)' : '') }) : c.cliente);
     var vd = document.getElementById('calcValidadeDias'); if (vd && c.validadeDias) vd.value = c.validadeDias;
     if (c.extras) {
-      var od = document.getElementById('calcOdonto'); if (od) od.value = c.extras.odonto === false ? 'nao' : 'sim';
+      cot.odonto = c.extras.odonto !== false; cotRenderOdonto();
       var vig = document.getElementById('calcVigenciaInicio'); if (vig) vig.value = c.extras.vigenciaInicio || '';
       var dia = document.getElementById('calcDiaVencimento'); if (dia) dia.value = c.extras.diaVencimento || '';
     }
@@ -2701,7 +2791,7 @@
     avisoValidadeTabela: avisoValidadeTabela, alertaCidadeCliente: alertaCidadeCliente, AREAS_COMERCIALIZACAO: AREAS_COMERCIALIZACAO,
     FILIAIS_COMERCIALIZACAO: FILIAIS_COMERCIALIZACAO, mapearCidadeComercializacao: mapearCidadeComercializacao, buscarCidadesComercializacao: buscarCidadesComercializacao, buscarHospital: buscarHospital, consultarRede: consultarRede, planosRedePraca: planosRedePraca, htmlRedePdf: htmlRedePdf,
     exemploUsoCopart: exemploUsoCopart, reajusteProximaFaixa: reajusteProximaFaixa, vigenciaVencimento: vigenciaVencimento,
-    textosObjecoes: textosObjecoes, odontoInfo: odontoInfo
+    textosObjecoes: textosObjecoes, odontoInfo: odontoInfo, odontoToggle: odontoToggle, totaisComOdonto: totaisComOdonto
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = global.crmCalcCalDocs;
 })(typeof window !== 'undefined' ? window : globalThis);

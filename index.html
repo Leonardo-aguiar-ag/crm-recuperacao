@@ -596,6 +596,9 @@
           <label class="cot-rotulo">Coparticipação</label>
           <div class="cot-segmento cot-3"><button type="button" data-cot-cop="parcial" onclick="crmCotFiltro('cop','parcial')">Parcial</button><button type="button" data-cot-cop="total" onclick="crmCotFiltro('cop','total')">Total</button><button type="button" data-cot-cop="ambas" onclick="crmCotFiltro('cop','ambas')">As duas</button></div>
           <p class="cot-ajuda">Se não souber o que o cliente quer, deixe em “As duas”.</p>
+          <label class="cot-rotulo">Odontologia</label>
+          <div class="cot-segmento cot-2"><button type="button" data-cot-odonto="sem" onclick="crmCotOdonto(false)">Sem odonto</button><button type="button" data-cot-odonto="com" onclick="crmCotOdonto(true)">Com odonto</button></div>
+          <p class="cot-ajuda" id="cotOdontoAjuda">Igual ao NotreOne: onde o odonto é opcional/separado, o preço já soma; onde é a confirmar, não presume valor.</p>
           <div class="cot-acoes-rapidas"><button class="cot-btn-secundario" type="button" onclick="crmCotSelecaoRapida()">Seleção rápida</button><button class="cot-btn-secundario" type="button" onclick="crmCotLimparSelecao()">Limpar seleção</button></div>
           <div id="cotProdutos"><p class="cot-ajuda">Carregando produtos…</p></div>
           <div class="cot-rodape"><button class="cot-btn-voltar" type="button" onclick="crmCotIr(2)">Voltar</button><span id="cotResumo3"></span><button class="cot-btn-principal" type="button" onclick="crmCotCalcular()">Calcular cotação</button></div>
@@ -612,7 +615,7 @@
               <div><label for="calcClienteEmpresa2">Empresa (opcional)</label><input id="calcClienteEmpresa2" class="cot-input" placeholder="Ex.: Padaria do Zé LTDA" autocomplete="organization" oninput="crmCotClienteSync(this)"></div>
               <div><label for="calcClienteCnpj2">CNPJ (opcional)</label><input id="calcClienteCnpj2" class="cot-input" inputmode="numeric" placeholder="00.000.000/0001-00" oninput="crmCotClienteSync(this)"></div>
               <div><label for="calcValidadeDias">Validade do link (dias)</label><input id="calcValidadeDias" class="cot-input" type="number" min="1" max="90" value="7" inputmode="numeric"></div>
-              <div><label for="calcOdonto">Odonto Premium junto</label><select id="calcOdonto" class="cot-input"><option value="sim" selected>Sim — R$ 0,00/mês com o médico</option><option value="nao">Não incluir</option></select></div>
+              <div><label for="calcOdonto" id="calcOdontoRotulo">Odonto (igual ao NotreOne)</label><select id="calcOdonto" class="cot-input" onchange="crmCotOdonto(this.value==='sim')"><option value="sim" selected>Com odonto</option><option value="nao">Sem odonto — só o médico</option></select></div>
               <div><label for="calcVigenciaInicio">Início da vigência (estimado)</label><input id="calcVigenciaInicio" class="cot-input" type="date"></div>
               <div><label for="calcDiaVencimento">Dia do vencimento</label><input id="calcDiaVencimento" class="cot-input" type="number" min="1" max="28" placeholder="Ex.: 10" inputmode="numeric"></div>
             </div>

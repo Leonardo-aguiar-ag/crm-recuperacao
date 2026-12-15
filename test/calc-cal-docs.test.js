@@ -797,3 +797,36 @@ test('PDF da rede com logo, filtros, tabela e rodape consultor/Amels', () => {
   assert.match(src, /Gerar PDF da rede/);
   assert.match(src, /crmRedePdf/);
 });
+
+test('odonto toggle igual NotreOne: por praca/segmento, somado ao total', () => {
+  const simBase = { modalidade:'pj', regiao:'ribeirao-preto', plano:'nosso-medico', acomodacao:'enfermaria',
+    vidas:2, mensalTotal:270.42, mensalParcial:400, primeiraTotal:67.61, primeiraParcial:100, desconto75:true };
+  // Regional 1 PJ: +23,25/vida somado; 75% so no medico (odonto integral na 1a)
+  const com = M.totaisComOdonto(simBase, true);
+  assert.equal(com.odontoMensal, 46.50); assert.equal(com.mensalTotal, 316.92);
+  assert.equal(com.primeiraTotal, 114.11);
+  assert.equal(M.totaisComOdonto(simBase, false).mensalTotal, 270.42);
+  // Regional 1 PF: com odonto total ~6/vida menor
+  const pf = { ...simBase, modalidade:'pf', vidas:1, mensalTotal:251.82, mensalParcial:300, primeiraTotal:251.82, primeiraParcial:300, desconto75:false };
+  assert.equal(M.totaisComOdonto(pf, true).mensalTotal, 245.82);
+  // SP/RJ: odonto R$ 0 separado, total nao muda
+  const sp = { ...simBase, regiao:'sp', plano:'smart-up' };
+  assert.equal(M.totaisComOdonto(sp, true).odontoMensal, 0);
+  assert.equal(M.odontoToggle(sp).disponivel, true);
+  assert.match(M.odontoToggle(sp).rotulo, /R\$ 0,00/);
+  // Fortaleza SS opcional separado 23,25; PME 30+ condicionado 14,87
+  assert.equal(M.odontoToggle({regiao:'fortaleza',modalidade:'pj',vidas:3,plano:'nosso-plano-fortaleza'}).porVida, 23.25);
+  const pme = M.odontoToggle({regiao:'fortaleza',modalidade:'pj',vidas:30,plano:'nosso-plano-fortaleza'});
+  assert.equal(pme.porVida, 14.87); assert.match(pme.rotulo, /condicionado/);
+  // Goiania/Fortaleza PF: a confirmar, toggle indisponivel, sem valor presumido
+  for (const regiao of ['goiania','anapolis','rio-verde','quirinopolis','juazeiro']) {
+    const t = M.odontoToggle({regiao, modalidade:'pj', vidas:2, plano:'nosso-plano'});
+    assert.equal(t.disponivel, false, regiao); assert.equal(t.porVida, null, regiao);
+  }
+  assert.equal(M.odontoToggle({regiao:'fortaleza',modalidade:'pf',vidas:1,plano:'nosso-plano-fortaleza'}).disponivel, false);
+  // UI: toggle Sem/Com na etapa Produtos + select dinamico na etapa 4
+  assert.match(index, /data-cot-odonto="sem"/); assert.match(index, /data-cot-odonto="com"/);
+  assert.match(index, /id="cotOdontoAjuda"/); assert.match(index, /crmCotOdonto\(this\.value==='sim'\)/);
+  assert.doesNotMatch(index, /Sim — R\$ 0,00\/mês com o médico/);
+  assert.match(src, /Fortaleza PME 30\+: toggle escolhe a variante/);
+});
