@@ -63,6 +63,7 @@
     <div class="nav-group-title">Vendas</div>
     <a class="nav-link" data-tab="calculadoraTab" data-route="/calculadora" href="/calculadora"><i class="bi bi-calculator"></i><span class="link-text">Calculadora</span></a>
     <a class="nav-link" data-tab="propostasTab" data-route="/propostas" href="/propostas"><i class="bi bi-file-earmark-text"></i><span class="link-text">Propostas</span></a>
+    <a class="nav-link" data-tab="redeTab" data-route="/rede" href="/rede"><i class="bi bi-hospital"></i><span class="link-text">Rede de Atendimento</span></a>
     <a class="nav-link" data-tab="siteHapvidaTab" data-route="/site-hapvida" href="/site-hapvida"><i class="bi bi-globe2"></i><span class="link-text">Site Hapvida</span></a>
     <a class="nav-link" data-tab="analisesTab" data-route="/analises" href="/analises"><i class="bi bi-graph-up-arrow"></i><span class="link-text">Análises</span></a>
     <div class="nav-group-title">Financeiro</div>
@@ -502,6 +503,18 @@
           <button class="btn calc-btn-proposta prop-lista-atualizar" onclick="renderPropostasCRM(true)"><i class="bi bi-arrow-clockwise me-2"></i>Atualizar</button>
         </div>
         <section class="calc-card"><div id="propostasConteudo"><p class="text-muted">Carregando propostas…</p></div></section>
+      </div>
+    </div>
+
+
+    <!-- REDE DE ATENDIMENTO -->
+    <div class="tab-pane fade" id="redeTab">
+      <div class="calc-shell">
+        <div class="calc-hero">
+          <div class="calc-hero-icone"><i class="bi bi-hospital"></i></div>
+          <div class="calc-hero-texto"><h5>Rede de Atendimento</h5><p>Consulte por cidade, praça + plano ou nome do hospital/unidade.</p></div>
+        </div>
+        <section class="calc-card"><div id="redeConsultaConteudo"><p class="text-muted">Carregando consulta de rede…</p></div></section>
       </div>
     </div>
 
@@ -1457,7 +1470,7 @@ function toggleMobileSidebar(){document.getElementById('sidebar').classList.togg
 function toggleTheme(){setTheme(document.body.classList.contains('dark-mode')?'light':'dark');}
 function toggleModoApresentacao(){document.body.classList.toggle('modo-apresentacao');const ativo=document.body.classList.contains('modo-apresentacao');showToast(ativo?'Modo apresentação ATIVO (ESC para sair)':'Desativado','info',3000);localStorage.setItem('modoApresentacao',ativo?'1':'0');}
 
-const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'},calculadoraTab:{route:'/calculadora',title:'Calculadora'},propostasTab:{route:'/propostas',title:'Propostas'},boletosTab:{route:'/boletos',title:'Boletos'}};
+const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'},calculadoraTab:{route:'/calculadora',title:'Calculadora'},propostasTab:{route:'/propostas',title:'Propostas'},boletosTab:{route:'/boletos',title:'Boletos'},redeTab:{route:'/rede',title:'Rede de Atendimento'}};
 const CRM_ROUTE_TO_TAB=Object.fromEntries(Object.entries(CRM_PAGES).map(([t,p])=>[p.route,t]));
 function crmTabFromLocation(){const path=location.pathname.replace(/\/+$/,'')||'/';return CRM_ROUTE_TO_TAB[path]||CRM_ROUTE_TO_TAB[path.replace(/\.html$/,'')]||'dashboardTab';}
 function crmApplyRoute(id,replace=false){const page=CRM_PAGES[id];if(!page)return;document.title=page.title+' | CRM Recupera AI';if(location.pathname!==page.route){history[replace?'replaceState':'pushState']({tab:id},'',page.route);}}
@@ -1484,6 +1497,7 @@ function switchTab(id,opts={}){
     if(id==='calculadoraTab'&&window.renderCalculadora)window.renderCalculadora();
      if(id==='propostasTab'&&window.renderPropostasCRM)window.renderPropostasCRM();
     if(id==='boletosTab'&&window.renderCalendarioBoletos)window.renderCalendarioBoletos();
+    if(id==='redeTab'&&window.renderRedeConsulta)window.renderRedeConsulta();
   } catch (error) {
     console.error('Error switching tab:', error);
     showToast('Erro ao mudar de aba. Verifique o console.', 'danger');

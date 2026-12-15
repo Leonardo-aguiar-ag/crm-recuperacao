@@ -105,6 +105,14 @@
       "destination": "/index.html"
     },
     {
+      "source": "/rede",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/rede.html",
+      "destination": "/index.html"
+    },
+    {
       "source": "/proposta/:token",
       "destination": "/proposta.html"
     }

@@ -708,3 +708,39 @@ test('Regional 1 Interior SP NotreOne Grupo A/B PF PJ1 PJ2 so Hapvida', () => {
   assert.match(src,/regional1-sp-prices\.json/);
   assert.match(index,/Ribeirão Preto - SP/); assert.match(index,/São Carlos - SP/);
 });
+
+test('consulta de rede por cidade aplica filial/tabela e lista unidades nomeadas', () => {
+  const r = M.consultarRede([], { cidade: 'Franca/SP' });
+  assert.equal(r.praca, 'franca');
+  assert.equal(r.total, 5);
+  assert.ok(r.unidades.some(u => u.nome === 'Hospital Regional' && u.tipo === 'Hospital'));
+  const g = M.consultarRede([], { praca: 'goiania', plano: 'nosso-plano' });
+  assert.equal(g.total, 18);
+  assert.equal(M.planosRedePraca('goiania').join(','), 'nosso-medico,nosso-plano');
+  assert.ok(!M.planosRedePraca('fortaleza').some(p => p.includes('smart')));
+});
+
+test('consulta de rede por hospital acha unidade regional e SP/RJ sem inventar', () => {
+  const r = M.consultarRede([], { termo: 'santa terezinha' });
+  assert.equal(r.total, 1);
+  assert.equal(r.unidades[0].cidade, 'Rio Verde - GO');
+  const fake = [{ name: 'Hospital Frei Galvão', city: 'Santos/SP', address: 'Rua X', type: 'Hospital', network: 'Própria', plans: ['Smart Flex'] }];
+  const s = M.consultarRede(fake, { praca: 'santos', plano: 'smart-flex' });
+  assert.equal(s.total, 1);
+  assert.equal(s.unidades[0].endereco, 'Rua X');
+  const nada = M.consultarRede([], { termo: 'hospital que nao existe xyz' });
+  assert.equal(nada.total, 0);
+  assert.match(nada.aviso, /NotreOne/);
+  const leme = M.consultarRede([], { cidade: 'Leme/SP' });
+  assert.equal(leme.total, 0);
+  assert.match(leme.aviso, /sem tabela\/rede|sem venda/);
+});
+
+test('pagina Rede de Atendimento no menu, rota e rewrite', () => {
+  assert.match(index, /data-tab="redeTab" data-route="\/rede"/);
+  assert.match(index, /id="redeTab"/);
+  assert.match(index, /redeTab:\{route:'\/rede',title:'Rede de Atendimento'\}/);
+  assert.match(index, /renderRedeConsulta/);
+  const vercel = readFileSync(new URL('../vercel.json', import.meta.url), 'utf8');
+  assert.match(vercel, /"source": "\/rede"/);
+});

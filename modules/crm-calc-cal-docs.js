@@ -594,6 +594,108 @@
         rede: u.network || '', planos: Array.isArray(u.plans) ? u.plans.slice() : [] };
     });
   }
+
+  // Consulta de rede (cidade/plano/hospital) sobre a mesma base do cotador:
+  // SP/RJ vem das unidades do site (plans), filiais regionais/Regional 1
+  // das listas nomeadas do NotreOne. Sem unidade inventada: praca sem
+  // lista nomeada devolve aviso de confirmar na contratacao.
+  var PLANOS_REDE_PRACA = {
+    sp: ['nosso-medico','smart-up','smart-flex','smart-prime'],
+    santos: ['nosso-medico','smart-up','smart-flex','smart-prime','smart-300','smart-500'],
+    campinas: ['nosso-medico','smart-up','smart-flex','smart-prime','smart-300','smart-500'],
+    jundiai: ['nosso-medico','smart-up','smart-flex','smart-prime','smart-300','smart-500'],
+    mogi: ['nosso-medico','smart-up','smart-flex','smart-prime'],
+    sbc: ['nosso-medico','smart-up','smart-flex','smart-prime'],
+    sorocaba: ['nosso-medico','smart-up','smart-flex','smart-prime','smart-300','smart-500'],
+    americana: ['nosso-medico','smart-up','smart-flex','smart-prime','smart-300','smart-500'],
+    rj: ['smart-200-rio','smart-300-rj','smart-500-rj','smart-prime-rj','smart-rio-ambulatorial'],
+    sjc: ['pleno-vale-do-paraiba'],
+    fortaleza: ['nosso-plano','nosso-medico','nosso-plano-mix'],
+    goiania: ['nosso-medico','nosso-plano'], anapolis: ['nosso-medico','nosso-plano'],
+    juazeiro: ['nosso-medico','nosso-plano'],
+    'rio-verde': ['integrado','pleno'], quirinopolis: ['integrado','pleno'],
+    'ribeirao-preto': ['nosso-medico','nosso-plano','pleno'], araraquara: ['nosso-medico','nosso-plano','pleno'],
+    lins: ['nosso-medico','nosso-plano','pleno'], franca: ['nosso-medico','nosso-plano','pleno'],
+    sertaozinho: ['nosso-medico','nosso-plano','pleno'], bauru: ['nosso-medico','nosso-plano','pleno'],
+    limeira: ['nosso-medico','nosso-plano'],
+    barretos: ['integrado','pleno'], marilia: ['integrado','pleno'], piracicaba: ['integrado','pleno'],
+    pirassununga: ['integrado','pleno'], 'sao-carlos': ['integrado','pleno'], jaboticabal: ['integrado','pleno'],
+    leme: []
+  };
+  function planosRedePraca(regiao) { return (PLANOS_REDE_PRACA[regiao] || []).slice(); }
+  function unidadesRegionaisNomeadas() {
+    var out = [];
+    Object.keys(PLANOS_REDE_PRACA).forEach(function (regiao) {
+      if (!pracaRegional(regiao) && !pracaRegional1(regiao)) return;
+      var plano = planosRedePraca(regiao)[0];
+      var rede = redeDoPlano([], { regiao: regiao, plano: plano, modalidade: 'pj', acomodacao: 'enfermaria' });
+      if (!rede) return;
+      Object.keys(rede.porCidade || {}).forEach(function (cidade) {
+        rede.porCidade[cidade].forEach(function (u) {
+          out.push({ nome: u.name, cidade: u.city, endereco: u.address || '', tipo: u.type || '',
+            rede: u.network || 'Própria', planos: [rotuloPlanosPraca(regiao)], praca: rotuloPraca(regiao) });
+        });
+      });
+    });
+    return out;
+  }
+  function consultarRede(unidades, filtros) {
+    filtros = filtros || {};
+    var praca = filtros.praca || '';
+    var avisoCidade = '';
+    if (!praca && filtros.cidade) {
+      var mapa = mapearCidadeComercializacao(filtros.cidade);
+      if (mapa && mapa.praca) praca = mapa.praca;
+      else if (mapa) avisoCidade = filtros.cidade + ' está na área da filial ' + mapa.filial +
+        ', sem tabela/rede Hapvida no CRM — confirmar no NotreOne.';
+      else avisoCidade = 'Cidade não encontrada na área de comercialização — conferir grafia/elegibilidade no NotreOne.';
+    }
+    var termo = normTexto(filtros.termo);
+    if (termo) {
+      var achados = buscarHospital(unidades, filtros.termo).map(function (u) {
+        u.praca = ''; return u;
+      });
+      unidadesRegionaisNomeadas().forEach(function (u) {
+        if (normTexto([u.nome, u.cidade, u.endereco, u.tipo].join(' ')).indexOf(termo) !== -1) achados.push(u);
+      });
+      var vistos = {};
+      achados = achados.filter(function (u) {
+        var k = normTexto(u.nome) + '|' + normTexto(u.cidade);
+        if (vistos[k]) return false; vistos[k] = true; return true;
+      }).slice(0, 60);
+      return { praca: praca, rotulo: '', total: achados.length, unidades: achados,
+        aviso: avisoCidade || (achados.length ? 'Confira se o plano do cliente atende na unidade antes de confirmar — rede sujeita a alteração.'
+          : 'Nenhuma unidade com esse nome na base do CRM — confirmar no NotreOne, sem presumir atendimento.') };
+    }
+    if (!praca) return { praca: '', rotulo: '', total: 0, unidades: [],
+      aviso: avisoCidade || 'Escolha a cidade ou a praça, ou busque pelo nome do hospital/unidade.' };
+    if (praca === 'leme') return { praca: praca, rotulo: '', total: 0, unidades: [],
+      aviso: 'Leme/SP consta no PDF de comercialização, mas Hapvida/NotreDame não cotam nesta filial (sem venda) — não confirmar rede.' };
+    var plano = filtros.plano || planosRedePraca(praca)[0] || '';
+    var rede = redeDoPlano(unidades, { regiao: praca, plano: plano, modalidade: 'pj', acomodacao: 'enfermaria' });
+    if (!rede) return { praca: praca, rotulo: rotuloPlano(plano), total: 0, unidades: [],
+      aviso: 'Sem unidades nomeadas deste plano/praça na base do CRM — confirmar rede vigente no NotreOne na contratação, sem inventar unidade.' };
+    var lista = [];
+    Object.keys(rede.porCidade || {}).sort().forEach(function (cidade) {
+      rede.porCidade[cidade].forEach(function (u) {
+        lista.push({ nome: u.name, cidade: u.city, endereco: u.address || '', tipo: u.type || u.category || '',
+          rede: u.network || '', planos: Array.isArray(u.plans) && u.plans.length ? u.plans.slice() : [rede.rotulo],
+          praca: rotuloPraca(praca) });
+      });
+    });
+    if (filtros.cidade) {
+      var cidadeNorm = normTexto(String(filtros.cidade).split('/')[0].split('-')[0]);
+      var naCidade = lista.filter(function (u) {
+        return normTexto(String(u.cidade).split('/')[0].split('-')[0]) === cidadeNorm;
+      });
+      if (naCidade.length) lista = naCidade;
+      else avisoCidade = 'Nenhuma unidade deste plano consta em ' + filtros.cidade +
+        ' na base — abaixo a rede da praça ' + rotuloPraca(praca) + '; confirmar unidade mais próxima com o cliente.';
+    }
+    return { praca: praca, rotulo: rede.rotulo, total: lista.length, unidades: lista,
+      aviso: [avisoCidade, rede.aviso || 'Rede sujeita a alteração pela operadora — confirmar lista vigente na contratação.']
+        .filter(Boolean).join(' ') };
+  }
   function exemploUsoCopart(s) {
     var cop = coparticipacaoPlano(s);
     if (!cop || !cop.tetos) return null;
@@ -2349,6 +2451,91 @@
   global.crmCalcAcom = function () { atualizarAcomodacoes(); };
   global.crmCalcAcom2 = function () { atualizarAcomodacoes2(); };
 
+
+  // ---------- UI consulta de rede ----------
+  var redeConsultaUltima = null;
+  function renderRedeConsulta() {
+    var el = document.getElementById('redeConsultaConteudo'); if (!el) return;
+    if (!el.dataset.pronto) {
+      el.dataset.pronto = '1';
+      el.innerHTML =
+        '<div class="row g-2 align-items-end">' +
+        '<div class="col-md-3"><label class="form-label small fw-bold" for="redeCidade">Cidade</label>' +
+        '<input id="redeCidade" class="form-control" list="redeCidadesLista" placeholder="Digite a cidade… Ex.: Mauá, Franca" autocomplete="off" oninput="crmRedeCidades(this)">' +
+        '<datalist id="redeCidadesLista"></datalist></div>' +
+        '<div class="col-md-3"><label class="form-label small fw-bold" for="redePraca">Praça (tabela)</label>' +
+        '<select id="redePraca" class="form-select" onchange="crmRedePlanos()"><option value="">Pela cidade…</option>' +
+        Object.keys(PRACAS).map(function (k) { return '<option value="' + esc(k) + '">' + esc(PRACAS[k]) + '</option>'; }).join('') +
+        '</select></div>' +
+        '<div class="col-md-3"><label class="form-label small fw-bold" for="redePlano">Plano</label>' +
+        '<select id="redePlano" class="form-select"><option value="">Plano da praça…</option></select></div>' +
+        '<div class="col-md-3"><label class="form-label small fw-bold" for="redeHospital">Hospital / unidade</label>' +
+        '<input id="redeHospital" class="form-control" placeholder="Ex.: Frei Galvão, Santa Terezinha" autocomplete="off" onkeydown="if(event.key===\'Enter\')crmRedeBuscar()"></div>' +
+        '</div>' +
+        '<div class="d-flex flex-wrap gap-2 mt-3">' +
+        '<button class="btn calc-btn-proposta" type="button" onclick="crmRedeBuscar()"><i class="bi bi-search me-2"></i>Consultar rede</button>' +
+        '<button class="btn calc-btn-whats" type="button" onclick="crmRedeCopiar()"><i class="bi bi-whatsapp me-2"></i>Copiar p/ WhatsApp</button></div>' +
+        '<p class="small text-muted mt-2">Busque pela cidade (aplica a filial/tabela do PDF de comercialização), pela praça + plano, ou direto pelo nome do hospital. Base do cotador/NotreOne — confirmar lista vigente na contratação.</p>' +
+        '<div id="redeResultado"></div>';
+    }
+  }
+  global.renderRedeConsulta = renderRedeConsulta;
+  global.crmRedeCidades = function (input) {
+    var lista = document.getElementById('redeCidadesLista'); if (!lista) return;
+    lista.innerHTML = buscarCidadesComercializacao(input.value, 12).map(function (i) {
+      return '<option value="' + esc(i.cidade + '/' + i.uf) + '">' + esc(i.filial) + '</option>';
+    }).join('');
+    var mapa = mapearCidadeComercializacao(input.value);
+    if (mapa && mapa.praca) {
+      var sel = document.getElementById('redePraca');
+      if (sel && sel.value !== mapa.praca) { sel.value = mapa.praca; global.crmRedePlanos(); }
+    }
+  };
+  global.crmRedePlanos = function () {
+    var praca = document.getElementById('redePraca').value;
+    var sel = document.getElementById('redePlano'); if (!sel) return;
+    var planos = planosRedePraca(praca);
+    sel.innerHTML = planos.length
+      ? planos.map(function (p) { return '<option value="' + esc(p) + '">' + esc(rotuloPlano(p)) + '</option>'; }).join('')
+      : '<option value="">Plano da praça…</option>';
+  };
+  global.crmRedeBuscar = function () {
+    var resultado = document.getElementById('redeResultado'); if (!resultado) return;
+    resultado.innerHTML = '<p class="text-muted small">Consultando…</p>';
+    carregarRede().then(function (rede) {
+      var r = consultarRede(rede, {
+        cidade: document.getElementById('redeCidade').value.trim(),
+        praca: document.getElementById('redePraca').value,
+        plano: document.getElementById('redePlano').value,
+        termo: document.getElementById('redeHospital').value.trim()
+      });
+      redeConsultaUltima = r;
+      resultado.innerHTML =
+        '<p class="mt-3 mb-1"><strong>' + r.total + ' unidade(s)</strong>' +
+        (r.rotulo ? ' · ' + esc(r.rotulo) : '') + (r.praca ? ' · ' + esc(rotuloPraca(r.praca)) : '') + '</p>' +
+        (r.aviso ? '<div class="alert alert-warning py-2 small">' + esc(r.aviso) + '</div>' : '') +
+        (r.unidades.length
+          ? '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Unidade</th><th>Tipo</th><th>Cidade</th><th>Endereço</th><th>Planos</th></tr></thead><tbody>' +
+            r.unidades.map(function (u) {
+              return '<tr><td><strong>' + esc(u.nome) + '</strong>' + (u.rede ? '<br><span class="small text-muted">' + esc(u.rede) + '</span>' : '') +
+                '</td><td>' + esc(u.tipo || '—') + '</td><td>' + esc(u.cidade) + '</td><td>' + esc(u.endereco || '—') +
+                '</td><td class="small">' + esc((u.planos || []).join(', ') || '—') + '</td></tr>';
+            }).join('') + '</tbody></table></div>'
+          : '<p class="text-muted small">Nenhuma unidade para mostrar.</p>');
+    });
+  };
+  global.crmRedeCopiar = function () {
+    if (!redeConsultaUltima || !redeConsultaUltima.unidades.length) return;
+    var r = redeConsultaUltima;
+    var texto = 'Rede de atendimento' + (r.rotulo ? ' — ' + r.rotulo : '') +
+      (r.praca ? ' (' + rotuloPraca(r.praca) + ')' : '') + ':\n' +
+      r.unidades.slice(0, 30).map(function (u) {
+        return '• ' + u.nome + (u.tipo ? ' (' + u.tipo + ')' : '') + ' — ' + u.cidade +
+          (u.endereco ? ', ' + u.endereco : '');
+      }).join('\n') + '\nRede sujeita a alteração — confirmo a lista vigente na contratação.';
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texto);
+  };
+
   // ---------- UI calendário boletos ----------
   var calRef = new Date();
   function renderCalendario() {
@@ -2383,7 +2570,7 @@
     operadoraDoPlano: operadoraDoPlano, pracaRegional: pracaRegional, PRACAS_REGIONAIS: PRACAS_REGIONAIS, pracaRegional1: pracaRegional1, PRACAS_REGIONAL1: PRACAS_REGIONAL1, operadoraDisponivelNaPraca: operadoraDisponivelNaPraca, rotuloPlanosPraca: rotuloPlanosPraca, tabelaEmpresarialUnica: tabelaEmpresarialUnica, modalidadeEfetiva: modalidadeEfetiva, rotuloModalidade: rotuloModalidade, PRACAS_NOTREDAME: PRACAS_NOTREDAME, PLANOS_NOTREDAME: PLANOS_NOTREDAME, rotuloPlano: rotuloPlano, rotuloAcomodacao: rotuloAcomodacao, aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
     PROP_AUTO_REFRESH_MS: PROP_AUTO_REFRESH_MS, deveAutoAtualizarPropostas: deveAutoAtualizarPropostas,
     avisoValidadeTabela: avisoValidadeTabela, alertaCidadeCliente: alertaCidadeCliente, AREAS_COMERCIALIZACAO: AREAS_COMERCIALIZACAO,
-    FILIAIS_COMERCIALIZACAO: FILIAIS_COMERCIALIZACAO, mapearCidadeComercializacao: mapearCidadeComercializacao, buscarCidadesComercializacao: buscarCidadesComercializacao, buscarHospital: buscarHospital,
+    FILIAIS_COMERCIALIZACAO: FILIAIS_COMERCIALIZACAO, mapearCidadeComercializacao: mapearCidadeComercializacao, buscarCidadesComercializacao: buscarCidadesComercializacao, buscarHospital: buscarHospital, consultarRede: consultarRede, planosRedePraca: planosRedePraca,
     exemploUsoCopart: exemploUsoCopart, reajusteProximaFaixa: reajusteProximaFaixa, vigenciaVencimento: vigenciaVencimento,
     textosObjecoes: textosObjecoes, odontoInfo: odontoInfo
   };
