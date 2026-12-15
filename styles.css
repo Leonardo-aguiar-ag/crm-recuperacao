@@ -833,78 +833,78 @@ body.dark-mode #calculadoraTab .calc-preco-parcial{background:#241a12}
   .prop-crm-tabela .prop-lista-acoes .btn{min-height:38px;font-size:.8rem}
 }
 
-/* Cotador 4 etapas — escuro com laranja (modelo NotreOne) */
-#calculadoraTab{background:#0b0b0f;border-radius:18px;padding:1rem}
-.cot-shell{max-width:1120px;margin:0 auto;color:#f4f4f5}
+/* Cotador 4 etapas — fundo branco (modelo screenshot, pedido Leonardo) */
+#calculadoraTab{background:#fff;border-radius:18px;padding:1rem}
+.cot-shell{max-width:1120px;margin:0 auto;color:#22384d}
 .cot-topo{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:1rem}
-.cot-topo-btn{background:#17171d;color:#e4e4e7;border:1px solid #2a2a33;border-radius:12px;min-height:48px;font-weight:700}
-.cot-topo-btn.ativo{border-color:#f59e0b;color:#fff}
-.cot-etapa-linha{display:flex;justify-content:space-between;color:#a1a1aa;font-size:.85rem;margin-bottom:.5rem}
+.cot-topo-btn{background:#fff;color:#33475c;border:1px solid #d3dde7;border-radius:12px;min-height:48px;font-weight:700}
+.cot-topo-btn.ativo{border-color:#c85414;color:#0f3355}
+.cot-etapa-linha{display:flex;justify-content:space-between;color:#54687c;font-size:.85rem;margin-bottom:.5rem}
 .cot-passos{display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem;margin-bottom:.6rem}
-.cot-passos button{background:#121218;border:1px solid #26262f;color:#a1a1aa;border-radius:12px;padding:.65rem .4rem;display:flex;flex-direction:column;align-items:center;gap:.25rem;font-weight:700}
-.cot-passos button b{width:26px;height:26px;border-radius:50%;background:#3f3f46;color:#e4e4e7;display:flex;align-items:center;justify-content:center}
-.cot-passos button.ativo{border-color:#f59e0b;color:#fff}.cot-passos button.ativo b,.cot-passos button.feito b{background:#f59e0b;color:#181207}
-.cot-fonte{color:#71717a;font-size:.78rem;min-height:1rem}
-.cot-card{background:#17171d;border:1px solid #26262f;border-radius:16px;padding:1.4rem}
-.cot-titulo{color:#fff;font-weight:800;display:flex;align-items:center;gap:.6rem;margin-bottom:1rem}
-.cot-titulo span{background:#f59e0b;color:#181207;border-radius:8px;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center}
-.cot-rotulo{display:block;text-transform:uppercase;letter-spacing:.5px;font-size:.78rem;color:#a1a1aa;font-weight:800;margin:1.1rem 0 .5rem}
-.cot-segmento{display:grid;grid-template-columns:1fr 1fr;background:#0f0f13;border:1px solid #26262f;border-radius:12px;padding:.3rem;gap:.3rem}
+.cot-passos button{background:#f7fafd;border:1px solid #d3dde7;color:#54687c;border-radius:12px;padding:.65rem .4rem;display:flex;flex-direction:column;align-items:center;gap:.25rem;font-weight:700}
+.cot-passos button b{width:26px;height:26px;border-radius:50%;background:#dbe7f3;color:#33475c;display:flex;align-items:center;justify-content:center}
+.cot-passos button.ativo{border-color:#c85414;color:#0f3355}.cot-passos button.ativo b,.cot-passos button.feito b{background:#c85414;color:#fff}
+.cot-fonte{color:#54687c;font-size:.78rem;min-height:1rem}
+.cot-card{background:#fff;border:1px solid #d3dde7;border-radius:16px;padding:1.4rem}
+.cot-titulo{color:#0f3355;font-weight:800;display:flex;align-items:center;gap:.6rem;margin-bottom:1rem}
+.cot-titulo span{background:#c85414;color:#fff;border-radius:8px;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center}
+.cot-rotulo{display:block;text-transform:uppercase;letter-spacing:.5px;font-size:.78rem;color:#54687c;font-weight:800;margin:1.1rem 0 .5rem}
+.cot-segmento{display:grid;grid-template-columns:1fr 1fr;background:#eef3f9;border:1px solid #d3dde7;border-radius:12px;padding:.3rem;gap:.3rem}
 .cot-segmento.cot-3{grid-template-columns:repeat(3,1fr)}
 .cot-segmento.cot-4{grid-template-columns:repeat(4,1fr)}
 @media(max-width:560px){.cot-segmento.cot-4{grid-template-columns:repeat(2,1fr)}}
-.cot-segmento button{background:transparent;border:1px solid transparent;color:#d4d4d8;border-radius:9px;min-height:50px;font-weight:700}
-.cot-segmento button.ativo{background:#3a2a12;border-color:#f59e0b;color:#fff}
+.cot-segmento button{background:transparent;border:1px solid transparent;color:#33475c;border-radius:9px;min-height:50px;font-weight:700}
+.cot-segmento button.ativo{background:#fff4ea;border-color:#c85414;color:#0f3355}
 .cot-segmento-menor{margin-top:.6rem}
-.cot-ajuda{color:#a1a1aa;font-size:.88rem;margin:.6rem 0}
-.cot-destaque{color:#f59e0b}
-.cot-input{width:100%;background:#0f0f13;border:1px solid #33333d;color:#fff;border-radius:10px;min-height:52px;padding:.7rem .9rem}
+.cot-ajuda{color:#54687c;font-size:.88rem;margin:.6rem 0}
+.cot-destaque{color:#c85414}
+.cot-input{width:100%;background:#eef3f9;border:1px solid #c3d2e2;color:#0f3355;border-radius:10px;min-height:52px;padding:.7rem .9rem}
 .cot-operadoras{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:.8rem}
-.cot-operadoras button{background:#121218;border:1px solid #2a2a33;border-radius:14px;color:#fff;padding:1rem;text-align:left;display:flex;flex-direction:column;gap:.35rem;min-height:96px}
-.cot-operadoras button.ativo{border-color:#f59e0b;background:#241a0d}
+.cot-operadoras button{background:#f7fafd;border:1px solid #d3dde7;border-radius:14px;color:#0f3355;padding:1rem;text-align:left;display:flex;flex-direction:column;gap:.35rem;min-height:96px}
+.cot-operadoras button.ativo{border-color:#c85414;background:#fff4ea}
 .cot-operadoras button:disabled{opacity:.38}
-.cot-operadoras span{color:#a1a1aa;font-size:.82rem}.cot-logo-hap{color:#fb923c}
-.cot-detalhes{border:1px solid #2a2a33;border-radius:12px;padding:1rem;margin-top:1rem;background:#121218}
-.cot-detalhes summary{cursor:pointer;color:#fff;display:flex;flex-direction:column;gap:.2rem}
-.cot-detalhes summary small{color:#a1a1aa}.cot-colar{color:#f59e0b;border:1px solid #f59e0b;border-radius:8px;padding:.3rem .7rem;align-self:flex-start}
+.cot-operadoras span{color:#54687c;font-size:.82rem}.cot-logo-hap{color:#b84a10}
+.cot-detalhes{border:1px solid #d3dde7;border-radius:12px;padding:1rem;margin-top:1rem;background:#f7fafd}
+.cot-detalhes summary{cursor:pointer;color:#0f3355;display:flex;flex-direction:column;gap:.2rem}
+.cot-detalhes summary small{color:#54687c}.cot-colar{color:#c85414;border:1px solid #c85414;border-radius:8px;padding:.3rem .7rem;align-self:flex-start}
 .cot-campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;margin-top:1rem}
-.cot-campos label{color:#d4d4d8;font-size:.85rem;font-weight:700;margin-bottom:.35rem;display:block}
-.cot-rodape{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-top:1.4rem;border-top:1px solid #26262f;padding-top:1.1rem}
-.cot-rodape span{color:#a1a1aa;flex:1;text-align:center}
-.cot-btn-principal{flex:1 1 260px;min-height:56px;border:none;border-radius:12px;background:linear-gradient(90deg,#f59e0b,#f97316);color:#1c1206;font-weight:900;font-size:1rem}
-.cot-btn-voltar{flex:1 1 200px;min-height:56px;border-radius:12px;background:#1c1c22;border:1px solid #33333d;color:#fff;font-weight:800}
-.cot-btn-secundario{min-height:46px;border-radius:10px;background:#1c1c22;border:1px solid #3a3a45;color:#fff;font-weight:700;padding:.5rem 1rem}
+.cot-campos label{color:#33475c;font-size:.85rem;font-weight:700;margin-bottom:.35rem;display:block}
+.cot-rodape{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;margin-top:1.4rem;border-top:1px solid #d3dde7;padding-top:1.1rem}
+.cot-rodape span{color:#54687c;flex:1;text-align:center}
+.cot-btn-principal{flex:1 1 260px;min-height:56px;border:none;border-radius:12px;background:linear-gradient(90deg,#c85414,#f97316);color:#fff;font-weight:900;font-size:1rem}
+.cot-btn-voltar{flex:1 1 200px;min-height:56px;border-radius:12px;background:#eef3f9;border:1px solid #c3d2e2;color:#0f3355;font-weight:800}
+.cot-btn-secundario{min-height:46px;border-radius:10px;background:#eef3f9;border:1px solid #c3d2e2;color:#0f3355;font-weight:700;padding:.5rem 1rem}
 .cot-faixas-topo{display:flex;justify-content:space-between;align-items:end}
 .cot-faixas{display:grid;grid-template-columns:repeat(5,1fr);gap:.8rem}
-.cot-faixa{background:#121218;border:1px solid #2a2a33;border-radius:12px;padding:1rem .6rem;text-align:center}
-.cot-faixa>span{color:#fff;font-weight:800;display:block;margin-bottom:.8rem}
+.cot-faixa{background:#f7fafd;border:1px solid #d3dde7;border-radius:12px;padding:1rem .6rem;text-align:center}
+.cot-faixa>span{color:#0f3355;font-weight:800;display:block;margin-bottom:.8rem}
 .cot-faixa div{display:flex;align-items:center;justify-content:center;gap:.7rem}
-.cot-faixa button{width:40px;height:40px;border-radius:9px;border:1px solid #3a3a45;background:#1c1c22;color:#fff;font-size:1.1rem}
-.cot-faixa button.cot-mais{background:#f59e0b;border-color:#f59e0b;color:#181207;font-weight:900}
-.cot-faixa strong{color:#fff;min-width:24px}
-.cot-faixas-rodape{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-top:1rem;color:#a1a1aa;flex-wrap:wrap}
+.cot-faixa button{width:40px;height:40px;border-radius:9px;border:1px solid #c3d2e2;background:#eef3f9;color:#0f3355;font-size:1.1rem}
+.cot-faixa button.cot-mais{background:#c85414;border-color:#c85414;color:#fff;font-weight:900}
+.cot-faixa strong{color:#0f3355;min-width:24px}
+.cot-faixas-rodape{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-top:1rem;color:#54687c;flex-wrap:wrap}
 .cot-acoes-rapidas{display:flex;gap:.6rem;margin:.8rem 0}
-.cot-produtos-cab{color:#d4d4d8}
-.cot-produto{border:1px solid #2a2a33;border-radius:14px;padding:1rem;margin-bottom:.8rem;background:#121218}
+.cot-produtos-cab{color:#33475c}
+.cot-produto{border:1px solid #d3dde7;border-radius:14px;padding:1rem;margin-bottom:.8rem;background:#f7fafd}
 .cot-produto-topo{display:flex;justify-content:space-between;gap:1rem;align-items:start}
-.cot-produto-topo strong{color:#fff}.cot-produto-topo small{display:block;color:#a1a1aa}
-.cot-produto-preco{text-align:right}.cot-produto-preco small{color:#a1a1aa;display:block}.cot-produto-preco strong{color:#fff;font-size:1.15rem}
-.cot-combo{display:flex;align-items:center;gap:.8rem;border-top:1px dashed #2a2a33;padding:.75rem .2rem;color:#d4d4d8;cursor:pointer}
-.cot-combo input{width:20px;height:20px;accent-color:#f59e0b}.cot-combo span{flex:1}.cot-combo strong{color:#fff}
-.cot-combo.marcada{color:#fff}
+.cot-produto-topo strong{color:#0f3355}.cot-produto-topo small{display:block;color:#54687c}
+.cot-produto-preco{text-align:right}.cot-produto-preco small{color:#54687c;display:block}.cot-produto-preco strong{color:#0f3355;font-size:1.15rem}
+.cot-combo{display:flex;align-items:center;gap:.8rem;border-top:1px dashed #d3dde7;padding:.75rem .2rem;color:#33475c;cursor:pointer}
+.cot-combo input{width:20px;height:20px;accent-color:#c85414}.cot-combo span{flex:1}.cot-combo strong{color:#0f3355}
+.cot-combo.marcada{color:#0f3355}
 .cot-resultado-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.9rem;margin-bottom:1rem}
-.cot-resultado-card{position:relative;border:1px solid #2a2a33;border-radius:14px;padding:1.1rem;background:#121218;display:flex;flex-direction:column;gap:.3rem;color:#d4d4d8}
-.cot-resultado-card.menor{border-color:#22c55e}
-.cot-resultado-card strong{color:#fff}.cot-resultado-card b{color:#f59e0b;font-size:1.7rem}
-.cot-selo-menor{position:absolute;top:-11px;right:14px;background:#22c55e;color:#052e16;border-radius:999px;padding:.15rem .6rem;font-size:.72rem;font-weight:900}
-.cot-tabela-wrap{overflow-x:auto}.cot-tabela{width:100%;color:#e4e4e7;border-collapse:collapse}
-.cot-tabela th,.cot-tabela td{padding:.65rem;border-bottom:1px solid #26262f;text-align:left;white-space:nowrap}
-.cot-tabela th small,.cot-tabela td small{display:block;color:#a1a1aa}
-.cot-tabela .cot-total td{color:#f59e0b;font-weight:900}
-.cot-detalhe-corpo{color:#d4d4d8;margin-top:.8rem}
+.cot-resultado-card{position:relative;border:1px solid #d3dde7;border-radius:14px;padding:1.1rem;background:#f7fafd;display:flex;flex-direction:column;gap:.3rem;color:#33475c}
+.cot-resultado-card.menor{border-color:#1a9e6b}
+.cot-resultado-card strong{color:#0f3355}.cot-resultado-card b{color:#c85414;font-size:1.7rem}
+.cot-selo-menor{position:absolute;top:-11px;right:14px;background:#1a9e6b;color:#fff;border-radius:999px;padding:.15rem .6rem;font-size:.72rem;font-weight:900}
+.cot-tabela-wrap{overflow-x:auto}.cot-tabela{width:100%;color:#33475c;border-collapse:collapse}
+.cot-tabela th,.cot-tabela td{padding:.65rem;border-bottom:1px solid #d3dde7;text-align:left;white-space:nowrap}
+.cot-tabela th small,.cot-tabela td small{display:block;color:#54687c}
+.cot-tabela .cot-total td{color:#c85414;font-weight:900}
+.cot-detalhe-corpo{color:#33475c;margin-top:.8rem}
 .cot-enviar{display:flex;flex-wrap:wrap;gap:.6rem;margin-bottom:1rem}
 .cot-enviar .cot-btn-principal{flex:0 1 auto;padding:0 1.2rem}
-.cot-nota{color:#71717a;font-size:.78rem;margin-top:1rem}
+.cot-nota{color:#54687c;font-size:.78rem;margin-top:1rem}
 @media(max-width:820px){.cot-faixas{grid-template-columns:repeat(2,1fr)}.cot-passos button span{font-size:.75rem}.cot-card{padding:1rem}.cot-rodape span{order:-1;flex:1 1 100%}}
 
 /* Cotador fundo branco (15/12/2026): pedido Leonardo — fundo branco,
@@ -1024,3 +1024,28 @@ body.dark-mode #calculadoraTab .calc-preco-parcial{background:#241a12}
 .prop-toolbar{background:#eef4fa;border:1px solid #d3dde7;border-radius:12px;padding:.55rem .8rem}
 .prop-coluna{background:#f4f8fc;border:1px solid #dbe5ef}
 .prop-cartao{border-radius:14px;box-shadow:0 1px 4px rgba(15,51,85,.08)}
+
+/* Cotador sempre fundo branco em todas as etapas (15/12/2026):
+   vale tambem com o CRM em tema escuro/OLED — pedido Leonardo. */
+#calculadoraTab,body.dark-mode #calculadoraTab,body.dark-mode.oled #calculadoraTab{background:#fff!important;color:#22384d;color-scheme:light;border:1px solid #dbe4ee}
+#calculadoraTab .cot-shell{color:#22384d}
+#calculadoraTab .cot-card,#calculadoraTab .cot-detalhes,#calculadoraTab .cot-cliente{background:#fff;border-color:#d3dde7;color:#22384d}
+#calculadoraTab .cot-produto,#calculadoraTab .cot-resultado-card,#calculadoraTab .cot-faixa{background:#f7fafd;border-color:#d3dde7;color:#33475c}
+#calculadoraTab .cot-segmento{background:#eef3f9;border-color:#d3dde7}
+#calculadoraTab .cot-segmento button{color:#33475c}
+#calculadoraTab .cot-segmento button.ativo{background:#fff;border-color:#c85414;color:#0f3355}
+#calculadoraTab .cot-input,#calculadoraTab .form-control,#calculadoraTab .form-select{background:#fff!important;border-color:#c3d2e2;color:#22384d!important}
+#calculadoraTab .cot-input::placeholder,#calculadoraTab .form-control::placeholder{color:#7d93a9}
+#calculadoraTab .cot-titulo,#calculadoraTab .cot-produto-topo strong,#calculadoraTab .cot-produto-preco strong,#calculadoraTab .cot-combo strong,#calculadoraTab .cot-resultado-card strong,#calculadoraTab .cot-faixa>span,#calculadoraTab .cot-faixa strong,#calculadoraTab .cot-detalhes summary{color:#0f3355}
+#calculadoraTab .cot-ajuda,#calculadoraTab .cot-rotulo,#calculadoraTab .cot-etapa-linha,#calculadoraTab .cot-fonte,#calculadoraTab .cot-nota,#calculadoraTab .cot-produto-topo small,#calculadoraTab .cot-produto-preco small,#calculadoraTab .cot-rodape span{color:#54687c}
+#calculadoraTab .cot-topo-btn,#calculadoraTab .cot-passos button{background:#f2f6fb;border-color:#d3dde7;color:#54687c}
+#calculadoraTab .cot-topo-btn.ativo,#calculadoraTab .cot-passos button.ativo{background:#fff4ea;border-color:#c85414;color:#0f3355}
+#calculadoraTab .cot-operadoras button{background:#f7fafd;border-color:#d3dde7;color:#0f3355}
+#calculadoraTab .cot-operadoras button.ativo{background:#fff4ea;border-color:#c85414}
+#calculadoraTab .cot-btn-voltar,#calculadoraTab .cot-btn-secundario,#calculadoraTab .cot-faixa button{background:#eef3f9;border-color:#c3d2e2;color:#0f3355}
+#calculadoraTab .cot-faixa button.cot-mais{background:#c85414;border-color:#c85414;color:#fff}
+#calculadoraTab .cot-tabela{color:#22384d}
+#calculadoraTab .cot-tabela th{color:#0f3355;background:#eef4fa}
+#calculadoraTab .cot-cidade-lista,#calculadoraTab .cot-cidade-opcao{background:#fff;color:#0f3355}
+#calculadoraTab .form-check-input{background-color:#fff;border-color:#c3d2e2}
+#calculadoraTab .form-check-input:checked{background-color:#c85414;border-color:#c85414}

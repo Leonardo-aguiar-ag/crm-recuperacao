@@ -830,3 +830,13 @@ test('odonto toggle igual NotreOne: por praca/segmento, somado ao total', () => 
   assert.doesNotMatch(index, /Sim — R\$ 0,00\/mês com o médico/);
   assert.match(src, /Fortaleza PME 30\+: toggle escolhe a variante/);
 });
+
+test('cotador fundo branco em todas as etapas, mesmo no tema escuro', () => {
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.ok(!css.includes('#0b0b0f') && !css.includes('#17171d') && !css.includes('#121218'),
+    'sem cores do tema escuro antigo do cotador');
+  assert.match(css, /body\.dark-mode #calculadoraTab[^}]*background:#fff!important/);
+  assert.match(css, /#calculadoraTab \.cot-card[^}]*background:#fff/);
+  assert.match(css, /#calculadoraTab \.cot-produto[^}]*background:#f7fafd/);
+  assert.match(css, /#calculadoraTab \.cot-segmento button\.ativo[^}]*background:#fff/);
+});
