@@ -211,6 +211,7 @@ function createPropostasHandler({
 
       return sendJson(res, 405, { ok: false, error: 'metodo_nao_permitido', message: 'Método não permitido.' });
     } catch (error) {
+      console.error('propostas_falhou', error && error.message);
       const status = error.statusCode || 500;
       const message = error.statusCode ? error.message : 'Não consegui processar a proposta agora. Tente de novo em instantes.';
       return sendJson(res, status, { ok: false, error: 'propostas_falhou', message });
