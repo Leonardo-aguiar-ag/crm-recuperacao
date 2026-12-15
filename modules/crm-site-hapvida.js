@@ -36,7 +36,12 @@
   }
   function dataCurta(iso) {
     if (!iso) return '—';
-    var d = new Date(iso);
+    // Data sem hora (AAAA-MM-DD) é dia de calendário: new Date() a lê como
+    // meia-noite UTC e, no fuso de Fortaleza (UTC-3), o rótulo voltava um
+    // dia (período terminando "ontem" com eventos de hoje contados).
+    // Meio-dia local mantém o dia certo em qualquer fuso.
+    var texto = String(iso);
+    var d = /^\d{4}-\d{2}-\d{2}$/.test(texto) ? new Date(texto + 'T12:00:00') : new Date(iso);
     return isNaN(d) ? '—' : d.toLocaleDateString('pt-BR');
   }
   function pct(num, den) { return den > 0 ? (num / den * 100).toFixed(1).replace('.', ',') + '%' : '—'; }
@@ -120,8 +125,25 @@
   function leadsDoSite() {
     var todos = leadsAtuais();
     return todos.filter(function (l) {
-      return l && (l.origin === 'site-hapvida' || l.createdBy === 'site-hapvida' || l.fonteVenda === 'Site Hapvida');
+      return l && (l.origin === 'site-hapvida' || l.createdBy === 'site-hapvida' ||
+        l.fonteVenda === 'Site Hapvida' || l.fonte === 'Site Hapvida');
     });
+  }
+  // Data de abertura do lead em ISO, tolerando os formatos que já existiram
+  // na coleção: ISO, DD/MM/AAAA (importação) e Timestamp do Firestore
+  // (objeto com toDate()/seconds). Sem isso, lead real podia ficar fora da
+  // janela do período só pelo formato da data.
+  function aberturaIsoLead(lead) {
+    var bruto = lead.abertura || lead.createdAt || lead.createdAtTs || lead.updatedAt || '';
+    if (bruto && typeof bruto === 'object') {
+      if (typeof bruto.toDate === 'function') return bruto.toDate().toISOString();
+      if (typeof bruto.seconds === 'number') return new Date(bruto.seconds * 1000).toISOString();
+      return '';
+    }
+    var texto = String(bruto).trim();
+    var m = texto.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+    if (m) return m[3] + '-' + m[2] + '-' + m[1] + 'T12:00:00.000Z';
+    return texto;
   }
   function codigoDoLead(lead) {
     var codigo = String(lead.codigoAnuncio || '').trim().toUpperCase();
@@ -142,7 +164,7 @@
   }
   function leadsNoPeriodo(inicio, fim, codigo) {
     return leadsDoSite().filter(function (l) {
-      var dia = String(l.abertura || l.createdAt || '').slice(0, 10);
+      var dia = aberturaIsoLead(l).slice(0, 10);
       if (!dia || dia < inicio || dia > fim) return false;
       return codigo === 'todos' || codigoDoLead(l) === codigo;
     });
@@ -232,7 +254,10 @@
       aviso.textContent = f.eventsUnavailable && !coletando
         ? 'Ainda sem eventos para mostrar — a coleta começa quando o site atualizado entrar no ar. Por enquanto, só os leads abaixo são reais.'
         : coletando
-          ? 'Eventos do site contam a partir de ' + dataHora(f.eventsStartedAt) + '; antes disso só há leads. Período: ' + dataCurta(f.startDate) + ' a ' + dataCurta(f.endDate) + '.'
+          ? 'Eventos do site contam a partir de ' + dataHora(f.eventsStartedAt) + '; antes disso só há leads. ' +
+            (f.days === 1 && f.fromTs && f.toTs
+              ? 'Últimas 24 horas: ' + dataHora(f.fromTs) + ' a ' + dataHora(f.toTs) + '.'
+              : 'Período: ' + dataCurta(f.startDate) + ' a ' + dataCurta(f.endDate) + '.')
           : 'Ainda sem eventos — a coleta começa quando o site atualizado entrar no ar. Por enquanto, só os leads abaixo são reais.';
     }
     renderAnalytics(f);
@@ -312,7 +337,7 @@
         porDia[s.date].whatsapp_click += s.whatsapp_click || 0;
       });
       leads.forEach(function (l) {
-        var dia = String(l.abertura || '').slice(0, 10);
+        var dia = aberturaIsoLead(l).slice(0, 10);
         if (porDia[dia]) porDia[dia].leads++;
       });
       var serie = function (campo, rotulo, cor) {
@@ -474,7 +499,7 @@
 
   function renderLeadsRecentes() {
     var leads = leadsDoSite().slice()
-      .sort(function (a, b) { return String(b.abertura || '').localeCompare(String(a.abertura || '')); })
+      .sort(function (a, b) { return aberturaIsoLead(b).localeCompare(aberturaIsoLead(a)); })
       .slice(0, 15);
     if (!leads.length) {
       el('shLeadsRecentes').innerHTML = '<p class="text-muted small mb-0">Nenhum lead do site ainda. Eles aparecem aqui e na aba Leads quando o formulário do site enviar.</p>';
@@ -485,7 +510,7 @@
       '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr>' +
       '<th>Data</th><th>Nome</th><th>Cidade/UF</th><th>Modalidade</th><th>Código</th><th>Telefone</th><th>Status</th></tr></thead><tbody>' +
       leads.map(function (l) {
-        return '<tr><td>' + dataHora(l.abertura) + '</td><td>' + esc(l.nome || '—') + '</td><td>' +
+        return '<tr><td>' + dataHora(aberturaIsoLead(l)) + '</td><td>' + esc(l.nome || '—') + '</td><td>' +
           esc((l.cidade || '—') + (l.uf ? '/' + l.uf : '')) + '</td><td>' + esc(modalidadeDoLead(l)) + '</td><td>' +
           esc(ROTULO_CODIGO[codigoDoLead(l)]) + '</td><td>' + esc(mascara(l.telefone)) + '</td><td>' + esc(l.status || '—') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
@@ -501,7 +526,7 @@
     leadsAtuais().forEach(function (l) {
       var codigo = String(l.codigoAnuncio || '').trim().toUpperCase();
       if (['SM1', 'NT1', 'CALC1', 'RMKT1'].indexOf(codigo) < 0) return;
-      var abertura = String(l.abertura || l.createdAt || '');
+      var abertura = aberturaIsoLead(l);
       var dia = abertura.slice(0, 10);
       if (!dia || dia < inicio || dia > fim) return;
       // Custo por lead pós-corte: lead aberto antes do zeramento não entra
@@ -761,6 +786,10 @@
       input.disabled = !editando || !SH.defaults;
     });
     atualizarResumoPrecos(); atualizarEstado();
+    // Se a seção Diferenças estiver aberta, o texto acompanha o liga/desliga
+    // na hora (antes seguia "Edição desligada..." até clicar Ver diferenças).
+    if (el('shDiferencasCard').style.display !== 'none') renderDiferencas();
+    siteHapvidaPrevia();
   };
   window.siteHapvidaPrecoMudou = function (input) {
     var vigentes = precosVigentes() || {};

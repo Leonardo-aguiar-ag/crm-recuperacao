@@ -403,3 +403,7 @@ body.dark-mode .sh-dim-barra{background:rgba(77,148,214,.18)}
 ::-webkit-scrollbar-thumb{background:#b3c3d4}
 body.dark-mode ::-webkit-scrollbar-thumb{background:#33495f}
 ::-webkit-scrollbar-thumb:hover{background:var(--primary)}
+/* Painel Site Hapvida: botão desabilitado claramente cinza (antes Salvar/
+   Publicar seguiam azuis/vivos mesmo sem alteração pendente) */
+#shBtnDescartar:disabled,#shBtnSalvarRascunho:disabled,#shBtnPublicar:disabled,#shBtnPublicarConfirmar:disabled{background:#e3e9f0;color:#71859a;border:2px solid #c3d0de;box-shadow:none;opacity:1;cursor:not-allowed;transform:none}
+body.dark-mode #shBtnDescartar:disabled,body.dark-mode #shBtnSalvarRascunho:disabled,body.dark-mode #shBtnPublicar:disabled,body.dark-mode #shBtnPublicarConfirmar:disabled{background:#1d2c3d;color:#7e97ad;border-color:#33495f}

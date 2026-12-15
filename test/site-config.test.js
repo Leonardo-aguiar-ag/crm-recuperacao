@@ -141,9 +141,12 @@ test('analytics: visitors, pageviews, bounce, online e dimensões', () => {
   assert.equal(a.onlineNow, 1); // heartbeat de s2 há 1 min
   assert.equal(a.previous.visitors, 1);
   assert.deepEqual(a.series, [{ bucket: '2026-12-15', visitors: 2, pageViews: 3 }]);
-  assert.deepEqual(a.dimensions.pages[0], { value: '/', visitors: 2, pct: 100 });
+  // Percentual sobre o total da tabela (soma ~100%), não sobre visitantes
+  // únicos: '/' tem 2 e '/planos.html' 1 -> 66,7% / 33,3% (antes 100%/50%).
+  assert.deepEqual(a.dimensions.pages[0], { value: '/', visitors: 2, pct: 66.7 });
+  assert.deepEqual(a.dimensions.pages[1], { value: '/planos.html', visitors: 1, pct: 33.3 });
   assert.equal(a.dimensions.referrers.find(r => r.value === 'google.com').visitors, 1);
-  assert.deepEqual(a.dimensions.utm[0], { param: 'utm_source', value: 'google', visitors: 1, pct: 50 });
+  assert.deepEqual(a.dimensions.utm[0], { param: 'utm_source', value: 'google', visitors: 1, pct: 100 });
   assert.equal(a.dimensions.countries.find(r => r.value === '—').visitors, 1);
   assert.equal(a.dimensions.devices.find(r => r.value === 'mobile').pct, 50);
   const vazio = aggregateAnalytics([], {
@@ -411,4 +414,55 @@ test('zerar métricas: botão/modal no painel e ação no servidor sem tocar lea
   // Funnel e Meta expõem o corte para a tela rotular.
   assert.match(api, /metricsResetAt, eventsUnavailable/);
   assert.match(modulo, /depois do corte/);
+});
+
+test('correções de tela do painel: período, percentuais, botões, diferenças e leads', async () => {
+  const { readFileSync } = await import('node:fs');
+  const modulo = readFileSync(new URL('../modules/crm-site-hapvida.js', import.meta.url), 'utf8');
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  const api = readFileSync(new URL('../api/site-admin.js', import.meta.url), 'utf8');
+
+  // 1) Rótulo do período: data sem hora não volta um dia no fuso UTC-3 e
+  // 24h mostra a janela móvel com horário (servidor manda fromTs/toTs).
+  assert.match(modulo, /T12:00:00/);
+  assert.match(modulo, /Últimas 24 horas: /);
+  assert.match(api, /startDate, endDate, fromTs, toTs/);
+  const dia = new Date('2026-12-15T12:00:00');
+  assert.equal(dia.toLocaleDateString('pt-BR', { timeZone: 'America/Fortaleza' }), '15/12/2026');
+
+  // 2) Percentuais das dimensões somam ~100% em cada tabela, inclusive
+  // quando o mesmo visitante aparece em várias páginas.
+  const base = { date: '2026-12-15', code: 'CALC1', referrer: 'direto', utm: { source: 'google', medium: 'cpc' }, device: 'desktop', browser: 'Chrome', os: 'Linux', country: 'US' };
+  const docs = ['/', '/planos.html', '/beneficios.html', '/rede.html'].map((page, i) => ({
+    ...base, page, type: 'pageview', ts: `2026-12-15T1${i}:00:00.000Z`, vidHash: 'v1', sidHash: 's1',
+  }));
+  const a = aggregateAnalytics(docs, {
+    fromTs: '2026-12-15T00:00:00.000Z', toTs: '2026-12-15T23:59:59.999Z',
+    prevFromTs: '2026-12-14T00:00:00.000Z', prevToTs: '2026-12-14T23:59:59.999Z',
+    now: '2026-12-15T15:00:00.000Z',
+  });
+  for (const tabela of Object.values(a.dimensions)) {
+    const soma = tabela.reduce((s, r) => s + r.pct, 0);
+    assert.ok(Math.abs(soma - 100) <= 0.2, `soma=${soma}`);
+  }
+  assert.deepEqual(a.dimensions.pages.map(r => r.pct), [25, 25, 25, 25]);
+
+  // 3) Descartar/Salvar/Publicar desabilitados em cinza, cursor not-allowed.
+  assert.match(css, /#shBtnDescartar:disabled,#shBtnSalvarRascunho:disabled,#shBtnPublicar:disabled/);
+  assert.match(css, /cursor:not-allowed/);
+
+  // 4) Ligar/desligar Editar preços atualiza a seção Diferenças aberta.
+  const toggle = modulo.slice(modulo.indexOf('window.siteHapvidaPrecosToggle'), modulo.indexOf('window.siteHapvidaPrecoMudou'));
+  assert.match(toggle, /shDiferencasCard/);
+  assert.match(toggle, /renderDiferencas\(\)/);
+
+  // 5) Leads do site: origem/fonte reconhecidas, data tolerante a formatos
+  // e listener com nova tentativa (não fica zerado a sessão inteira).
+  assert.match(modulo, /l\.fonte === 'Site Hapvida'/);
+  assert.match(modulo, /function aberturaIsoLead/);
+  assert.match(modulo, /toDate/);
+  assert.match(index, /Listener leads:/);
+  assert.match(index, /_leadsListenerUid=null/);
+  assert.match(index, /iniciarListenerLeads\(\);?\},15000\)/);
 });

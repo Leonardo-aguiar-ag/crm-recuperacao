@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v13-20261215-brilho-contraste';
+const CACHE_NAME = 'crm-recupera-v14-20261215-painel-tela';
 const URLS_TO_CACHE = [
   './',
   './index.html',

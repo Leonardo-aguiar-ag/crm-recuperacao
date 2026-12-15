@@ -234,7 +234,7 @@ export default async function handler(req, res) {
         series = dailySeries(docs.filter(d => d.date >= startDate));
       }
       return sendJson(res, 200, {
-        ok: true, days, code, startDate, endDate,
+        ok: true, days, code, startDate, endDate, fromTs, toTs,
         eventsStartedAt: meta?.startedAt || null, metricsResetAt, eventsUnavailable,
         ...current, previous, series,
         visitors: analytics.visitors, pageViews: analytics.pageViews,

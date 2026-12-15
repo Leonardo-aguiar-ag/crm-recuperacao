@@ -28,7 +28,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jquery-ui@1.13.2/dist/jquery-ui.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pivottable@2.23.0/dist/pivot.min.js"></script>
 <script type="module" src="botid-client.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261215-brilho-contraste" />
+<link rel="stylesheet" href="styles.css?v=20261215-painel-tela" />
 </head>
 <body>
 
@@ -1294,7 +1294,7 @@ function iniciarListenerLeads(){
     if(window.siteHapvidaLeadsAtualizados)window.siteHapvidaLeadsAtualizados();
     if(!primeira&&novos.length){const n=novos[0].doc.data();showToast(`Lead novo: ${n.nome||'sem nome'}${n.cidade?' · '+n.cidade:''}`,'success',8000);}
     primeira=false;
-  },e=>console.warn('Listener leads:',e));
+  },e=>{console.warn('Listener leads:',e);_leadsListenerUid=null;if(_leadsUnsub){try{_leadsUnsub();}catch(_){}_leadsUnsub=null;}setTimeout(()=>{if(currentUser)iniciarListenerLeads();},15000);});
 }
 async function loadAll(){
   if(isLoading)return;isLoading=true;
@@ -2048,6 +2048,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="modules/crm-parcelas.js?v=20261214"></script>
 <script src="modules/crm-tags.js?v=20261214-blob"></script>
 <script src="modules/crm-global-search.js?v=20261214-modais"></script>
-<script src="modules/crm-site-hapvida.js?v=20261215f"></script>
+<script src="modules/crm-site-hapvida.js?v=20261215g"></script>
 </body>
 </html>
