@@ -120,3 +120,36 @@ Nunca cole token em chat, formulário do painel ou código — só na variável
 da Vercel. Conta sem variáveis mostra "ainda não conectada" com os nomes
 que faltam, sem derrubar as conectadas; erro de uma conta (token
 expirado/sem permissão) vira mensagem amigável em português só nela.
+
+### Alertas, funil completo, comparativo e ranking de criativos
+
+- **Alertas automáticos**: avaliados no servidor a cada leitura, por conta:
+  gasto no período sem conversa, custo por conversa acima do limiar,
+  campanha com gasto relevante sem conversa, queda de CTR e de conversas
+  vs. período anterior equivalente, conta desconectada ou com erro.
+  Limiares configuráveis na própria aba (salvos em
+  `site_meta/meta_alerts`, só o dono; 0 desliga a regra). Padrões:
+  R$ 30 gasto sem conversa, R$ 30/conversa, R$ 20/campanha sem conversa,
+  queda de 30% de CTR e de conversas. Somente leitura: alerta sugere,
+  nunca pausa/edita campanha.
+- **Funil completo numa tela só**: gasto/impressões/cliques/conversas da
+  Meta → visitas/simulações/cliques no WhatsApp do site →
+  leads/propostas/vendas do CRM, por código (SM1/NT1/CALC1/RMKT1),
+  Orgânico, Sem código e TOTAL, com conversão entre etapas e custo por
+  etapa. Respeita o corte do Zerar métricas nos eventos e leads;
+  campanha sem código tem gasto real sem visita/lead atribuível;
+  proposta/venda usam o status atual do lead (aproximação rotulada).
+  Vale o período e a conta selecionados (Todas soma os portfólios e o
+  lead é contado uma única vez).
+- **Comparativo de períodos**: atual vs. anterior equivalente
+  (24h/7/30/90) nos cards e em tabela, variação absoluta e % com cor —
+  custo menor é melhor, conversa/clique/CTR maiores são melhores, gasto
+  é neutro; anterior zero vira "novo", sem dividir por zero.
+- **Ranking de criativos**: anúncios da conta selecionada (ou Todas)
+  ordenáveis por menor custo por conversa, mais conversas, maior gasto
+  ou maior CTR, com thumbnail do criativo quando a Meta fornece URL
+  https (expira: a tela degrada para placeholder sem quebrar). Falha do
+  ranking não derruba a aba.
+- A consulta Meta tem cache curto no servidor (45s) para a atualização
+  automática de 30s não martelar a Marketing API; salvar limiares limpa
+  o cache e os alertas recalculam na leitura seguinte.

@@ -14,7 +14,8 @@
     loaded: false, loading: false,
     published: null, draft: null, history: [], eventsStartedAt: null,
     defaults: null, defaultsError: false,
-    depoimentos: [], funnel: null, meta: null, metaConta: 'todas', charts: {}, precosTimer: null,
+    depoimentos: [], funnel: null, meta: null, charts: {}, precosTimer: null,
+    metaConta: 'todas', metaOrdemCriativos: 'costPerConversation', editandoLimiares: false,
     autoTimer: null, autoAtualizando: false, ultimaAtualizacao: null, metricsResetAt: null,
   };
 
@@ -541,28 +542,97 @@
     return porCodigo;
   }
 
-  function rotuloContaMeta(a) {
-    var nome = a.name || ('Conta ' + a.slot);
-    var fim = a.accountId ? ' (…' + String(a.accountId).slice(-4) + ')' : '';
-    return nome + fim;
+  // Conta selecionada no seletor: 'todas' soma os portfólios (lead do CRM
+  // contado uma única vez no funil/cruzamento); conta individual usa o
+  // agregado dela. A seleção sobrevive à atualização automática.
+  function metaDadosSelecionados() {
+    var m = SH.meta;
+    if (!m) return null;
+    if (SH.metaConta !== 'todas') {
+      var conta = (m.accounts || []).find(function (a) { return String(a.slot) === String(SH.metaConta); });
+      if (conta) {
+        return {
+          conta: conta,
+          totals: conta.totals || null, campaigns: conta.campaigns || [],
+          codes: conta.codes || [], series: conta.series || [],
+          previous: conta.previous || null, comparison: conta.comparison || null,
+          ads: conta.ads || [], adsError: conta.adsError || null,
+          fullFunnel: conta.fullFunnel || null,
+          fullFunnelPrevious: conta.fullFunnelPrevious || null,
+        };
+      }
+    }
+    return {
+      conta: null,
+      totals: m.totals, campaigns: m.campaigns || [], codes: m.codes || [],
+      series: m.series || [], previous: m.previous || null,
+      comparison: m.comparison || null, ads: m.ads || [],
+      adsError: m.adsError || null, fullFunnel: m.fullFunnel || null,
+      fullFunnelPrevious: m.fullFunnelPrevious || null,
+    };
   }
 
-  function instrucoesMeta(contasPendentes) {
-    var pares = contasPendentes.map(function (a) {
-      var sufixo = a.slot > 1 ? '_' + a.slot : '';
-      return '<li><strong>Conta ' + a.slot + ':</strong> <code>META_ADS_ACCESS_TOKEN' + sufixo + '</code> = token do portfólio dela; ' +
-        '<code>META_AD_ACCOUNT_ID' + sufixo + '</code> = número da conta de anúncios dela (só os números, sem <code>act_</code>).</li>';
-    }).join('');
-    return '<ol class="small">' +
-      '<li>Em <strong>cada portfólio empresarial</strong> da Meta (Gerenciador de Negócios → Configurações do negócio → Usuários do sistema), crie um <strong>usuário do sistema</strong> com acesso à conta de anúncios daquele portfólio e gere um token com a permissão de leitura <strong>ads_read</strong>. Um token por portfólio.</li>' +
-      '<li>Na Vercel do projeto <strong>crm-recuperacao</strong> (Settings → Environment Variables → Production), cadastre o par de cada conta:<ul>' + pares + '</ul></li>' +
-      '<li>Faça um redeploy do CRM e volte aqui. Nunca cole token em chat nem em formulário — só na variável da Vercel.</li></ol>';
+  function rotuloContaMeta(conta) { return metaRotuloConta(conta); }
+  function metaRotuloConta(conta) {
+    var nome = conta.name || ('Conta ' + conta.slot);
+    var finalId = conta.accountId ? ' · final ' + String(conta.accountId).slice(-4) : '';
+    return nome + finalId;
+  }
+
+  // Seletor Todas/cada conta renderizado com os dados (seleção em
+  // SH.metaConta sobrevive à atualização automática de 30s).
+  function metaSeletorContasHtml() {
+    var contas = (SH.meta && SH.meta.accounts) || [];
+    var existe = SH.metaConta === 'todas' ||
+      contas.some(function (a) { return String(a.slot) === String(SH.metaConta); });
+    if (!existe) SH.metaConta = 'todas';
+    var opcao = function (valor, rotulo) {
+      return '<option value="' + valor + '"' +
+        (String(SH.metaConta) === String(valor) ? ' selected' : '') + '>' + esc(rotulo) + '</option>';
+    };
+    return '<div class="row g-2 align-items-end mb-3"><div class="col-md-4 col-8">' +
+      '<label for="shMetaConta">Conta de anúncios</label>' +
+      '<select id="shMetaConta" class="form-select" onchange="siteHapvidaMetaConta(this.value)">' +
+      opcao('todas', 'Todas as contas') +
+      contas.map(function (a) {
+        var estado = !a.configured ? ' (não conectada)' : a.error ? ' (erro)' : '';
+        return opcao(a.slot, rotuloContaMeta(a) + estado);
+      }).join('') + '</select></div></div>';
   }
 
   window.siteHapvidaMetaConta = function (valor) {
-    SH.metaConta = valor; // sem nova consulta: os dados já vieram por conta
+    SH.metaConta = valor;
     renderMeta();
   };
+  window.siteHapvidaMetaContaMudou = function () {
+    window.siteHapvidaMetaConta(el('shMetaConta').value);
+  };
+  window.siteHapvidaMetaOrdemCriativos = function () {
+    SH.metaOrdemCriativos = el('shMetaOrdemCriativos').value;
+    renderMeta();
+  };
+
+  // Instruções de conexão por conta (par de variáveis de cada portfólio).
+  function metaInstrucoesConta(conta) {
+    var sufixo = conta.slot > 1 ? '_' + conta.slot : '';
+    return '<li><strong>' + esc(metaRotuloConta(conta)) + '</strong>: no Gerenciador de Negócios deste portfólio, ' +
+      'crie um <strong>usuário do sistema</strong> com acesso à conta de anúncios e gere um token só de leitura ' +
+      '<strong>ads_read</strong>; na Vercel (crm-recuperacao → Settings → Environment Variables → Production) cadastre ' +
+      '<code>META_ADS_ACCESS_TOKEN' + sufixo + '</code> com o token e ' +
+      '<code>META_AD_ACCOUNT_ID' + sufixo + '</code> com o número da conta (só números, sem <code>act_</code>); ' +
+      'depois faça um redeploy. Faltando agora: ' + esc((conta.missing || []).join(', ')) + '.</li>';
+  }
+
+  function metaFmtComparativo(item, formatar) {
+    if (!item || item.trend === 'sem-base') return '<span class="text-muted">sem base anterior</span>';
+    if (item.trend === 'novo') return '<span style="color:#0a7d4f;font-weight:700;">novo</span> <span class="text-muted">vs. período anterior</span>';
+    if (item.trend === 'igual' || !item.pct) return '<span class="text-muted">igual ao período anterior</span>';
+    var cor = item.trend === 'melhor' ? '#0a7d4f' : item.trend === 'pior' ? '#c0392b' : 'inherit';
+    var sinal = item.pct >= 0 ? '▲' : '▼';
+    return '<span style="color:' + cor + ';font-weight:700;">' + sinal + ' ' +
+      Math.abs(item.pct).toFixed(1).replace('.', ',') + '%</span> <span class="text-muted">(' +
+      (item.diff >= 0 ? '+' : '−') + formatar(Math.abs(item.diff)) + ') vs. período anterior</span>';
+  }
 
   function renderMeta() {
     var alvo = el('shMetaConteudo');
@@ -570,99 +640,215 @@
     if (!m) { alvo.innerHTML = '<p class="text-muted small">Carregando…</p>'; return; }
     var contas = m.accounts || [];
     if (!m.configured) {
-      alvo.innerHTML =
+      alvo.innerHTML = metaSeletorContasHtml() +
         '<div class="card card-custom"><h6 class="fw-bold mb-2"><i class="bi bi-plug me-2"></i>Meta Ads ainda não conectado</h6>' +
-        '<p class="small">Para ver gasto, cliques e conversas das campanhas aqui (dois portfólios, cada um com seu token de leitura):</p>' +
-        instrucoesMeta(contas.length ? contas : [{ slot: 1 }, { slot: 2 }]) +
-        '<p class="small text-muted mb-0">Faltando agora: ' + esc((m.missing || []).join(', ')) + '. Sem conexão, nenhum número é mostrado.</p></div>';
+        '<p class="small">Para ver gasto, cliques e conversas das campanhas aqui, conecte cada portfólio (token de usuário do sistema é por portfólio). Nunca cole o token em chat nem em formulário — só na variável da Vercel.</p>' +
+        '<ol class="small">' + contas.map(metaInstrucoesConta).join('') + '</ol>' +
+        '<p class="small text-muted mb-0">Sem conexão, nenhum número é mostrado.</p></div>';
       return;
     }
-    // Seleção preservada entre atualizações automáticas; some -> Todas.
-    var selecionada = contas.filter(function (a) { return String(a.slot) === String(SH.metaConta); })[0] || null;
-    if (SH.metaConta !== 'todas' && !selecionada) SH.metaConta = 'todas';
-    var fonte = selecionada && selecionada.totals ? selecionada : m;
-    var t = fonte.totals || { spend: 0, impressions: 0, clicks: 0, conversations: 0, ctr: null, cpc: null, cpm: null, costPerConversation: null };
-    var campanhas = fonte.campaigns || [];
-    var codigos = fonte.codes || [];
-    var serie = fonte.series || [];
+    var dados = metaDadosSelecionados();
+    var t = dados.totals;
     var numFmt = function (v) { return Number(v || 0).toLocaleString('pt-BR'); };
     var pctFmt = function (v) { return v === null || v === undefined ? '—' : v.toFixed(2).replace('.', ',') + '%'; };
     var moedaFmt = function (v) { return v === null || v === undefined ? '—' : moeda(v); };
-    var card = function (icone, titulo, valor, sub) {
+    var comp = {};
+    (dados.comparison || []).forEach(function (item) { comp[item.key] = item; });
+    var card = function (icone, titulo, valor, sub, chaveComp, formatarDiff) {
       return '<div class="col-lg col-md-4 col-6"><div class="card card-custom h-100 sh-card-resumo">' +
         '<div class="small text-muted"><i class="bi ' + icone + ' me-1"></i>' + titulo + '</div>' +
-        '<div class="sh-card-valor">' + valor + '</div><div class="small text-muted">' + sub + '</div></div></div>';
+        '<div class="sh-card-valor">' + valor + '</div><div class="small text-muted">' + sub + '</div>' +
+        (chaveComp ? '<div class="small">' + metaFmtComparativo(comp[chaveComp], formatarDiff) + '</div>' : '') +
+        '</div></div>';
     };
 
-    var html = '';
-    // Avisos por conta: pendente de variável ou com erro não derruba as outras.
-    contas.forEach(function (a) {
-      if (!a.configured) {
-        html += '<div class="alert alert-warning small"><strong>' + esc(rotuloContaMeta(a)) + ' ainda não conectada.</strong> ' +
-          'Faltando: ' + esc((a.missing || []).join(', ')) + ' na Vercel (Production) + redeploy. ' +
-          'Gere o token <strong>ads_read</strong> no portfólio dela. As contas conectadas seguem mostrando normalmente.</div>';
-      } else if (a.error) {
-        html += '<div class="alert alert-warning small"><strong>' + esc(rotuloContaMeta(a)) + ':</strong> ' + esc(a.message || 'Não consegui consultar esta conta agora.') + '</div>';
+    var html = metaSeletorContasHtml() + '<p class="small text-muted">Período: ' + dataCurta(m.since) + ' a ' + dataCurta(m.until) +
+      (m.previousRange ? ' · anterior: ' + dataCurta(m.previousRange.since) + ' a ' + dataCurta(m.previousRange.until) : '') +
+      ' · ' + (dados.conta ? esc(metaRotuloConta(dados.conta)) : 'todas as contas conectadas somadas') +
+      ' · fonte: Meta Marketing API (somente leitura). Conversas = conversas iniciadas após 7 dias sem mensagem.</p>';
+
+    // Estado honesto de cada conta: pendente/erro não some atrás da conectada.
+    contas.forEach(function (conta) {
+      if (dados.conta && conta.slot !== dados.conta.slot) return;
+      if (!conta.configured) {
+        html += '<div class="alert alert-info small"><strong>' + esc(metaRotuloConta(conta)) +
+          ' ainda não conectada.</strong> As contas conectadas seguem mostrando normalmente.' +
+          '<ol class="mb-0 mt-1">' + metaInstrucoesConta(conta) + '</ol></div>';
+      } else if (conta.error) {
+        html += '<div class="alert alert-warning small"><strong>' + esc(metaRotuloConta(conta)) +
+          ':</strong> ' + esc(conta.message || 'Não consegui consultar esta conta agora.') + '</div>';
       }
     });
 
-    html += '<div class="row g-2 align-items-end mb-2"><div class="col-md-4 col-8">' +
-      '<label for="shMetaConta" class="small text-muted">Conta de anúncios</label>' +
-      '<select id="shMetaConta" class="form-select" onchange="siteHapvidaMetaConta(this.value)">' +
-      '<option value="todas"' + (SH.metaConta === 'todas' ? ' selected' : '') + '>Todas as contas</option>' +
-      contas.map(function (a) {
-        return '<option value="' + a.slot + '"' + (String(SH.metaConta) === String(a.slot) ? ' selected' : '') + '>' +
-          esc(rotuloContaMeta(a)) + (a.configured ? '' : ' — não conectada') + '</option>';
-      }).join('') + '</select></div></div>';
-
-    if (selecionada && !selecionada.configured) {
-      html += '<div class="card card-custom"><h6 class="fw-bold mb-2"><i class="bi bi-plug me-2"></i>' + esc(rotuloContaMeta(selecionada)) + ' ainda não conectada</h6>' +
-        instrucoesMeta([selecionada]) +
-        '<p class="small text-muted mb-0">Faltando agora: ' + esc((selecionada.missing || []).join(', ')) + '.</p></div>';
-      alvo.innerHTML = html;
-      return;
-    }
-    if (selecionada && selecionada.error) {
-      html += '<div class="alert alert-warning small mb-0"><strong>Meta Ads:</strong> ' + esc(selecionada.message || 'Não consegui consultar esta conta agora.') + '</div>';
+    if (!t) {
+      html += '<p class="text-muted small">Sem dados desta conta no período.</p>';
       alvo.innerHTML = html;
       return;
     }
 
-    html += '<p class="small text-muted">Período: ' + dataCurta(m.since) + ' a ' + dataCurta(m.until) +
-      ' · ' + (selecionada ? esc(rotuloContaMeta(selecionada)) : 'todas as contas conectadas somadas') +
-      ' · fonte: Meta Marketing API (insights, somente leitura). Conversas = conversas iniciadas após 7 dias sem mensagem.</p>' +
-      '<div class="row g-3 mb-3">' +
-      card('bi-cash-stack', 'Gasto', moeda(t.spend), 'no período') +
-      card('bi-eye', 'Impressões', numFmt(t.impressions), 'CPM ' + moedaFmt(t.cpm)) +
-      card('bi-cursor', 'Cliques', numFmt(t.clicks), 'CTR ' + pctFmt(t.ctr) + ' · CPC ' + moedaFmt(t.cpc)) +
-      card('bi-chat-dots', 'Conversas iniciadas', numFmt(t.conversations), 'custo/conversa ' + moedaFmt(t.costPerConversation)) +
-      '</div>' +
-      '<div class="card card-custom mb-3"><h6 class="fw-bold mb-3"><i class="bi bi-graph-up me-2"></i>Gasto x conversas por dia</h6>' +
+    html += '<div class="row g-3 mb-3">' +
+      card('bi-cash-stack', 'Gasto', moeda(t.spend), 'no período', 'spend', moeda) +
+      card('bi-eye', 'Impressões', numFmt(t.impressions), 'CPM ' + moedaFmt(t.cpm), 'impressions', numFmt) +
+      card('bi-cursor', 'Cliques', numFmt(t.clicks), 'CTR ' + pctFmt(t.ctr) + ' · CPC ' + moedaFmt(t.cpc), 'clicks', numFmt) +
+      card('bi-chat-dots', 'Conversas iniciadas', numFmt(t.conversations), 'custo/conversa ' + moedaFmt(t.costPerConversation), 'conversations', numFmt) +
+      '</div>';
+
+    // ---------- alertas automáticos + limiares ----------
+    var alertas = (m.alerts || []).filter(function (a) {
+      return !dados.conta || a.accountSlot === dados.conta.slot;
+    });
+    var lim = m.thresholds || {};
+    var seloSeveridade = function (s) {
+      return s === 'alta' ? '<span class="badge bg-danger">alta</span>'
+        : s === 'media' ? '<span class="badge bg-warning text-dark">média</span>'
+        : '<span class="badge bg-info text-dark">info</span>';
+    };
+    html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-2"><i class="bi bi-bell me-2"></i>Alertas automáticos</h6>' +
+      (alertas.length
+        ? alertas.map(function (a) {
+            return '<div class="border rounded p-2 mb-2 small">' + seloSeveridade(a.severity) +
+              ' <strong>' + esc(a.title) + '</strong><br>' + esc(a.detail) +
+              '<br><span class="text-muted">Sugestão: ' + esc(a.suggestion) + '</span></div>';
+          }).join('')
+        : '<p class="small mb-2"><span class="badge bg-success">tudo certo</span> Nenhum alerta no período com os limiares atuais.</p>') +
+      '<details class="small"><summary class="fw-bold" style="cursor:pointer;">Limiares dos alertas (0 desliga a regra)</summary>' +
+      '<div class="row g-2 mt-1" id="shMetaLimiares">' +
+      [['spendNoConversation', 'Gasto sem conversa (R$)'],
+       ['costPerConversationMax', 'Custo/conversa máximo (R$)'],
+       ['campaignSpendNoConversation', 'Gasto por campanha sem conversa (R$)'],
+       ['ctrDropPct', 'Queda de CTR (%)'],
+       ['conversationsDropPct', 'Queda de conversas (%)']].map(function (campo) {
+        return '<div class="col-md-4 col-6"><label for="shLim_' + campo[0] + '">' + campo[1] + '</label>' +
+          '<input type="number" min="0" step="any" class="form-control" id="shLim_' + campo[0] +
+          '" value="' + esc(lim[campo[0]] !== undefined ? lim[campo[0]] : '') +
+          '" oninput="siteHapvidaMetaLimiaresEditando()"></div>';
+      }).join('') +
+      '<div class="col-12 d-flex gap-2 flex-wrap"><button class="btn btn-primary btn-sm" onclick="siteHapvidaMetaSalvarLimiares()">Salvar limiares</button>' +
+      '<button class="btn btn-outline-secondary btn-sm" onclick="siteHapvidaMetaLimiaresPadrao()">Restaurar padrão</button>' +
+      '<span class="text-muted align-self-center">Padrão: R$ 30 sem conversa · R$ 30/conversa · R$ 20/campanha · queda de 30%.</span></div>' +
+      '</div></details></div>';
+
+    // ---------- funil completo Meta -> site -> CRM ----------
+    var funil = dados.fullFunnel;
+    if (funil) {
+      var rotuloCodigoFunil = { SM1: 'SM1', NT1: 'NT1', CALC1: 'CALC1', RMKT1: 'RMKT1', organico: 'Orgânico', 'sem-codigo': 'Sem código', total: 'TOTAL' };
+      var corteMeta = m.metricsResetAt && m.metricsResetAt.slice(0, 10) >= m.since ? m.metricsResetAt : null;
+      html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-2"><i class="bi bi-funnel me-2"></i>Funil completo: Meta → site → CRM</h6>' +
+        '<p class="small text-muted">Gasto/impressões/cliques/conversas da Meta, visitas/simulações/cliques no WhatsApp do site e leads/propostas/vendas do CRM, por código do anúncio.' +
+        (corteMeta ? ' Métricas zeradas em <strong>' + dataHora(corteMeta) + '</strong>: site e leads contam só depois do corte (gasto da Meta é o do período inteiro).' : '') +
+        ' Campanha <strong>sem código</strong> tem gasto real, mas visita/lead não é atribuível a ela. Proposta/venda usam o <strong>status atual</strong> do lead (aproximação).' +
+        (m.siteUnavailable || m.crmUnavailable ? ' <strong>Aviso:</strong> parte dos dados do site/CRM não carregou agora; os números podem estar incompletos.' : '') + '</p>' +
+        '<div class="sh-chart-wrap mb-2"><canvas id="shMetaFunilChart"></canvas></div>' +
+        '<p class="text-muted small mb-0 sh-vazio" id="shMetaFunilVazio" style="display:none;"></p>' +
+        '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr>' +
+        '<th>Código</th><th>Gasto</th><th>Impressões</th><th>Cliques</th><th>Conversas</th><th>Visitas</th><th>Simulações</th><th>Cliques WhatsApp</th><th>Leads</th><th>Propostas</th><th>Vendas</th></tr></thead><tbody>' +
+        funil.rows.concat([funil.total]).map(function (r) {
+          var forte = r.code === 'total' ? ' class="fw-bold"' : '';
+          var cel = function (v) { return v === null || v === undefined ? '—' : numFmt(v); };
+          return '<tr' + forte + '><td>' + esc(rotuloCodigoFunil[r.code] || r.code) + '</td><td>' + moeda(r.spend) +
+            '</td><td>' + cel(r.impressions) + '</td><td>' + cel(r.clicks) + '</td><td>' + cel(r.conversations) +
+            '</td><td>' + cel(r.visits) + '</td><td>' + cel(r.simulations) + '</td><td>' + cel(r.whatsappClicks) +
+            '</td><td>' + cel(r.leads) + '</td><td>' + cel(r.proposals) + '</td><td>' + cel(r.sales) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr>' +
+        '<th>Código</th><th>Clique→visita</th><th>Visita→simulação</th><th>Simulação→WhatsApp</th><th>WhatsApp→lead</th><th>Lead→proposta</th><th>Proposta→venda</th>' +
+        '<th>Custo/visita</th><th>Custo/simulação</th><th>Custo/clique WhatsApp</th><th>Custo/lead</th><th>Custo/proposta</th><th>Custo/venda</th></tr></thead><tbody>' +
+        funil.rows.concat([funil.total]).map(function (r) {
+          var forte = r.code === 'total' ? ' class="fw-bold"' : '';
+          return '<tr' + forte + '><td>' + esc(rotuloCodigoFunil[r.code] || r.code) + '</td>' +
+            '<td>' + pctFmt(r.conversions.clickToVisit) + '</td><td>' + pctFmt(r.conversions.visitToSimulation) +
+            '</td><td>' + pctFmt(r.conversions.simulationToWhatsapp) + '</td><td>' + pctFmt(r.conversions.whatsappToLead) +
+            '</td><td>' + pctFmt(r.conversions.leadToProposal) + '</td><td>' + pctFmt(r.conversions.proposalToSale) +
+            '</td><td>' + moedaFmt(r.costs.perVisit) + '</td><td>' + moedaFmt(r.costs.perSimulation) +
+            '</td><td>' + moedaFmt(r.costs.perWhatsappClick) + '</td><td>' + moedaFmt(r.costs.perLead) +
+            '</td><td>' + moedaFmt(r.costs.perProposal) + '</td><td>' + moedaFmt(r.costs.perSale) + '</td></tr>';
+        }).join('') + '</tbody></table></div></div>';
+    }
+
+    // ---------- comparativo de períodos ----------
+    if (dados.comparison) {
+      var fmtValor = function (item, v) {
+        if (v === null || v === undefined) return '—';
+        if (item.format === 'money') return moeda(v);
+        if (item.format === 'pct') return pctFmt(v);
+        return numFmt(v);
+      };
+      html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-2"><i class="bi bi-arrow-left-right me-2"></i>Comparativo: período atual x anterior equivalente</h6>' +
+        '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Métrica</th><th>Atual</th><th>Anterior</th><th>Variação</th></tr></thead><tbody>' +
+        dados.comparison.map(function (item) {
+          return '<tr><td>' + esc(item.label) + '</td><td>' + fmtValor(item, item.current) +
+            '</td><td>' + fmtValor(item, item.previous) + '</td><td>' +
+            metaFmtComparativo(item, function (v) { return fmtValor(item, v); }) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        '<p class="small text-muted mb-0">Custo menor é melhor; conversa/clique/CTR maiores são melhores; gasto é neutro.</p></div>';
+    }
+
+    html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-3"><i class="bi bi-graph-up me-2"></i>Gasto x conversas por dia</h6>' +
       '<div class="sh-chart-wrap"><canvas id="shMetaChart"></canvas></div>' +
       '<p class="text-muted small mb-0 sh-vazio" id="shMetaChartVazio" style="display:none;"></p></div>';
 
     html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-3">Por campanha</h6>' +
-      (campanhas.length
-        ? '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Campanha</th><th>Conta</th><th>Código</th><th>Gasto</th><th>Impressões</th><th>Cliques</th><th>CTR</th><th>CPC</th><th>CPM</th><th>Conversas</th><th>Custo/conversa</th></tr></thead><tbody>' +
-          campanhas.map(function (c) {
-            var conta = contas.filter(function (a) { return a.slot === c.accountSlot; })[0];
-            return '<tr><td class="small">' + esc(c.campaignName) + '</td><td class="small">' +
-              esc(c.accountName || (conta ? rotuloContaMeta(conta) : '—')) + '</td><td>' + esc(c.code || 'sem código') + '</td><td>' + moeda(c.spend) +
+      (dados.campaigns.length
+        ? '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Campanha</th>' +
+          (dados.conta ? '' : '<th>Conta</th>') +
+          '<th>Código</th><th>Gasto</th><th>Impressões</th><th>Cliques</th><th>CTR</th><th>CPC</th><th>CPM</th><th>Conversas</th><th>Custo/conversa</th></tr></thead><tbody>' +
+          dados.campaigns.map(function (c) {
+            return '<tr><td class="small">' + esc(c.campaignName) + '</td>' +
+              (dados.conta ? '' : '<td class="small">' + esc(c.accountName || ('Conta ' + c.accountSlot)) + '</td>') +
+              '<td>' + esc(c.code || 'sem código') + '</td><td>' + moeda(c.spend) +
               '</td><td>' + numFmt(c.impressions) + '</td><td>' + numFmt(c.clicks) + '</td><td>' + pctFmt(c.ctr) +
               '</td><td>' + moedaFmt(c.cpc) + '</td><td>' + moedaFmt(c.cpm) + '</td><td>' + numFmt(c.conversations) +
               '</td><td>' + moedaFmt(c.costPerConversation) + '</td></tr>';
           }).join('') + '</tbody></table></div>'
         : '<p class="text-muted small mb-0">Nenhuma campanha com entrega no período.</p>') + '</div>';
 
-    var corteMeta = m.metricsResetAt && m.metricsResetAt.slice(0, 10) >= m.since ? m.metricsResetAt : null;
-    var cruzamento = leadsComCodigoNoPeriodo(m.since, m.until, corteMeta);
+    // ---------- ranking de criativos ----------
+    var ordem = SH.metaOrdemCriativos || 'costPerConversation';
+    var anuncios = (dados.ads || []).slice();
+    anuncios.sort(function (a, b) {
+      if (ordem === 'conversations') return b.conversations - a.conversations || b.spend - a.spend;
+      if (ordem === 'spend') return b.spend - a.spend;
+      if (ordem === 'ctr') return (b.ctr || 0) - (a.ctr || 0) || b.spend - a.spend;
+      var ca = a.costPerConversation, cb = b.costPerConversation;
+      if (ca === null && cb === null) return b.spend - a.spend;
+      if (ca === null) return 1;
+      if (cb === null) return -1;
+      return ca - cb || b.conversations - a.conversations;
+    });
+    html += '<div class="card card-custom mb-3"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">' +
+      '<h6 class="fw-bold m-0"><i class="bi bi-trophy me-2"></i>Ranking de criativos</h6>' +
+      '<select id="shMetaOrdemCriativos" class="form-select form-select-sm" style="width:auto;" onchange="siteHapvidaMetaOrdemCriativos()" aria-label="Ordenar ranking de criativos">' +
+      [['costPerConversation', 'Menor custo por conversa'], ['conversations', 'Mais conversas'],
+       ['spend', 'Maior gasto'], ['ctr', 'Maior CTR']].map(function (op) {
+        return '<option value="' + op[0] + '"' + (ordem === op[0] ? ' selected' : '') + '>' + op[1] + '</option>';
+      }).join('') + '</select></div>' +
+      (dados.adsError ? '<div class="alert alert-warning small">' + esc(dados.adsError) + '</div>' : '') +
+      (anuncios.length
+        ? '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>#</th><th>Criativo</th><th>Anúncio / campanha</th>' +
+          (dados.conta ? '' : '<th>Conta</th>') +
+          '<th>Gasto</th><th>Impressões</th><th>Cliques</th><th>CTR</th><th>Conversas</th><th>Custo/conversa</th></tr></thead><tbody>' +
+          anuncios.map(function (ad, i) {
+            var thumb = ad.thumbnailUrl
+              ? '<img src="' + esc(ad.thumbnailUrl) + '" alt="" loading="lazy" class="sh-meta-thumb" onerror="this.outerHTML=\'<span class=&quot;sh-meta-thumb sh-meta-thumb-vazia&quot; aria-hidden=&quot;true&quot;><i class=&quot;bi bi-image&quot;></i></span>\'">'
+              : '<span class="sh-meta-thumb sh-meta-thumb-vazia" aria-hidden="true"><i class="bi bi-image"></i></span>';
+            return '<tr><td>' + (i + 1) + '</td><td>' + thumb + '</td>' +
+              '<td class="small"><strong>' + esc(ad.adName) + '</strong><br><span class="text-muted">' + esc(ad.campaignName) +
+              (ad.code ? ' · ' + esc(ad.code) : '') + '</span></td>' +
+              (dados.conta ? '' : '<td class="small">' + esc(ad.accountName || ('Conta ' + ad.accountSlot)) + '</td>') +
+              '<td>' + moeda(ad.spend) + '</td><td>' + numFmt(ad.impressions) + '</td><td>' + numFmt(ad.clicks) +
+              '</td><td>' + pctFmt(ad.ctr) + '</td><td>' + numFmt(ad.conversations) +
+              '</td><td>' + moedaFmt(ad.costPerConversation) + '</td></tr>';
+          }).join('') + '</tbody></table></div>'
+        : '<p class="text-muted small mb-0">Nenhum anúncio com entrega no período.</p>') + '</div>';
+
+    var corteMeta2 = m.metricsResetAt && m.metricsResetAt.slice(0, 10) >= m.since ? m.metricsResetAt : null;
+    var cruzamento = leadsComCodigoNoPeriodo(m.since, m.until, corteMeta2);
     html += '<div class="card card-custom"><h6 class="fw-bold mb-2">Custo por lead / proposta / venda (cruzamento com o CRM)</h6>' +
-      '<p class="small text-muted">Gasto da Meta por código (nome da campanha contendo SM1, NT1, CALC1 ou RMKT1) dividido pelos leads do CRM com o mesmo código abertos no período. ' +
-      'Em <strong>Todas as contas</strong>, o gasto soma os portfólios e cada lead do CRM é contado <strong>uma única vez</strong>.' +
-      (corteMeta ? ' Métricas zeradas em <strong>' + dataHora(corteMeta) + '</strong>: o cruzamento conta só leads abertos <strong>depois do corte</strong> (o gasto da Meta é o do período inteiro).' : '') +
+      '<p class="small text-muted">Gasto da Meta por código (nome da campanha contendo SM1, NT1, CALC1 ou RMKT1) dividido pelos leads do CRM com o mesmo código abertos no período.' +
+      (corteMeta2 ? ' Métricas zeradas em <strong>' + dataHora(corteMeta2) + '</strong>: o cruzamento conta só leads abertos <strong>depois do corte</strong> (o gasto da Meta é o do período inteiro).' : '') +
       ' Proposta/venda usam o <strong>status atual</strong> do lead — o CRM não guarda a data da mudança de status, então trate como aproximação.</p>' +
       '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Código</th><th>Gasto Meta</th><th>Conversas</th><th>Leads CRM</th><th>Custo/lead</th><th>Propostas</th><th>Custo/proposta</th><th>Vendas</th><th>Custo/venda</th></tr></thead><tbody>' +
-      codigos.map(function (c) {
+      dados.codes.map(function (c) {
         var crm = c.code ? (cruzamento[c.code] || { leads: 0, propostas: 0, vendas: 0 }) : null;
         var custo = function (n) { return crm && n > 0 ? moeda(c.spend / n) : '—'; };
         return '<tr><td><strong>' + esc(c.code || 'sem código') + '</strong></td><td>' + moeda(c.spend) + '</td><td>' + numFmt(c.conversations) +
@@ -672,16 +858,50 @@
       }).join('') + '</tbody></table></div></div>';
     alvo.innerHTML = html;
 
-    if (!serie.length) {
+    if (funil && funil.total) {
+      var etapas = [
+        ['Impressões', funil.total.impressions], ['Cliques', funil.total.clicks],
+        ['Conversas', funil.total.conversations], ['Visitas', funil.total.visits],
+        ['Simulações', funil.total.simulations], ['Cliques WhatsApp', funil.total.whatsappClicks],
+        ['Leads', funil.total.leads], ['Propostas', funil.total.proposals], ['Vendas', funil.total.sales],
+      ];
+      if (!etapas.some(function (e) { return e[1] > 0; })) {
+        mostrarVazio('shMetaFunilChart', 'shMetaFunilVazio', 'Sem dados de funil no período.');
+      } else {
+        mostrarVazio('shMetaFunilChart', 'shMetaFunilVazio', null);
+        desenharGrafico('shMetaFunilChart', {
+          type: 'bar',
+          data: {
+            labels: etapas.map(function (e) { return e[0]; }),
+            datasets: [{
+              // Raiz quadrada só para enxergar as etapas pequenas ao lado
+              // das impressões; o tooltip mostra o número real.
+              label: 'Total no período', data: etapas.map(function (e) { return Math.sqrt(e[1] || 0); }),
+              backgroundColor: PALETA.concat(PALETA), borderRadius: 6, maxBarThickness: 36,
+            }],
+          },
+          options: {
+            indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false }, tooltip: Object.assign({}, TOOLTIP, { callbacks: { label: function (ctx) { return ' ' + etapas[ctx.dataIndex][1].toLocaleString('pt-BR'); } } }) },
+            scales: {
+              x: Object.assign({}, eixo(), { beginAtZero: true, ticks: { color: corTick(), callback: function (v) { return Math.round(v * v).toLocaleString('pt-BR'); } } }),
+              y: { grid: { display: false }, ticks: { color: corTick(), font: { size: 11, weight: '600' } } },
+            },
+          },
+        });
+      }
+    }
+
+    if (!dados.series.length) {
       mostrarVazio('shMetaChart', 'shMetaChartVazio', 'Sem entrega no período.');
     } else {
       mostrarVazio('shMetaChart', 'shMetaChartVazio', null);
       desenharGrafico('shMetaChart', {
         data: {
-          labels: serie.map(function (x) { return x.date.slice(8, 10) + '/' + x.date.slice(5, 7); }),
+          labels: dados.series.map(function (x) { return x.date.slice(8, 10) + '/' + x.date.slice(5, 7); }),
           datasets: [
-            { type: 'bar', label: 'Gasto (R$)', data: serie.map(function (x) { return x.spend; }), backgroundColor: '#0057b8', hoverBackgroundColor: '#f26522', borderRadius: 6, maxBarThickness: 36, yAxisID: 'y' },
-            { type: 'line', label: 'Conversas iniciadas', data: serie.map(function (x) { return x.conversations; }), borderColor: '#f26522', backgroundColor: '#f26522', tension: 0.3, yAxisID: 'y1' },
+            { type: 'bar', label: 'Gasto (R$)', data: dados.series.map(function (x) { return x.spend; }), backgroundColor: '#0057b8', hoverBackgroundColor: '#f26522', borderRadius: 6, maxBarThickness: 36, yAxisID: 'y' },
+            { type: 'line', label: 'Conversas iniciadas', data: dados.series.map(function (x) { return x.conversations; }), borderColor: '#f26522', backgroundColor: '#f26522', tension: 0.3, yAxisID: 'y1' },
           ],
         },
         options: {
@@ -697,21 +917,59 @@
     }
   }
 
+  window.siteHapvidaMetaLimiaresEditando = function () { SH.editandoLimiares = true; };
+
+  window.siteHapvidaMetaSalvarLimiares = async function () {
+    var campos = ['spendNoConversation', 'costPerConversationMax', 'campaignSpendNoConversation', 'ctrDropPct', 'conversationsDropPct'];
+    var thresholds = {};
+    for (var i = 0; i < campos.length; i++) {
+      var valor = Number(el('shLim_' + campos[i]).value);
+      if (!Number.isFinite(valor) || valor < 0) {
+        return toast('Limiar inválido: use número maior ou igual a zero (0 desliga a regra).', 'warning');
+      }
+      thresholds[campos[i]] = valor;
+    }
+    try {
+      var r = await apiAdmin({ action: 'saveMetaAlertThresholds', thresholds: thresholds });
+      SH.editandoLimiares = false;
+      toast('Limiares de alerta salvos.', 'success');
+      if (SH.meta) SH.meta.thresholds = r.thresholds;
+      await siteHapvidaMetaCarregar(true);
+    } catch (e) {
+      toast(mensagemErroAmigavel(e), 'danger');
+    }
+  };
+
+  window.siteHapvidaMetaLimiaresPadrao = function () {
+    var padrao = { spendNoConversation: 30, costPerConversationMax: 30, campaignSpendNoConversation: 20, ctrDropPct: 30, conversationsDropPct: 30 };
+    Object.keys(padrao).forEach(function (campo) {
+      var input = el('shLim_' + campo);
+      if (input) input.value = padrao[campo];
+    });
+    SH.editandoLimiares = true;
+    toast('Padrão preenchido — clique em Salvar limiares para valer.', 'info');
+  };
+
   window.siteHapvidaMetaCarregar = async function (silencioso) {
     // Atualização automática (silenciosa) não apaga o que está na tela:
     // só troca quando a resposta nova chega; falha mantém os números.
+    // Editando limiares: atualiza os dados sem re-renderizar por cima.
     if (!silencioso || !SH.meta) {
       el('shMetaConteudo').innerHTML = '<p class="text-muted small">Consultando a Meta Ads (somente leitura)…</p>';
     }
     try {
-      SH.meta = await apiAdmin({ action: 'metaAds', days: Number(el('shMetaPeriodo').value) });
-      renderMeta();
+      var periodo = Number(el('shMetaPeriodo').value);
+      var dados = await apiAdmin({ action: 'metaAds', days: periodo });
+      if (Number(el('shMetaPeriodo').value) !== periodo) return; // filtro mudou no meio
+      SH.meta = dados;
+      if (!(silencioso && SH.editandoLimiares)) renderMeta();
     } catch (e) {
       if (!silencioso || !SH.meta) {
         el('shMetaConteudo').innerHTML = '<div class="alert alert-warning small mb-0">' + esc(mensagemErroAmigavel(e)) + '</div>';
       }
     }
   };
+
 
   // ---------- conteúdo / depoimentos ----------
   function renderDepoimentos() {

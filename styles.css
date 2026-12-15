@@ -426,3 +426,7 @@ body.dark-mode #shBtnDescartar:disabled,body.dark-mode #shBtnSalvarRascunho:disa
 .ranking-card h6,.ranking-card .rank-item .info .name,.ranking-card .rank-item .val{color:#ffffff}
 .ranking-card .rank-item .val small,.ranking-card small{color:#e8f2fb!important;opacity:1}
 .ranking-card{background:linear-gradient(145deg,#003d82,#0057b8)}
+
+/* Ranking de criativos Meta: thumbnail pequeno, placeholder sem quebrar */
+.sh-meta-thumb{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;object-fit:cover;border-radius:10px;border:1px solid var(--border);background:var(--primary-light);color:var(--text-secondary);font-size:1.2rem}
+@media (max-width:576px){.sh-meta-thumb{width:44px;height:44px}}

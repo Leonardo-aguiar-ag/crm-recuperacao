@@ -13,11 +13,16 @@ import {
   siteAdminErrorMessage, summarizeChanges, validateConfig,
 } from '../lib/site-config.js';
 import {
-  aggregateMetaInsights, metaAccountsFromEnv, metaErrorMessage, metaInsightsUrl, metaAccountUrl,
+  aggregateMetaAds, aggregateMetaInsights, buildFullFunnel, compareMetaTotals,
+  crmCountsByCode, evaluateMetaAlerts, metaAccountsFromEnv, metaAdInsightsUrl,
+  metaAdsListUrl, metaErrorMessage, metaInsightsUrl, metaAccountUrl,
+  validateAlertThresholds, DEFAULT_ALERT_THRESHOLDS,
 } from '../lib/meta-ads.js';
 
 // Cache em memória das chaves/valores padrão de preços do site (5 min).
 let priceDefaultsCache = null;
+// Cache curto da consulta Meta Ads (45s), sem token na chave nem no valor.
+let metaAdsCache = null;
 async function fetchPriceDefaults() {
   if (priceDefaultsCache && priceDefaultsCache.exp > Date.now()) return priceDefaultsCache.value;
   try {
@@ -243,23 +248,108 @@ export default async function handler(req, res) {
       });
     }
 
+    if (action === 'saveMetaAlertThresholds') {
+      // Limiares dos alertas automáticos da aba Campanhas Meta. Só o dono
+      // (já conferido acima); não toca em campanha, lead, preço ou conteúdo.
+      const validated = validateAlertThresholds(payload.thresholds || {});
+      if (validated.error) return sendJson(res, 400, { ok: false, error: validated.error, message: validated.message });
+      const updatedAt = new Date().toISOString();
+      await db.setDoc('site_meta/meta_alerts', {
+        thresholds: validated.thresholds, updatedAt, updatedBy: actor,
+      });
+      metaAdsCache = null; // alertas recalculam já na próxima leitura
+      return sendJson(res, 200, { ok: true, thresholds: validated.thresholds, updatedAt });
+    }
+
     if (action === 'metaAds') {
       // Meta Ads SOMENTE LEITURA, um par token+conta por portfólio
       // (conta 1: META_ADS_ACCESS_TOKEN/META_AD_ACCOUNT_ID; conta N:
       // sufixo _N). Tokens só em variáveis do servidor, no header.
       // Conta faltando ou com erro não derruba as outras nem o painel.
+      // Inclui período anterior equivalente (comparativo/alertas),
+      // ranking de criativos e o funil completo Meta -> site -> CRM.
       const days = Number(payload.days);
       if (![1, 7, 30, 90].includes(days)) return fail(res, 400, 'invalid_days');
       const accounts = metaAccountsFromEnv(process.env);
-      const metricsResetAt = metricsResetCutoff(await db.getDoc('site_meta/events').catch(() => null));
       const until = new Date();
       const since = new Date(until);
       since.setUTCDate(since.getUTCDate() - (days - 1));
       const range = { since: since.toISOString().slice(0, 10), until: until.toISOString().slice(0, 10) };
+      const prevUntil = new Date(since); prevUntil.setUTCDate(prevUntil.getUTCDate() - 1);
+      const prevSince = new Date(prevUntil); prevSince.setUTCDate(prevSince.getUTCDate() - (days - 1));
+      const previousRange = {
+        since: prevSince.toISOString().slice(0, 10),
+        until: prevUntil.toISOString().slice(0, 10),
+      };
+
+      // Cache curto em memória (45s): a atualização automática de 30s não
+      // martela a Meta a cada ciclo. Chave sem token; valor sem token.
+      const cacheKey = `${days}:${accounts.map(a => `${a.slot}:${a.configured ? a.accountId : 'off'}`).join('|')}`;
+      if (metaAdsCache && metaAdsCache.key === cacheKey && metaAdsCache.exp > Date.now()) {
+        return sendJson(res, 200, metaAdsCache.value);
+      }
+
+      const [metaDoc, thresholdsDoc, rawSettled, leadsSettled] = await Promise.all([
+        db.getDoc('site_meta/events').catch(() => null),
+        db.getDoc('site_meta/meta_alerts').catch(() => null),
+        Promise.allSettled([
+          db.query('site_events_raw', {
+            where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: previousRange.since }, limit: 20000,
+          }),
+        ]).then(([r]) => r),
+        Promise.allSettled([
+          db.query('leads', { where: { field: 'userId', op: 'EQUAL', value: ownerUid }, limit: 5000 }),
+        ]).then(([r]) => r),
+      ]);
+      const metricsResetAt = metricsResetCutoff(metaDoc);
+      const thresholdsValid = validateAlertThresholds(thresholdsDoc?.thresholds || {});
+      const thresholds = thresholdsValid.error ? { ...DEFAULT_ALERT_THRESHOLDS } : thresholdsValid.thresholds;
+      const rawDocs = rawSettled.status === 'fulfilled' ? rawSettled.value.map(r => r.data) : [];
+      const siteUnavailable = rawSettled.status === 'rejected';
+      const crmLeads = leadsSettled.status === 'fulfilled' ? leadsSettled.value.map(r => r.data) : [];
+      const crmUnavailable = leadsSettled.status === 'rejected';
+      if (siteUnavailable || crmUnavailable) {
+        console.error('meta-ads funil (degradado):',
+          [rawSettled, leadsSettled].filter(r => r.status === 'rejected').map(r => r.reason?.message).join('; '));
+      }
+      // Funil do site nos mesmos dias corridos do período Meta (UTC),
+      // respeitando o corte do Zerar métricas.
+      const siteRowsAtual = funnelRowsFromRaw(rawDocs, {
+        fromTs: `${range.since}T00:00:00.000Z`, toTs: until.toISOString(), resetAt: metricsResetAt,
+      }).rows;
+      const siteRowsAnterior = funnelRowsFromRaw(rawDocs, {
+        fromTs: `${previousRange.since}T00:00:00.000Z`,
+        toTs: `${previousRange.until}T23:59:59.999Z`, resetAt: metricsResetAt,
+      }).rows;
+      const corteCrm = metricsResetAt && metricsResetAt.slice(0, 10) >= range.since ? metricsResetAt : null;
+      const crmAtual = crmCountsByCode(crmLeads, { ...range, resetAt: corteCrm });
+      const crmAnterior = crmCountsByCode(crmLeads, { ...previousRange, resetAt: corteCrm });
+
+      const fetchInsights = async (cfg, headers, name, urlInicial) => {
+        const rows = [];
+        let url = urlInicial;
+        for (let page = 0; page < 10 && url; page++) {
+          const r = await fetch(url, { headers });
+          const data = await r.json().catch(() => ({}));
+          if (!r.ok || data.error) {
+            const error = new Error('meta_error');
+            error.metaError = data.error;
+            error.status = r.status;
+            throw error;
+          }
+          for (const row of (Array.isArray(data.data) ? data.data : [])) {
+            rows.push({ ...row, __account: { slot: cfg.slot, accountId: cfg.accountId, accountName: name } });
+          }
+          url = data.paging?.next || null;
+        }
+        return rows;
+      };
 
       const fetchAccount = async cfg => {
         const base = { slot: cfg.slot, accountId: cfg.accountId, configured: cfg.configured, missing: cfg.missing };
-        if (!cfg.configured) return { ...base, name: null, error: null, rows: [] };
+        if (!cfg.configured) {
+          return { ...base, name: null, error: null, rows: [], previousRows: [], ads: [], adsError: null };
+        }
         const headers = { Authorization: `Bearer ${cfg.token}`, Accept: 'application/json' };
         let name = null;
         try {
@@ -267,38 +357,102 @@ export default async function handler(req, res) {
           const nd = await nr.json().catch(() => ({}));
           if (nr.ok && nd.name) name = String(nd.name);
         } catch { /* nome é só rótulo do seletor */ }
-        const rows = [];
-        let url = metaInsightsUrl(cfg.accountId, range);
-        for (let page = 0; page < 10 && url; page++) {
-          const r = await fetch(url, { headers });
-          const data = await r.json().catch(() => ({}));
-          if (!r.ok || data.error) {
-            console.error('meta-ads:', cfg.slot, data.error?.code || r.status);
-            return { ...base, name, error: 'meta_error', message: metaErrorMessage(data.error, cfg.slot), rows: [] };
-          }
-          for (const row of (Array.isArray(data.data) ? data.data : [])) {
-            rows.push({ ...row, __account: { slot: cfg.slot, accountId: cfg.accountId, accountName: name } });
-          }
-          url = data.paging?.next || null;
+        let rows, previousRows;
+        try {
+          [rows, previousRows] = await Promise.all([
+            fetchInsights(cfg, headers, name, metaInsightsUrl(cfg.accountId, range)),
+            fetchInsights(cfg, headers, name, metaInsightsUrl(cfg.accountId, previousRange)),
+          ]);
+        } catch (error) {
+          console.error('meta-ads:', cfg.slot, error.metaError?.code || error.status || error.message);
+          return {
+            ...base, name, error: 'meta_error',
+            message: metaErrorMessage(error.metaError, cfg.slot),
+            rows: [], previousRows: [], ads: [], adsError: null,
+          };
         }
-        return { ...base, name, error: null, rows };
+        // Ranking de criativos: falha aqui degrada só o ranking.
+        let ads = [], adsError = null;
+        try {
+          const adRows = await fetchInsights(cfg, headers, name, metaAdInsightsUrl(cfg.accountId, range));
+          const thumbs = new Map();
+          try {
+            let url = metaAdsListUrl(cfg.accountId);
+            for (let page = 0; page < 10 && url; page++) {
+              const r = await fetch(url, { headers });
+              const data = await r.json().catch(() => ({}));
+              if (!r.ok || data.error) break;
+              for (const ad of (Array.isArray(data.data) ? data.data : [])) {
+                const thumb = ad.creative?.thumbnail_url || ad.creative?.image_url;
+                if (ad.id && thumb) thumbs.set(String(ad.id), thumb);
+              }
+              url = data.paging?.next || null;
+            }
+          } catch { /* sem thumbnail: placeholder na tela */ }
+          ads = aggregateMetaAds(adRows.map(row => ({
+            ...row, __thumbnailUrl: thumbs.get(String(row.ad_id || '')) || null,
+          })));
+        } catch (error) {
+          console.error('meta-ads ranking:', cfg.slot, error.metaError?.code || error.status || error.message);
+          adsError = 'Não consegui carregar o ranking de criativos desta conta agora.';
+        }
+        return { ...base, name, error: null, rows, previousRows, ads, adsError };
       };
 
       const results = await Promise.all(accounts.map(cfg =>
         fetchAccount(cfg).catch(() => ({
           slot: cfg.slot, accountId: cfg.accountId, configured: cfg.configured, missing: cfg.missing,
-          name: null, error: 'meta_error', message: metaErrorMessage(null, cfg.slot), rows: [],
+          name: null, error: 'meta_error', message: metaErrorMessage(null, cfg.slot),
+          rows: [], previousRows: [], ads: [], adsError: null,
         }))));
       const anyConfigured = results.some(a => a.configured);
       const allRows = results.flatMap(a => a.rows);
-      return sendJson(res, 200, {
-        ok: true, configured: anyConfigured, days, ...range, metricsResetAt,
-        missing: results.flatMap(a => a.missing),
-        accounts: results.map(({ rows, ...a }) => ({
-          ...a, ...(a.configured && !a.error ? aggregateMetaInsights(rows) : {}),
-        })),
-        ...aggregateMetaInsights(allRows),
+      const allPreviousRows = results.flatMap(a => a.previousRows);
+      const atual = aggregateMetaInsights(allRows);
+      const anterior = aggregateMetaInsights(allPreviousRows);
+
+      const accountsOut = results.map(({ rows, previousRows, ...a }) => {
+        const contaAtual = a.configured && !a.error ? aggregateMetaInsights(rows) : null;
+        const contaAnterior = a.configured && !a.error ? aggregateMetaInsights(previousRows) : null;
+        return {
+          ...a,
+          ...(contaAtual || {}),
+          previous: contaAnterior,
+          comparison: contaAtual && contaAnterior
+            ? compareMetaTotals(contaAtual.totals, contaAnterior.totals) : null,
+          fullFunnel: contaAtual
+            ? buildFullFunnel({ metaCodes: contaAtual.codes, siteRows: siteRowsAtual, crmByCode: crmAtual })
+            : null,
+          fullFunnelPrevious: contaAnterior
+            ? buildFullFunnel({ metaCodes: contaAnterior.codes, siteRows: siteRowsAnterior, crmByCode: crmAnterior })
+            : null,
+        };
       });
+      const alerts = evaluateMetaAlerts(results.map((r, i) => ({
+        slot: r.slot, name: r.name, accountId: r.accountId, configured: r.configured,
+        missing: r.missing, error: r.error, message: r.message,
+        current: accountsOut[i].totals ? accountsOut[i] : null,
+        previous: accountsOut[i].previous,
+      })), thresholds);
+
+      const body = {
+        ok: true, configured: anyConfigured, days, ...range, previousRange, metricsResetAt,
+        missing: results.flatMap(a => a.missing),
+        accounts: accountsOut,
+        ...atual,
+        previous: anterior,
+        comparison: compareMetaTotals(atual.totals, anterior.totals),
+        ads: results.flatMap(a => a.ads),
+        adsError: results.find(a => a.adsError)?.adsError || null,
+        alerts, thresholds,
+        fullFunnel: buildFullFunnel({ metaCodes: atual.codes, siteRows: siteRowsAtual, crmByCode: crmAtual }),
+        fullFunnelPrevious: buildFullFunnel({
+          metaCodes: anterior.codes, siteRows: siteRowsAnterior, crmByCode: crmAnterior,
+        }),
+        siteUnavailable, crmUnavailable,
+      };
+      metaAdsCache = { key: cacheKey, exp: Date.now() + 45 * 1000, value: body };
+      return sendJson(res, 200, body);
     }
 
     if (action === 'resetMetrics') {
