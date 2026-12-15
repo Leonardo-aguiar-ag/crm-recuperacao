@@ -200,7 +200,7 @@
     var rede = redeDoPlano(extras.rede, s);
     if (rede) t += '\nRede ' + rede.rotulo + ': ' + rede.total + ' unidades em ' + rede.cidades.length + ' cidades (lista completa na proposta em PDF).';
     if (referencia) t += '\nTabela ref. ' + referencia + '. Valores sujeitos a confirmação no fechamento.';
-    t += '\nLeonardo Aguiar · Consultor Hapvida NotreDame · (11) 93415-2666';
+    t += '\nLeonardo Aguiar Nogueira Moreira · Consultor Hapvida NotreDame · (11) 93415-2666';
     return t;
   }
   function htmlProposta(s, cliente, rotuloPlano, referencia, data, extras) {
@@ -220,13 +220,18 @@
     var UNIDADES_POR_PAGINA = 24;
     var paginasRede = redeInfo ? Math.max(1, Math.ceil(redeInfo.total / UNIDADES_POR_PAGINA)) : 1;
     var totalPaginas = 6 + paginasRede;
+    function logoHtml(classe) {
+      return '<span class="prop-logo ' + classe + '"><img src="logo-nd-hv.svg?v=20261214-nd-hv" alt="NotreDame Saúde e Hapvida" ' +
+        'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'block\'">' +
+        '<strong class="prop-marca prop-logo-fallback" style="display:none">Hapvida <span>NotreDame</span></strong></span>';
+    }
     function pagina(num, conteudo, classe) {
       return '<section class="prop-pagina ' + (classe || '') + '">' +
-        '<header class="prop-topo"><strong class="prop-marca">Hapvida <span>NotreDame</span></strong>' +
+        '<header class="prop-topo">' + logoHtml('prop-logo-topo') +
         '<div class="prop-topo-dir"><strong>Proposta Comercial</strong><small>' + resumoCab + '</small></div></header>' +
         conteudo +
         '<footer class="prop-rodape"><span>Hapvida · ANS nº 359017</span>' +
-        '<span>Consultor: Leonardo Aguiar · (11) 93415-2666 · Página ' + num + ' de ' + totalPaginas + '</span></footer></section>';
+        '<span>Consultor: Leonardo Aguiar Nogueira Moreira · (11) 93415-2666 · Página ' + num + ' de ' + totalPaginas + '</span></footer></section>';
     }
     function tabela(cabecalho, linhasHtml, classe) {
       return '<div class="prop-tabela-wrap"><table class="prop-tabela ' + (classe || '') + '"><thead><tr>' +
@@ -238,14 +243,14 @@
     if (s.desconto75) chips.push('75% OFF na 1ª mensalidade');
     chips.push('Odonto Premium incluso', 'Clube de Vantagens + TotalPass');
     var capa = '<section class="prop-pagina prop-capa">' +
-      '<strong class="prop-marca prop-marca-capa">Hapvida <span>NotreDame</span></strong>' +
+      logoHtml('prop-logo-capa') +
       '<p class="prop-sobretitulo">PROPOSTA COMERCIAL</p><h5 class="prop-capa-titulo">' + titulo + '</h5>' +
       '<p class="prop-capa-contexto">Hapvida NotreDame · ' + esc(modalidadeRotulo) + ' · ' + esc(porte) + ' · ' + vidasTxt +
       ' · tabela ' + s.regiao.toUpperCase() + (cliente.cidade ? ' · ' + esc(cliente.cidade) : '') + '</p>' +
       '<p class="prop-capa-cliente">' + esc(cliente.nome || (empresarial ? 'Empresa' : 'Cliente')) + '</p>' +
       '<div class="prop-chips">' + chips.map(function (c) { return '<span class="prop-chip">' + esc(c) + '</span>'; }).join('') + '</div>' +
       '<div class="prop-capa-cards">' +
-      '<div><strong>Leonardo Aguiar</strong><span>Consultor responsável · (11) 93415-2666</span></div>' +
+      '<div><strong>Leonardo Aguiar Nogueira Moreira</strong><span>Consultor responsável · (11) 93415-2666</span></div>' +
       '<div><strong>' + esc(data || '') + '</strong><span>Data da proposta</span></div>' +
       '<div><strong>Confirmados na contratação</strong><span>Valores</span></div>' +
       '<div><strong>Total e parcial</strong><span>Modalidades cotadas</span></div></div></section>';
@@ -274,7 +279,7 @@
       ['Modalidade', modalidadeRotulo],
       ['Tabela', porte + ' · ' + s.regiao.toUpperCase()],
       ['Total de vidas', String(s.vidas)],
-      ['Consultor', 'Leonardo Aguiar · (11) 93415-2666']
+      ['Consultor', 'Leonardo Aguiar Nogueira Moreira · (11) 93415-2666']
     ];
     if (cliente.telefone) dados.splice(2, 0, ['Telefone', cliente.telefone]);
     var p2 = pagina(2,
