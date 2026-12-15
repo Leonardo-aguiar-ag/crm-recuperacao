@@ -356,7 +356,7 @@
     }
     if (pracaRegional1(s.regiao)) {
       var redesR1 = {
-        'ribeirao-preto': { cidade: 'Ribeirão Preto - SP', total: 12, unidades: [] },
+        'ribeirao-preto': { cidade: 'Ribeirão Preto - SP', total: 12, unidades: [['Hospital Ribeirão Preto','Hospital'],['PA Ribeirão','Pronto Atendimento'],['PA Infantil','Pronto Atendimento'],['Clínica Jardim Sumaré','Clínica'],['Clínica Vila Seixas','Clínica'],['Clínica Ipiranga','Clínica'],['Clínica Campos Elíseos','Clínica'],['Clínica Ribeirão','Clínica'],['Diagnóstico Imagem','Diagnóstico'],['Hapvida Diagnóstico Brasil','Diagnóstico'],['HEMAC','Diagnóstico'],['Laboratório','Laboratório']] },
         araraquara: { cidade: 'Araraquara - SP', unidades: [['Hospital Araraquara','Hospital'],['Clínica Jardim Primavera','Clínica'],['Unidade de Araraquara','Unidade própria'],['Hemac Araraquara','Diagnóstico']] },
         barretos: { cidade: 'Barretos - SP', unidades: [['Hospital São Jorge','Hospital'],['PA Barretos','Pronto Atendimento'],['CEDIB','Diagnóstico'],['Diagnóstico Jardim Alvorada','Diagnóstico'],['HEMAC','Diagnóstico']] },
         jaboticabal: { cidade: 'Jaboticabal - SP', unidades: [['PA Jaboticabal','Pronto Atendimento'],['Laboratório São Francisco','Laboratório']], nota: 'Sem hospital próprio listado no NotreOne — confirmar internação/rede regional.' },
@@ -367,8 +367,8 @@
         piracicaba: { cidade: 'Piracicaba - SP', unidades: [['PA Piracicaba','Pronto Atendimento'],['Clínica Campos Sales','Clínica'],['Clínica Prudente de Moraes','Clínica'],['Clínica Florença Paulista','Clínica'],['Hospital Dia','Hospital Dia'],['Diagnóstico Frei Evaristo','Diagnóstico'],['Diagnóstico Madre Cecília','Diagnóstico']] },
         pirassununga: { cidade: 'Pirassununga - SP', unidades: [['Clínica e Diagnóstico Lauro Pozzi','Clínica/Diagnóstico'],['Unidade Oncologia','Oncologia'],['Unidade Pirassununga','Unidade própria']], nota: 'Sem hospital próprio listado no NotreOne — confirmar internação/rede regional.' },
         sertaozinho: { cidade: 'Sertãozinho - SP', unidades: [['Hospital Netto Campello','Hospital'],['Clínica Barão do Rio Branco','Clínica'],['Hemac','Diagnóstico']] },
-        'sao-carlos': { cidade: 'São Carlos - SP', total: 2, unidades: [] },
-        bauru: { cidade: 'Bauru - SP', total: 5, unidades: [] }
+        'sao-carlos': { cidade: 'São Carlos - SP', total: 2, unidades: [['Unidade São Carlos','Unidade própria'],['HEMAC','Diagnóstico']] },
+        bauru: { cidade: 'Bauru - SP', total: 5, unidades: [['Hospital Bauru','Hospital'],['Clínica Rodrigues Abreu','Clínica'],['Análise Laboratorial','Laboratório'],['Diagnóstico Imagem','Diagnóstico'],['Hapvida Diagnóstico Rio Branco','Diagnóstico']] }
       };
       var r1 = redesR1[s.regiao];
       var listaR1 = r1.unidades.map(function (u) { return { city: r1.cidade, name: u[0], address: '', type: u[1], network: 'Própria', plans: [] }; });

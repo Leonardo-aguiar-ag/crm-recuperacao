@@ -697,8 +697,14 @@ test('Regional 1 Interior SP NotreOne Grupo A/B PF PJ1 PJ2 so Hapvida', () => {
   assert.match(JSON.stringify(M.redeDoPlano([],sim('pf','araraquara','nosso-medico','enfermaria',[30])).porCidade),/Hospital Araraquara/);
   assert.match(JSON.stringify(M.redeDoPlano([],sim('pf','limeira','nosso-medico','enfermaria',[30])).porCidade),/Hospital Medical/);
   assert.match(M.redeDoPlano([],pfA).aviso,/12 unidade/);
+  assert.match(JSON.stringify(M.redeDoPlano([],pfA).porCidade),/Hospital Ribeirão Preto/);
+  assert.match(JSON.stringify(M.redeDoPlano([],pfA).porCidade),/Clínica Campos Elíseos/);
+  assert.match(JSON.stringify(M.redeDoPlano([],pfA).porCidade),/Hapvida Diagnóstico Brasil/);
   assert.equal(M.redeDoPlano([],sim('pf','bauru','nosso-medico','enfermaria',[30])).total,5);
+  assert.match(JSON.stringify(M.redeDoPlano([],sim('pf','bauru','nosso-medico','enfermaria',[30])).porCidade),/Hospital Bauru/);
+  assert.match(JSON.stringify(M.redeDoPlano([],sim('pf','bauru','nosso-medico','enfermaria',[30])).porCidade),/Hapvida Diagnóstico Rio Branco/);
   assert.equal(M.redeDoPlano([],sim('pf','sao-carlos','integrado','enfermaria',[30])).total,2);
+  assert.match(JSON.stringify(M.redeDoPlano([],sim('pf','sao-carlos','integrado','enfermaria',[30])).porCidade),/Unidade São Carlos/);
   assert.match(src,/regional1-sp-prices\.json/);
   assert.match(index,/Ribeirão Preto - SP/); assert.match(index,/São Carlos - SP/);
 });

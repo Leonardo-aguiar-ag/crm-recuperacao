@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v52-20261215-regional1-sp';
+const CACHE_NAME = 'crm-recupera-v53-20261215-rede-regional1';
 // Nunca cachear index.html/navegação: HTML velho prende login/App Check velhos.
 const URLS_TO_CACHE = [
   './logo.png',
