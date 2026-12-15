@@ -1,0 +1,236 @@
+/* Calculadora no CRM, calendário de boletos e documentos por tipo.
+   Preços: price-defaults do site + config publicada do painel (override),
+   nunca preço inventado. Sem leitura Firestore em polling: usa clients já
+   carregados e fetch com cache de sessão para a tabela. */
+(function (global) {
+  'use strict';
+  var FAIXAS = ['00-18','19-23','24-28','29-33','34-38','39-43','44-48','49-53','54-58','59+'];
+  var TIPOS_DOC = ['RG/CNH','CPF','Comprovante de residência','CNPJ/CAEPF','Proposta assinada','Boleto','Outro'];
+  function faixaEtaria(idade) {
+    var i = Number(idade);
+    if (!Number.isFinite(i) || i < 0 || i > 120) return null;
+    if (i <= 18) return '00-18'; if (i <= 23) return '19-23'; if (i <= 28) return '24-28';
+    if (i <= 33) return '29-33'; if (i <= 38) return '34-38'; if (i <= 43) return '39-43';
+    if (i <= 48) return '44-48'; if (i <= 53) return '49-53'; if (i <= 58) return '54-58';
+    return '59+';
+  }
+  function chavePreco(modalidade, regiao, vidas, plano, acomodacao, copart, faixa) {
+    if (modalidade === 'pf') return ['pf', regiao, plano, acomodacao, copart, faixa].join('.');
+    var porte = vidas <= 1 ? '1-vida' : '2-29';
+    return [modalidade, regiao, porte, plano, acomodacao, copart, faixa].join('.');
+  }
+  function planosDisponiveis(prices, modalidade, regiao) {
+    var out = {};
+    Object.keys(prices || {}).forEach(function (k) {
+      var p = k.split('.');
+      if (p[0] !== modalidade || p[1] !== regiao) return;
+      var plano = modalidade === 'pf' ? p[2] : p[3];
+      var acom = modalidade === 'pf' ? p[3] : p[4];
+      (out[plano] = out[plano] || {})[acom] = true;
+    });
+    return out;
+  }
+  function simular(prices, opts) {
+    var idades = (opts.idades || []).map(Number).filter(function (i) { return Number.isFinite(i); });
+    if (!idades.length) return { erro: 'Informe ao menos uma idade.' };
+    var vidas = idades.length;
+    var linhas = [], total = { total: 0, parcial: 0 };
+    for (var n = 0; n < idades.length; n++) {
+      var faixa = faixaEtaria(idades[n]);
+      if (!faixa) return { erro: 'Idade inválida: ' + idades[n] };
+      var linha = { idade: idades[n], faixa: faixa };
+      ['total', 'parcial'].forEach(function (cop) {
+        var chave = chavePreco(opts.modalidade, opts.regiao, vidas, opts.plano, opts.acomodacao, cop, faixa);
+        var v = prices ? prices[chave] : undefined;
+        linha[cop] = typeof v === 'number' && v > 0 ? v : null;
+        linha['chave_' + cop] = chave;
+        if (linha[cop] != null) total[cop] += linha[cop];
+      });
+      if (linha.total == null && linha.parcial == null) return { erro: 'Sem preço na tabela para esta combinação (' + linha.chave_total + ').' };
+      linhas.push(linha);
+    }
+    var empresarial = opts.modalidade === 'mei' || opts.modalidade === 'pj';
+    var desconto75 = empresarial && (opts.regiao === 'sp' || opts.regiao === 'rj');
+    return {
+      linhas: linhas, vidas: vidas, modalidade: opts.modalidade, regiao: opts.regiao,
+      plano: opts.plano, acomodacao: opts.acomodacao,
+      mensalTotal: Math.round(total.total * 100) / 100,
+      mensalParcial: Math.round(total.parcial * 100) / 100,
+      primeiraTotal: desconto75 ? Math.round(total.total * 0.25 * 100) / 100 : Math.round(total.total * 100) / 100,
+      primeiraParcial: desconto75 ? Math.round(total.parcial * 0.25 * 100) / 100 : Math.round(total.parcial * 100) / 100,
+      desconto75: desconto75
+    };
+  }
+  function moeda(v) { return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); }
+  function textoSimulacao(s, rotuloPlano) {
+    var linhas = s.linhas.map(function (l) {
+      return l.idade + ' anos: total ' + moeda(l.total) + ' | parcial ' + moeda(l.parcial);
+    }).join('\n');
+    var t = 'Simulação ' + (rotuloPlano || s.plano) + ' (' + s.modalidade.toUpperCase() + ' ' + s.regiao.toUpperCase() + ', ' + s.acomodacao + ')\n' + linhas +
+      '\nCoparticipação total: ' + moeda(s.mensalTotal) + '/mês' +
+      '\nCoparticipação parcial: ' + moeda(s.mensalParcial) + '/mês';
+    if (s.desconto75) t += '\n1ª mensalidade com 75% OFF: total ' + moeda(s.primeiraTotal) + ' | parcial ' + moeda(s.primeiraParcial);
+    return t;
+  }
+  function dataStr(v) { return String(v || '').slice(0, 10); }
+  function valorNum(c) {
+    if (c && c.portalBoletoValor != null && c.portalBoletoValor !== '') return Number(String(c.portalBoletoValor).replace(',', '.')) || 0;
+    var v = c && (c.valorComDescontoNum != null ? c.valorComDescontoNum : c.valorComDesconto);
+    if (typeof v === 'number') return v;
+    return Number(String(v || '').replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')) || 0;
+  }
+  function pago(c) {
+    if (!c) return false;
+    if (c.dataPagamento) return true;
+    return (c.pagamentos || []).some(function (p) { return /pago|recebido|quitado/i.test(String(p && p.status || '')); });
+  }
+  function eventosBoletos(clients, ano, mes, hoje) {
+    var h = hoje || new Date(); h = new Date(h.getFullYear(), h.getMonth(), h.getDate());
+    var eventos = [];
+    (clients || []).forEach(function (c) {
+      var venc = dataStr(c.portalBoletoVencimento || c.vencimentoBoleto);
+      var vig = dataStr(c.dataVigencia);
+      if (!venc && vig) {
+        var d = new Date(vig + 'T12:00:00');
+        if (!isNaN(d)) venc = new Date(ano, mes, Math.min(d.getDate(), 28)).toISOString().slice(0, 10);
+      }
+      if (!venc) return;
+      var vd = new Date(venc + 'T12:00:00');
+      if (vd.getFullYear() !== ano || vd.getMonth() !== mes) return;
+      var status = pago(c) ? 'pago' : (vd < h ? 'atrasado' : 'pendente');
+      eventos.push({
+        id: c.id || '', nome: c.nomeTitular || c.nome || 'Cliente', proposta: c.numeroProposta || '',
+        vencimento: venc, dia: vd.getDate(), vigencia: vig, valor: valorNum(c), status: status,
+        emDias: Math.round((vd - h) / 86400000)
+      });
+    });
+    eventos.sort(function (a, b) { return a.vencimento.localeCompare(b.vencimento); });
+    return {
+      eventos: eventos,
+      totalMes: Math.round(eventos.reduce(function (a, e) { return a + e.valor; }, 0) * 100) / 100,
+      totalPago: Math.round(eventos.filter(function (e) { return e.status === 'pago'; }).reduce(function (a, e) { return a + e.valor; }, 0) * 100) / 100,
+      proximos7: eventos.filter(function (e) { return e.status !== 'pago' && e.emDias >= 0 && e.emDias <= 7; })
+    };
+  }
+  function checklistDocs(anexos) {
+    var presentes = {};
+    (anexos || []).forEach(function (a) { if (a && a.tipo) presentes[a.tipo] = true; });
+    return TIPOS_DOC.map(function (t) { return { tipo: t, presente: !!presentes[t] }; });
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>\"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  // ---------- UI calculadora ----------
+  var precosCache = null, ultimaSimulacao = null;
+  function carregarPrecos() {
+    if (precosCache) return Promise.resolve(precosCache);
+    return Promise.all([
+      fetch('https://hapvida-saude-nine.vercel.app/assets/data/price-defaults.json').then(function (r) { return r.json(); }).catch(function () { return null; }),
+      fetch('/api/site-config').then(function (r) { return r.json(); }).catch(function () { return null; })
+    ]).then(function (res) {
+      var defaults = res[0], config = res[1];
+      if (!defaults || !defaults.prices) throw new Error('Tabela de preços indisponível.');
+      var prices = Object.assign({}, defaults.prices);
+      if (config && config.config && config.config.prices) Object.assign(prices, config.config.prices);
+      precosCache = { prices: prices, referenceDate: defaults.referenceDate || '', publicada: !!(config && config.config && config.config.prices) };
+      return precosCache;
+    });
+  }
+  function rotuloPlano(plano) {
+    return String(plano || '').split('-').map(function (p) { return p.charAt(0).toUpperCase() + p.slice(1); }).join(' ');
+  }
+  function atualizarPlanos() {
+    var mod = document.getElementById('calcModalidade').value;
+    var reg = document.getElementById('calcRegiao').value;
+    carregarPrecos().then(function (t) {
+      var planos = planosDisponiveis(t.prices, mod, reg);
+      var sel = document.getElementById('calcPlano');
+      sel.innerHTML = Object.keys(planos).sort().map(function (p) { return '<option value="' + esc(p) + '">' + esc(rotuloPlano(p)) + '</option>'; }).join('');
+      atualizarAcomodacoes(planos);
+      document.getElementById('calcFonte').textContent = 'Tabela ref. ' + t.referenceDate + (t.publicada ? ' + preços publicados no painel' : ' (valores embutidos do site)');
+    }).catch(function (e) { document.getElementById('calcResultado').innerHTML = '<div class="alert alert-warning">' + esc(e.message) + '</div>'; });
+  }
+  function atualizarAcomodacoes(planos) {
+    var mod = document.getElementById('calcModalidade').value;
+    var reg = document.getElementById('calcRegiao').value;
+    var plano = document.getElementById('calcPlano').value;
+    var fonte = planos || planosDisponiveis(precosCache ? precosCache.prices : {}, mod, reg);
+    var acoms = Object.keys((fonte[plano] || {})).sort();
+    document.getElementById('calcAcomodacao').innerHTML = acoms.map(function (a) { return '<option value="' + esc(a) + '">' + esc(rotuloPlano(a)) + '</option>'; }).join('');
+  }
+  function calcular() {
+    carregarPrecos().then(function (t) {
+      var idades = document.getElementById('calcIdades').value.split(/[,\s;]+/).filter(Boolean);
+      var s = simular(t.prices, {
+        modalidade: document.getElementById('calcModalidade').value,
+        regiao: document.getElementById('calcRegiao').value,
+        plano: document.getElementById('calcPlano').value,
+        acomodacao: document.getElementById('calcAcomodacao').value,
+        idades: idades
+      });
+      var el = document.getElementById('calcResultado');
+      if (s.erro) { el.innerHTML = '<div class="alert alert-warning">' + esc(s.erro) + '</div>'; ultimaSimulacao = null; return; }
+      ultimaSimulacao = s;
+      el.innerHTML = '<div class="table-responsive"><table class="table table-sm"><thead><tr><th>Idade</th><th>Faixa</th><th>Total</th><th>Parcial</th></tr></thead><tbody>' +
+        s.linhas.map(function (l) { return '<tr><td>' + l.idade + '</td><td>' + l.faixa + '</td><td>' + moeda(l.total) + '</td><td>' + moeda(l.parcial) + '</td></tr>'; }).join('') +
+        '</tbody></table></div>' +
+        '<p class="mb-1">Coparticipação <strong>total: ' + moeda(s.mensalTotal) + '/mês</strong> · <strong>parcial: ' + moeda(s.mensalParcial) + '/mês</strong></p>' +
+        (s.desconto75 ? '<p class="mb-1 text-success">1ª mensalidade com 75% OFF (empresarial SP/RJ): total ' + moeda(s.primeiraTotal) + ' · parcial ' + moeda(s.primeiraParcial) + '</p>' : '<p class="mb-1 text-muted small">Sem 75% OFF (só empresarial SP/RJ).</p>') +
+        '<div class="d-flex gap-2 flex-wrap mt-2"><button class="btn btn-success btn-sm" onclick="crmCalcCopiar()">Copiar p/ WhatsApp</button>' +
+        '<select id="calcSalvarCliente" class="form-select form-select-sm" style="max-width:260px"><option value="">Salvar na ficha de...</option>' +
+        (global.clients || []).map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.nomeTitular || c.nome || c.id) + '</option>'; }).join('') + '</select>' +
+        '<button class="btn btn-outline-primary btn-sm" onclick="crmCalcSalvar()">Salvar simulação</button></div>';
+    });
+  }
+  global.crmCalcCopiar = function () {
+    if (!ultimaSimulacao) return;
+    var texto = textoSimulacao(ultimaSimulacao, rotuloPlano(ultimaSimulacao.plano));
+    if (navigator.clipboard) navigator.clipboard.writeText(texto).then(function () { if (global.showToast) global.showToast('Simulação copiada.', 'success'); });
+  };
+  global.crmCalcSalvar = function () {
+    var sel = document.getElementById('calcSalvarCliente');
+    if (!ultimaSimulacao || !sel || !sel.value) { if (global.showToast) global.showToast('Escolha a ficha para salvar.', 'warning'); return; }
+    var cliente = (global.clients || []).find(function (c) { return c.id === sel.value; });
+    var simulacoes = ((cliente && cliente.simulacoes) || []).concat([{
+      data: new Date().toISOString(), texto: textoSimulacao(ultimaSimulacao, rotuloPlano(ultimaSimulacao.plano)),
+      mensalTotal: ultimaSimulacao.mensalTotal, mensalParcial: ultimaSimulacao.mensalParcial
+    }]);
+    global.db.collection('clients').doc(sel.value).update({ simulacoes: simulacoes }).then(function () {
+      if (cliente) cliente.simulacoes = simulacoes;
+      if (global.showToast) global.showToast('Simulação salva na ficha.', 'success');
+    }).catch(function (e) { if (global.showToast) global.showToast('Erro ao salvar: ' + e.message, 'danger'); });
+  };
+  global.renderCalculadora = function () { atualizarPlanos(); };
+  global.crmCalcCalcular = calcular;
+  global.crmCalcAcom = function () { atualizarAcomodacoes(); };
+
+  // ---------- UI calendário boletos ----------
+  var calRef = new Date();
+  function renderCalendario() {
+    var el = document.getElementById('calendarioBoletos'); if (!el) return;
+    var ano = calRef.getFullYear(), mes = calRef.getMonth();
+    var r = eventosBoletos(global.clients || [], ano, mes);
+    var nomeMes = calRef.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    var badge = { pago: 'bg-success', pendente: 'bg-warning text-dark', atrasado: 'bg-danger' };
+    el.innerHTML =
+      '<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">' +
+      '<button class="btn btn-outline-secondary btn-sm" onclick="crmCalMes(-1)">&lt; Mês anterior</button>' +
+      '<h6 class="fw-bold mb-0 text-capitalize">' + esc(nomeMes) + '</h6>' +
+      '<button class="btn btn-outline-secondary btn-sm" onclick="crmCalMes(1)">Próximo mês &gt;</button></div>' +
+      '<p class="small">Total do mês: <strong>' + moeda(r.totalMes) + '</strong> · Pago: <strong>' + moeda(r.totalPago) + '</strong> · ' + r.eventos.length + ' boleto(s)</p>' +
+      (r.proximos7.length ? '<div class="alert alert-warning py-2 small">Vencem nos próximos 7 dias: ' + r.proximos7.map(function (e) { return esc(e.nome) + ' (' + e.vencimento.split('-').reverse().join('/') + ', ' + moeda(e.valor) + ')'; }).join('; ') + '</div>' : '') +
+      (r.eventos.length ? '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Vencimento</th><th>Cliente</th><th>Proposta</th><th>Vigência</th><th>Valor</th><th>Status</th></tr></thead><tbody>' +
+        r.eventos.map(function (e) {
+          return '<tr><td>' + e.vencimento.split('-').reverse().join('/') + '</td><td>' + esc(e.nome) + '</td><td>' + esc(e.proposta) + '</td><td>' + (e.vigencia ? e.vigencia.split('-').reverse().join('/') : '—') + '</td><td>' + moeda(e.valor) + '</td><td><span class="badge ' + badge[e.status] + '">' + e.status + '</span></td></tr>';
+        }).join('') + '</tbody></table></div>'
+        : '<p class="text-muted small">Nenhum boleto neste mês. Preencha vencimento do boleto ou vigência na Ficha Cliente.</p>');
+  }
+  global.crmCalMes = function (delta) { calRef = new Date(calRef.getFullYear(), calRef.getMonth() + delta, 1); renderCalendario(); };
+  global.renderCalendarioBoletos = renderCalendario;
+
+  global.crmCalcCalDocs = {
+    faixaEtaria: faixaEtaria, chavePreco: chavePreco, planosDisponiveis: planosDisponiveis,
+    simular: simular, textoSimulacao: textoSimulacao, eventosBoletos: eventosBoletos,
+    checklistDocs: checklistDocs, TIPOS_DOC: TIPOS_DOC
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = global.crmCalcCalDocs;
+})(typeof window !== 'undefined' ? window : globalThis);

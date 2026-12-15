@@ -18,3 +18,8 @@ Nenhuma leitura nova em polling. Portais lê 1 documento ao abrir a aba (cache 5
 - **Meta do Mês**: vendas e valor do mês, meta de vendas/R$ e % de comissão editáveis pelo dono (padrão 0, sem presumir), comissão estimada, quanto falta e progresso. Salva no documento de metas existente.
 - **Aniversários**: campo Data de nascimento na ficha; dashboard lista hoje e próximos 30 dias com mensagem WhatsApp editável (wa.me, sem envio automático).
 - Economia de quota: nenhuma leitura extra ao Firestore e nenhum polling; só dados já carregados na tela.
+
+## Calculadora, boletos e documentos (15/12/2026)
+- Calculadora (`/calculadora`): tabela price-defaults do site + preços publicados no painel, PF/MEI/Demais, SP/RJ, idades, total/parcial, 1ª com 75% OFF só empresarial SP/RJ, copiar p/ WhatsApp e salvar simulação na ficha.
+- Boletos (`/boletos`): calendário mensal navegável com vencimento/vigência das fichas, pago/pendente/atrasado, total do mês e alerta próximos 7 dias. Sem leitura extra: usa clientes já carregados.
+- Documentos: anexos categorizados por tipo (RG/CNH, CPF, residência, CNPJ/CAEPF, proposta assinada, boleto, outro), filtro e checklist de faltantes; upload segue Blob do dono.

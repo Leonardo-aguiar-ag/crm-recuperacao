@@ -62,6 +62,8 @@
     <a class="nav-link" data-tab="portaisTab" data-route="/portais" href="/portais"><i class="bi bi-box-arrow-up-right"></i><span class="link-text">Portais</span></a>
     <a class="nav-link" data-tab="tarefasTab" data-route="/minhas-tarefas" href="/minhas-tarefas"><i class="bi bi-check2-square"></i><span class="link-text">Minhas Tarefas</span></a>
     <a class="nav-link" data-tab="analisesTab" data-route="/analises" href="/analises"><i class="bi bi-graph-up-arrow"></i><span class="link-text">Análises</span></a>
+    <a class="nav-link" data-tab="calculadoraTab" data-route="/calculadora" href="/calculadora"><i class="bi bi-calculator"></i><span class="link-text">Calculadora</span></a>
+    <a class="nav-link" data-tab="boletosTab" data-route="/boletos" href="/boletos"><i class="bi bi-calendar3"></i><span class="link-text">Boletos</span></a>
     <a class="nav-link" data-tab="parcelasTab" data-route="/parcelas" href="/parcelas"><i class="bi bi-cash-coin"></i><span class="link-text">Parcelas</span></a>
     <a class="nav-link" data-tab="importarTab" data-route="/importar-csv" href="/importar-csv"><i class="bi bi-file-earmark-arrow-up"></i><span class="link-text">Importar CSV</span></a>
     <a class="nav-link" data-tab="perfilTab" data-route="/meu-perfil" href="/meu-perfil"><i class="bi bi-person-circle"></i><span class="link-text">Meu Perfil</span></a>
@@ -251,11 +253,12 @@
           </div>
           <div class="tab-pane" id="anexosTab" style="display:none;">
             <div class="row g-2 mb-3">
-              <div class="col-md-6"><input type="file" id="anexoFileInput" class="form-control" accept=".pdf,.jpg,.png,.doc,.docx,.xls,.xlsx" multiple /></div>
-              <div class="col-md-3"><button class="btn btn-success btn-sm" onclick="adicionarAnexos()"><i class="bi bi-plus-circle"></i> Adicionar</button></div>
-              <div class="col-md-3"><button class="btn btn-secondary btn-sm" onclick="document.getElementById('anexoFileInput').value=''">Limpar</button></div>
+              <div class="col-md-4"><input type="file" id="anexoFileInput" class="form-control" accept=".pdf,.jpg,.png,.doc,.docx,.xls,.xlsx" multiple /></div>
+              <div class="col-md-3"><select id="anexoTipo" class="form-select"><option>RG/CNH</option><option>CPF</option><option>Comprovante de residência</option><option>CNPJ/CAEPF</option><option>Proposta assinada</option><option>Boleto</option><option selected>Outro</option></select></div>
+              <div class="col-md-2"><button class="btn btn-success btn-sm" onclick="adicionarAnexos()"><i class="bi bi-plus-circle"></i> Adicionar</button></div>
+              <div class="col-md-3"><select id="anexoFiltroTipo" class="form-select" onchange="renderAnexos()"><option value="">Todos os tipos</option><option>RG/CNH</option><option>CPF</option><option>Comprovante de residência</option><option>CNPJ/CAEPF</option><option>Proposta assinada</option><option>Boleto</option><option>Outro</option></select></div>
             </div>
-            <div id="anexosList"></div>
+            <div id="anexosChecklist" class="mb-2"></div><div id="anexosList"></div>
             <div class="text-muted small mt-2"><i class="bi bi-info-circle"></i> Anexos são enviados ao salvar o cliente.</div>
           </div>
           <div class="tab-pane" id="historicoClienteTab" style="display:none;"><div id="historicoClienteList" class="timeline-list"><p class="text-muted">Nenhuma alteração registrada.</p></div></div>
@@ -497,6 +500,31 @@
           <div class="col-md-3"><div class="dashboard-card bg-danger"><i class="icon bi bi-x-octagon"></i><h6>Atraso</h6><h2 id="fluxoTotalAtrasado">R$ 0,00</h2></div></div>
           <div class="col-md-3"><div class="dashboard-card bg-info"><i class="icon bi bi-calculator"></i><h6>Saldo</h6><h2 id="fluxoSaldoLiquido">R$ 0,00</h2></div></div>
         </div>
+      </div>
+    </div>
+
+    <!-- CALCULADORA -->
+    <div class="tab-pane fade" id="calculadoraTab">
+      <div class="card card-custom">
+        <h5 class="fw-bold"><i class="bi bi-calculator me-2"></i>Calculadora de planos</h5>
+        <p class="text-muted small">Mesma tabela do site/painel, sem abrir o site. <span id="calcFonte"></span></p>
+        <div class="row g-2 mb-3">
+          <div class="col-md-2"><label>Modalidade</label><select id="calcModalidade" class="form-select" onchange="renderCalculadora()"><option value="pf">PF</option><option value="mei">MEI</option><option value="pj">Demais empresas</option></select></div>
+          <div class="col-md-2"><label>Região</label><select id="calcRegiao" class="form-select" onchange="renderCalculadora()"><option value="sp">SP</option><option value="rj">RJ</option></select></div>
+          <div class="col-md-3"><label>Plano</label><select id="calcPlano" class="form-select" onchange="window.crmCalcAcom&&crmCalcAcom()"></select></div>
+          <div class="col-md-2"><label>Acomodação</label><select id="calcAcomodacao" class="form-select"></select></div>
+          <div class="col-md-3"><label>Idades (separadas por vírgula)</label><input id="calcIdades" class="form-control" placeholder="Ex.: 40, 38, 8"></div>
+        </div>
+        <button class="btn btn-primary mb-3" onclick="window.crmCalcCalcular&&crmCalcCalcular()">Simular</button>
+        <div id="calcResultado"></div>
+      </div>
+    </div>
+
+    <!-- BOLETOS -->
+    <div class="tab-pane fade" id="boletosTab">
+      <div class="card card-custom">
+        <h5 class="fw-bold"><i class="bi bi-calendar3 me-2"></i>Vigência e vencimento — boletos do mês</h5>
+        <div id="calendarioBoletos"></div>
       </div>
     </div>
 
@@ -1322,7 +1350,7 @@ function toggleMobileSidebar(){document.getElementById('sidebar').classList.togg
 function toggleTheme(){setTheme(document.body.classList.contains('dark-mode')?'light':'dark');}
 function toggleModoApresentacao(){document.body.classList.toggle('modo-apresentacao');const ativo=document.body.classList.contains('modo-apresentacao');showToast(ativo?'Modo apresentação ATIVO (ESC para sair)':'Desativado','info',3000);localStorage.setItem('modoApresentacao',ativo?'1':'0');}
 
-const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'},portaisTab:{route:'/portais',title:'Portais'}};
+const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'},portaisTab:{route:'/portais',title:'Portais'},calculadoraTab:{route:'/calculadora',title:'Calculadora'},boletosTab:{route:'/boletos',title:'Boletos'}};
 const CRM_ROUTE_TO_TAB=Object.fromEntries(Object.entries(CRM_PAGES).map(([t,p])=>[p.route,t]));
 function crmTabFromLocation(){const path=location.pathname.replace(/\/+$/,'')||'/';return CRM_ROUTE_TO_TAB[path]||CRM_ROUTE_TO_TAB[path.replace(/\.html$/,'')]||'dashboardTab';}
 function crmApplyRoute(id,replace=false){const page=CRM_PAGES[id];if(!page)return;document.title=page.title+' | CRM Recupera AI';if(location.pathname!==page.route){history[replace?'replaceState':'pushState']({tab:id},'',page.route);}}
@@ -1347,6 +1375,8 @@ function switchTab(id,opts={}){
     if(id==='importarTab')irParaPassoImport(1);
     if(id==='siteHapvidaTab'&&window.siteHapvidaInit)window.siteHapvidaInit();
     if(id==='portaisTab'&&window.renderPortais)window.renderPortais();
+    if(id==='calculadoraTab'&&window.renderCalculadora)window.renderCalculadora();
+    if(id==='boletosTab'&&window.renderCalendarioBoletos)window.renderCalendarioBoletos();
   } catch (error) {
     console.error('Error switching tab:', error);
     showToast('Erro ao mudar de aba. Verifique o console.', 'danger');
@@ -1601,7 +1631,7 @@ async function saveClient(){
     else{cleanData.createdAt=new Date().toISOString();cleanData.createdAtTs=_serverNow();const r=await aguardarComTimeout(db.collection('clients').add(cleanData),30000,'O Firestore não respondeu ao criar a proposta. Verifique a conexão e as regras do Firestore.');clientId=r.id;clients.push({id:r.id,...cleanData});}
     const pends=anexosTemp.filter(a=>a.file&&!a.url);let uploadFailures=[];
     if(pends.length){const up=[];const failed=[];for(let i=0;i<pends.length;i++){const it=pends[i];try{up.push(await enviarAnexoCliente(clientId,it,i+1,pends.length));}catch(uploadErr){failed.push({...it,erro:mensagemErroUpload(uploadErr)});console.warn('Upload falhou:',uploadErr);}}uploadFailures=failed;anexosTemp=anexosTemp.filter(a=>!a.file).concat(up,failed);if(failed.length){renderAnexos();document.getElementById('clientId').value=clientId;}}
-    const cleanAnexos=anexosTemp.filter(a=>a&&a.url).map(a=>({nome:String(a.nome||'arquivo'),url:String(a.url),pathname:a.pathname||null,contentType:a.contentType||null,size:Number(a.size||0),storage:a.storage||'firebase'}));await aguardarComTimeout(db.collection('clients').doc(clientId).update({anexos:cleanAnexos}),30000,'O Firestore não respondeu ao salvar os anexos da proposta.');const ix=clients.findIndex(c=>c.id===clientId);if(ix!==-1)clients[ix].anexos=cleanAnexos.slice();
+    const cleanAnexos=anexosTemp.filter(a=>a&&a.url).map(a=>({nome:String(a.nome||'arquivo'),url:String(a.url),pathname:a.pathname||null,contentType:a.contentType||null,size:Number(a.size||0),storage:a.storage||'firebase',tipo:a.tipo||'Outro'}));await aguardarComTimeout(db.collection('clients').doc(clientId).update({anexos:cleanAnexos}),30000,'O Firestore não respondeu ao salvar os anexos da proposta.');const ix=clients.findIndex(c=>c.id===clientId);if(ix!==-1)clients[ix].anexos=cleanAnexos.slice();
     if(uploadFailures.length){renderHistoricoCliente(clients.find(c=>c.id===clientId)||data);renderTable();updateDashboard();showToast(`Proposta salva, mas ${uploadFailures.length} anexo(s) ficaram pendentes. Motivo: ${uploadFailures[0].erro}`,'warning',12000);await logAuditoria('SAVE_CLIENT',{id:clientId,anexosPendentes:uploadFailures.length});return;}
     if(data.status==='Implantado'&&existenteAntes?.status!=='Implantado')await criarPosVendaCliente(clientId,nome);renderHistoricoCliente(clients.find(c=>c.id===clientId)||data);clearForm();limparRascunho();renderTable();updateDashboard();carregarNotificacoes();showToast('Cliente salvo!','success');switchTab('dashboardTab');await logAuditoria('SAVE_CLIENT',{id:clientId});
   }catch(e){console.error('saveClient:',e);showToast('Erro ao salvar proposta: '+(typeof descricaoErroFirestore==='function'?descricaoErroFirestore(e):mensagemErroAmigavel(e)),'danger',8000);}finally{btn.innerHTML='<i class="bi bi-save"></i> Salvar';btn.classList.remove('btn-loading');isLoading=false;}
@@ -1634,7 +1664,7 @@ function editarCliente(id){
   renderDependentes();
   pagamentosTemp=c.pagamentos?JSON.parse(JSON.stringify(c.pagamentos)):[];
   renderPagamentos();
-  anexosTemp=c.anexos?c.anexos.map(a=>({nome:a.nome,url:a.url})):[];
+  anexosTemp=c.anexos?c.anexos.map(a=>({nome:a.nome,url:a.url,pathname:a.pathname||null,contentType:a.contentType||null,size:a.size||0,storage:a.storage||'firebase',tipo:a.tipo||'Outro'})):[];
   renderAnexos();
   window.crmRenderTagPicker?.(c);
   interacoesTemp=c.interacoes?JSON.parse(JSON.stringify(c.interacoes)):[];
@@ -1660,9 +1690,9 @@ function limparCamposPagamento(){['pagData','pagValor','pagForma','pagStatus','p
 function editarPagamento(idx){const p=pagamentosTemp[idx];if(!p)return;document.getElementById('pagData').value=p.data||'';document.getElementById('pagValor').value=p.valor||'';document.getElementById('pagForma').value=p.forma||'';document.getElementById('pagStatus').value=p.status||'';document.getElementById('pagObs').value=p.obs||'';window._pagEditIdx=idx;showToast('Edite e clique em Adicionar.','info');}
 function excluirPagamento(idx){if(!confirm('Remover pagamento?'))return;pagamentosTemp.splice(idx,1);renderPagamentos();setTimeout(renderPrevisaoPagamentos,100);}
 
-function renderAnexos(){const el=document.getElementById('anexosList');if(!el)return;if(!anexosTemp.length){el.innerHTML='<p class="text-muted small">Nenhum anexo.</p>';return;}el.innerHTML=anexosTemp.map((a,idx)=>{const isPending=a.file&&!a.url,nome=_esc(a.nome||(a.file&&a.file.name)||'arquivo'),status=a.erro?`<span class="badge bg-danger ms-1">Falhou: ${_esc(a.erro)}</span>`:isPending?'<span class="badge bg-warning ms-1">Pendente envio</span>':'<span class="badge bg-success ms-1">Enviado</span>';const safeUrl=_safeHttpUrl(a.url);const link=a.pathname?`<button class="btn btn-sm btn-outline-primary" onclick="abrirAnexo(${idx})" title="Abrir"><i class="bi bi-download"></i></button>`:safeUrl?`<a class="btn btn-sm btn-outline-primary" href="${_esc(safeUrl)}" target="_blank" rel="noopener" title="Abrir"><i class="bi bi-download"></i></a>`:'';return `<div class="status-item"><div><i class="bi bi-file-earmark${isPending?'-arrow-up':''} ${a.url?'text-primary':''}"></i><strong>${nome}</strong>${status}</div><div>${link}<button class="btn btn-sm btn-danger" onclick="excluirAnexo(${idx})"><i class="bi bi-trash"></i></button></div></div>`;}).join('');}
+function renderAnexos(){const el=document.getElementById('anexosList');if(!el)return;const filtro=document.getElementById('anexoFiltroTipo')?.value||'';const chk=document.getElementById('anexosChecklist');if(chk&&window.crmCalcCalDocs){chk.innerHTML='<div class="small"><strong>Documentos:</strong> '+window.crmCalcCalDocs.checklistDocs(anexosTemp).map(d=>`<span class="badge ${d.presente?'bg-success':'bg-secondary'} me-1">${d.presente?'✓':'Falta'} ${_esc(d.tipo)}</span>`).join('')+'</div>';}const lista=anexosTemp.map((a,idx)=>({a,idx})).filter(x=>!filtro||(x.a.tipo||'Outro')===filtro);if(!lista.length){el.innerHTML='<p class="text-muted small">Nenhum anexo'+(filtro?' deste tipo':'')+'.</p>';return;}el.innerHTML=lista.map(({a,idx})=>{const isPending=a.file&&!a.url,nome=_esc(a.nome||(a.file&&a.file.name)||'arquivo'),status=a.erro?`<span class="badge bg-danger ms-1">Falhou: ${_esc(a.erro)}</span>`:isPending?'<span class="badge bg-warning ms-1">Pendente envio</span>':'<span class="badge bg-success ms-1">Enviado</span>';const safeUrl=_safeHttpUrl(a.url);const link=a.pathname?`<button class="btn btn-sm btn-outline-primary" onclick="abrirAnexo(${idx})" title="Abrir"><i class="bi bi-download"></i></button>`:safeUrl?`<a class="btn btn-sm btn-outline-primary" href="${_esc(safeUrl)}" target="_blank" rel="noopener" title="Abrir"><i class="bi bi-download"></i></a>`:'';return `<div class="status-item"><div><i class="bi bi-file-earmark${isPending?'-arrow-up':''} ${a.url?'text-primary':''}"></i><strong>${nome}</strong> <span class="badge bg-info text-dark ms-1">${_esc(a.tipo||'Outro')}</span>${status}</div><div>${link}<button class="btn btn-sm btn-danger" onclick="excluirAnexo(${idx})"><i class="bi bi-trash"></i></button></div></div>`;}).join('');}
 async function abrirAnexo(idx){const a=anexosTemp[idx];if(!a)return;if(!a.pathname){if(a.url)window.open(a.url,'_blank','noopener');return;}if(!currentUser)return showToast('Faça login para abrir o arquivo.','warning');try{const url=URL.createObjectURL(await baixarArquivoBlob(a.pathname));window.open(url,'_blank','noopener');setTimeout(()=>URL.revokeObjectURL(url),60000);}catch(e){showToast('Erro ao abrir anexo: '+mensagemErroAmigavel(e),'danger',6000);}}
-function adicionarAnexos(){const input=document.getElementById('anexoFileInput');if(!input||!input.files.length){showToast('Selecione arquivo(s).','warning');return;}const files=Array.from(input.files),permitidas=['pdf','jpg','jpeg','png','doc','docx','xls','xlsx'],validos=[],invalidos=[];files.forEach(f=>{const ext=String(f.name||'').toLowerCase().split('.').pop();if(!permitidas.includes(ext)||f.size>4.5*1024*1024)invalidos.push(f.name);else validos.push(f);});validos.forEach(f=>anexosTemp.push({nome:f.name,file:f}));renderAnexos();input.value='';if(invalidos.length)showToast(`${invalidos.length} arquivo(s) ignorado(s): use PDF, imagem, Word ou Excel até 4,5 MB.`,'warning');if(validos.length)showToast(validos.length+' arquivo(s) adicionado(s). Serão enviados ao salvar.','success');}
+function adicionarAnexos(){const input=document.getElementById('anexoFileInput');if(!input||!input.files.length){showToast('Selecione arquivo(s).','warning');return;}const files=Array.from(input.files),permitidas=['pdf','jpg','jpeg','png','doc','docx','xls','xlsx'],validos=[],invalidos=[];files.forEach(f=>{const ext=String(f.name||'').toLowerCase().split('.').pop();if(!permitidas.includes(ext)||f.size>4.5*1024*1024)invalidos.push(f.name);else validos.push(f);});const tipoDoc=document.getElementById('anexoTipo')?.value||'Outro';validos.forEach(f=>anexosTemp.push({nome:f.name,file:f,tipo:tipoDoc}));renderAnexos();input.value='';if(invalidos.length)showToast(`${invalidos.length} arquivo(s) ignorado(s): use PDF, imagem, Word ou Excel até 4,5 MB.`,'warning');if(validos.length)showToast(validos.length+' arquivo(s) adicionado(s). Serão enviados ao salvar.','success');}
 function excluirAnexo(idx){if(!confirm('Remover anexo?'))return;anexosTemp.splice(idx,1);renderAnexos();}
 
 function renderInteracoes(){const el=document.getElementById('interacoesList');if(!el)return;if(!interacoesTemp.length){el.innerHTML='<p class="text-muted small">Nenhuma interação registrada.</p>';return;}el.innerHTML=interacoesTemp.map((it,idx)=>`<div class="interacao-item"><div><span class="tipo">${_esc(it.tipo||'-')}</span><span class="ms-2">${_esc(it.desc||'-')}</span></div><div class="d-flex align-items-center gap-2"><span class="data">${it.data?new Date(it.data).toLocaleString('pt-BR'):'-'}</span><button class="btn btn-sm btn-danger" onclick="excluirInteracao(${idx})"><i class="bi bi-trash"></i></button></div></div>`).join('');}
@@ -2133,5 +2163,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="modules/crm-site-hapvida.js?v=20261215k"></script>
 <script src="modules/crm-integracoes.js?v=20261215a"></script>
 <script src="modules/crm-funil-meta-aniv.js?v=20261215a"></script>
+<script src="modules/crm-calc-cal-docs.js?v=20261215a"></script>
 </body>
 </html>
