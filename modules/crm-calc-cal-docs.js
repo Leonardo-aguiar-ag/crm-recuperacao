@@ -696,6 +696,40 @@
       aviso: [avisoCidade, rede.aviso || 'Rede sujeita a alteração pela operadora — confirmar lista vigente na contratação.']
         .filter(Boolean).join(' ') };
   }
+
+  function htmlRedePdf(r, filtros) {
+    r = r || { total: 0, unidades: [] }; filtros = filtros || {};
+    var linhasFiltro = [];
+    if (filtros.cidade) linhasFiltro.push('Cidade: ' + filtros.cidade);
+    if (r.praca) linhasFiltro.push('Praça: ' + rotuloPraca(r.praca));
+    if (r.rotulo) linhasFiltro.push('Plano: ' + r.rotulo);
+    if (filtros.termo) linhasFiltro.push('Busca: ' + filtros.termo);
+    var linhas = (r.unidades || []).map(function (u) {
+      return '<tr><td><strong>' + esc(u.nome) + '</strong>' + (u.rede ? '<br><span class="mut">' + esc(u.rede) + '</span>' : '') +
+        '</td><td>' + esc(u.tipo || '—') + '</td><td>' + esc(u.cidade || '—') + '</td><td>' + esc(u.endereco || '—') +
+        '</td><td>' + esc((u.planos || []).join(', ') || '—') + '</td></tr>';
+    }).join('');
+    return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Rede de Atendimento</title><style>' +
+      '@page{size:A4;margin:14mm}body{font:12px Arial,Helvetica,sans-serif;color:#22303d;margin:0}' +
+      '.cab{background:linear-gradient(120deg,#041e52,#0b5cad);color:#fff;padding:18px 20px;border-radius:10px}' +
+      '.logo{display:inline-block;background:#fff;border-radius:8px;padding:6px 12px}.logo img{max-height:44px;max-width:210px;width:auto;display:block}' +
+      'h1{margin:12px 0 4px;font-size:22px}.sub{color:#cfe3f5;margin:0}.filtros{margin:14px 0;color:#42566a}' +
+      'table{border-collapse:collapse;width:100%}th{background:#041e52;color:#fff;text-align:left;padding:7px}td{border-bottom:1px solid #dbe4ee;padding:6px 7px;vertical-align:top}' +
+      'tr:nth-child(even) td{background:#f2f6fb}.mut{color:#6b7c8d;font-size:11px}.aviso{background:#fff4e5;border:1px solid #f0c27a;border-radius:8px;padding:9px 12px;margin:12px 0}' +
+      'footer{margin-top:16px;border-top:2px solid #f26a1b;padding-top:8px;color:#42566a}' +
+      '@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}thead{display:table-header-group}tr{break-inside:avoid}}' +
+      '</style></head><body>' +
+      '<div class="cab"><span class="logo"><img src="logo-nd-hv.svg?v=20261214-nd-hv" alt="NotreDame Saúde e Hapvida"></span>' +
+      '<h1>Rede de Atendimento</h1><p class="sub">' + esc(r.total || 0) + ' unidade(s)' +
+      (r.rotulo ? ' · ' + esc(r.rotulo) : '') + (r.praca ? ' · ' + esc(rotuloPraca(r.praca)) : '') + '</p></div>' +
+      (linhasFiltro.length ? '<p class="filtros">' + linhasFiltro.map(esc).join(' · ') + '</p>' : '') +
+      (r.aviso ? '<div class="aviso">' + esc(r.aviso) + '</div>' : '') +
+      (linhas ? '<table><thead><tr><th>Unidade</th><th>Tipo</th><th>Cidade</th><th>Endereço</th><th>Planos</th></tr></thead><tbody>' + linhas + '</tbody></table>'
+        : '<p>Nenhuma unidade para mostrar nesta consulta.</p>') +
+      '<p class="mut">Rede sujeita a alteração pela operadora — confirmar a lista vigente na contratação.</p>' +
+      '<footer><strong>Leonardo Aguiar Nogueira Moreira</strong> · Consultor Hapvida NotreDame · (11) 93415-2666 · Corretora: Amels</footer>' +
+      '</body></html>';
+  }
   function exemploUsoCopart(s) {
     var cop = coparticipacaoPlano(s);
     if (!cop || !cop.tetos) return null;
@@ -2474,7 +2508,8 @@
         '</div>' +
         '<div class="d-flex flex-wrap gap-2 mt-3">' +
         '<button class="btn calc-btn-proposta" type="button" onclick="crmRedeBuscar()"><i class="bi bi-search me-2"></i>Consultar rede</button>' +
-        '<button class="btn calc-btn-whats" type="button" onclick="crmRedeCopiar()"><i class="bi bi-whatsapp me-2"></i>Copiar p/ WhatsApp</button></div>' +
+        '<button class="btn calc-btn-whats" type="button" onclick="crmRedeCopiar()"><i class="bi bi-whatsapp me-2"></i>Copiar p/ WhatsApp</button>' +
+        '<button class="btn btn-outline-primary" type="button" onclick="crmRedePdf()"><i class="bi bi-file-earmark-pdf me-2"></i>Gerar PDF da rede</button></div>' +
         '<p class="small text-muted mt-2">Busque pela cidade (aplica a filial/tabela do PDF de comercialização), pela praça + plano, ou direto pelo nome do hospital. Base do cotador/NotreOne — confirmar lista vigente na contratação.</p>' +
         '<div id="redeResultado"></div>';
     }
@@ -2509,6 +2544,7 @@
         plano: document.getElementById('redePlano').value,
         termo: document.getElementById('redeHospital').value.trim()
       });
+      r.filtros = { cidade: document.getElementById('redeCidade').value.trim(), termo: document.getElementById('redeHospital').value.trim() };
       redeConsultaUltima = r;
       resultado.innerHTML =
         '<p class="mt-3 mb-1"><strong>' + r.total + ' unidade(s)</strong>' +
@@ -2534,6 +2570,16 @@
           (u.endereco ? ', ' + u.endereco : '');
       }).join('\n') + '\nRede sujeita a alteração — confirmo a lista vigente na contratação.';
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texto);
+  };
+
+
+  global.crmRedePdf = function () {
+    if (!redeConsultaUltima) { global.crmRedeBuscar(); return; }
+    var win = window.open('', '_blank');
+    if (!win) return;
+    win.document.write(htmlRedePdf(redeConsultaUltima, redeConsultaUltima.filtros || {}));
+    win.document.close();
+    win.onload = function () { setTimeout(function () { win.print(); }, 250); };
   };
 
   // ---------- UI calendário boletos ----------
@@ -2570,7 +2616,7 @@
     operadoraDoPlano: operadoraDoPlano, pracaRegional: pracaRegional, PRACAS_REGIONAIS: PRACAS_REGIONAIS, pracaRegional1: pracaRegional1, PRACAS_REGIONAL1: PRACAS_REGIONAL1, operadoraDisponivelNaPraca: operadoraDisponivelNaPraca, rotuloPlanosPraca: rotuloPlanosPraca, tabelaEmpresarialUnica: tabelaEmpresarialUnica, modalidadeEfetiva: modalidadeEfetiva, rotuloModalidade: rotuloModalidade, PRACAS_NOTREDAME: PRACAS_NOTREDAME, PLANOS_NOTREDAME: PLANOS_NOTREDAME, rotuloPlano: rotuloPlano, rotuloAcomodacao: rotuloAcomodacao, aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
     PROP_AUTO_REFRESH_MS: PROP_AUTO_REFRESH_MS, deveAutoAtualizarPropostas: deveAutoAtualizarPropostas,
     avisoValidadeTabela: avisoValidadeTabela, alertaCidadeCliente: alertaCidadeCliente, AREAS_COMERCIALIZACAO: AREAS_COMERCIALIZACAO,
-    FILIAIS_COMERCIALIZACAO: FILIAIS_COMERCIALIZACAO, mapearCidadeComercializacao: mapearCidadeComercializacao, buscarCidadesComercializacao: buscarCidadesComercializacao, buscarHospital: buscarHospital, consultarRede: consultarRede, planosRedePraca: planosRedePraca,
+    FILIAIS_COMERCIALIZACAO: FILIAIS_COMERCIALIZACAO, mapearCidadeComercializacao: mapearCidadeComercializacao, buscarCidadesComercializacao: buscarCidadesComercializacao, buscarHospital: buscarHospital, consultarRede: consultarRede, planosRedePraca: planosRedePraca, htmlRedePdf: htmlRedePdf,
     exemploUsoCopart: exemploUsoCopart, reajusteProximaFaixa: reajusteProximaFaixa, vigenciaVencimento: vigenciaVencimento,
     textosObjecoes: textosObjecoes, odontoInfo: odontoInfo
   };

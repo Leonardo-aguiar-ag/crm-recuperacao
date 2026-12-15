@@ -744,3 +744,18 @@ test('pagina Rede de Atendimento no menu, rota e rewrite', () => {
   const vercel = readFileSync(new URL('../vercel.json', import.meta.url), 'utf8');
   assert.match(vercel, /"source": "\/rede"/);
 });
+
+test('PDF da rede com logo, filtros, tabela e rodape consultor/Amels', () => {
+  const r = M.consultarRede([], { cidade: 'Franca/SP' });
+  const html = M.htmlRedePdf(r, { cidade: 'Franca/SP' });
+  assert.match(html, /Rede de Atendimento/);
+  assert.match(html, /logo-nd-hv\.svg/);
+  assert.match(html, /Cidade: Franca\/SP/);
+  assert.match(html, /Hospital Regional/);
+  assert.match(html, /Leonardo Aguiar Nogueira Moreira/);
+  assert.match(html, /Corretora: Amels/);
+  assert.match(html, /confirmar a lista vigente/);
+  const src = readFileSync(new URL('../modules/crm-calc-cal-docs.js', import.meta.url), 'utf8');
+  assert.match(src, /Gerar PDF da rede/);
+  assert.match(src, /crmRedePdf/);
+});
