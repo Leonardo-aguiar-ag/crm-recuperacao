@@ -90,6 +90,9 @@ test('calculadora redesenhada: hero, cards, precos em destaque e mobile', () => 
   assert.match(index, /class="calc-hero"/);
   assert.match(index, /class="calc-grid"/);
   assert.match(index, /calc-btn-simular/);
+  assert.match(index, /calc-secao/);
+  assert.match(css, /Calculadora refinada/);
+  assert.match(css, /#calculadoraTab \.calc-resultado-card\{position:sticky/);
   assert.match(src, /calc-preco-total/);
   assert.match(src, /calc-preco-parcial/);
   assert.match(src, /calc-primeira/);

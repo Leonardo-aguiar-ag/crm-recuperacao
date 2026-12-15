@@ -28,7 +28,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jquery-ui@1.13.2/dist/jquery-ui.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pivottable@2.23.0/dist/pivot.min.js"></script>
 <script type="module" src="botid-client.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261215-proposta-melhorias" />
+<link rel="stylesheet" href="styles.css?v=20261215-calc-bonita" />
 </head>
 <body>
 
@@ -512,7 +512,7 @@
           <div class="calc-hero-icone"><i class="bi bi-calculator"></i></div>
           <div class="calc-hero-texto">
             <h5>Calculadora de planos</h5>
-            <p>Mesma tabela do site e do painel, sem abrir o site. <span id="calcFonte"></span></p>
+            <p>Monte a cotação, gere a proposta e envie o link pro cliente. <span id="calcFonte"></span></p>
           </div>
           <span class="calc-hero-selo">75% OFF na 1ª mensalidade empresarial nas praças SP/RJ</span>
         </div>
@@ -520,16 +520,20 @@
           <section class="calc-card calc-form" aria-label="Dados da simulação">
             <h6 class="calc-card-titulo"><span class="calc-passo">1</span> Monte a simulação</h6>
             <div class="calc-campos">
+              <div class="calc-secao"><i class="bi bi-person-fill"></i> Cliente</div>
               <div class="calc-campo calc-campo-largo"><label for="calcClienteNome">Nome do cliente</label><input id="calcClienteNome" class="form-control" placeholder="Ex.: Maria Silva" autocomplete="name"></div>
               <div class="calc-campo"><label for="calcClienteCidade">Cidade/UF</label><input id="calcClienteCidade" class="form-control" placeholder="Ex.: Guarulhos/SP"></div>
               <div class="calc-campo"><label for="calcClienteTelefone">Telefone (opcional)</label><input id="calcClienteTelefone" class="form-control" inputmode="tel" placeholder="(11) 9 9999-9999" autocomplete="tel"></div>
+              <div class="calc-secao"><i class="bi bi-heart-pulse-fill"></i> Plano e praça</div>
               <div class="calc-campo"><label for="calcModalidade">Modalidade</label><select id="calcModalidade" class="form-select" onchange="renderCalculadora()"><option value="pf">PF</option><option value="mei">MEI</option><option value="pj">Demais empresas</option></select></div>
               <div class="calc-campo"><label for="calcRegiao">Praça (tabela própria)</label><select id="calcRegiao" class="form-select" onchange="renderCalculadora()"><option value="sp">São Paulo/SP</option><option value="santos">Santos/SP</option><option value="campinas">Campinas/SP</option><option value="jundiai">Jundiaí/SP</option><option value="mogi">Mogi das Cruzes/SP</option><option value="sbc">São Bernardo do Campo/SP</option><option value="sorocaba">Sorocaba/SP</option><option value="americana">Americana/SP</option><option value="rj">Rio de Janeiro/RJ</option></select></div>
               <div class="calc-campo calc-campo-largo"><label for="calcPlano">Plano</label><select id="calcPlano" class="form-select" onchange="window.crmCalcAcom&&crmCalcAcom()"></select></div>
               <div class="calc-campo"><label for="calcAcomodacao">Acomodação</label><select id="calcAcomodacao" class="form-select"></select><small class="calc-ajuda" id="calcAcomodacaoAviso" hidden></small></div>
+              <div class="calc-secao"><i class="bi bi-arrow-left-right"></i> Comparar e validade <span>opcional</span></div>
               <div class="calc-campo calc-campo-largo"><label for="calcPlano2">Comparar com outro plano (opcional)</label><select id="calcPlano2" class="form-select" onchange="window.crmCalcAcom2&&crmCalcAcom2()"><option value="">Não comparar</option></select></div>
               <div class="calc-campo"><label for="calcAcomodacao2">Acomodação do 2º plano</label><select id="calcAcomodacao2" class="form-select"></select></div>
               <div class="calc-campo"><label for="calcValidadeDias">Validade do link (dias)</label><input id="calcValidadeDias" class="form-control" type="number" min="1" max="90" value="7" inputmode="numeric"><small class="calc-ajuda">Padrão: 7 dias. Depois expira.</small></div>
+              <div class="calc-secao"><i class="bi bi-people-fill"></i> Quem entra no plano</div>
               <div class="calc-campo calc-campo-largo"><label for="calcIdades">Idades de quem entra no plano</label><input id="calcIdades" class="form-control" inputmode="numeric" placeholder="Ex.: 40, 38, 8"><small class="calc-ajuda">Separe por vírgula, uma idade por pessoa.</small></div>
             </div>
             <button class="btn calc-btn-simular" onclick="window.crmCalcCalcular&&crmCalcCalcular()"><i class="bi bi-lightning-charge-fill me-2"></i>Simular agora</button>

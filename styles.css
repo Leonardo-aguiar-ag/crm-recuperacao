@@ -531,6 +531,57 @@ body.dark-mode .calc-btn-salvar:hover{background:#0b5cad;color:#fff}
 }
 @media (max-width:400px){.calc-campos{grid-template-columns:1fr}}
 
+
+/* Calculadora refinada (15/12/2026 tarde): hierarquia e respiro */
+#calculadoraTab .calc-shell{max-width:1240px}
+#calculadoraTab .calc-hero{position:relative;overflow:hidden;background:radial-gradient(560px 220px at 88% -40%,rgba(200,84,20,.45),transparent 60%),linear-gradient(120deg,#0b2c4c,#124a7c 60%,#1a639e);border-bottom:none;border-radius:22px;padding:1.5rem 1.7rem;box-shadow:0 16px 36px rgba(11,44,76,.26)}
+#calculadoraTab .calc-hero-icone{background:rgba(255,255,255,.16);border-radius:18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+#calculadoraTab .calc-hero-texto h5{font-size:1.55rem;letter-spacing:-.02em}
+#calculadoraTab .calc-hero-selo{background:#fff;color:#8a3c0d;border:none;box-shadow:0 6px 16px rgba(0,0,0,.18);padding:.55rem 1rem}
+#calculadoraTab .calc-grid{grid-template-columns:minmax(340px,5fr) minmax(360px,6fr);gap:1.4rem}
+#calculadoraTab .calc-card{border-radius:22px;padding:1.6rem;box-shadow:0 14px 34px rgba(15,51,85,.10)}
+#calculadoraTab .calc-resultado-card{position:sticky;top:1rem;border-top:5px solid #c85414}
+#calculadoraTab .calc-card-titulo{font-size:1.12rem;padding-bottom:.9rem;border-bottom:1px solid var(--border)}
+#calculadoraTab .calc-passo{width:32px;height:32px;box-shadow:0 6px 14px rgba(11,92,173,.30)}
+#calculadoraTab .calc-passo-laranja{box-shadow:0 6px 14px rgba(184,74,16,.32)}
+.calc-secao{grid-column:1/-1;display:flex;align-items:center;gap:.45rem;margin:.55rem 0 -.35rem;font-size:.74rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#0b5cad}
+.calc-secao:first-child{margin-top:0}
+.calc-secao span{letter-spacing:0;text-transform:none;font-weight:600;color:var(--text-secondary)}
+.calc-secao::after{content:"";flex:1;height:1px;background:var(--border)}
+#calculadoraTab .calc-campo label{font-size:.8rem;margin-bottom:.4rem}
+#calculadoraTab .calc-campo .form-select,#calculadoraTab .calc-campo .form-control{min-height:54px;border:1.5px solid var(--border);border-radius:14px;background:var(--bg);padding:.65rem .95rem;transition:border-color .15s,box-shadow .15s,background .15s}
+#calculadoraTab .calc-campo .form-select:focus,#calculadoraTab .calc-campo .form-control:focus{border-color:#0b5cad;background:var(--card);box-shadow:0 0 0 4px rgba(11,92,173,.16);outline:none}
+#calcIdades{font-size:1.15rem;font-weight:700;letter-spacing:.04em}
+#calculadoraTab .calc-btn-simular{min-height:60px;border-radius:16px;font-size:1.12rem;letter-spacing:.01em;transition:transform .12s,box-shadow .12s}
+#calculadoraTab .calc-btn-simular:hover{transform:translateY(-1px);box-shadow:0 12px 26px rgba(184,74,16,.34)}
+#calculadoraTab .calc-vazio{padding:3rem 1.4rem;border-radius:18px;background:linear-gradient(180deg,var(--primary-light),transparent)}
+#calculadoraTab .calc-vazio i{font-size:2.6rem}
+#calculadoraTab .calc-resumo-plano{font-size:1.35rem;letter-spacing:-.01em}
+#calculadoraTab .calc-chip{padding:.38rem .85rem;border:1px solid var(--border)}
+#calculadoraTab .calc-preco{border-radius:20px;padding:1.35rem 1.4rem}
+#calculadoraTab .calc-preco-total{background:radial-gradient(320px 160px at 90% -30%,rgba(200,84,20,.5),transparent 60%),linear-gradient(145deg,#0b2c4c,#17507e)}
+#calculadoraTab .calc-preco-parcial{background:var(--card);border:2px solid #e8a56b;box-shadow:0 10px 24px rgba(184,74,16,.12)}
+#calculadoraTab .calc-preco-valor{font-size:2.25rem;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#calculadoraTab .calc-primeira{border-radius:16px;padding:1.05rem 1.2rem}
+#calculadoraTab .calc-pessoa{border-radius:14px;padding:.8rem 1rem;font-variant-numeric:tabular-nums}
+#calculadoraTab .calc-acoes{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+#calculadoraTab .calc-acoes .calc-btn-whats:first-of-type{grid-column:1/-1}
+#calculadoraTab .calc-salvar{grid-column:1/-1}
+#calculadoraTab .calc-btn-whats,#calculadoraTab .calc-btn-proposta{min-height:56px;border-radius:16px;transition:transform .12s,box-shadow .12s}
+#calculadoraTab .calc-btn-whats:hover,#calculadoraTab .calc-btn-proposta:hover{transform:translateY(-1px)}
+body.dark-mode .calc-secao{color:#8fc0ec}
+body.dark-mode #calculadoraTab .calc-campo .form-select,body.dark-mode #calculadoraTab .calc-campo .form-control{background:#101a24}
+body.dark-mode #calculadoraTab .calc-preco-parcial{background:#241a12}
+@media (max-width:900px){#calculadoraTab .calc-grid{grid-template-columns:1fr}#calculadoraTab .calc-resultado-card{position:static}}
+@media (max-width:576px){
+  #calculadoraTab .calc-hero{padding:1.15rem;border-radius:18px}
+  #calculadoraTab .calc-hero-texto h5{font-size:1.3rem}
+  #calculadoraTab .calc-card{padding:1.15rem;border-radius:18px}
+  #calculadoraTab .calc-campos{grid-template-columns:1fr}
+  #calculadoraTab .calc-acoes{grid-template-columns:1fr}
+  #calculadoraTab .calc-preco-valor{font-size:2rem}
+}
+
 /* Proposta/print estilo NotreOne (15/12/2026) */
 .calc-btn-proposta{min-height:54px;border:none;border-radius:14px;background:#0b5cad;color:#fff;font-size:1rem;font-weight:800;box-shadow:0 8px 20px rgba(11,92,173,.25)}
 .calc-btn-proposta:hover,.calc-btn-proposta:focus{background:#084a8a;color:#fff}
