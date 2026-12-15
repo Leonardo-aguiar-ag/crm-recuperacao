@@ -91,10 +91,17 @@
     if (s.desconto75) t += '\n1ª mensalidade com 75% OFF: total ' + moeda(s.primeiraTotal) + ' | parcial ' + moeda(s.primeiraParcial);
     return t;
   }
+  function isencaoDezembro(s) {
+    // Dezembro/2026: Individual/Familiar e Super Simples 1 a 29 vidas sem
+    // carencia em consultas e exames simples (propostas ate 31/12/2026).
+    return s.modalidade === 'pf' || s.vidas <= 29;
+  }
   function carenciasPadrao(s) {
-    if (s.modalidade === 'pf') return 'Carências padrão PF: urgência/emergência 24h · consultas e exames simples 90 dias · internação/cirurgia 180 dias · parto 300 dias.';
-    if (s.vidas >= 2) return 'Carências padrão empresarial 2+ vidas: urgência/emergência 24h · consultas e exames simples 60 dias · internação/cirurgia 180 dias · parto 300 dias.';
-    return 'Carências: confirmar no fechamento conforme modalidade e vigência (empresarial 1 vida pode variar).';
+    var simples = isencaoDezembro(s)
+      ? 'consultas e exames simples sem carência em dezembro (24h, propostas até 31/12/2026)'
+      : 'consultas e exames simples 60 dias';
+    if (s.modalidade === 'pf') return 'Carências PF: urgência/emergência 24h · ' + simples + ' · internação/cirurgia 180 dias · parto 300 dias.';
+    return 'Carências empresarial ' + (s.vidas >= 2 ? '2+ vidas' : '1 vida') + ': urgência/emergência 24h · ' + simples + ' · internação/cirurgia 180 dias · parto 300 dias.';
   }
   var PLANOS_COPART_MENOR = ['nosso-medico','smart-up','smart-up-ambulatorial','smart-rio','smart-rio-ambulatorial','smart-200-rio','smart-300-rj'];
   var PLANOS_COPART_MAIOR = ['smart-flex','smart-prime','smart-500-rj','smart-prime-rj'];
@@ -131,8 +138,9 @@
   }
   function carenciasGrupos(s) {
     var ambulatorial = /ambulatorial/.test(s.plano) || s.acomodacao === 'ambulatorial';
-    var prazoB = s.modalidade === 'pf' ? '90 dias'
-      : (s.vidas >= 2 ? '60 dias' : '24 horas (promocional)');
+    var prazoB = isencaoDezembro(s)
+      ? '24 horas (sem carência em dezembro, propostas até 31/12/2026)'
+      : '60 dias';
     return [
       ['A', 'Urgência e emergência', 'Acidentes pessoais e complicações gestacionais (ref. CONSU nº 13/98).', '24 horas'],
       ['B', 'Consultas e exames simples', 'Consultas, exames laboratoriais simples e raio-X simples, conforme rol e regras do plano.', prazoB],
@@ -207,13 +215,18 @@
     var fimCampanha = extras.campanhaFim || '31/12/2026';
     var resumoCab = esc(cliente.nome || (empresarial ? 'Empresa' : 'Cliente')) + ' · ' + vidasTxt +
       (cliente.cidade ? ' · ' + esc(cliente.cidade) : ' · ' + s.regiao.toUpperCase());
+    // Rede longa pagina em blocos: total de paginas calculado, nunca fixo.
+    var redeInfo = redeDoPlano(extras.rede, s);
+    var UNIDADES_POR_PAGINA = 24;
+    var paginasRede = redeInfo ? Math.max(1, Math.ceil(redeInfo.total / UNIDADES_POR_PAGINA)) : 1;
+    var totalPaginas = 6 + paginasRede;
     function pagina(num, conteudo, classe) {
       return '<section class="prop-pagina ' + (classe || '') + '">' +
         '<header class="prop-topo"><strong class="prop-marca">Hapvida <span>NotreDame</span></strong>' +
         '<div class="prop-topo-dir"><strong>Proposta Comercial</strong><small>' + resumoCab + '</small></div></header>' +
         conteudo +
         '<footer class="prop-rodape"><span>Hapvida · ANS nº 359017</span>' +
-        '<span>Consultor: Leonardo Aguiar · (11) 93415-2666 · Página ' + num + ' de 7</span></footer></section>';
+        '<span>Consultor: Leonardo Aguiar · (11) 93415-2666 · Página ' + num + ' de ' + totalPaginas + '</span></footer></section>';
     }
     function tabela(cabecalho, linhasHtml, classe) {
       return '<div class="prop-tabela-wrap"><table class="prop-tabela ' + (classe || '') + '"><thead><tr>' +
@@ -238,7 +251,7 @@
       '<div><strong>Total e parcial</strong><span>Modalidades cotadas</span></div></div></section>';
     // Página 2 — resumo do investimento
     function linhaResumo(copart, mensal, primeira) {
-      return '<tr><td>' + esc(plano) + (copart === 'Parcial' ? ' <span class="prop-selo">Odonto Premium grátis</span>' : '') + '</td>' +
+      return '<tr><td>' + esc(plano) + ' <span class="prop-selo">Odonto Premium grátis</span></td>' +
         '<td>' + esc(acomTxt) + '</td><td>' + copart + '</td>' +
         '<td class="prop-num">' + moeda(mensal) + '</td>' +
         '<td class="prop-num">' + (s.desconto75 ? moeda(primeira) : '—') + '</td></tr>';
@@ -313,7 +326,11 @@
     ];
     if (s.desconto75) condicoes.push(['Desconto promocional', '75% OFF na 1ª mensalidade empresarial SP/RJ, válido para propostas fechadas até ' + fimCampanha + '; da 2ª mensalidade em diante, valor integral.']);
     condicoes.push(['Atendimento Hapvida', 'sem reembolso; atendimento na rede própria e credenciada do plano.']);
-    condicoes.push(['Carência', 'conforme o quadro acima (' + vidasTxt + '). Redução ou aproveitamento de carências de plano anterior depende de análise da operadora e não é confirmado nesta proposta.']);
+    condicoes.push(['Carência', 'conforme o quadro acima (' + vidasTxt + ').' +
+      (isencaoDezembro(s) ? ' Em dezembro de 2026, consultas e exames simples sem carência (24h) para ' +
+        (empresarial ? 'empresarial Super Simples de 1 a 29 vidas' : 'Individual/Familiar') +
+        ', em propostas fechadas até 31/12/2026.' : '') +
+      ' Redução ou aproveitamento de carências de plano anterior depende de análise da operadora e não é confirmado nesta proposta.']);
     condicoes.push(['Plano odontológico', 'Odonto Premium ' + (empresarial ? '(ANS 495.614/23-1) a R$ 0,00 quando contratado junto com o plano médico, em contrato separado, com taxa de implantação de R$ 25,00.' : '(ANS 495.617/23-6) a R$ 0,00 quando contratado junto com o plano médico.')]);
     condicoes.push(['Clube de Vantagens', 'parceiros com descontos em medicamentos, faculdades e cursos, cinema, academias e TotalPass, conforme regras do clube.']);
     condicoes.push(['Fidelidade', '12 meses' + (empresarial ? '; cancelamento empresarial antes do prazo sujeito a multa contratual.' : '.')]);
@@ -342,28 +359,48 @@
       '<h6 class="prop-secao">Reajuste por mudança de faixa etária</h6>' +
       '<p class="prop-texto">Percentual de aumento da mensalidade quando o beneficiário muda de faixa, calculado da tabela desta cotação (' + esc(plano) + '). Não inclui reajuste anual do contrato.</p>' +
       tabela(['Mudança de faixa', { t: plano + ' — total', num: 1 }, { t: plano + ' — parcial', num: 1 }], linhasReajuste.join('')));
-    // Página 7 — rede
-    var rede = redeDoPlano(extras.rede, s);
-    var conteudoRede;
+    // Paginas 7+ — rede paginada (24 unidades/pagina, total calculado)
+    var rede = redeInfo;
+    var paginasRedeHtml = '';
     if (rede) {
-      conteudoRede = '<p class="prop-texto">Planos: ' + esc(rede.rotulo) + '. A rede pode mudar e deve ser confirmada na contratação.</p>' +
-        '<p class="prop-texto"><strong>Rede própria:</strong> unidades da Hapvida. <strong>Rede credenciada:</strong> prestadores parceiros do plano.</p>' +
-        '<p class="prop-texto">Abrangência nesta base: <strong>' + rede.total + ' unidades</strong> em <strong>' + rede.cidades.length + ' cidades</strong> (' +
-        rede.cidades.map(esc).join(', ') + ').</p>' +
-        rede.cidades.map(function (cidade) {
-          var unidades = rede.porCidade[cidade];
-          return '<h6 class="prop-subsecao">' + esc(cidade) + ' · ' + unidades.length + (unidades.length === 1 ? ' unidade' : ' unidades') + '</h6>' +
-            tabela(['Rede', 'Tipo', 'Unidade', 'Endereço'], unidades.map(function (u) {
-              return '<tr><td>' + esc(u.network || '—') + '</td><td>' + esc(u.type || u.category || '—') + '</td>' +
-                '<td>' + esc(u.name || '—') + '</td><td>' + esc(u.address || '—') + '</td></tr>';
-            }).join(''), 'prop-tabela-rede');
-        }).join('');
+      var todas = [];
+      rede.cidades.forEach(function (cidade) {
+        rede.porCidade[cidade].forEach(function (u) { todas.push({ cidade: cidade, u: u }); });
+      });
+      for (var bloco = 0; bloco < paginasRede; bloco++) {
+        var fatia = todas.slice(bloco * UNIDADES_POR_PAGINA, (bloco + 1) * UNIDADES_POR_PAGINA);
+        var cabRede = bloco === 0
+          ? '<p class="prop-texto">Planos: ' + esc(rede.rotulo) + '. A rede pode mudar e deve ser confirmada na contratação.</p>' +
+            '<p class="prop-texto"><strong>Rede própria:</strong> unidades da Hapvida. <strong>Rede credenciada:</strong> prestadores parceiros do plano.</p>' +
+            '<p class="prop-texto">Abrangência nesta base: <strong>' + rede.total + ' unidades</strong> em <strong>' + rede.cidades.length + ' cidades</strong> (' +
+            rede.cidades.map(esc).join(', ') + ').</p>'
+          : '<p class="prop-texto">Rede ' + esc(rede.rotulo) + ' — continuação (' + rede.total + ' unidades no total).</p>';
+        var corpoRede = '';
+        var cidadeAtual = null, linhasCidade = [];
+        function fecharCidade() {
+          if (!cidadeAtual) return;
+          corpoRede += '<h6 class="prop-subsecao">' + esc(cidadeAtual) + '</h6>' +
+            tabela(['Rede', 'Tipo', 'Unidade', 'Endereço'], linhasCidade.join(''), 'prop-tabela-rede');
+          linhasCidade = [];
+        }
+        fatia.forEach(function (item) {
+          if (item.cidade !== cidadeAtual) { fecharCidade(); cidadeAtual = item.cidade; }
+          var u = item.u;
+          linhasCidade.push('<tr><td>' + esc(u.network || '—') + '</td><td>' + esc(u.type || u.category || '—') + '</td>' +
+            '<td>' + esc(u.name || '—') + '</td><td>' + esc(u.address || '—') + '</td></tr>');
+        });
+        fecharCidade();
+        paginasRedeHtml += pagina(7 + bloco,
+          '<h6 class="prop-secao">Rede de atendimento — Hapvida' + (paginasRede > 1 ? ' (' + (bloco + 1) + '/' + paginasRede + ')' : '') + '</h6>' +
+          cabRede + corpoRede, 'prop-pagina-rede');
+      }
     } else {
-      conteudoRede = '<p class="prop-texto">Planos: ' + esc(plano) + '. Atendimento na rede própria e credenciada do plano na região ' + s.regiao.toUpperCase() + '.</p>' +
-        '<p class="prop-texto">A lista completa e atualizada de unidades deste plano é confirmada com o consultor na contratação — nenhuma unidade é presumida nesta proposta.</p>';
+      paginasRedeHtml = pagina(7, '<h6 class="prop-secao">Rede de atendimento — Hapvida</h6>' +
+        '<p class="prop-texto">Planos: ' + esc(plano) + '. Atendimento na rede própria e credenciada do plano na região ' + s.regiao.toUpperCase() + '.</p>' +
+        '<p class="prop-texto">A lista completa e atualizada de unidades deste plano é confirmada com o consultor na contratação — nenhuma unidade é presumida nesta proposta.</p>',
+        'prop-pagina-rede');
     }
-    var p7 = pagina(7, '<h6 class="prop-secao">Rede de atendimento — Hapvida</h6>' + conteudoRede, 'prop-pagina-rede');
-    return '<article class="prop-folha" aria-label="Proposta de cotação">' + capa + p2 + p3 + p4 + p5 + p6 + p7 + '</article>' +
+    return '<article class="prop-folha" aria-label="Proposta de cotação">' + capa + p2 + p3 + p4 + p5 + p6 + paginasRedeHtml + '</article>' +
       '<div class="calc-acoes prop-acoes"><button class="btn calc-btn-proposta" onclick="crmCalcImprimir()"><i class="bi bi-printer-fill me-2"></i>Imprimir / salvar PDF</button>' +
       '<button class="btn calc-btn-whats" onclick="crmCalcCopiar()"><i class="bi bi-whatsapp me-2"></i>Copiar p/ WhatsApp</button></div>';
   }

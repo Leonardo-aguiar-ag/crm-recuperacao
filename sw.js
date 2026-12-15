@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v25-20261215-proposta-completa';
+const CACHE_NAME = 'crm-recupera-v26-20261215-proposta-carencia-rede-odonto';
 // Nunca cachear index.html/navegação: HTML velho prende login/App Check velhos.
 const URLS_TO_CACHE = [
   './logo.png',

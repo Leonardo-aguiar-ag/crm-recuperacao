@@ -114,7 +114,8 @@ test('proposta estilo NotreOne com cliente, milhar pt-BR e carencias rotuladas',
   assert.match(texto, /Guarulhos\/SP/);
   assert.match(texto, /R\$ 1\.767,46/);
   assert.match(texto, /75% OFF/);
-  assert.match(texto, /Carências padrão empresarial 2\+ vidas/);
+  assert.match(texto, /Carências empresarial 2\+ vidas/);
+  assert.match(texto, /consultas e exames simples sem carência em dezembro \(24h, propostas até 31\/12\/2026\)/);
   assert.match(texto, /\(11\) 93415-2666/);
   const html = M.htmlProposta(s, cliente, 'Smart Up', '14/12/2026', '15/12/2026');
   assert.match(html, /prop-folha/);
@@ -183,9 +184,13 @@ test('proposta completa 7 paginas estilo NotreOne por plano', () => {
   assert.match(html, /30% limitado a R\$ 20,00/);
   assert.match(html, /Terapias especiais<\/td><td>Valor fixo R\$ 79,00/);
   assert.match(html, /Internações \(rede credenciada\)<\/td><td>Sem coparticipação/);
-  // carencias A-F empresarial 2 vidas
+  // carencias A-F empresarial 2 vidas: dezembro sem carencia consultas/exames simples
   assert.match(html, /<strong>B<\/strong>/);
-  assert.match(html, /60 dias/);
+  assert.match(html, /24 horas \(sem carência em dezembro, propostas até 31\/12\/2026\)/);
+  assert.doesNotMatch(html, /60 dias/);
+  assert.match(html, /empresarial Super Simples de 1 a 29 vidas/);
+  // selo Odonto nas duas coparticipacoes
+  assert.equal((html.match(/Odonto Premium grátis/g) || []).length, 2);
   assert.match(html, /730 dias/);
   assert.match(html, /Condições gerais/);
   assert.match(html, /Odonto Premium \(ANS 495\.614\/23-1\)/);
@@ -210,13 +215,27 @@ test('proposta completa 7 paginas estilo NotreOne por plano', () => {
   assert.match(html2, /Hospital Rio/);
   assert.doesNotMatch(html2, /Hospital Exemplo/);
 
-  // PF: sem 75, carencia B 90 dias, internacao total sem coparticipacao
+  // PF: sem 75, dezembro sem carencia consultas/exames simples, internacao total sem coparticipacao
   const precosPf = { 'pf.sp.smart-up.enfermaria.total.39-43': 358.98, 'pf.sp.smart-up.enfermaria.parcial.39-43': 453.60 };
   const spf = M.simular(precosPf, { modalidade: 'pf', regiao: 'sp', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40] });
   const htmlPf = M.htmlProposta(spf, { nome: 'Maria' }, 'Smart Up', '14/12/2026', '15/12/2026', { prices: precosPf, rede: [] });
   assert.match(htmlPf, /Plano de Saúde Individual\/Familiar/);
   assert.doesNotMatch(htmlPf, /75% OFF na 1ª mensalidade/);
-  assert.match(htmlPf, /90 dias/);
+  assert.match(htmlPf, /24 horas \(sem carência em dezembro, propostas até 31\/12\/2026\)/);
+  assert.doesNotMatch(htmlPf, /90 dias/);
+  assert.match(M.textoProposta(spf, { nome: 'Maria' }, 'Smart Up', '14/12/2026'),
+    /consultas e exames simples sem carência em dezembro/);
+  // rede longa pagina: 60 unidades = 3 paginas de rede, total 9
+  const redeLonga = Array.from({ length: 60 }, (_, i) => ({
+    city: 'São Paulo - SP', network: 'Própria', type: 'Clínica',
+    name: 'Unidade ' + String(i + 1).padStart(2, '0'), address: 'Rua ' + i, plans: ['Smart UP']
+  }));
+  const htmlLonga = M.htmlProposta(s, { nome: 'Empresa' }, 'Smart Up', '14/12/2026', '15/12/2026',
+    { prices: precos, rede: redeLonga });
+  assert.match(htmlLonga, /Página 9 de 9/);
+  assert.doesNotMatch(htmlLonga, /de 7</);
+  assert.match(htmlLonga, /Rede de atendimento — Hapvida \(3\/3\)/);
+  assert.match(htmlLonga, /Unidade 60/);
   assert.match(htmlPf, /lista completa e atualizada de unidades/);
   // plano desconhecido: nao inventa coparticipacao
   assert.equal(M.coparticipacaoPlano({ plano: 'plano-x', modalidade: 'pj', acomodacao: 'enfermaria' }), null);
