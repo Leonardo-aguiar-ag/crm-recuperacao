@@ -2160,6 +2160,15 @@
   var PROP_ULTIMA_LISTA_KEY='crmPropostasUltimaLista';
   function salvarUltimaListaPropostas(d){try{if(typeof localStorage!=='undefined'&&d&&Array.isArray(d.propostas)){var copia={};Object.keys(d).forEach(function(k){copia[k]=d[k];});copia.propostas=d.propostas.slice(0,100);copia.total=copia.propostas.length;localStorage.setItem(PROP_ULTIMA_LISTA_KEY,JSON.stringify({em:Date.now(),versao:2,dados:copia}));}}catch(e){}}
   function lerUltimaListaPropostas(){try{if(typeof localStorage==='undefined')return null;var bruto=localStorage.getItem(PROP_ULTIMA_LISTA_KEY);if(!bruto)return null;var salvo=JSON.parse(bruto);return salvo&&salvo.dados&&Array.isArray(salvo.dados.propostas)?salvo:null;}catch(e){return null;}}
+  // Fila local de exclusoes: apagar com a cota de leitura estourada
+  // remove da lista/indice do aparelho na hora e a exclusao definitiva
+  // e tentada de novo sozinha nas proximas buscas, sem toast de erro.
+  var PROP_APAGAR_FILA_KEY='crmPropostasApagarFila';
+  function lerFilaApagar(){try{if(typeof localStorage==='undefined')return [];var fila=JSON.parse(localStorage.getItem(PROP_APAGAR_FILA_KEY)||'[]');return Array.isArray(fila)?fila.filter(function(id){return typeof id==='string'&&id;}):[];}catch(e){return [];}}
+  function salvarFilaApagar(fila){try{if(typeof localStorage!=='undefined')localStorage.setItem(PROP_APAGAR_FILA_KEY,JSON.stringify(fila.slice(0,100)));}catch(e){}}
+  function enfileirarApagar(ids){var fila=lerFilaApagar();(ids||[]).forEach(function(id){if(id&&!fila.includes(id))fila.push(id);});salvarFilaApagar(fila);return fila;}
+  function semFilaApagar(lista){var fila=lerFilaApagar();if(!fila.length)return lista||[];return (lista||[]).filter(function(p){return p&&!fila.includes(p.id);});}
+  function erroCotaPropostas(e){return !!e&&(e.diag==='firestore_quota'||/limite diário|quota|429/i.test(e.message||''));}
   // Lista parcial do servidor (migracao/cota) nao sobrescreve as antigas
   // guardadas no aparelho: une por id, servidor vence nos repetidos.
   function unirListasPropostas(nova,antiga){if(!nova||!Array.isArray(nova.propostas)||!antiga||!Array.isArray(antiga.propostas))return nova;var ids={};nova.propostas.forEach(function(p){ids[p.id]=true;});var extras=antiga.propostas.filter(function(p){return p&&p.id&&!ids[p.id];});if(!extras.length)return nova;var unida=nova.propostas.concat(extras).sort(function(a,b){return String(b.criadoEm||'').localeCompare(String(a.criadoEm||''));});var out={};Object.keys(nova).forEach(function(k){out[k]=nova[k];});out.propostas=unida;out.total=unida.length;out.parcial=true;return out;}
@@ -2361,7 +2370,23 @@
     if(!user||!user.getIdToken)return Promise.reject(new Error('Entre novamente.'));
     return user.getIdToken().then(function(token){
       return fetch('/api/propostas',{method:metodo,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(corpo)});
-    }).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.message||'Falhou.');return d;});});
+    }).then(function(r){return r.json().then(function(d){if(!r.ok){var erro=new Error(d.message||'Falhou.');erro.diag=d.diag||'';erro.status=r.status;throw erro;}return d;});});
+  }
+  var processandoFilaApagar=false;
+  function processarFilaApagar(){
+    var fila=lerFilaApagar();
+    if(!fila.length||processandoFilaApagar)return;
+    processandoFilaApagar=true;
+    apiPropostas('DELETE',{ids:fila}).then(function(){salvarFilaApagar([]);})
+      .catch(function(){/* continua na fila; proxima busca tenta de novo */})
+      .then(function(){processandoFilaApagar=false;});
+  }
+  function apagarLocalEnfileirar(ids){
+    enfileirarApagar(ids);
+    propEstado.lista=propEstado.lista.filter(function(p){return !ids.includes(p.id);});
+    ids.forEach(function(id){delete propEstado.selecionadas[id];});
+    atualizarLocal([]);renderPropTela();
+    toastCalc('Proposta removida. A exclusão definitiva ficou na fila e conclui sozinha quando o limite liberar.','info');
   }
   function atualizarLocal(atualizadas){
     (atualizadas||[]).forEach(function(nova){
@@ -2413,7 +2438,7 @@
     apiPropostas('DELETE',{id:id}).then(function(){
       propEstado.lista=propEstado.lista.filter(function(x){return x.id!==id;});
       delete propEstado.selecionadas[id];atualizarLocal([]);renderPropTela();toastCalc('Proposta apagada.','success');
-    }).catch(function(e){toastCalc(e.message,'danger');});
+    }).catch(function(e){if(erroCotaPropostas(e))apagarLocalEnfileirar([id]);else toastCalc(e.message,'danger');});
   };
   global.crmPropSelecionar=function(id,checked){
     if(checked)propEstado.selecionadas[id]=true;else delete propEstado.selecionadas[id];
@@ -2444,7 +2469,7 @@
     apiPropostas('DELETE',{ids:ids}).then(function(){
       propEstado.lista=propEstado.lista.filter(function(p){return !ids.includes(p.id);});
       propEstado.selecionadas={};atualizarLocal([]);renderPropTela();toastCalc('Propostas apagadas.','success');
-    }).catch(function(e){toastCalc(e.message,'danger');});
+    }).catch(function(e){if(erroCotaPropostas(e))apagarLocalEnfileirar(ids);else toastCalc(e.message,'danger');});
   };
   global.crmPropArrastar=function(ev,id){ev.dataTransfer.setData('text/plain',id);};
   global.crmPropSoltar=function(ev,status){
@@ -2591,7 +2616,7 @@
     var lista=propEstado.lista;
     var valorAberto=lista.filter(function(p){return p.statusComercial!=='fechada'&&p.statusComercial!=='perdida';})
       .reduce(function(a,p){return a+propValor(p);},0);
-    el.innerHTML=(propEstado.parcial? '<div class="alert alert-warning py-2">'+esc(propEstado.aviso||'Lista parcial: mostrando também as propostas guardadas neste aparelho.')+' Toque em ↻ Atualizar para tentar de novo.</div>':'')+
+    el.innerHTML=(propEstado.parcial? '<div class="alert alert-warning py-2">'+esc(propEstado.aviso||'Lista parcial: mostrando também as propostas guardadas neste aparelho. Toque em ↻ Atualizar para tentar de novo.')+'</div>':'')+
       htmlAbasStatus(lista,propEstado.filtros)+
       '<div class="prop-resumo-linha"><span><strong>'+lista.length+'</strong> propostas enviadas</span>'+
       '<span><strong>'+lista.filter(function(p){return p.acessou;}).length+'</strong> acessaram</span>'+
@@ -2601,7 +2626,7 @@
     renderPropResultados();
   }
   function renderPropostasDados(d,em){
-    propEstado.lista=d.propostas||[];
+    propEstado.lista=semFilaApagar(d.propostas||[]);
     propEstado.parcial=!!d.parcial;
     propEstado.aviso=d.aviso||'';
     propEstado.atualizadoEm=em?new Date(em):new Date();
@@ -2615,9 +2640,12 @@
     return user.getIdToken().then(function(token){
       return fetch('/api/propostas?action=list'+(forcar?'&force=1':''),{headers:{Authorization:'Bearer '+token},cache:'no-store'});
     }).then(function(r){return r.json().then(function(d){
-      if(!r.ok)throw new Error(d.message||'Não consegui carregar as propostas.');
+      if(!r.ok){var erro=new Error(d.message||'Não consegui carregar as propostas.');erro.diag=d.diag||'';erro.status=r.status;throw erro;}
       if(d.parcial||d.cota){var ultima=lerUltimaListaPropostas();if(ultima){d=unirListasPropostas(d,ultima.dados);d.parcial=true;}}
-      propostasListaCache={em:Date.now(),dados:d};salvarUltimaListaPropostas(d);return d;
+      d.propostas=semFilaApagar(d.propostas||[]);d.total=d.propostas.length;
+      propostasListaCache={em:Date.now(),dados:d};salvarUltimaListaPropostas(d);
+      processarFilaApagar(); // exclusoes enfileiradas na cota concluem sozinhas
+      return d;
     });});
   }
   function atualizarPropostasAutomatico(){
@@ -2652,7 +2680,20 @@
     buscarPropostas(!!forcar).then(function(d){renderPropostasDados(d);}).catch(function (e) {
       var ultima=lerUltimaListaPropostas();
       var dados=propostasListaCache.dados||(ultima&&ultima.dados);
-      if (dados) { renderPropostasDados(dados,propostasListaCache.em||(ultima&&ultima.em)); toastCalc(e.message+' Mostrando a última lista carregada.', 'warning'); }
+      if (dados) {
+        var cota=erroCotaPropostas(e);
+        if(cota){
+          // Lista (parcial/guardada) ja esta na tela: sem toast de erro de
+          // cota, so o aviso amigavel inline da lista parcial.
+          var exibida={};Object.keys(dados).forEach(function(k){exibida[k]=dados[k];});
+          exibida.parcial=true;exibida.cota=true;
+          exibida.aviso='Mostrando as propostas guardadas neste aparelho. A lista completa volta sozinha quando o limite diário liberar — nada foi apagado.';
+          renderPropostasDados(exibida,propostasListaCache.em||(ultima&&ultima.em));
+        } else {
+          renderPropostasDados(dados,propostasListaCache.em||(ultima&&ultima.em));
+          toastCalc(e.message+' Mostrando a última lista carregada.', 'warning');
+        }
+      }
       else {
         propEstado.lista=[];renderPropTela();
         el.insertAdjacentHTML('afterbegin','<div class="alert alert-warning">'+esc(e.message)+' <button class="btn btn-sm btn-outline-dark ms-2" onclick="renderPropostasCRM(true)">Tentar de novo</button></div>');

@@ -165,7 +165,7 @@ function createPropostasHandler({
         return sendJson(res, 200, {
           ok: true, propostas, parcial: !!rows.parcial, cota: !!rows.cota, fonte: rows.fonte || '',
           aviso: rows.cota
-            ? 'Limite diário de leituras atingido: mostrando o índice/cache guardado. As propostas não foram apagadas.'
+            ? 'Mostrando as propostas guardadas. A lista completa volta sozinha quando o limite diário liberar — nada foi apagado.'
             : rows.parcial ? 'Lista parcial: recuperação das propostas antigas ainda em andamento.' : '',
           total: propostas.length,
           acessaram: propostas.filter(p => p.acessou).length,
@@ -218,7 +218,7 @@ function createPropostasHandler({
       const quota = /429|quota|resource_exhausted/i.test(String(error&&error.message));
       const status = error.statusCode || (quota ? 503 : 500);
       const message = error.statusCode ? error.message
-        : quota ? 'Limite diário de leituras atingido. Tente de novo em instantes.'
+        : quota ? 'O limite diário de leituras foi atingido. As propostas não foram apagadas; a lista volta quando o limite liberar.'
         : 'Não consegui processar a proposta agora. Tente de novo em instantes.';
       const diag = /429|quota|resource_exhausted/i.test(String(error&&error.message)) ? 'firestore_quota'
         : /firestore_indisponivel|google_auth/i.test(String(error&&error.message)) ? 'firestore_config'

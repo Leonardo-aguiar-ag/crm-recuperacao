@@ -549,6 +549,13 @@ test('lista: cache 5min sem reler, force rele, cota serve ultima lista', async (
   for (const trecho of ['crmPropostasUltimaLista', 'lerUltimaListaPropostas', 'salvarUltimaListaPropostas', 'Tentar de novo', 'force=1', 'última lista carregada']) {
     assert.ok(calc.includes(trecho), trecho);
   }
+  // cota com lista exibida: sem toast de erro, so aviso amigavel inline
+  assert.ok(calc.includes("e.diag==='firestore_quota'"));
+  assert.ok(calc.includes('Mostrando as propostas guardadas neste aparelho. A lista completa volta sozinha quando o limite diário liberar'));
+  assert.ok(!calc.includes("toastCalc(e.message+' Mostrando a última lista carregada.', 'warning'); }"));
+  const apiSrc = fs.readFileSync(new URL('../api/propostas.js', import.meta.url), 'utf8');
+  assert.ok(apiSrc.includes('Mostrando as propostas guardadas. A lista completa volta sozinha'));
+  assert.ok(!apiSrc.includes('Limite diário de leituras atingido. Tente de novo em instantes.'));
   const storeSrc = fs.readFileSync(new URL('../lib/propostas-store.js', import.meta.url), 'utf8');
   assert.ok(storeSrc.includes('CACHE_LISTA_MS = 5 * 60 * 1000'));
 });
@@ -664,6 +671,42 @@ test('cota sem indice: lista parcial sem consultar a colecao nem zerar', async (
   assert.equal(queries, 0);
   const calc = fs.readFileSync(new URL('../modules/crm-calc-cal-docs.js', import.meta.url), 'utf8');
   for (const trecho of ['registrarPropostaLocal', 'd.parcial||d.cota', 'auto 5min']) {
+    assert.ok(calc.includes(trecho), trecho);
+  }
+});
+
+test('apagar com cota de leitura: sem ler, remove doc/indice com tombstone', async () => {
+  _resetCachesPropostas();
+  const db = fakeFirestore();
+  const store = createFirestorePropostasStore(db);
+  const token = 'P'.repeat(32);
+  await store.criar(token, {
+    html: '<article class="prop-folha">cota</article>',
+    resumo: { clienteNome: 'Apagar Cota', plano: 'Smart Up', mensalTotal: 100, mensalParcial: 130, validadeDias: 7, expiraEm: '2026-12-22T16:00:00.000Z', statusComercial: 'enviada' },
+    criadoEm: '2026-12-15T16:00:00.000Z', userId: 'dono-apagar-cota',
+  });
+  assert.ok(db.docs.has('propostas/' + token));
+  // Cota diaria de LEITURA estourada: apagar nao pode depender de ler.
+  db.getDoc = async () => { const e = new Error('quota 429'); e.status = 429; throw e; };
+  assert.equal(await store.apagar(token, 'dono-apagar-cota'), true);
+  assert.equal(db.docs.has('propostas/' + token), false);
+  const indice = db.docs.get('propostas_migracao/indice_dono-apagar-cota');
+  assert.equal(indice.itens[token], undefined);
+  assert.ok(indice.apagadas[token], 'tombstone no indice');
+  // Legada do Blob que nao apagou nao ressuscita na lista.
+  const blobStore = {
+    async listar() { return [{ id: token, data: { clienteNome: 'Apagar Cota', userId: 'dono-apagar-cota', criadoEm: '2026-12-15T16:00:00.000Z' } }]; },
+    async obter() { return { html: '<article>legada</article>', resumo: { clienteNome: 'Apagar Cota', userId: 'dono-apagar-cota' } }; },
+    async obterMeta() { return { clienteNome: 'Apagar Cota', userId: 'dono-apagar-cota' }; },
+    async apagar() { throw new Error('blob limits exceeded'); },
+  };
+  const db2 = fakeFirestore();
+  db2.docs.set('propostas_migracao/indice_dono-apagar-cota', indice);
+  const hibrido = createHybridPropostasStore(createFirestorePropostasStore(db2), blobStore);
+  assert.equal((await hibrido.listar(100, 'dono-apagar-cota', { force: true })).length, 0);
+  // Cliente: fila local de exclusoes + remocao imediata da lista.
+  const calc = fs.readFileSync(new URL('../modules/crm-calc-cal-docs.js', import.meta.url), 'utf8');
+  for (const trecho of ['crmPropostasApagarFila', 'enfileirarApagar', 'processarFilaApagar', 'semFilaApagar', 'apagarLocalEnfileirar', 'exclusão definitiva ficou na fila']) {
     assert.ok(calc.includes(trecho), trecho);
   }
 });
