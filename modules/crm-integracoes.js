@@ -1,16 +1,6 @@
-/* Interligações: WhatsApp atendimento, Portais de venda, Google Agenda.
-   Sem envio automático, sem senha de portal, sem scraping. Leituras econômicas:
-   portais só carregam ao abrir a aba (1 leitura do doc do dono, cache 5 min). */
+/* Interligações: WhatsApp atendimento e Google Agenda. Sem envio automático. */
 (function (global) {
   'use strict';
-  var PORTAIS = [
-    { id: 'planium-gndi', nome: 'Planium GNDI', url: 'https://gndi.planium.io/web/login/entrar' },
-    { id: 'planium-affix', nome: 'Planium Affix Benefícios', url: 'https://affixbeneficios.planium.io/web/login/entrar' },
-    { id: 'planium-alter', nome: 'Planium Alter', url: 'https://alter.planium.io/web/login/entrar' },
-    { id: 'affix-parceiro', nome: 'Affix Parceiro', url: 'https://parceiros.affix.com.br/affix' },
-    { id: 'alter-parceiro', nome: 'Alter Parceiro', url: 'https://parceiros.alter.com.br/alter' },
-    { id: 'hapvida-corretor', nome: 'Hapvida Portal do Corretor', url: 'https://www.hapvida.com.br/corretor/login.faces' }
-  ];
   function normalizarTelefoneWhats(tel) {
     var d = String(tel || '').replace(/\D/g, '');
     if (!d) return '';
@@ -60,7 +50,7 @@
     if (dias <= 3) return { nivel: 'warning', texto: 'Boleto vence em ' + dias + ' dia(s)' };
     return { nivel: 'success', texto: 'Boleto vence em ' + dias + ' dia(s)' };
   }
-  var api = { PORTAIS: PORTAIS, normalizarTelefoneWhats: normalizarTelefoneWhats, waLink: waLink, googleCalendarLink: googleCalendarLink, gerarIcs: gerarIcs, alertaVencimento: alertaVencimento };
+  var api = { normalizarTelefoneWhats: normalizarTelefoneWhats, waLink: waLink, googleCalendarLink: googleCalendarLink, gerarIcs: gerarIcs, alertaVencimento: alertaVencimento };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   global.crmIntegracoes = api;
 
@@ -95,54 +85,9 @@
     }
   };
 
-  /* ---------- Portais ---------- */
-  var portaisCache = null, portaisCacheEm = 0;
-  async function carregarPortais(forcar) {
-    if (!global.db || !global.currentUser) return {};
-    if (!forcar && portaisCache && Date.now() - portaisCacheEm < 5 * 60000) return portaisCache;
-    var snap = await global.db.collection('portais').doc(global.currentUser.uid).get();
-    portaisCache = snap.exists ? (snap.data().itens || {}) : {};
-    portaisCacheEm = Date.now();
-    return portaisCache;
-  }
-  global.renderPortais = async function () {
-    var cont = document.getElementById('portaisLista'); if (!cont) return;
-    cont.innerHTML = '<p class="text-muted small">Carregando…</p>';
-    var itens = {};
-    try { itens = await carregarPortais(false); } catch (e) { cont.innerHTML = '<p class="text-danger small">Não consegui carregar agora (quota/conexão). Os links abaixo funcionam.</p>'; }
-    cont.innerHTML = PORTAIS.map(function (p) {
-      var it = itens[p.id] || {};
-      return '<div class="col-md-6 col-xl-4"><div class="card card-custom h-100">' +
-        '<h6 class="fw-bold">' + esc(p.nome) + '</h6>' +
-        '<label class="small">Última verificação</label><input type="datetime-local" class="form-control form-control-sm mb-2" id="portal-verif-' + p.id + '" value="' + esc(it.ultimaVerificacao || '') + '">' +
-        '<label class="small">Pendências / boletos</label><textarea class="form-control form-control-sm mb-2" rows="2" id="portal-pend-' + p.id + '" placeholder="Ex.: boleto R$ 173,71 vence 17/12">' + esc(it.pendencias || '') + '</textarea>' +
-        '<div class="d-flex gap-2"><a class="btn btn-primary btn-sm" target="_blank" rel="noopener" href="' + p.url + '">Abrir portal</a>' +
-        '<button class="btn btn-outline-success btn-sm" onclick="salvarPortal(\'' + p.id + '\')">Salvar</button></div></div></div>';
-    }).join('');
-    renderBoletosFichas();
-  };
-  global.salvarPortal = async function (id) {
-    if (!global.db || !global.currentUser) return toast('Faça login para salvar.', 'warning');
-    var itens = Object.assign({}, portaisCache || {});
-    itens[id] = { ultimaVerificacao: val('portal-verif-' + id), pendencias: val('portal-pend-' + id) };
-    try {
-      await global.db.collection('portais').doc(global.currentUser.uid).set({ userId: global.currentUser.uid, organizationId: (global.currentProfile && global.currentProfile.organizationId) || global.currentUser.uid, itens: itens, updatedAt: new Date().toISOString() }, { merge: true });
-      portaisCache = itens; portaisCacheEm = Date.now();
-      toast('Portal atualizado.', 'success');
-    } catch (e) { toast('Erro ao salvar: ' + (e.message || e), 'danger'); }
-  };
-  function renderBoletosFichas() {
-    var cont = document.getElementById('portaisBoletos'); if (!cont) return;
-    var rows = (global.clients || []).filter(function (c) { return c.portalBoletoVencimento; })
-      .sort(function (a, b) { return String(a.portalBoletoVencimento).localeCompare(String(b.portalBoletoVencimento)); });
-    if (!rows.length) { cont.innerHTML = '<p class="text-muted small">Nenhum boleto de portal registrado nas fichas. Preencha portal/boleto/vencimento na Ficha Cliente.</p>'; return; }
-    cont.innerHTML = '<div class="table-responsive"><table class="table table-sm"><thead><tr><th>Cliente</th><th>Portal</th><th>Proposta</th><th>Boleto</th><th>Vencimento</th><th>Alerta</th></tr></thead><tbody>' +
-      rows.map(function (c) { var a = alertaVencimento(c.portalBoletoVencimento); return '<tr><td>' + esc(c.nomeTitular || '-') + '</td><td>' + esc(c.portalNome || '-') + '</td><td>' + esc(c.numeroProposta || '-') + '</td><td>' + esc(c.portalBoletoValor || '-') + '</td><td>' + esc(c.portalBoletoVencimento) + '</td><td><span class="badge bg-' + a.nivel + '">' + esc(a.texto) + '</span></td></tr>'; }).join('') +
-      '</tbody></table></div>';
-  }
   global.atualizarAlertaBoletoFicha = function () {
-    var el = document.getElementById('portalBoletoAlerta'); if (!el) return;
-    var a = alertaVencimento(val('cPortalBoletoVencimento'));
+    var el = document.getElementById('boletoAlerta'); if (!el) return;
+    var a = alertaVencimento(val('cBoletoVencimento'));
     el.innerHTML = a ? '<span class="badge bg-' + a.nivel + '">' + esc(a.texto) + '</span>' : '';
   };
 

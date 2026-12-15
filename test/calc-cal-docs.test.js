@@ -45,10 +45,10 @@ test('simulacao PF sem 75 e PJ com 75 na primeira', () => {
 test('calendario boletos status total e proximos 7', () => {
   const hoje = new Date(2026, 11, 15);
   const clients = [
-    { id: '1', nomeTitular: 'A', portalBoletoVencimento: '2026-12-17', portalBoletoValor: 100, dataVigencia: '2026-12-17' },
-    { id: '2', nomeTitular: 'B', portalBoletoVencimento: '2026-12-10', portalBoletoValor: 200 },
-    { id: '3', nomeTitular: 'C', portalBoletoVencimento: '2026-12-20', portalBoletoValor: 300, dataPagamento: '2026-12-01' },
-    { id: '4', nomeTitular: 'D', portalBoletoVencimento: '2027-01-05', portalBoletoValor: 400 }
+    { id: '1', nomeTitular: 'A', boletoVencimento: '2026-12-17', boletoValor: 100, dataVigencia: '2026-12-17' },
+    { id: '2', nomeTitular: 'B', boletoVencimento: '2026-12-10', boletoValor: 200 },
+    { id: '3', nomeTitular: 'C', boletoVencimento: '2026-12-20', boletoValor: 300, dataPagamento: '2026-12-01' },
+    { id: '4', nomeTitular: 'D', boletoVencimento: '2027-01-05', boletoValor: 400 }
   ];
   const r = M.eventosBoletos(clients, 2026, 11, hoje);
   assert.equal(r.eventos.length, 3);

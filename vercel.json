@@ -81,14 +81,6 @@
       "destination": "/index.html"
     },
     {
-      "source": "/portais",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/portais.html",
-      "destination": "/index.html"
-    },
-    {
       "source": "/calculadora",
       "destination": "/index.html"
     },

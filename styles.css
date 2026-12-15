@@ -530,3 +530,14 @@ body.dark-mode .calc-btn-salvar:hover{background:#0b5cad;color:#fff}
   .calc-pessoa-valor{margin-left:0}
 }
 @media (max-width:400px){.calc-campos{grid-template-columns:1fr}}
+
+/* Barra lateral organizada por uso (15/12/2026) */
+.sidebar .nav-group-title{padding:.85rem .75rem .3rem;font-size:.68rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#9fc2e2;white-space:nowrap}
+.sidebar .nav-group-title:first-child{padding-top:.25rem}
+.sidebar.collapsed .nav-group-title{display:none}
+.sidebar .nav-items{scrollbar-width:thin}
+.sidebar .user-profile{min-width:0}
+.sidebar .user-profile .info{min-width:0;flex:1}
+.sidebar .user-profile .name,.sidebar .user-profile .email{max-width:100%}
+.sidebar .sidebar-footer .btn{min-height:36px}
+@media (max-width:992px){.sidebar .nav-group-title{display:block}.sidebar{width:min(280px,86vw)}}

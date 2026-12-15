@@ -74,7 +74,8 @@
   }
   function dataStr(v) { return String(v || '').slice(0, 10); }
   function valorNum(c) {
-    if (c && c.portalBoletoValor != null && c.portalBoletoValor !== '') return Number(String(c.portalBoletoValor).replace(',', '.')) || 0;
+    var bv = c && (c.boletoValor != null && c.boletoValor !== '' ? c.boletoValor : c.portalBoletoValor);
+    if (bv != null && bv !== '') return Number(String(bv).replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')) || 0;
     var v = c && (c.valorComDescontoNum != null ? c.valorComDescontoNum : c.valorComDesconto);
     if (typeof v === 'number') return v;
     return Number(String(v || '').replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')) || 0;
@@ -88,7 +89,7 @@
     var h = hoje || new Date(); h = new Date(h.getFullYear(), h.getMonth(), h.getDate());
     var eventos = [];
     (clients || []).forEach(function (c) {
-      var venc = dataStr(c.portalBoletoVencimento || c.vencimentoBoleto);
+      var venc = dataStr(c.boletoVencimento || c.portalBoletoVencimento || c.vencimentoBoleto);
       var vig = dataStr(c.dataVigencia);
       if (!venc && vig) {
         var d = new Date(vig + 'T12:00:00');

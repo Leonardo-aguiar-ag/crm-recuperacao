@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v22-20261215-funil-meta-aniv';
+const CACHE_NAME = 'crm-recupera-v23-20261215-sidebar';
 // Nunca cachear index.html/navegação: HTML velho prende login/App Check velhos.
 const URLS_TO_CACHE = [
   './logo.png',

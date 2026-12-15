@@ -22,16 +22,16 @@ test('google agenda link e ics de tarefas abertas', () => {
   const ics = api.gerarIcs([{ id: '1', titulo: 'Retorno; Ana', data: '2026-12-16', hora: '09:00' }, { id: '2', titulo: 'Feita', data: '2026-12-16', concluida: true }], new Date('2026-12-15T12:00:00Z'));
   assert.ok(ics.includes('BEGIN:VCALENDAR') && ics.includes('Retorno\\; Ana') && !ics.includes('Feita'));
 });
-test('portais seis links e alerta de vencimento', () => {
-  assert.equal(api.PORTAIS.length, 6);
-  assert.ok(api.PORTAIS.every(p => p.url.startsWith('https://')));
+test('alerta de vencimento do boleto', () => {
   assert.equal(api.alertaVencimento('2026-12-15', new Date(2026, 11, 15)).texto, 'Boleto vence hoje');
   assert.equal(api.alertaVencimento('2026-12-14', new Date(2026, 11, 15)).nivel, 'danger');
   assert.equal(api.alertaVencimento('2026-12-20', new Date(2026, 11, 15)).nivel, 'success');
 });
-test('tela portais, ficha e economia de leituras', () => {
-  for (const trecho of ['id="portaisTab"', 'href="/portais"', 'id="cPortalNome"', 'id="cPortalBoletoVencimento"', 'portalBoletoVencimento:document', 'crm-integracoes.js']) assert.ok(html.includes(trecho), trecho);
-  assert.ok(mod.includes("collection('portais').doc(global.currentUser.uid)"));
-  assert.ok(mod.includes('5 * 60000'));
-  assert.ok(!/senha.*portal.*localStorage|scraping/i.test(mod.replace('sem scraping', '')));
+test('sem Portais e barra lateral agrupada por uso', () => {
+  for (const trecho of ['id="portaisTab"', 'href="/portais"', 'id="cPortalNome"', 'Portais de venda', 'renderPortais']) assert.ok(!html.includes(trecho), trecho);
+  assert.ok(!mod.includes('PORTAIS') && !mod.includes("collection('portais')"));
+  const grupos = ['Atendimento', 'Vendas', 'Financeiro', 'Sistema'];
+  let pos = -1;
+  for (const g of grupos) { const i = html.indexOf('nav-group-title">' + g); assert.ok(i > pos, g); pos = i; }
+  for (const trecho of ['id="cBoletoValor"', 'id="cBoletoVencimento"', 'boletoVencimento:document', 'crm-integracoes.js']) assert.ok(html.includes(trecho), trecho);
 });
