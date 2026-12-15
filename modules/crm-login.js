@@ -57,5 +57,19 @@
   var MENSAGEM_SEM_ACESSO = 'Esta conta não tem acesso ao CRM. Toque em "Entrar com Google" e escolha a sua conta pessoal cadastrada.';
   function acessoPermitido(perfilExiste) { return perfilExiste === true; }
 
-  return { mensagemErroLogin: mensagemErroLogin, deveUsarRedirect: deveUsarRedirect, navegadorEmbutido: navegadorEmbutido, acessoPermitido: acessoPermitido, MENSAGEM_SEM_ACESSO: MENSAGEM_SEM_ACESSO };
+  // Falha de verificação de segurança (App Check/regras) NÃO é conta errada:
+  // o dono não pode ser deslogado por isso. Só perfil confirmado inexistente
+  // (leitura concluída, documento ausente) recusa e desloga o estranho.
+  var MENSAGEM_VERIFICACAO = 'A verificação de segurança do CRM falhou neste navegador e não consegui confirmar seu acesso. Toque em "Tentar de novo"; se persistir, limpe os dados/cache deste site e abra o CRM pelo endereço oficial no Chrome.';
+  function classificarAcesso(perfilExiste, erroCode) {
+    if (erroCode) return 'verificacao';
+    return perfilExiste === true ? 'permitido' : 'sem-acesso';
+  }
+  // Código discreto para diagnóstico, sem dado pessoal.
+  function codigoDiagnostico(error) {
+    var code = error && error.code ? String(error.code) : '';
+    return /^[a-z0-9/_-]{1,60}$/i.test(code) ? code : 'sem-codigo';
+  }
+
+  return { mensagemErroLogin: mensagemErroLogin, deveUsarRedirect: deveUsarRedirect, navegadorEmbutido: navegadorEmbutido, acessoPermitido: acessoPermitido, MENSAGEM_SEM_ACESSO: MENSAGEM_SEM_ACESSO, MENSAGEM_VERIFICACAO: MENSAGEM_VERIFICACAO, classificarAcesso: classificarAcesso, codigoDiagnostico: codigoDiagnostico };
 });

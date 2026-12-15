@@ -28,7 +28,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jquery-ui@1.13.2/dist/jquery-ui.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pivottable@2.23.0/dist/pivot.min.js"></script>
 <script type="module" src="botid-client.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261215-mobile-appcheck" />
+<link rel="stylesheet" href="styles.css?v=20261215-meta-melhorias" />
 </head>
 <body>
 
@@ -46,6 +46,7 @@
     <button class="btn btn-danger w-100 mb-2" type="button" id="btnLoginGoogle" onclick="googleLogin()"><i class="bi bi-google"></i> Entrar com Google</button>
     <button class="btn btn-link w-100" onclick="recoverPassword()">Esqueci minha senha</button>
     <div id="loginError" class="text-danger text-center mt-3 small"></div>
+    <button class="btn btn-outline-primary w-100 mt-2" type="button" id="btnTentarNovamenteLogin" style="display:none" onclick="location.reload()">Tentar de novo</button>
   </div>
 </div>
 
@@ -990,7 +991,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="modules/crm-erros.js?v=20261215"></script>
-<script src="modules/crm-login.js?v=20261215b"></script>
+<script src="modules/crm-login.js?v=20261215c"></script>
 <script>
 // === FIREBASE INIT ===
 const firebaseConfig = {apiKey:"AIzaSyBif04HjzzagJFkaOQGtrsodkMEpEwPBbs",authDomain:"crm-recuperacao.firebaseapp.com",projectId:"crm-recuperacao",storageBucket:"crm-recuperacao.firebasestorage.app",messagingSenderId:"347011763386",appId:"1:347011763386:web:158c1ca6f512a1cde1c683"};
@@ -1022,6 +1023,20 @@ try {
   }
 }
 const auth = firebase.auth(); const db = firebase.firestore();
+// Aguarda/renova o token App Check antes de login e leitura do perfil.
+// Sem token válido, as regras recusam até o dono (permission-denied).
+async function garantirAppCheck(forcar){
+  if(!appCheck) return appCheckLocalHost;
+  try{
+    const ok=await Promise.race([appCheck.getToken(!!forcar).then(()=>true),new Promise(r=>setTimeout(()=>r(false),8000))]);
+    if(ok) appCheckReady=Promise.resolve(true);
+    return ok;
+  }catch(e){ return false; }
+}
+async function garantirAppCheckComRetry(){
+  if(await garantirAppCheck(false)) return true;
+  return garantirAppCheck(true);
+}
 // Módulos externos leem via window (let/const não viram propriedade de window).
 window.auth=auth;window.db=db;window.currentUser=null;window.leadsData=[];
 
@@ -1146,7 +1161,8 @@ function mostrarMfaAdminStatus() {
   enrollment.style.display=enabled?'none':'block'; logoutHint.style.display=enabled?'none':'block';
 }
 function erroMfa(e) { return e?.code==='auth/operation-not-allowed'?'MFA não está ativado no Firebase (provedor desabilitado). Você pode continuar usando o CRM normalmente.':window.CRMLogin?CRMLogin.mensagemErroLogin(e):'Não foi possível concluir o login agora.'; }
-function mostrarErroLogin(e){const el=document.getElementById('loginError');if(el){el.innerText=window.CRMLogin?CRMLogin.mensagemErroLogin(e):'Não foi possível concluir o login agora.';el.scrollIntoView({block:'nearest'});}}
+function mostrarErroLogin(e){const el=document.getElementById('loginError');const btn=document.getElementById('btnTentarNovamenteLogin');if(btn)btn.style.display='none';if(el){const codigo=window.CRMLogin?CRMLogin.codigoDiagnostico(e):'sem-codigo';el.innerText=(window.CRMLogin?CRMLogin.mensagemErroLogin(e):'Não foi possível concluir o login agora.')+' (código: '+codigo+')';el.scrollIntoView({block:'nearest'});}}
+function mostrarErroVerificacao(e){const el=document.getElementById('loginError');const btn=document.getElementById('btnTentarNovamenteLogin');if(el){const codigo=window.CRMLogin?CRMLogin.codigoDiagnostico(e):'app-check';el.innerText=(window.CRMLogin?CRMLogin.MENSAGEM_VERIFICACAO:'A verificação de segurança do CRM falhou neste navegador.')+' (código: '+codigo+')';el.scrollIntoView({block:'nearest'});}if(btn)btn.style.display='block';}
 async function concluirLoginComMfa(error) {
   const resolver=firebase.auth.getMultiFactorResolver(auth,error), hint=resolver.hints?.[0];
   if (!hint || !firebase.auth.TotpMultiFactorGenerator) throw new Error('Configure o autenticador TOTP antes de entrar.');
@@ -1173,7 +1189,7 @@ async function confirmarMfaAdmin() {
     pendingMfaEnrollmentSecret=null; mostrarMfaAdminStatus(); showToast('MFA ativado. Saia e entre novamente para validar.','success',7000);
   } catch(e) { showToast(erroMfa(e),'danger',7000); }
 }
-auth.onAuthStateChanged(async user=>{ window.currentUser=user||null; await appCheckReady;
+auth.onAuthStateChanged(async user=>{ window.currentUser=user||null; await garantirAppCheckComRetry();
   if(user){
     currentUser=user;currentProfile=null;clientesPaginacao.cursorStack=[];clientesPaginacao.currentDocs=[];clientesPaginacao.nextCursor=null;clientesPaginacao.hasMore=false;clientesPaginacao.queryKey='';
     // CRM bloqueado só para o dono: sem perfil previamente cadastrado
@@ -1182,11 +1198,19 @@ auth.onAuthStateChanged(async user=>{ window.currentUser=user||null; await appCh
     let perfilDoc=null;
     try{ perfilDoc=await db.collection('usuarios').doc(user.uid).get(); }
     catch(e){
-      console.warn('perfil:',e);
-      document.getElementById('loginScreen').style.display='flex';
-      mostrarErroLogin(e&&e.code==='permission-denied'?{code:'auth/internal-error'}:e);
-      if(e&&e.code==='permission-denied') auth.signOut();
-      return;
+      // permission-denied aqui costuma ser App Check sem token válido:
+      // força token novo e tenta uma única vez antes de concluir algo.
+      if(e&&e.code==='permission-denied'&&await garantirAppCheck(true)){
+        try{ perfilDoc=await db.collection('usuarios').doc(user.uid).get(); }
+        catch(e2){ e=e2; }
+      }
+      if(!perfilDoc){
+        // Falha de verificação NÃO desloga o dono nem vira "conta errada".
+        console.warn('perfil:',e);
+        document.getElementById('loginScreen').style.display='flex';
+        mostrarErroVerificacao(e);
+        return;
+      }
     }
     if(!(window.CRMLogin?CRMLogin.acessoPermitido(perfilDoc.exists):perfilDoc.exists)){
       document.getElementById('loginScreen').style.display='flex';
@@ -1223,13 +1247,15 @@ auth.onAuthStateChanged(async user=>{ window.currentUser=user||null; await appCh
 function initCaptcha(){ if(!document.getElementById('recaptcha-container')) return; if(recaptchaVerifier) return; recaptchaVerifier = new firebase.auth.RecaptchaVerifier('recaptcha-container', {'size': 'normal'}); }
 let _loginEmAndamento=false;
 async function login(){if(_loginEmAndamento)return;_loginEmAndamento=true;try{await _loginEmailSenha();}finally{_loginEmAndamento=false;}}
-async function _loginEmailSenha(){const e=document.getElementById('loginEmail').value.trim(),p=document.getElementById('loginPassword').value;document.getElementById('loginError').innerText='';if(!e||!p){mostrarErroLogin({code:'auth/invalid-email'});return;}try{await auth.signInWithEmailAndPassword(e,p);}catch(x){try{if(x.code==='auth/multi-factor-auth-required'){await concluirLoginComMfa(x);}else throw x;}catch(e2){mostrarErroLogin(e2);}}}
+async function _loginEmailSenha(){const e=document.getElementById('loginEmail').value.trim(),p=document.getElementById('loginPassword').value;document.getElementById('loginError').innerText='';if(!e||!p){mostrarErroLogin({code:'auth/invalid-email'});return;}if(!await garantirAppCheckComRetry()){mostrarErroVerificacao({code:'app-check'});return;}try{await auth.signInWithEmailAndPassword(e,p);}catch(x){try{if(x.code==='auth/multi-factor-auth-required'){await concluirLoginComMfa(x);}else throw x;}catch(e2){mostrarErroLogin(e2);}}}
 async function loginWithProvider(provider, providerName) {
   if(_loginEmAndamento)return;_loginEmAndamento=true;
   const btn=document.getElementById('btnLoginGoogle');
   const rotuloOriginal=btn?btn.innerHTML:'';
   document.getElementById('loginError').innerText='';
-  if(btn){btn.disabled=true;btn.innerHTML='Abrindo o Google…';}
+  if(btn){btn.disabled=true;btn.innerHTML='Verificando segurança…';}
+  if(!await garantirAppCheckComRetry()){mostrarErroVerificacao({code:'app-check'});_loginEmAndamento=false;if(btn){btn.disabled=false;btn.innerHTML=rotuloOriginal;}return;}
+  if(btn)btn.innerHTML='Abrindo o Google…';
   try {
     // Navegador embutido (WhatsApp/Instagram/Facebook) bloqueia popup:
     // vai direto de redirect, que volta para esta pagina ja logado.
@@ -2074,6 +2100,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="modules/crm-parcelas.js?v=20261214"></script>
 <script src="modules/crm-tags.js?v=20261214-blob"></script>
 <script src="modules/crm-global-search.js?v=20261214-modais"></script>
-<script src="modules/crm-site-hapvida.js?v=20261215k"></script>
+<script src="modules/crm-site-hapvida.js?v=20261215j"></script>
 </body>
 </html>

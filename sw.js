@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v20-20261215-appcheck-mobile';
+const CACHE_NAME = 'crm-recupera-v20-20261215-login-appcheck';
 const URLS_TO_CACHE = [
   './',
   './index.html',
