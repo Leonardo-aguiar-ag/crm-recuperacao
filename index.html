@@ -1016,6 +1016,8 @@ try {
   }
 }
 const auth = firebase.auth(); const db = firebase.firestore();
+// Módulos externos leem via window (let/const não viram propriedade de window).
+window.auth=auth;window.db=db;window.currentUser=null;window.leadsData=[];
 
 // Ativar Persistência Offline (mantém API compatível; warning de deprecation é inofensivo)
 try {
@@ -1164,7 +1166,7 @@ async function confirmarMfaAdmin() {
     pendingMfaEnrollmentSecret=null; mostrarMfaAdminStatus(); showToast('MFA ativado. Saia e entre novamente para validar.','success',7000);
   } catch(e) { showToast(erroMfa(e),'danger',7000); }
 }
-auth.onAuthStateChanged(async user=>{ await appCheckReady;
+auth.onAuthStateChanged(async user=>{ window.currentUser=user||null; await appCheckReady;
   if(user){
     currentUser=user;currentProfile=null;clientesPaginacao.cursorStack=[];clientesPaginacao.currentDocs=[];clientesPaginacao.nextCursor=null;clientesPaginacao.hasMore=false;clientesPaginacao.queryKey='';document.getElementById('loginScreen').style.display='none';
     try{
@@ -1281,8 +1283,9 @@ function iniciarListenerLeads(){
   _leadsListenerUid=currentUser.uid;let primeira=true;
   _leadsUnsub=db.collection('leads').where('userId','==',currentUser.uid).onSnapshot(snap=>{
     const novos=snap.docChanges().filter(c=>c.type==='added'&&!c.doc.metadata.hasPendingWrites);
-    leadsData=snap.docs.map(d=>({id:d.id,...d.data()}));
+    leadsData=snap.docs.map(d=>({id:d.id,...d.data()}));window.leadsData=leadsData;
     renderLeads();renderPipeline();updateDashboard();
+    if(window.siteHapvidaLeadsAtualizados)window.siteHapvidaLeadsAtualizados();
     if(!primeira&&novos.length){const n=novos[0].doc.data();showToast(`Lead novo: ${n.nome||'sem nome'}${n.cidade?' · '+n.cidade:''}`,'success',8000);}
     primeira=false;
   },e=>console.warn('Listener leads:',e));
@@ -1299,7 +1302,7 @@ async function loadAll(){
       ['clients',()=>loadPaged(qClients).then(docs=>clients=docs.map(d=>({id:d.id,...d.data()})))],
       ['tarefas',()=>loadPaged(qTarefas).then(docs=>tarefas=docs.map(d=>({id:d.id,...d.data()})))],
       ['statuses',loadStatuses],['pracas',loadPracas],['administradoras',loadAdministradoras],['acomodacoes',loadAcomodacoes],['coparticipacoes',loadCoparticipacoes],['modalidades',loadModalidades],['fontesVenda',loadFontesVenda],
-      ['leads',()=>loadPaged(qLeads).then(docs=>leadsData=docs.map(d=>({id:d.id,...d.data()})))],
+      ['leads',()=>loadPaged(qLeads).then(docs=>{leadsData=docs.map(d=>({id:d.id,...d.data()}));window.leadsData=leadsData;if(window.siteHapvidaLeadsAtualizados)window.siteHapvidaLeadsAtualizados();})],
       ['leadStatuses',loadLeadStatuses],['pessoas',loadPessoas],['filtrosSalvos',loadFiltrosSalvos]
     ];
     const fails = [];
@@ -1790,7 +1793,7 @@ async function salvarNovoLead() {
   const now=_nowIso();const d={nome,telefone:tel,telefoneNormalizado:tel,email,cidade:document.getElementById('novoLeadCidade').value.trim()||'',uf:document.getElementById('novoLeadUf').value||'',status,obs:document.getElementById('novoLeadObs').value.trim()||'',motivoPerda:motivo,followUpDate:document.getElementById('novoLeadFollowUp')?.value||'',abertura:now,ultimoContato:now,createdAtTs:_serverNow(),updatedAt:now,updatedAtTs:_serverNow(),createdBy:currentUser.uid,updatedBy:currentUser.uid,responsavelId:currentUser.uid,vendedorId:currentUser.uid,organizationId:_organizationId(),userId:currentUser.uid,historicoStatus:[{de:null,para:status,em:now,por:currentUser.uid,motivo}]};
   try{const r=await db.collection('leads').add(_stripUndefined(d));leadsData.push({id:r.id,...d});renderLeads();renderPipeline();carregarNotificacoes();bootstrap.Modal.getInstance(document.getElementById('modalNovoLead'))?.hide();showToast('Lead criado!','success');if(document.getElementById('novoLeadCadencia')?.checked)await criarCadenciaLead(r.id,nome);await logAuditoria('CREATE_LEAD',{leadId:r.id,cadencia:!!document.getElementById('novoLeadCadencia')?.checked});}catch(e){showToast('Erro: '+e.message,'danger');}
 }
-async function excluirLead(id){if(!confirm('Mover este lead para a lixeira? Será possível restaurar ou apagar definitivamente lá.'))return;try{const l=leadsData.find(x=>x.id===id);if(l)await db.collection('lixeira').doc('lead-'+id).set({tipo:'leads',originalId:id,payload:{...l,_deleted:true},deletedAt:_nowIso(),deletedBy:currentUser.uid,userId:currentUser.uid,organizationId:_organizationId()});await db.collection('leads').doc(id).delete();leadsData=leadsData.filter(l=>l.id!==id);await logAuditoria('TRASH_LEAD',{leadId:id});renderLeads();showToast('Lead movido para a lixeira.','success');}catch(e){showToast('Erro: '+e.message,'danger');}}
+async function excluirLead(id){if(!confirm('Mover este lead para a lixeira? Será possível restaurar ou apagar definitivamente lá.'))return;try{const l=leadsData.find(x=>x.id===id);if(l)await db.collection('lixeira').doc('lead-'+id).set({tipo:'leads',originalId:id,payload:{...l,_deleted:true},deletedAt:_nowIso(),deletedBy:currentUser.uid,userId:currentUser.uid,organizationId:_organizationId()});await db.collection('leads').doc(id).delete();leadsData=leadsData.filter(l=>l.id!==id);window.leadsData=leadsData;if(window.siteHapvidaLeadsAtualizados)window.siteHapvidaLeadsAtualizados();await logAuditoria('TRASH_LEAD',{leadId:id});renderLeads();showToast('Lead movido para a lixeira.','success');}catch(e){showToast('Erro: '+e.message,'danger');}}
 function renderLeadStatuses(){const el=document.getElementById('leadStatusList');if(!el)return;el.innerHTML=leadStatuses.map(s=>`<div class="status-item"><span>${_esc(s.name)}</span><button class="btn btn-danger btn-sm" onclick="deleteLeadStatus('${s.id}')">Excluir</button></div>`).join('');}
 async function addLeadStatus(){const n=prompt('Nome do status:');if(!n||!n.trim())return;await db.collection('leadStatuses').add({name:n.trim(),userId:currentUser.uid});await loadLeadStatuses();renderLeadStatuses();preencherSelectsFicha();}
 async function deleteLeadStatus(id){if(!confirm('Remover?'))return;await db.collection('leadStatuses').doc(id).delete();await loadLeadStatuses();renderLeadStatuses();preencherSelectsFicha();}
@@ -2039,6 +2042,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="modules/crm-parcelas.js?v=20261214"></script>
 <script src="modules/crm-tags.js?v=20261214-blob"></script>
 <script src="modules/crm-global-search.js?v=20261214-modais"></script>
-<script src="modules/crm-site-hapvida.js?v=20261215b"></script>
+<script src="modules/crm-site-hapvida.js?v=20261215c"></script>
 </body>
 </html>

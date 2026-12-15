@@ -210,15 +210,15 @@ export default async function handler(req, res) {
         // Contadores diários não recortam 24h móveis: usa os eventos brutos.
         current = funnelRowsFromRaw(rawDocs, { fromTs, toTs });
         previous = funnelRowsFromRaw(rawDocs, { fromTs: prevFromTs, toTs: prevToTs });
-        series = dailySeries(rawDocs
+        series = dailySeries([...rawDocs
           .filter(d => d.ts >= fromTs && d.type !== 'heartbeat')
           .reduce((acc, d) => {
             const key = `${d.date}_${d.code}`;
             const row = acc.get(key) || { date: d.date, code: d.code, pageview: 0, simulation: 0, whatsapp_click: 0 };
-            row[d.type] = (row[d.type] || 0) + 1;
+            if (row[d.type] !== undefined) row[d.type]++;
             acc.set(key, row);
             return acc;
-          }, new Map()).values());
+          }, new Map()).values()]);
       } else {
         const docs = (dailyRows || []).map(r => r.data);
         current = aggregateFunnel(docs.filter(d => d.date >= startDate));

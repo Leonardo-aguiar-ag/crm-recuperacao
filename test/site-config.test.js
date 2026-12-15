@@ -222,3 +222,95 @@ test('erro da API do painel vira mensagem amigavel, nunca codigo cru', () => {
     assert.ok(msg.length > 10 && !msg.includes(codigo) && !msg.includes('_'), codigo);
   }
 });
+
+test('dailySeries/funil/analytics aceitam iterador sem .filter (regressão 24h)', () => {
+  // Map.values() não tem .filter/.map sem iterator helpers: era o TypeError
+  // que derrubava só o período "Últimas 24 horas" (days=1) no site-admin.
+  const mapa = new Map([
+    ['2026-12-15_CALC1', { date: '2026-12-15', code: 'CALC1', pageview: 3, simulation: 1, whatsapp_click: 1 }],
+    ['2026-12-14_CALC1', { date: '2026-12-14', code: 'CALC1', pageview: 2, simulation: 0, whatsapp_click: 0 }],
+  ]);
+  // Simula o runtime sem iterator helpers: iterável cujo iterador não tem
+  // .filter/.map (só next/Symbol.iterator), como o Map.values() na Vercel.
+  const semHelpers = {
+    [Symbol.iterator]() {
+      const it = mapa.values();
+      return { next: () => it.next() };
+    },
+  };
+  assert.equal(typeof semHelpers[Symbol.iterator]().filter, 'undefined');
+  const series = dailySeries(semHelpers);
+  assert.deepEqual(series.map(s => s.date), ['2026-12-14', '2026-12-15']);
+  assert.equal(series[1].pageview, 3);
+
+  function* gerador() { yield* mapa.values(); }
+  assert.equal(aggregateFunnel(gerador()).totals.pageview, 5);
+  assert.deepEqual(dailySeries(null), []);
+  assert.deepEqual(dailySeries(undefined), []);
+});
+
+test('janela 24h móvel: funil bruto, série por reduce/Map e analytics por hora', () => {
+  const fromTs = '2026-12-14T12:00:00.000Z';
+  const toTs = '2026-12-15T12:00:00.000Z';
+  const raw = [
+    { ts: '2026-12-14T11:59:59.000Z', date: '2026-12-14', type: 'pageview', code: 'CALC1', page: '/', vidHash: 'v0', sidHash: 's0' }, // fora (antes)
+    { ts: '2026-12-14T13:00:00.000Z', date: '2026-12-14', type: 'pageview', code: 'CALC1', page: '/', vidHash: 'v1', sidHash: 's1' },
+    { ts: '2026-12-15T09:30:00.000Z', date: '2026-12-15', type: 'pageview', code: 'CALC1', page: '/', vidHash: 'v1', sidHash: 's1' },
+    { ts: '2026-12-15T09:31:00.000Z', date: '2026-12-15', type: 'simulation', code: 'CALC1', page: '/', vidHash: 'v1', sidHash: 's1' },
+    { ts: '2026-12-15T09:32:00.000Z', date: '2026-12-15', type: 'heartbeat', code: 'CALC1', page: '/', vidHash: 'v1', sidHash: 's1' },
+    { ts: '2026-12-15T10:00:00.000Z', date: '2026-12-15', type: 'whatsapp_click', code: 'organico', page: '/', vidHash: 'v2', sidHash: 's2' },
+  ];
+  const { rows, totals } = funnelRowsFromRaw(raw, { fromTs, toTs });
+  assert.deepEqual(rows.find(r => r.code === 'CALC1'),
+    { code: 'CALC1', pageview: 2, simulation: 1, whatsapp_click: 0 });
+  assert.deepEqual(totals, { pageview: 2, simulation: 1, whatsapp_click: 1 });
+
+  // Mesmo caminho do api/site-admin.js em days=1 (reduce p/ Map + dailySeries).
+  const series = dailySeries([...raw
+    .filter(d => d.ts >= fromTs && d.type !== 'heartbeat')
+    .reduce((acc, d) => {
+      const key = `${d.date}_${d.code}`;
+      const row = acc.get(key) || { date: d.date, code: d.code, pageview: 0, simulation: 0, whatsapp_click: 0 };
+      if (row[d.type] !== undefined) row[d.type]++;
+      acc.set(key, row);
+      return acc;
+    }, new Map()).values()]);
+  assert.deepEqual(series, [
+    { date: '2026-12-14', code: 'CALC1', pageview: 1, simulation: 0, whatsapp_click: 0 },
+    { date: '2026-12-15', code: 'CALC1', pageview: 1, simulation: 1, whatsapp_click: 0 },
+    { date: '2026-12-15', code: 'organico', pageview: 0, simulation: 0, whatsapp_click: 1 },
+  ]);
+  // E direto com o iterador (sem spread) também funciona.
+  assert.equal(dailySeries(new Map(series.map(s => [`${s.date}_${s.code}`, s])).values()).length, 3);
+
+  const a = aggregateAnalytics(raw, {
+    fromTs, toTs,
+    prevFromTs: '2026-12-13T12:00:00.000Z', prevToTs: fromTs,
+    now: toTs, granularity: 'hour',
+  });
+  assert.equal(a.pageViews, 2);
+  assert.equal(a.visitors, 1);
+  assert.deepEqual(a.series.map(x => x.bucket), ['2026-12-14T13', '2026-12-15T09']);
+});
+
+test('painel: leads/auth ligados ao index e falha de funil não apaga leads', async () => {
+  const { readFileSync } = await import('node:fs');
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const modulo = readFileSync(new URL('../modules/crm-site-hapvida.js', import.meta.url), 'utf8');
+  // auth/db/currentUser/leadsData são let/const do script inline: o index
+  // precisa expor em window para os módulos enxergarem.
+  assert.ok(index.includes('window.auth=auth;window.db=db;'));
+  assert.ok(index.includes('window.currentUser=user||null;'));
+  assert.ok(index.includes('window.leadsData=leadsData;'));
+  // loadAll e listener avisam o painel quando os leads chegam/mudam.
+  assert.ok(index.split('siteHapvidaLeadsAtualizados').length >= 3);
+  assert.ok(modulo.includes('window.siteHapvidaLeadsAtualizados = function'));
+  // Abertura aguarda a sessão restaurar antes de dizer "faça login".
+  assert.ok(modulo.includes('aguardarUsuario'));
+  assert.ok(modulo.includes('onAuthStateChanged'));
+  // Falha do funnel mantém o último funil bom e re-renderiza os leads.
+  assert.ok(modulo.includes('if (SH.funnel) renderFunil();'));
+  // Campanhas Meta: tela pede exatamente as variáveis que o servidor lê.
+  assert.ok(modulo.includes('<code>META_ADS_ACCESS_TOKEN</code>'));
+  assert.ok(modulo.includes('<code>META_AD_ACCOUNT_ID</code>'));
+});

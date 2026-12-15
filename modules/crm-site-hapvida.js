@@ -46,8 +46,54 @@
     return { banner: null, campaign: null, texts: {}, testimonials: null, prices: null };
   }
 
+  // auth/currentUser/leadsData nascem como const/let no script inline do
+  // index.html (não viram window.* sozinhos); o index expõe em window, e aqui
+  // ainda há fallback para o identificador global, por segurança.
+  function authAtual() {
+    if (window.auth) return window.auth;
+    try { return typeof auth !== 'undefined' ? auth : null; } catch (e) { return null; }
+  }
+  function usuarioAtual() {
+    var a = authAtual();
+    if (a && a.currentUser) return a.currentUser;
+    if (window.currentUser) return window.currentUser;
+    try { return typeof currentUser !== 'undefined' ? currentUser : null; } catch (e) { return null; }
+  }
+  function leadsAtuais() {
+    if (Array.isArray(window.leadsData) && window.leadsData.length) return window.leadsData;
+    try {
+      if (typeof leadsData !== 'undefined' && Array.isArray(leadsData)) return leadsData;
+    } catch (e) { /* sem leads ainda */ }
+    return Array.isArray(window.leadsData) ? window.leadsData : [];
+  }
+  // Na abertura, a sessão do Firebase ainda pode estar restaurando
+  // (currentUser null por instantes mesmo logado): espera o auth ficar
+  // pronto antes de declarar "faça login". Só erra se, após a espera,
+  // realmente não houver usuário.
+  function aguardarUsuario(timeoutMs) {
+    var user = usuarioAtual();
+    if (user) return Promise.resolve(user);
+    return new Promise(function (resolve) {
+      var pronto = false;
+      var terminar = function (u) { if (!pronto) { pronto = true; resolve(u || null); } };
+      var a = authAtual();
+      var cancelar = null;
+      if (a && typeof a.onAuthStateChanged === 'function') {
+        cancelar = a.onAuthStateChanged(function (u) { if (u) { if (cancelar) cancelar(); terminar(u); } });
+      }
+      var inicio = Date.now();
+      var timer = setInterval(function () {
+        var u = usuarioAtual();
+        if (u) { clearInterval(timer); if (cancelar) cancelar(); terminar(u); }
+        else if (Date.now() - inicio >= (timeoutMs || 6000)) {
+          clearInterval(timer); if (cancelar) cancelar(); terminar(null);
+        }
+      }, 150);
+    });
+  }
+
   async function apiAdmin(payload) {
-    var user = (window.auth && window.auth.currentUser) || window.currentUser;
+    var user = await aguardarUsuario();
     if (!user) throw new Error('Faça login para usar o painel do site.');
     var token = await user.getIdToken();
     var r = await fetch('/api/site-admin', {
@@ -71,7 +117,7 @@
 
   // ---------- leads do site (coleção leads já carregada no CRM) ----------
   function leadsDoSite() {
-    var todos = window.leadsData || [];
+    var todos = leadsAtuais();
     return todos.filter(function (l) {
       return l && (l.origin === 'site-hapvida' || l.createdBy === 'site-hapvida' || l.fonteVenda === 'Site Hapvida');
     });
@@ -443,7 +489,7 @@
     // Proposta/venda usam o status ATUAL do lead (o CRM nao guarda a data
     // da mudanca de status) — rotulado na tela como limitacao.
     var porCodigo = {};
-    (window.leadsData || []).forEach(function (l) {
+    leadsAtuais().forEach(function (l) {
       var codigo = String(l.codigoAnuncio || '').trim().toUpperCase();
       if (['SM1', 'NT1', 'CALC1', 'RMKT1'].indexOf(codigo) < 0) return;
       var dia = String(l.abertura || l.createdAt || '').slice(0, 10);
@@ -1023,7 +1069,12 @@
     try {
       SH.funnel = await apiAdmin({ action: 'funnel', days: Number(el('shPeriodo').value), code: el('shCodigoFiltro').value });
       renderFunil();
-    } catch (e) { toast(e.message, 'danger'); }
+    } catch (e) {
+      // Mantém o último funil bom e os leads já exibidos: só avisa o erro.
+      toast(e.message, 'danger');
+      if (SH.funnel) renderFunil();
+      renderLeadsRecentes();
+    }
   };
 
   async function carregarPrecosPadrao() {
@@ -1061,11 +1112,22 @@
       }
       renderHistorico();
       renderLeadsRecentes();
-      SH.funnel = await apiAdmin({ action: 'funnel', days: Number(el('shPeriodo').value), code: el('shCodigoFiltro').value });
-      renderFunil();
       SH.loaded = true;
+      try {
+        SH.funnel = await apiAdmin({ action: 'funnel', days: Number(el('shPeriodo').value), code: el('shCodigoFiltro').value });
+        renderFunil();
+      } catch (e) {
+        // Funil falhou, mas conteúdo/preços/leads já estão na tela: mantém
+        // o último funil bom (se houver) e os leads; só avisa.
+        toast(e.message, 'danger');
+        if (SH.funnel) renderFunil();
+        renderLeadsRecentes();
+      }
     } catch (e) {
-      el('shEstadoBar').innerHTML = '<span class="text-danger">Não foi possível carregar o painel do site: ' + esc(e.message) + '</span>';
+      if (!SH.loaded) {
+        el('shEstadoBar').innerHTML = '<span class="text-danger">Não foi possível carregar o painel do site: ' + esc(e.message) + '</span>';
+      }
+      renderLeadsRecentes();
       toast(e.message, 'danger');
     } finally {
       SH.loading = false;
@@ -1083,6 +1145,16 @@
       }
     }
     carregarTudo(false);
+  };
+
+  // Chamado pelo index.html quando os leads chegam/mudam (loadAll e
+  // listener em tempo real): sem isto o painel ficava com o retrato da
+  // primeira carga (ex.: Leads=0 se abriu antes dos leads chegarem).
+  window.siteHapvidaLeadsAtualizados = function () {
+    if (!el('siteHapvidaTab')) return;
+    if (SH.funnel) renderFunil();
+    renderLeadsRecentes();
+    if (SH.meta) renderMeta();
   };
 
   window.siteHapvidaInit = function () {
