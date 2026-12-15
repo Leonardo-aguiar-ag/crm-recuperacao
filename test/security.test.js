@@ -297,10 +297,25 @@ test('anexos, foto, backup e diagnostico usam Vercel Blob restrito ao usuario', 
   assert.match(index, /'backup','application\/json'/);
   assert.match(tagsModule, /kind=teste/);
   for (const api of [uploadApi, downloadApi, deleteApi]) {
-    assert.match(api, /requireFirebaseUser/);
+    assert.match(api, /requireOwner/); // só o dono do CRM
     assert.match(api, /user\.uid/);
   }
   assert.match(uploadApi, /access: 'private'/);
   assert.match(downloadApi, /allowedPrefixes/);
   assert.match(deleteApi, /allowedPrefixes/);
+});
+
+
+test('CRM bloqueado só para o dono: sem perfil prévio não entra nem lê/escreve', () => {
+  // Tela: sem usuarios/{uid} a conta é recusada e deslogada, sem esconder o login.
+  assert.match(index, /CRMLogin\.acessoPermitido\(perfilDoc\.exists\)/);
+  assert.match(index, /MENSAGEM_SEM_ACESSO/);
+  assert.doesNotMatch(index, /createUserWithEmailAndPassword/);
+  // Regras: perfil não pode ser criado pelo cliente; leitura/escrita exigem perfil.
+  assert.match(rules, /match \/usuarios\/\{userId\} \{[\s\S]*?allow create: if false;/);
+  assert.match(rules, /allow delete: if false;/);
+  assert.match(rules, /function canRead\(data\) \{\s*return verifiedApp\(\) && hasProfile\(uid\(\)\) && belongsToUser\(data\);/);
+  assert.match(rules, /function canCreate\(data\) \{\s*return verifiedApp\(\) && signedIn\(\) && hasProfile\(uid\(\)\)/);
+  // Ninguém (nem admin) cria registro para outro usuário nem muda papel alheio.
+  assert.doesNotMatch(rules, /isAdmin\(\) \|\| \(data\.keys\(\)\.hasAny\(\['userId'\]\)/);
 });

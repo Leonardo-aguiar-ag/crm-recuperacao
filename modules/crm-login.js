@@ -24,7 +24,9 @@
     'auth/multi-factor-auth-required': 'Este login exige o segundo fator. Digite o código do aplicativo autenticador.',
     'auth/invalid-verification-code': 'Código do autenticador inválido. Confira e tente de novo.',
     'auth/operation-not-allowed': 'Este método de login não está ativado. Use e-mail/senha ou "Entrar com Google" com a conta cadastrada.',
-    'auth/internal-error': 'Não foi possível concluir o login agora. Confira se está usando a conta cadastrada no CRM ou toque em "Entrar com Google".',
+    'auth/internal-error': 'O Google não concluiu o login. Se você escolheu outra conta (por exemplo, a conta da empresa), toque em "Entrar com Google" e escolha a sua conta pessoal cadastrada no CRM. Se já era ela, feche e abra o CRM e tente de novo.',
+    'auth/firebase-app-check-token-is-invalid': 'A verificação de segurança do CRM falhou neste navegador. Feche e abra o CRM pelo endereço oficial e tente de novo.',
+    'auth/app-check-token-is-invalid': 'A verificação de segurança do CRM falhou neste navegador. Feche e abra o CRM pelo endereço oficial e tente de novo.',
   };
 
   function mensagemErroLogin(error) {
@@ -49,5 +51,11 @@
     return /WhatsApp|Instagram|FBAN|FBAV|FB_IAB|Line\/|MicroMessenger/i.test(String(userAgent || ''));
   }
 
-  return { mensagemErroLogin: mensagemErroLogin, deveUsarRedirect: deveUsarRedirect, navegadorEmbutido: navegadorEmbutido };
+  // CRM bloqueado só para o dono: só entra quem já tem perfil cadastrado
+  // (usuarios/{uid} criado previamente). Conta sem perfil é recusada e
+  // deslogada na hora, sem mostrar nenhum dado.
+  var MENSAGEM_SEM_ACESSO = 'Esta conta não tem acesso ao CRM. Toque em "Entrar com Google" e escolha a sua conta pessoal cadastrada.';
+  function acessoPermitido(perfilExiste) { return perfilExiste === true; }
+
+  return { mensagemErroLogin: mensagemErroLogin, deveUsarRedirect: deveUsarRedirect, navegadorEmbutido: navegadorEmbutido, acessoPermitido: acessoPermitido, MENSAGEM_SEM_ACESSO: MENSAGEM_SEM_ACESSO };
 });

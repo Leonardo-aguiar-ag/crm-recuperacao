@@ -1,5 +1,5 @@
 import { put } from '@vercel/blob';
-import { requireFirebaseUser, sendJson } from '../lib/firebase-auth.js';
+import { requireOwner, sendJson } from '../lib/firebase-auth.js';
 import { requireHuman } from '../lib/botid.js';
 
 const MAX_FILE_SIZE = 4.5 * 1024 * 1024;
@@ -44,7 +44,7 @@ export default async function handler(req, res) {
 
   try {
     if (!(await requireHuman(req, res, sendJson))) return;
-    const user = await requireFirebaseUser(req);
+    const user = await requireOwner(req); // só o dono do CRM
     const kind = KINDS[String(req.query.kind || 'anexo')];
     if (!kind) return sendJson(res, 400, { error: 'Tipo de envio inválido.' });
     const filename = safeName(req.query.filename);

@@ -74,19 +74,21 @@ service cloud.firestore {
         && (!data.keys().hasAny(['organizationId']) || data.organizationId == organizationId());
     }
 
-    // Dados de cada usuário (incl. leads do site) só são lidos pelo dono;
+    // CRM bloqueado só para o dono: além de App Check e de o registro ser
+    // do próprio uid, é preciso já ter perfil cadastrado (usuarios/{uid}).
+    // Conta Google/e-mail sem perfil prévio não lê nem escreve nada, e
     // gerente/supervisor/admin não acessam registros de outro usuário.
     function canRead(data) {
-      return verifiedApp() && belongsToUser(data);
+      return verifiedApp() && hasProfile(uid()) && belongsToUser(data);
     }
 
     function canCreate(data) {
-      return verifiedApp() && signedIn()
+      return verifiedApp() && signedIn() && hasProfile(uid())
         && ((data.keys().hasAny(['organizationId'])
           && data.organizationId == organizationId())
           || (!data.keys().hasAny(['organizationId'])
             && data.keys().hasAny(['userId']) && data.userId == uid()))
-        && (isAdmin() || (data.keys().hasAny(['userId']) && data.userId == uid()));
+        && data.keys().hasAny(['userId']) && data.userId == uid();
     }
 
     function preservesTenant(existing, incoming) {
@@ -114,7 +116,7 @@ service cloud.firestore {
     }
 
     function safeAudit() {
-      return verifiedApp() && signedIn()
+      return verifiedApp() && signedIn() && hasProfile(uid())
         && request.resource.data.keys().hasOnly([
           'userId', 'userEmail', 'acao', 'detalhes', 'timestamp',
           'userAgent', 'organizationId', 'createdAt'
@@ -124,19 +126,15 @@ service cloud.firestore {
     }
 
     match /usuarios/{userId} {
-      allow read: if verifiedApp() && signedIn() && (uid() == userId
-        || false);
-      allow create: if verifiedApp() && signedIn() && uid() == userId
-        && (!request.resource.data.keys().hasAny(['role'])
-          || request.resource.data.role == 'vendedor')
-        && (!request.resource.data.keys().hasAny(['organizationId'])
-          || request.resource.data.organizationId == organizationId());
-      allow update: if verifiedApp() && signedIn() && (isAdmin()
-        || (uid() == userId
-          && request.resource.data.organizationId == resource.data.organizationId
-          && request.resource.data.role == resource.data.role));
-      allow delete: if verifiedApp() && isAdmin() && userId != uid()
-        && resource.data.organizationId == organizationId();
+      // Só o dono: perfil novo NÃO pode ser criado pelo cliente (cadastro
+      // fechado de verdade). Só entra quem já tem perfil cadastrado;
+      // ninguém se autoatribui papel nem cria acesso para si.
+      allow read: if verifiedApp() && signedIn() && uid() == userId;
+      allow create: if false;
+      allow update: if verifiedApp() && signedIn() && uid() == userId
+        && request.resource.data.organizationId == resource.data.organizationId
+        && request.resource.data.role == resource.data.role;
+      allow delete: if false;
     }
 
     match /audit_events/{eventId} {

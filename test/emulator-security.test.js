@@ -97,3 +97,12 @@ test('Storage exige App Check e bloqueia metadata inválida ou arquivo grande', 
     contentType: 'application/x-msdownload', customMetadata: { organizationId: 'org-a', clientId: 'client-a' }
   }));
 });
+
+test('conta sem perfil prévio não cria perfil nem lê/escreve dados', async () => {
+  const stranger = testEnv.authenticatedContext('estranho').firestore();
+  await assertFails(setDoc(doc(stranger, 'usuarios/estranho'), { organizationId: 'estranho', role: 'vendedor' }));
+  await assertFails(getDoc(doc(stranger, 'clients/client-a')));
+  await assertFails(setDoc(doc(stranger, 'clients/meu'), {
+    organizationId: 'estranho', userId: 'estranho', nomeTitular: 'Novo'
+  }));
+});
