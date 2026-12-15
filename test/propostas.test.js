@@ -233,4 +233,12 @@ test('CRM cotacoes: editar/apagar/lote dono, link apagado 404, filtros', async (
   for (const trecho of ['Busca Geral','Salvar Filtro','Ações em Lote','Pipeline','crmPropEditar','crmPropApagar','crmPropNovaVersao','Acessou ','Último:']) {
     assert.ok(calc.includes(trecho), trecho);
   }
+  // tabela compacta: colgroup proporcional + cards no mobile
+  assert.ok(calc.includes('prop-crm-scroll'));
+  assert.ok(calc.includes('col class="pc-titular"'));
+  assert.ok(calc.includes('data-label="Ações"'));
+  const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.prop-crm-tabela\{table-layout:fixed/);
+  assert.match(css, /\.prop-crm-tabela col\.pc-acoes\{width:12%\}/);
+  assert.match(css, /@media\(max-width:768px\)\{[\s\S]*\.prop-crm-tabela tbody tr\{display:grid/);
 });

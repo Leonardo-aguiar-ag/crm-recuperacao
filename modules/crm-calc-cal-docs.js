@@ -864,21 +864,21 @@
   }
   function htmlTabela(lista){
     if(!lista.length)return '<p class="text-muted">Nenhuma proposta com esses filtros.</p>';
-    return '<div class="table-responsive"><table class="table table-sm align-middle prop-crm-tabela"><thead><tr>'+
+    return '<div class="table-responsive prop-crm-scroll"><table class="table table-sm align-middle prop-crm-tabela"><colgroup><col class="pc-check"><col class="pc-proposta"><col class="pc-titular"><col class="pc-telefone"><col class="pc-modalidade"><col class="pc-status"><col class="pc-valor"><col class="pc-vidas"><col class="pc-praca"><col class="pc-admin"><col class="pc-codigo"><col class="pc-etiquetas"><col class="pc-acoes"></colgroup><thead><tr>'+
       '<th><input type="checkbox" onchange="crmPropSelecionarTodas(this.checked)" aria-label="Selecionar todas"></th>'+
       '<th>Proposta</th><th>Titular</th><th>Telefone</th><th>Modalidade</th><th>Status</th><th>Valor</th><th>Vidas</th><th>Praça</th><th>Admin.</th><th>Código</th><th>Etiquetas</th><th>Ações</th></tr></thead><tbody>'+
       lista.map(function(p){
         return '<tr><td><input type="checkbox" '+(propEstado.selecionadas[p.id]?'checked':'')+' onchange="crmPropSelecionar(\''+p.id+'\',this.checked)"></td>'+
-        '<td><strong>'+esc(p.plano)+'</strong><br><small>'+esc(p.acomodacao)+' · '+dataHoraBR(p.criadoEm)+(p.desconto75?' · 75% OFF':'')+'</small></td>'+
-        '<td><strong>'+esc(p.clienteNome)+'</strong>'+(p.observacao?'<br><small>'+esc(p.observacao)+'</small>':'')+'</td>'+
-        '<td>'+esc(p.clienteTelefone||'—')+'</td><td>'+esc(propTipo(p))+'</td>'+
-        '<td>'+badgeAcesso(p)+'<br><select class="form-select form-select-sm prop-status-select" onchange="crmPropStatus(\''+p.id+'\',this.value)">'+
+        '<td data-label="Proposta" class="pc-proposta"><strong>'+esc(p.plano)+'</strong><br><small>'+esc(p.acomodacao)+' · '+dataHoraBR(p.criadoEm)+(p.desconto75?' · 75% OFF':'')+'</small></td>'+
+        '<td data-label="Titular" class="pc-titular"><strong>'+esc(p.clienteNome)+'</strong>'+(p.observacao?'<br><small>'+esc(p.observacao)+'</small>':'')+'</td>'+
+        '<td data-label="Telefone" class="pc-telefone">'+esc(p.clienteTelefone||'—')+'</td><td data-label="Modalidade" class="pc-modalidade">'+esc(propTipo(p))+'</td>'+
+        '<td data-label="Status" class="pc-status">'+badgeAcesso(p)+'<br><select class="form-select form-select-sm prop-status-select" onchange="crmPropStatus(\''+p.id+'\',this.value)">'+
           PROP_STATUS.map(function(s){return '<option value="'+s[0]+'"'+(p.statusComercial===s[0]?' selected':'')+'>'+s[1]+'</option>';}).join('')+'</select></td>'+
-        '<td class="prop-num">total '+moeda(p.mensalTotal)+'<br><small>parcial '+moeda(p.mensalParcial)+'</small></td>'+
-        '<td>'+p.vidas+'</td><td>'+esc(propPraca(p))+'</td><td>'+esc(p.corretora||'Amels')+'</td>'+
-        '<td><code>'+esc(p.codigo)+'</code></td>'+
-        '<td>'+(p.etiquetas||[]).map(function(e){return '<span class="badge bg-secondary me-1">'+esc(e)+'</span>';}).join('')+'</td>'+
-        '<td>'+acoesProp(p)+'</td></tr>';
+        '<td data-label="Valor" class="prop-num pc-valor">total '+moeda(p.mensalTotal)+'<br><small>parcial '+moeda(p.mensalParcial)+'</small></td>'+
+        '<td data-label="Vidas" class="pc-vidas">'+p.vidas+'</td><td data-label="Praça" class="pc-praca">'+esc(propPraca(p))+'</td><td data-label="Admin." class="pc-admin">'+esc(p.corretora||'Amels')+'</td>'+
+        '<td data-label="Código" class="pc-codigo"><code>'+esc(p.codigo)+'</code></td>'+
+        '<td data-label="Etiquetas" class="pc-etiquetas">'+(p.etiquetas||[]).map(function(e){return '<span class="badge bg-secondary me-1">'+esc(e)+'</span>';}).join('')+'</td>'+
+        '<td data-label="Ações" class="pc-acoes">'+acoesProp(p)+'</td></tr>';
       }).join('')+'</tbody></table></div>';
   }
   function htmlPipeline(lista){

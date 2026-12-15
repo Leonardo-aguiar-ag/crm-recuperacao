@@ -738,3 +738,46 @@ body.dark-mode .calc-btn-salvar:hover{background:#0b5cad;color:#fff}
 .prop-cartao{background:#fff;border:1px solid #d3dde7;border-radius:10px;padding:.7rem;margin:.6rem 0;cursor:grab}
 .prop-cartao-valor{font-weight:800;color:#0b5cad;margin:.3rem 0}
 @media(max-width:768px){.prop-pipeline{grid-template-columns:repeat(5,82vw)}}
+
+/* Tabela Propostas compacta (15/12/2026): larguras proporcionais fixas,
+   linha baixa, sem quebrar palavra, acoes visiveis sem scroll exagerado. */
+.prop-crm-scroll{overflow-x:auto}
+.prop-crm-tabela{table-layout:fixed;width:100%;min-width:1060px;font-size:.85rem;margin-bottom:0}
+.prop-crm-tabela col.pc-check{width:3%}.prop-crm-tabela col.pc-proposta{width:12%}
+.prop-crm-tabela col.pc-titular{width:13%}.prop-crm-tabela col.pc-telefone{width:10%}
+.prop-crm-tabela col.pc-modalidade{width:6%}.prop-crm-tabela col.pc-status{width:14%}
+.prop-crm-tabela col.pc-valor{width:10%}.prop-crm-tabela col.pc-vidas{width:4%}
+.prop-crm-tabela col.pc-praca{width:6%}.prop-crm-tabela col.pc-admin{width:5%}
+.prop-crm-tabela col.pc-codigo{width:5%}.prop-crm-tabela col.pc-etiquetas{width:0}
+.prop-crm-tabela col.pc-acoes{width:12%}
+.prop-crm-tabela th,.prop-crm-tabela td{padding:.45rem .5rem;line-height:1.25;vertical-align:middle;word-break:normal;overflow-wrap:normal;hyphens:none}
+.prop-crm-tabela td.pc-proposta strong,.prop-crm-tabela td.pc-titular strong{display:block;font-size:.88rem}
+.prop-crm-tabela td small{font-size:.74rem;color:#54687c}
+.prop-crm-tabela td.pc-telefone{white-space:nowrap;font-size:.8rem}
+.prop-crm-tabela td.pc-modalidade,.prop-crm-tabela td.pc-vidas{text-align:center}
+.prop-crm-tabela td.pc-valor{white-space:nowrap}
+.prop-crm-tabela td.pc-status .badge{font-size:.72rem;white-space:nowrap}
+.prop-crm-tabela .prop-status-select{width:100%;min-width:0;height:30px;padding:.15rem 1.6rem .15rem .45rem;font-size:.8rem;margin-top:.3rem}
+.prop-crm-tabela .prop-lista-acoes{display:grid;grid-template-columns:1fr 1fr;gap:.25rem;min-width:0}
+.prop-crm-tabela .prop-lista-acoes .btn{padding:.2rem .3rem;font-size:.74rem;line-height:1.2;white-space:nowrap}
+.prop-crm-tabela td.pc-etiquetas,.prop-crm-tabela th:nth-child(12){display:none}
+@media(min-width:1500px){
+  .prop-crm-tabela col.pc-etiquetas{width:6%}
+  .prop-crm-tabela col.pc-titular{width:12%}.prop-crm-tabela col.pc-status{width:13%}
+  .prop-crm-tabela col.pc-telefone{width:9%}.prop-crm-tabela col.pc-valor{width:9%}
+  .prop-crm-tabela td.pc-etiquetas,.prop-crm-tabela th:nth-child(12){display:table-cell}
+}
+@media(max-width:768px){
+  .prop-crm-scroll{overflow-x:visible}
+  .prop-crm-tabela{min-width:0;font-size:.86rem}
+  .prop-crm-tabela thead{display:none}
+  .prop-crm-tabela tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:.15rem .8rem;border:1px solid #d3dde7;border-radius:12px;padding:.7rem .8rem;margin-bottom:.7rem;background:#fff}
+  .prop-crm-tabela td{display:block;border:0;padding:.25rem 0}
+  .prop-crm-tabela td::before{content:attr(data-label);display:block;font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#54687c}
+  .prop-crm-tabela td:first-child::before{content:''}
+  .prop-crm-tabela td.pc-acoes,.prop-crm-tabela td.pc-status{grid-column:1/-1}
+  .prop-crm-tabela td.pc-etiquetas{display:block}
+  .prop-crm-tabela td.pc-modalidade,.prop-crm-tabela td.pc-vidas{text-align:left}
+  .prop-crm-tabela .prop-lista-acoes{grid-template-columns:repeat(3,1fr)}
+  .prop-crm-tabela .prop-lista-acoes .btn{min-height:38px;font-size:.8rem}
+}
