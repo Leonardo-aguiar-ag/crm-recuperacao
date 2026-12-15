@@ -11,3 +11,10 @@ Em **Minhas Tarefas**: botão **Exportar .ics** (tarefas abertas, fuso America/F
 
 ## Quota
 Nenhuma leitura nova em polling. Portais lê 1 documento ao abrir a aba (cache 5 min); WhatsApp/Agenda não leem Firestore.
+
+
+## Funil, meta do mês e aniversários (15/12/2026)
+- Dashboard: **Funil de Vendas** lead → proposta → implantação → pagamento, com barras e conversão por etapa, mês atual ou últimos 30 dias, usando status reais já carregados.
+- **Meta do Mês**: vendas e valor do mês, meta de vendas/R$ e % de comissão editáveis pelo dono (padrão 0, sem presumir), comissão estimada, quanto falta e progresso. Salva no documento de metas existente.
+- **Aniversários**: campo Data de nascimento na ficha; dashboard lista hoje e próximos 30 dias com mensagem WhatsApp editável (wa.me, sem envio automático).
+- Economia de quota: nenhuma leitura extra ao Firestore e nenhum polling; só dados já carregados na tela.
