@@ -626,24 +626,31 @@ test('filiais Anapolis RioVerde Quirinopolis Juazeiro NotreOne so Hapvida sem 75
   assert.match(src,/não cota PF no NotreOne/);
 });
 
-test('SJC Pleno Vale do Paraiba empresarial pelo PDF, PF sem tabela', () => {
+test('SJC Vale do Paraiba Medico/Plano/Pleno PJ e Medico/Plano PF NotreOne', () => {
   const praca = JSON.parse(readFileSync(new URL('../assets/data/praca-prices.json', import.meta.url), 'utf8'));
   const sjc = Object.keys(praca.prices).filter(k => k.includes('.sjc.'));
-  assert.equal(sjc.length, 240);
-  const sim = (modalidade,idades,acom='enfermaria') => M.simular(praca.prices,{modalidade,regiao:'sjc',plano:'pleno-vale-do-paraiba',acomodacao:acom,idades});
+  assert.equal(sjc.length, 540);
+  const sim = (modalidade,idades,acom='enfermaria',plano='pleno-vale-do-paraiba') => M.simular(praca.prices,{modalidade,regiao:'sjc',plano,acomodacao:acom,idades});
   const um = sim('pj',[30]); assert.equal(um.mensalTotal,198.60); assert.equal(um.mensalParcial,303.67);
   assert.equal(um.desconto75,true); assert.equal(um.primeiraTotal,49.65);
   const dois = sim('mei',[30,30]); assert.equal(dois.mensalTotal,345.36); assert.equal(dois.mensalParcial,528.12);
   const trinta = sim('pj',Array(30).fill(30)); assert.equal(trinta.mensalTotal,5184.60);
-  assert.ok(sim('pf',[30]).erro);
-  assert.equal(M.rotuloPlanosPraca('sjc','empresa'),'Pleno Vale do Paraíba');
+  const pfMed = sim('pf',[30],'enfermaria','nosso-medico-vale-do-paraiba');
+  assert.equal(pfMed.mensalTotal,218.62); assert.equal(pfMed.mensalParcial,312.70); assert.equal(pfMed.desconto75,false);
+  assert.equal(sim('pf',[30],'apartamento','nosso-plano-vale-do-paraiba').mensalTotal,318.22);
+  assert.ok(sim('pf',[30]).erro); // PF sem Pleno
+  assert.equal(sim('pj',[30,30],'enfermaria','nosso-medico-vale-do-paraiba').mensalTotal,230.36);
+  assert.equal(sim('pj',[30,30],'enfermaria','nosso-plano-vale-do-paraiba').mensalTotal,270.42);
+  assert.equal(M.rotuloPlanosPraca('sjc','empresa'),'Nosso Médico, Nosso Plano e Pleno Vale do Paraíba');
+  assert.equal(M.rotuloPlanosPraca('sjc','pf'),'Nosso Médico e Nosso Plano Vale do Paraíba');
+  assert.equal(M.tabelaEmpresarialUnica('sjc'),true);
   assert.equal(M.operadoraDisponivelNaPraca('sjc','notredame'),false);
   assert.equal(M.buscarCidadesComercializacao('jacarei')[0].praca,'sjc');
   assert.equal(M.buscarCidadesComercializacao('taubate')[0].praca,'sjc');
   assert.equal(M.buscarCidadesComercializacao('sao jose dos campos')[0].praca,'sjc');
   assert.match(M.redeDoPlano([],um).aviso,/a confirmar na contratação/);
   assert.match(index,/São José dos Campos - SP/);
-  assert.match(src,/não tem tabela PF no cotador/);
+  assert.doesNotMatch(src,/não tem tabela PF no cotador/);
 });
 
 
@@ -675,7 +682,7 @@ test('Regional 1 Interior SP NotreOne Grupo A/B PF PJ1 PJ2 so Hapvida', () => {
   assert.equal(M.rotuloPlanosPraca('jaboticabal','pf'),'Nosso Plano e Pleno');
   assert.equal(M.rotuloPlanosPraca('jaboticabal','empresa'),'Integrado e Pleno');
   // Todas as 13 com venda: so Hapvida, tabela unica, mapa/autocomplete
-  for (const reg of Object.keys(M.PRACAS_REGIONAL1)) {
+  for (const reg of Object.keys(M.PRACAS_REGIONAL1).filter(r=>r!=='sjc')) {
     assert.equal(M.operadoraDisponivelNaPraca(reg,'notredame'),false,reg);
     assert.equal(M.tabelaEmpresarialUnica(reg),true,reg);
     assert.equal(M.modalidadeEfetiva('mei',reg),'pj',reg);
@@ -707,6 +714,27 @@ test('Regional 1 Interior SP NotreOne Grupo A/B PF PJ1 PJ2 so Hapvida', () => {
   assert.match(JSON.stringify(M.redeDoPlano([],sim('pf','sao-carlos','integrado','enfermaria',[30])).porCidade),/Unidade São Carlos/);
   assert.match(src,/regional1-sp-prices\.json/);
   assert.match(index,/Ribeirão Preto - SP/); assert.match(index,/São Carlos - SP/);
+});
+
+test('Regional 1/SJC carencia por vidas, 75 PJ, odonto e copay NotreOne', () => {
+  const base = { regiao:'ribeirao-preto', plano:'nosso-medico', acomodacao:'enfermaria' };
+  const dez = new Date(2026,11,15);
+  const pf = {...base, modalidade:'pf', vidas:1};
+  assert.match(M.carenciasPadrao(pf,dez),/outros exames 90 dias/);
+  assert.match(M.carenciasPadrao(pf,dez),/adesão R\$ 35,00/);
+  assert.equal(M.carenciasGrupos(pf,dez)[2][3],'90 dias');
+  assert.equal(M.carenciasGrupos({...base,modalidade:'pj',vidas:1},dez)[2][3],'180 dias');
+  assert.equal(M.carenciasGrupos({...base,modalidade:'pj',vidas:15},dez)[2][3],'60 dias');
+  assert.equal(M.carenciasGrupos({...base,modalidade:'pj',vidas:16},dez)[2][3],'24 horas');
+  assert.match(M.carenciasGrupos({...base,modalidade:'pj',vidas:2},dez)[1][3],/24 horas/);
+  assert.equal(M.isencaoDezembro({...base,modalidade:'pj',vidas:2},dez),true);
+  assert.equal(M.odontoInfo(pf,true).mensal,-6);
+  assert.match(M.odontoInfo(pf,true).texto,/R\$ 6,00\/vida/);
+  assert.equal(M.odontoInfo({...base,modalidade:'pj',vidas:2},true).mensal,46.50);
+  const cop = M.coparticipacaoPlano({...base,modalidade:'pj',vidas:2});
+  assert.deepEqual(Array.from(cop.tetos),[34,34,34,68,68,34]);
+  assert.match(cop.total[6][1],/R\$ 136,00/);
+  assert.match(cop.parcial[4][1],/R\$ 68,00/);
 });
 
 test('consulta de rede por cidade aplica filial/tabela e lista unidades nomeadas', () => {

@@ -24,7 +24,7 @@
   // Leme consta no PDF, mas Hapvida/NotreDame nao cotam (sem venda).
   var PRACAS_REGIONAL1 = { 'ribeirao-preto': 1, araraquara: 1, barretos: 1, jaboticabal: 1,
     limeira: 1, lins: 1, marilia: 1, franca: 1, piracicaba: 1, pirassununga: 1,
-    sertaozinho: 1, 'sao-carlos': 1, bauru: 1 };
+    sertaozinho: 1, 'sao-carlos': 1, bauru: 1, sjc: 1 };
   function pracaRegional1(regiao) { return !!PRACAS_REGIONAL1[regiao]; }
   // Fortaleza/Goiania/filiais regionais e Regional 1: tabela empresarial
   // UNICA, sem diferenciacao MEI x Demais empresas (seletor escondido).
@@ -76,8 +76,8 @@
     if (['ribeirao-preto','araraquara','lins','franca','sertaozinho','bauru'].indexOf(regiao) !== -1) return 'Nosso Médico, Nosso Plano e Pleno';
     if (regiao === 'jaboticabal') return tipo === 'pf' ? 'Nosso Plano e Pleno' : 'Integrado e Pleno';
     if (regiao === 'leme') return 'Sem venda Hapvida/NotreDame';
+    if (regiao === 'sjc') return tipo === 'pf' ? 'Nosso Médico e Nosso Plano Vale do Paraíba' : 'Nosso Médico, Nosso Plano e Pleno Vale do Paraíba';
     if (regiao === 'rio-verde' || regiao === 'quirinopolis' || pracaRegional1(regiao)) return 'Integrado e Pleno';
-    if (regiao === 'sjc') return 'Pleno Vale do Paraíba';
     if (regiao === 'fortaleza') return tipo === 'pf' ? 'Nosso Plano e Mix' : 'Nosso Médico e Nosso Plano';
     if (regiao === 'rj') return 'Linha Smart Rio';
     if (PRACAS_NOTREDAME[regiao]) return 'Linha Smart e Nosso Médico';
@@ -201,7 +201,7 @@
     // Dezembro/2026 (Hapvida): Individual/Familiar e Super Simples 1 a 29
     // vidas sem carencia em consultas/exames simples, propostas ate
     // 31/12/2026. NotreDame nao presume a isencao (confirmar no fechamento).
-    if (operadoraDoPlano(s.plano) === 'notredame' || pracaRegional(s.regiao) || pracaRegional1(s.regiao)) return false;
+    if (operadoraDoPlano(s.plano) === 'notredame' || pracaRegional(s.regiao)) return false;
     var d = hoje ? new Date(hoje) : new Date();
     if (d > new Date(2026, 11, 31, 23, 59, 59)) return false;
     return s.modalidade === 'pf' || s.vidas <= 29;
@@ -211,6 +211,12 @@
     if (pracaRegional(s.regiao) && s.regiao !== 'fortaleza') return 'Carências ' + rotuloPraca(s.regiao) + ' a confirmar no fechamento (não presumir isenção de dezembro). Sem 75% OFF em ' + rotuloPraca(s.regiao) + '.';
     if (s.regiao === 'fortaleza') return 'Carências Fortaleza a confirmar no fechamento (material indica 60 dias até 29 vidas e isenção 30+ no bloco odonto; não presumir isenção médica). Sem 75% OFF em Fortaleza. Taxa de adesão R$ 20,00/usuário.';
     if (carenciaZeroPME(s)) return 'Carências empresarial 30+ vidas: carência zero (tabela PME 30+).';
+    if (pracaRegional1(s.regiao)) {
+      var bR1 = isencaoDezembro(s, hoje) ? 'consultas e exames simples 24h promocional (dezembro, propostas até 31/12/2026)' : 'consultas e exames simples ' + (s.modalidade === 'pf' ? '90' : '60') + ' dias';
+      var cR1 = s.modalidade === 'pf' ? '90 dias' : s.vidas <= 1 ? '180 dias' : s.vidas <= 15 ? '60 dias' : '24h';
+      return 'Carências ' + (s.modalidade === 'pf' ? 'PF' : 'empresarial ' + s.vidas + (s.vidas === 1 ? ' vida' : ' vidas')) + ' ' + rotuloPraca(s.regiao) + ': urgência/emergência 24h · ' + bR1 + ' · outros exames ' + cR1 + ' · internações/cirurgias/terapias/exames especiais 180 dias · parto 300 dias · CPT 730 dias.' +
+        (s.modalidade === 'pf' ? ' Sem 75% OFF no PF; taxa de adesão R$ 35,00.' : ' 75% OFF na 1ª mensalidade empresarial até 31/12/2026.');
+    }
     var simples = isencaoDezembro(s, hoje)
       ? 'consultas e exames simples sem carência em dezembro (24h, propostas até 31/12/2026)'
       : 'consultas e exames simples ' + (s.modalidade === 'pf' ? '90' : '60') + ' dias';
@@ -251,6 +257,12 @@
         : [['Consultas eletivas','Valor fixo R$ 25,42'],['Consultas de urgência','Valor fixo R$ 43,63'],['Exames simples','40% limitado a R$ 45,79'],['Exames complexos','40% limitado a R$ 114,48'],['Terapias especiais','Valor fixo R$ 78,87'],['Demais terapias','Valor fixo R$ 24,27'],['Internações (rede credenciada)', ambFort ? 'Não se aplica (plano ambulatorial)' : 'Sem coparticipação indicada na tabela']];
       var parcialFort = totalFort.map(function (r) { return [r[0], /Terapias/.test(r[0]) ? (nmFort && r[0] === 'Demais terapias' ? '40% limitado a R$ 60,00' : (!nmFort && r[0] === 'Demais terapias' && s.vidas >= 30 ? 'Valor fixo R$ 42,47' : r[1])) : 'Sem coparticipação']; });
       return { grupo: s.regiao, tetos: nmFort ? [40,80,29,120,78.87,60] : [25.42,43.63,45.79,114.48,78.87, s.vidas >= 30 ? 42.47 : 24.27], total: totalFort, parcial: parcialFort };
+    }
+    if (pracaRegional1(s.regiao)) {
+      var ambR1 = /ambulatorial/.test(s.plano) || s.acomodacao === 'ambulatorial';
+      return { grupo: 'regional1', tetos: [34,34,34,68,68,34],
+        total: [['Consultas eletivas','30% limitado a R$ 34,00 (credenciada 40% até R$ 45,33)'],['Consultas de urgência','30% limitado a R$ 34,00'],['Exames simples','30% limitado a R$ 34,00'],['Exames complexos','30% limitado a R$ 68,00'],['Terapias especiais','30% limitado a R$ 68,00'],['Demais terapias','30% limitado a R$ 34,00'],['Internações (rede credenciada)', ambR1 ? 'Não se aplica (plano ambulatorial)' : 'Rede própria sem coparticipação; credenciada 30% limitado a R$ 136,00']],
+        parcial: [['Consultas eletivas','Sem coparticipação'],['Consultas de urgência','Sem coparticipação'],['Exames simples','Sem coparticipação'],['Exames complexos','Sem coparticipação'],['Terapias especiais','30% limitado a R$ 68,00'],['Demais terapias','30% limitado a R$ 34,00'],['Internações (rede credenciada)','Sem coparticipação']] };
     }
     var menor = PLANOS_COPART_MENOR.indexOf(s.plano) !== -1;
     var maior = PLANOS_COPART_MAIOR.indexOf(s.plano) !== -1;
@@ -294,7 +306,8 @@
     return [
       ['A', 'Urgência e emergência', 'Acidentes pessoais e complicações gestacionais (ref. CONSU nº 13/98).', prazo('24 horas')],
       ['B', 'Consultas e exames simples', 'Consultas, exames laboratoriais simples e raio-X simples, conforme rol e regras do plano.', prazoB],
-      ['C', 'Outros exames', 'Exames cardiológicos, oftalmológicos e de otorrino simples, raio-X contrastado, ultrassom e similares.', prazo('180 dias')],
+      ['C', 'Outros exames', 'Exames cardiológicos, oftalmológicos e de otorrino simples, raio-X contrastado, ultrassom e similares.',
+        pracaRegional1(s.regiao) ? (zero ? 'Sem carência (PME 30+ vidas)' : s.modalidade === 'pf' ? '90 dias' : s.vidas <= 1 ? '180 dias' : s.vidas <= 15 ? '60 dias' : '24 horas') : prazo('180 dias')],
       ['D', ambulatorial ? 'Terapias e exames especiais' : 'Internações, cirurgias, terapias e exames especiais',
         'Inclui tomografia, ressonância, endoscopia, colonoscopia e medicina nuclear, conforme cobertura do plano.', prazo('180 dias')],
       ['E', 'Parto a termo', 'Somente planos com obstetrícia.', ambulatorial ? 'Não se aplica' : prazo('300 dias')],
@@ -354,6 +367,7 @@
             : 'Rede própria Fortaleza no NotreOne (15/12/2026): 33 unidades na cidade (40 em 4 cidades da região). Confirmar lista vigente na contratação.' };
       }
     }
+    if (s.regiao === 'sjc') return { rotulo: rotuloPlano(s.plano), praca: rotuloPraca(s.regiao), total: 0, cidades: [], porCidade: {}, aviso: 'Rede Vale do Paraíba (São José dos Campos e cidades da filial no PDF de comercialização) a confirmar na contratação — sem unidade presumida.' };
     if (pracaRegional1(s.regiao)) {
       var redesR1 = {
         'ribeirao-preto': { cidade: 'Ribeirão Preto - SP', total: 12, unidades: [['Hospital Ribeirão Preto','Hospital'],['PA Ribeirão','Pronto Atendimento'],['PA Infantil','Pronto Atendimento'],['Clínica Jardim Sumaré','Clínica'],['Clínica Vila Seixas','Clínica'],['Clínica Ipiranga','Clínica'],['Clínica Campos Elíseos','Clínica'],['Clínica Ribeirão','Clínica'],['Diagnóstico Imagem','Diagnóstico'],['Hapvida Diagnóstico Brasil','Diagnóstico'],['HEMAC','Diagnóstico'],['Laboratório','Laboratório']] },
@@ -380,7 +394,6 @@
           (listaR1.length ? ' — ' + listaR1.map(function (u) { return u.name; }).join('; ') + '.' : ' (nomes a confirmar na contratação, sem unidade presumida).') +
           (r1.nota ? ' ' + r1.nota : '') + ' Confirmar lista vigente na contratação.' };
     }
-    if (s.regiao === 'sjc') return { rotulo: rotuloPlano(s.plano), praca: rotuloPraca(s.regiao), total: 0, cidades: [], porCidade: {}, aviso: 'Rede Pleno Vale do Paraíba (São José dos Campos e cidades da filial no PDF de comercialização) a confirmar na contratação — sem unidade presumida.' };
     var rotulo = rotuloRede(s);
     if (!rotulo || !Array.isArray(unidades)) return null;
     var uf = s.regiao === 'rj' ? 'RJ' : 'SP';
@@ -609,7 +622,7 @@
     sorocaba: ['nosso-medico','smart-up','smart-flex','smart-prime','smart-300','smart-500'],
     americana: ['nosso-medico','smart-up','smart-flex','smart-prime','smart-300','smart-500'],
     rj: ['smart-200-rio','smart-300-rj','smart-500-rj','smart-prime-rj','smart-rio-ambulatorial'],
-    sjc: ['pleno-vale-do-paraiba'],
+    sjc: ['nosso-medico-vale-do-paraiba','nosso-plano-vale-do-paraiba','pleno-vale-do-paraiba'],
     fortaleza: ['nosso-plano','nosso-medico','nosso-plano-mix'],
     goiania: ['nosso-medico','nosso-plano'], anapolis: ['nosso-medico','nosso-plano'],
     juazeiro: ['nosso-medico','nosso-plano'],
@@ -786,7 +799,11 @@
   }
   function odontoInfo(s, incluir) {
     if (!incluir) return null;
-    if ((pracaRegional(s.regiao) && s.regiao !== 'fortaleza') || pracaRegional1(s.regiao)) return { nome: 'Odonto ' + rotuloPraca(s.regiao), mensal: null, texto: 'Odonto em ' + rotuloPraca(s.regiao) + ': valor e condições a confirmar na contratação (tabela sem odonto, não presumido nesta proposta).' };
+    if (pracaRegional1(s.regiao)) {
+      if (s.modalidade === 'pf') return { nome: 'Odonto ' + rotuloPraca(s.regiao), mensal: -6 * s.vidas, texto: 'Odonto PF ' + rotuloPraca(s.regiao) + ': com odonto o total fica cerca de R$ 6,00/vida/mês menor (desconto médico ~R$ 30,50 − odonto R$ 24,50/vida; ambulatorial R$ 3,85), já somado no NotreOne. Taxa de adesão médica R$ 35,00.' };
+      return { nome: 'Odonto Premium Nacional', mensal: Math.round(23.25 * s.vidas * 100) / 100, texto: 'Odonto empresarial ' + rotuloPraca(s.regiao) + ': Premium Nacional promocional R$ 23,25/vida/mês somado ao total (contratação separada, carências próprias do odonto; Pro R$ 54,90/vida/mês).' };
+    }
+    if (pracaRegional(s.regiao) && s.regiao !== 'fortaleza') return { nome: 'Odonto ' + rotuloPraca(s.regiao), mensal: null, texto: 'Odonto em ' + rotuloPraca(s.regiao) + ': valor e condições a confirmar na contratação (tabela sem odonto, não presumido nesta proposta).' };
     if (s.regiao === 'fortaleza' && s.modalidade === 'pf') return { nome: 'Odonto Fortaleza', mensal: null, texto: 'Odonto PF Fortaleza: valor e condições a confirmar na contratação (tabela PF sem odonto). Taxa de adesão médica R$ 20,00/usuário.' };
     if (s.regiao === 'fortaleza') return { nome: 'Odonto Fortaleza', mensal: s.vidas >= 30 ? 14.87 : 23.25, texto: 'Odonto Premium Fortaleza promocional ' + (s.vidas >= 30 ? 'R$ 14,87' : 'R$ 23,25') + '/mês em contrato separado' + (s.vidas < 30 ? '; Odonto Proteção R$ 0,00 nas tabelas SS' : '') + '. Taxa de adesão médica R$ 20,00/usuário.' };
     var empresarial = s.modalidade !== 'pf';
@@ -865,7 +882,7 @@
     var chips = [vidasTxt, plano, 'Coparticipação total e parcial', acomTxt];
     if (s.desconto75) chips.push('75% OFF na 1ª mensalidade');
     if (comparacao) chips.push('Comparando com ' + (comparacao.rotulo || comparacao.simulacao.plano));
-    if (extras.odonto !== false) chips.push(pracaRegional(s.regiao) ? 'Odonto a confirmar' : 'Odonto Premium incluso');
+    if (extras.odonto !== false) chips.push(pracaRegional(s.regiao) ? 'Odonto a confirmar' : pracaRegional1(s.regiao) ? 'Odonto Regional 1' : 'Odonto Premium incluso');
     chips.push('Clube de Vantagens + TotalPass');
     var capa = '<section class="prop-pagina prop-capa">' +
       logoHtml('prop-logo-capa') +
@@ -884,7 +901,7 @@
       '<div><strong>Total e parcial</strong><span>Modalidades cotadas</span></div></div></section>';
     // Página 2 — resumo do investimento
     function linhaResumo(copart, mensal, primeira) {
-      return '<tr><td>' + esc(plano) + (extras.odonto !== false ? ' <span class="prop-selo">' + (pracaRegional(s.regiao) ? 'Odonto a confirmar' : 'Odonto Premium grátis') + '</span>' : '') + '</td>' +
+      return '<tr><td>' + esc(plano) + (extras.odonto !== false ? ' <span class="prop-selo">' + (pracaRegional(s.regiao) ? 'Odonto a confirmar' : pracaRegional1(s.regiao) ? 'Odonto Regional 1' : 'Odonto Premium grátis') + '</span>' : '') + '</td>' +
         '<td>' + esc(acomTxt) + '</td><td>' + copart + '</td>' +
         '<td class="prop-num">' + moeda(mensal) + '</td>' +
         '<td class="prop-num">' + (s.desconto75 ? moeda(primeira) : '—') + '</td></tr>';
@@ -995,7 +1012,7 @@
         ', em propostas fechadas até 31/12/2026.' : '') +
       (operadoraTxt === 'NotreDame' && !carenciaZeroPME(s) ? ' Isenção de carência de dezembro a confirmar no fechamento, sem presunção nesta proposta.' : '') +
       ' Redução ou aproveitamento de carências de plano anterior depende de análise da operadora e não é confirmado nesta proposta.']);
-    if (extras.odonto !== false) condicoes.push(['Plano odontológico', 'Odonto Premium ' + (empresarial ? '(ANS 495.614/23-1) a R$ 0,00 quando contratado junto com o plano médico, em contrato separado, com taxa de implantação de R$ 25,00.' : '(ANS 495.617/23-6) a R$ 0,00 quando contratado junto com o plano médico.')]);
+    if (extras.odonto !== false) { var odCond = odontoInfo(s, true); condicoes.push(['Plano odontológico', pracaRegional1(s.regiao) || pracaRegional(s.regiao) ? odCond.texto : 'Odonto Premium ' + (empresarial ? '(ANS 495.614/23-1) a R$ 0,00 quando contratado junto com o plano médico, em contrato separado, com taxa de implantação de R$ 25,00.' : '(ANS 495.617/23-6) a R$ 0,00 quando contratado junto com o plano médico.')]); }
     if (extras.vigenciaTexto) condicoes.push(['Vigência e vencimento', extras.vigenciaTexto]);
     condicoes.push(['Validade da tabela/campanha', avisoValidadeTabela(referencia, fimCampanha).texto + '.']);
     condicoes.push(['Clube de Vantagens', 'parceiros com descontos em medicamentos, faculdades e cursos, cinema, academias e TotalPass, conforme regras do clube.']);
@@ -1273,7 +1290,7 @@
     'nosso-medico-anapolis': 'Nosso Médico Anápolis', 'nosso-plano-anapolis': 'Nosso Plano Anápolis',
     'integrado-rio-verde': 'Integrado Rio Verde', 'pleno-rio-verde': 'Pleno Rio Verde',
     'integrado-quirinopolis': 'Integrado Quirinópolis', 'pleno-quirinopolis': 'Pleno Quirinópolis',
-    'pleno-vale-do-paraiba': 'Pleno Vale do Paraíba', 'nosso-medico': 'Nosso Médico', 'nosso-plano': 'Nosso Plano', pleno: 'Pleno', integrado: 'Integrado',
+    'pleno-vale-do-paraiba': 'Pleno Vale do Paraíba', 'nosso-medico-vale-do-paraiba': 'Nosso Médico Vale do Paraíba', 'nosso-plano-vale-do-paraiba': 'Nosso Plano Vale do Paraíba', 'nosso-medico': 'Nosso Médico', 'nosso-plano': 'Nosso Plano', pleno: 'Pleno', integrado: 'Integrado',
     'nosso-medico-juazeiro': 'Nosso Médico Juazeiro do Norte', 'nosso-plano-juazeiro': 'Nosso Plano Juazeiro do Norte' };
   function rotuloPlano(plano) {
     if (PLANOS_NOTREDAME[plano]) return PLANOS_NOTREDAME[plano];
@@ -1536,7 +1553,6 @@
       : (regiaoAtual === 'goiania' || regiaoAtual === 'anapolis' || regiaoAtual === 'juazeiro') ? 'Em ' + cotCidadeTxt() + ': Hapvida Nosso Médico e Nosso Plano — PF e empresarial a partir de 2 vidas (PJ 1 vida sem tabela; sem 75% OFF).'
       : regiaoAtual === 'leme' ? 'Leme/SP: Hapvida e NotreDame não cotam PF nem PJ no NotreOne (sem venda) — não propor preço; confirmar alternativa na contratação.'
       : pracaRegional1(regiaoAtual) ? 'Em ' + cotCidadeTxt() + ': Hapvida ' + rotuloPlanosPraca(regiaoAtual, cot.tipo) + ' — PF, empresarial 1 vida e 2–29 vidas, tabela empresarial única (75% OFF empresarial na 1ª mensalidade, confirmar na contratação).'
-      : regiaoAtual === 'sjc' ? 'Em ' + cotCidadeTxt() + ': Hapvida Pleno Vale do Paraíba — só empresarial (1 vida, 2–29 e 30–99; PF sem tabela, confirmar no NotreOne).'
       : (regiaoAtual === 'rio-verde' || regiaoAtual === 'quirinopolis') ? 'Em ' + cotCidadeTxt() + ': Hapvida Integrado e Pleno — só empresarial a partir de 2 vidas (PF e PJ 1 vida sem tabela; sem 75% OFF).'
       : 'Em ' + cotCidadeTxt() + ': Hapvida ' + rotuloPlanosPraca(regiaoAtual, cot.tipo) + (cot.tipo === 'pf' && regiaoAtual !== 'rj' ? ', Ambulatorial e 50+.' : '.'));
     document.getElementById('cotTabelaAplicada').textContent = cotCidadeTxt();
@@ -1586,9 +1602,6 @@
     var regProdutos = document.getElementById('calcRegiao').value;
     if (regProdutos === 'leme') {
       area.innerHTML = '<p class="cot-ajuda">Leme/SP sem venda Hapvida/NotreDame no NotreOne (15/12/2026): não cota PF nem PJ, sem preço presumido. A rede própria existe, mas não há tabela de venda — confirmar alternativa antes de propor.</p>'; cotResumo(); return;
-    }
-    if (regProdutos === 'sjc' && cot.tipo === 'pf') {
-      area.innerHTML = '<p class="cot-ajuda">São José dos Campos/SP não tem tabela PF no cotador — Pleno Vale do Paraíba é empresarial (1 vida, 2–29 e 30–99), sem preço PF presumido. Confirmar PF no NotreOne.</p>'; cotResumo(); return;
     }
     if ((regProdutos === 'rio-verde' || regProdutos === 'quirinopolis') && cot.tipo === 'pf') {
       area.innerHTML = '<p class="cot-ajuda">' + esc(rotuloPraca(regProdutos)) + ' não cota PF no NotreOne — só empresarial a partir de 2 vidas (Integrado/Pleno), sem preço presumido.</p>'; cotResumo(); return;
