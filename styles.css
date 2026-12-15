@@ -269,3 +269,20 @@ label{color:var(--text)}
 .chart-wrap{position:relative;height:260px}
 @media(max-width:992px){.main-content{padding:.5rem .75rem 1.5rem}}
 @media(max-width:576px){.tab-pane>.row{--bs-gutter-x:.85rem;--bs-gutter-y:.85rem}.card-custom,.chart-card{padding:1.1rem}.dashboard-card{min-height:118px;padding:1.2rem}.dashboard-card .icon{width:44px;height:44px;right:14px;top:14px}.chart-wrap{height:240px}}
+
+/* Painel Site Hapvida */
+.sh-chart-wrap{position:relative;height:260px;max-width:100%}
+.sh-chart-wrap-lg{height:340px}
+.sh-card-resumo{border-top:4px solid #0057b8}
+.sh-card-valor{font-size:1.7rem;font-weight:800;color:#003d82;line-height:1.15}
+.sh-precos-scroll{max-height:520px;overflow:auto}
+.sh-preco-grupo td{background:rgba(0,87,184,.08);color:#003d82}
+.sh-preco-mudou td{background:rgba(242,101,34,.12)}
+.sh-preco-mudou input{border-color:#f26522;font-weight:700}
+#siteHapvidaTab .table-responsive{overflow-x:auto}
+@media (max-width:768px){.sh-chart-wrap{height:220px}.sh-chart-wrap-lg{height:280px}.sh-card-valor{font-size:1.35rem}}
+.sh-online-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#00a381;box-shadow:0 0 0 3px rgba(0,163,129,.18);vertical-align:middle}
+.sh-dim-linha{position:relative;padding:.35rem .5rem;border-radius:8px;overflow:hidden;margin-bottom:2px}
+.sh-dim-barra{position:absolute;inset:0;background:rgba(0,87,184,.12);border-radius:8px}
+.sh-dim-conteudo{position:relative;display:flex;justify-content:space-between;gap:.5rem;font-size:.85rem}
+.sh-dim-valor{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

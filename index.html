@@ -28,7 +28,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jquery-ui@1.13.2/dist/jquery-ui.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pivottable@2.23.0/dist/pivot.min.js"></script>
 <script type="module" src="botid-client.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261214-blob-contraste" />
+<link rel="stylesheet" href="styles.css?v=20261215-site-hapvida" />
 </head>
 <body>
 
@@ -56,6 +56,7 @@
     <a class="nav-link" data-tab="clientesTab" data-route="/ficha-cliente" href="/ficha-cliente"><i class="bi bi-person-badge"></i><span class="link-text">Ficha Cliente</span></a>
     <a class="nav-link" data-tab="pesquisaTab" data-route="/pesquisar" href="/pesquisar"><i class="bi bi-search"></i><span class="link-text">Pesquisar</span></a>
     <a class="nav-link" data-tab="leadsTab" data-route="/leads" href="/leads"><i class="bi bi-funnel"></i><span class="link-text">Leads</span></a>
+    <a class="nav-link" data-tab="siteHapvidaTab" data-route="/site-hapvida" href="/site-hapvida"><i class="bi bi-globe2"></i><span class="link-text">Site Hapvida</span></a>
     <a class="nav-link" data-tab="tarefasTab" data-route="/minhas-tarefas" href="/minhas-tarefas"><i class="bi bi-check2-square"></i><span class="link-text">Minhas Tarefas</span></a>
     <a class="nav-link" data-tab="analisesTab" data-route="/analises" href="/analises"><i class="bi bi-graph-up-arrow"></i><span class="link-text">Análises</span></a>
     <a class="nav-link" data-tab="parcelasTab" data-route="/parcelas" href="/parcelas"><i class="bi bi-cash-coin"></i><span class="link-text">Parcelas</span></a>
@@ -664,6 +665,271 @@
         </div>
       </div>
     </div>
+    <!-- SITE HAPVIDA (painel administrativo) -->
+    <div class="tab-pane fade" id="siteHapvidaTab">
+      <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <h5 class="fw-bold m-0"><i class="bi bi-globe2 me-2"></i>Site Hapvida</h5>
+        <button class="btn btn-outline-primary btn-sm" id="shBtnRecarregar" onclick="siteHapvidaRecarregar()"><i class="bi bi-arrow-clockwise"></i> Recarregar</button>
+      </div>
+
+      <div class="card card-custom mb-3">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div id="shEstadoBar" class="small">Carregando estado do site…</div>
+          <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-outline-secondary btn-sm" id="shBtnDescartar" onclick="siteHapvidaDescartarRascunho()">Descartar rascunho</button>
+            <button class="btn btn-outline-primary btn-sm" id="shBtnSalvarRascunho" onclick="siteHapvidaSalvarRascunho()"><i class="bi bi-save"></i> Salvar rascunho</button>
+            <button class="btn btn-primary btn-sm" id="shBtnPublicar" onclick="siteHapvidaAbrirPublicar()"><i class="bi bi-cloud-upload"></i> Publicar</button>
+          </div>
+        </div>
+      </div>
+
+      <ul class="nav nav-pills mb-3 flex-wrap gap-1" id="shSubNav">
+        <li class="nav-item"><button class="nav-link active" data-sh-section="funil" onclick="siteHapvidaSecao('funil')"><i class="bi bi-funnel me-1"></i>Funil e gráficos</button></li>
+        <li class="nav-item"><button class="nav-link" data-sh-section="leads" onclick="siteHapvidaSecao('leads')"><i class="bi bi-people me-1"></i>Leads do site</button></li>
+        <li class="nav-item"><button class="nav-link" data-sh-section="conteudo" onclick="siteHapvidaSecao('conteudo')"><i class="bi bi-pencil-square me-1"></i>Conteúdo</button></li>
+        <li class="nav-item"><button class="nav-link" data-sh-section="precos" onclick="siteHapvidaSecao('precos')"><i class="bi bi-cash-coin me-1"></i>Preços</button></li>
+        <li class="nav-item"><button class="nav-link" data-sh-section="historico" onclick="siteHapvidaSecao('historico')"><i class="bi bi-clock-history me-1"></i>Histórico</button></li>
+      </ul>
+
+      <!-- FUNIL -->
+      <div id="shSecaoFunil" class="sh-secao">
+        <div class="row g-3 mb-3 align-items-end">
+          <div class="col-md-3 col-6"><label for="shPeriodo">Período</label>
+            <select id="shPeriodo" class="form-select" onchange="siteHapvidaFiltroMudou()">
+              <option value="1">Últimas 24 horas</option>
+              <option value="7">Últimos 7 dias</option>
+              <option value="30" selected>Últimos 30 dias</option>
+              <option value="90">Últimos 90 dias</option>
+            </select></div>
+          <div class="col-md-3 col-6"><label for="shCodigoFiltro">Código / origem</label>
+            <select id="shCodigoFiltro" class="form-select" onchange="siteHapvidaFiltroMudou()">
+              <option value="todos" selected>Todos os códigos</option>
+              <option value="SM1">SM1 — vídeo Smart Up</option>
+              <option value="NT1">NT1 — arte Natal</option>
+              <option value="CALC1">CALC1 — calculadora</option>
+              <option value="RMKT1">RMKT1 — remarketing</option>
+              <option value="organico">Orgânico</option>
+            </select></div>
+        </div>
+        <div class="alert alert-info small" id="shEventosAviso">Carregando eventos do site…</div>
+        <div class="row g-3 mb-3" id="shCards"></div>
+        <div class="card card-custom mb-3">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <h6 class="fw-bold m-0"><i class="bi bi-bar-chart-line me-2"></i>Visão geral do site</h6>
+            <span class="small text-muted"><span class="sh-online-dot"></span> <strong id="shOnlineAgora">—</strong> online agora <span class="text-muted">(últimos 5 min)</span></span>
+          </div>
+          <div class="row g-3 mb-3" id="shVercelCards"></div>
+          <div class="sh-chart-wrap"><canvas id="shVisitorsChart"></canvas></div>
+          <p class="text-muted small mb-0 sh-vazio" id="shVisitorsVazio" style="display:none;"></p>
+          <p class="small text-muted mb-0 mt-2">Visitantes por identificador anônimo do navegador (sem nome, sem IP). Bounce aproximado por sessão anônima: sessão com uma única página vista e nenhuma simulação/clique no WhatsApp.</p>
+        </div>
+
+        <div class="row g-3 mb-3" id="shDimensoes">
+          <div class="col-lg-4 col-md-6"><div class="card card-custom h-100"><h6 class="fw-bold mb-3">Pages</h6><div id="shDimPages"></div></div></div>
+          <div class="col-lg-4 col-md-6"><div class="card card-custom h-100"><h6 class="fw-bold mb-3">Referrers</h6><div id="shDimReferrers"></div></div></div>
+          <div class="col-lg-4 col-md-6"><div class="card card-custom h-100"><h6 class="fw-bold mb-3">UTM Parameters</h6><div id="shDimUtm"></div></div></div>
+          <div class="col-lg-3 col-md-6"><div class="card card-custom h-100"><h6 class="fw-bold mb-3">Countries</h6><div id="shDimCountries"></div></div></div>
+          <div class="col-lg-3 col-md-6"><div class="card card-custom h-100"><h6 class="fw-bold mb-3">Devices</h6><div id="shDimDevices"></div></div></div>
+          <div class="col-lg-3 col-md-6"><div class="card card-custom h-100"><h6 class="fw-bold mb-3">Browsers</h6><div id="shDimBrowsers"></div></div></div>
+          <div class="col-lg-3 col-md-6"><div class="card card-custom h-100"><h6 class="fw-bold mb-3">Operating Systems</h6><div id="shDimOs"></div></div></div>
+          <div class="col-lg-12"><div class="card card-custom">
+            <h6 class="fw-bold mb-2"><i class="bi bi-speedometer2 me-2"></i>Observability (infraestrutura)</h6>
+            <p class="small text-muted mb-2">CDN Requests, Function Invocations e Error Rate são métricas de infraestrutura e ficam na Vercel — este painel não tem acesso configurado a elas e não inventa esses números.</p>
+            <a class="btn btn-outline-primary btn-sm" href="https://vercel.com" target="_blank" rel="noopener noreferrer"><i class="bi bi-box-arrow-up-right me-1"></i>Abrir dashboard da Vercel</a>
+          </div></div>
+        </div>
+
+
+        <div class="row g-3 mb-3">
+          <div class="col-lg-6"><div class="card card-custom h-100">
+            <h6 class="fw-bold mb-3"><i class="bi bi-funnel me-2"></i>Funil do site</h6>
+            <div class="sh-chart-wrap"><canvas id="shFunilChart"></canvas></div>
+            <p class="text-muted small mb-0 sh-vazio" id="shFunilVazio" style="display:none;"></p>
+            <div id="shFunilTaxas" class="small mt-2"></div>
+          </div></div>
+          <div class="col-lg-6"><div class="card card-custom h-100">
+            <h6 class="fw-bold mb-3"><i class="bi bi-graph-up me-2"></i>Evolução diária</h6>
+            <div class="sh-chart-wrap"><canvas id="shSerieChart"></canvas></div>
+            <p class="text-muted small mb-0 sh-vazio" id="shSerieVazio" style="display:none;"></p>
+          </div></div>
+        </div>
+
+        <div class="card card-custom mb-3">
+          <h6 class="fw-bold mb-3"><i class="bi bi-megaphone me-2"></i>Comparativo por campanha / código</h6>
+          <div class="table-responsive"><table class="table table-sm align-middle" id="shCampanhaTabela">
+            <thead><tr><th>Código</th><th>Visitas</th><th>Simulações</th><th>Cliques WhatsApp</th><th>Leads</th><th>Simulação/visita</th><th>Lead/clique</th></tr></thead>
+            <tbody></tbody></table></div>
+          <div class="sh-chart-wrap"><canvas id="shCampanhaChart"></canvas></div>
+          <p class="text-muted small mb-0 sh-vazio" id="shCampanhaVazio" style="display:none;"></p>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-lg-3 col-md-6"><div class="card card-custom h-100">
+            <h6 class="fw-bold mb-3">Leads por código/origem</h6>
+            <div class="sh-chart-wrap"><canvas id="shLeadsCodigoChart"></canvas></div>
+            <p class="text-muted small mb-0 sh-vazio" id="shLeadsCodigoVazio" style="display:none;"></p>
+          </div></div>
+          <div class="col-lg-3 col-md-6"><div class="card card-custom h-100">
+            <h6 class="fw-bold mb-3">Leads por cidade/UF</h6>
+            <div class="sh-chart-wrap"><canvas id="shLeadsCidadeChart"></canvas></div>
+            <p class="text-muted small mb-0 sh-vazio" id="shLeadsCidadeVazio" style="display:none;"></p>
+          </div></div>
+          <div class="col-lg-3 col-md-6"><div class="card card-custom h-100">
+            <h6 class="fw-bold mb-3">Leads por modalidade</h6>
+            <div class="sh-chart-wrap"><canvas id="shLeadsModalidadeChart"></canvas></div>
+            <p class="text-muted small mb-0 sh-vazio" id="shLeadsModalidadeVazio" style="display:none;"></p>
+          </div></div>
+          <div class="col-lg-3 col-md-6"><div class="card card-custom h-100">
+            <h6 class="fw-bold mb-3">Leads por status no CRM</h6>
+            <div class="sh-chart-wrap"><canvas id="shLeadsStatusChart"></canvas></div>
+            <p class="text-muted small mb-0 sh-vazio" id="shLeadsStatusVazio" style="display:none;"></p>
+          </div></div>
+        </div>
+      </div>
+
+      <!-- LEADS DO SITE -->
+      <div id="shSecaoLeads" class="sh-secao" style="display:none;">
+        <div class="card card-custom">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <h6 class="fw-bold m-0"><i class="bi bi-people me-2"></i>Leads recentes do site</h6>
+            <a class="btn btn-outline-primary btn-sm" href="/leads" onclick="event.preventDefault();switchTab('leadsTab')">Abrir aba Leads</a>
+          </div>
+          <div id="shLeadsRecentes"><p class="text-muted small mb-0">Carregando…</p></div>
+        </div>
+      </div>
+
+      <!-- CONTEÚDO -->
+      <div id="shSecaoConteudo" class="sh-secao" style="display:none;">
+        <div class="card card-custom mb-3">
+          <h6 class="fw-bold mb-3"><i class="bi bi-megaphone me-2"></i>Banner do site</h6>
+          <div class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" id="shBannerEnabled">
+            <label class="form-check-label" for="shBannerEnabled">Mostrar banner</label>
+          </div>
+          <label for="shBannerText">Texto do banner</label>
+          <input type="text" id="shBannerText" class="form-control" maxlength="200" placeholder="Ex.: Condições exclusivas de dezembro">
+          <div class="form-text">Banner desligado e sem texto = padrão atual do site (sem banner).</div>
+        </div>
+
+        <div class="card card-custom mb-3">
+          <h6 class="fw-bold mb-3"><i class="bi bi-percent me-2"></i>Campanha 75% OFF</h6>
+          <div class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" id="shCampaignCustom" onchange="siteHapvidaCampanhaCustomMudou()">
+            <label class="form-check-label" for="shCampaignCustom">Personalizar campanha</label>
+          </div>
+          <p class="small text-muted">Desligado = padrão atual do site: <strong>75% OFF na 1ª mensalidade, só empresarial SP/RJ, até 31/12/2026</strong>.</p>
+          <div class="row g-3">
+            <div class="col-md-4"><div class="form-check form-switch mt-4">
+              <input class="form-check-input" type="checkbox" id="shCampaignEnabled" checked disabled>
+              <label class="form-check-label" for="shCampaignEnabled">75% OFF ativo</label>
+            </div></div>
+            <div class="col-md-4"><label for="shCampaignEndsAt">Data final</label>
+              <input type="date" id="shCampaignEndsAt" class="form-control" value="2026-12-31" disabled></div>
+            <div class="col-md-4"><label for="shCampaignLabel">Rótulo da campanha</label>
+              <input type="text" id="shCampaignLabel" class="form-control" maxlength="120" value="75% OFF na 1ª mensalidade" disabled></div>
+          </div>
+        </div>
+
+        <div class="card card-custom mb-3">
+          <h6 class="fw-bold mb-3"><i class="bi bi-type me-2"></i>Textos principais</h6>
+          <div class="row g-3">
+            <div class="col-12"><label for="shHeroTitle">Título principal (hero)</label>
+              <input type="text" id="shHeroTitle" class="form-control" maxlength="120" placeholder="Vazio = texto padrão do site"></div>
+            <div class="col-12"><label for="shHeroSubtitle">Subtítulo</label>
+              <textarea id="shHeroSubtitle" class="form-control" rows="2" maxlength="300" placeholder="Vazio = texto padrão do site"></textarea></div>
+            <div class="col-md-6"><label for="shCtaText">Texto do botão principal (CTA)</label>
+              <input type="text" id="shCtaText" class="form-control" maxlength="60" placeholder="Vazio = texto padrão do site"></div>
+          </div>
+        </div>
+
+        <div class="card card-custom mb-3">
+          <h6 class="fw-bold mb-2"><i class="bi bi-chat-quote me-2"></i>Depoimentos</h6>
+          <p class="small text-muted">Só publique depoimento de cliente que autorizou. Sem depoimentos = site não mostra nenhum (padrão atual).</p>
+          <div id="shDepoimentosLista" class="mb-3"></div>
+          <div class="row g-3">
+            <div class="col-md-4"><label for="shDepNome">Nome</label><input type="text" id="shDepNome" class="form-control" maxlength="80"></div>
+            <div class="col-md-4"><label for="shDepCidade">Cidade/UF</label><input type="text" id="shDepCidade" class="form-control" maxlength="80" placeholder="Ex.: Guarulhos/SP"></div>
+            <div class="col-12"><label for="shDepTexto">Depoimento</label><textarea id="shDepTexto" class="form-control" rows="2" maxlength="500"></textarea></div>
+            <div class="col-12"><div class="form-check">
+              <input class="form-check-input" type="checkbox" id="shDepAutorizacao">
+              <label class="form-check-label" for="shDepAutorizacao"><strong>Tenho autorização deste cliente</strong> para publicar este depoimento</label>
+            </div></div>
+            <div class="col-12"><button class="btn btn-outline-primary btn-sm" id="shBtnAdicionarDepoimento" onclick="siteHapvidaAdicionarDepoimento()"><i class="bi bi-plus-circle"></i> Adicionar depoimento</button></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PREÇOS -->
+      <div id="shSecaoPrecos" class="sh-secao" style="display:none;">
+        <div class="alert alert-warning small" id="shPrecosAviso">Carregando tabela padrão de preços do site…</div>
+        <div class="card card-custom mb-3">
+          <div class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" id="shPrecosEditar" onchange="siteHapvidaPrecosToggle()">
+            <label class="form-check-label" for="shPrecosEditar"><strong>Editar preços</strong> (publica a tabela completa editada)</label>
+          </div>
+          <p class="small text-muted mb-2">Desligado = site usa os preços padrão embutidos (NotreOne 14/12/2026). Ligado, a grade abaixo parte dos valores vigentes e a publicação exige a tabela completa, sem valor zerado — o servidor confere chave por chave antes de publicar.</p>
+          <div class="row g-3 align-items-end">
+            <div class="col-md-5"><label for="shPrecosBusca">Buscar na tabela</label>
+              <input type="text" id="shPrecosBusca" class="form-control" placeholder="Plano, cidade, faixa etária…" oninput="siteHapvidaPrecosFiltrar()"></div>
+            <div class="col-md-7 d-flex gap-2 flex-wrap">
+              <button class="btn btn-outline-primary btn-sm" id="shBtnVerDiferencas" onclick="siteHapvidaVerDiferencas()"><i class="bi bi-list-check"></i> Ver diferenças</button>
+              <span class="small align-self-center" id="shPrecosResumo"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card card-custom mb-3" id="shPreviaCard">
+          <h6 class="fw-bold mb-3"><i class="bi bi-eye me-2"></i>Prévia de um preço</h6>
+          <div class="row g-3 align-items-end">
+            <div class="col-md-7"><label for="shPreviaChave">Plano / faixa</label>
+              <select id="shPreviaChave" class="form-select" onchange="siteHapvidaPrevia()"></select></div>
+            <div class="col-md-5"><div id="shPreviaResultado" class="small">Escolha um item para comparar antes/depois.</div></div>
+          </div>
+        </div>
+
+        <div class="card card-custom mb-3" id="shDiferencasCard" style="display:none;">
+          <h6 class="fw-bold mb-3"><i class="bi bi-bar-chart-steps me-2"></i>Diferenças de preço (publicado → editado)</h6>
+          <div class="sh-chart-wrap sh-chart-wrap-lg"><canvas id="shPrecosChart"></canvas></div>
+          <p class="text-muted small sh-vazio" id="shPrecosChartVazio" style="display:none;"></p>
+          <div id="shPrecosDiferencas"></div>
+        </div>
+
+        <div class="card card-custom">
+          <h6 class="fw-bold mb-3"><i class="bi bi-table me-2"></i>Tabela de preços</h6>
+          <div class="table-responsive sh-precos-scroll"><table class="table table-sm align-middle" id="shPrecosTabela">
+            <thead><tr><th>Plano / faixa</th><th style="min-width:130px;">Valor vigente</th><th style="min-width:150px;">Novo valor (R$)</th></tr></thead>
+            <tbody id="shPrecosGrade"><tr><td colspan="3" class="text-muted small">Carregando…</td></tr></tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <!-- HISTÓRICO -->
+      <div id="shSecaoHistorico" class="sh-secao" style="display:none;">
+        <div class="card card-custom">
+          <h6 class="fw-bold mb-3"><i class="bi bi-clock-history me-2"></i>Histórico de versões publicadas</h6>
+          <div id="shHistoricoLista"><p class="text-muted small mb-0">Carregando…</p></div>
+        </div>
+      </div>
+
+      <!-- Modal de confirmação de publicação -->
+      <div class="modal fade" id="shModalPublicar" tabindex="-1" aria-labelledby="shModalPublicarTitulo">
+        <div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="background:var(--card);">
+          <div class="modal-header"><h5 class="modal-title fw-bold" id="shModalPublicarTitulo">Publicar no site Hapvida?</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+          <div class="modal-body">
+            <div id="shPublicarResumo" class="small mb-3"></div>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="shPublicarConfirmacao" onchange="siteHapvidaPublicarConfirmacaoMudou()">
+              <label class="form-check-label" for="shPublicarConfirmacao">Confirmo que conferi as alterações e quero publicar no site agora</label>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="button" class="btn btn-primary" id="shBtnPublicarConfirmar" disabled onclick="siteHapvidaPublicar()">Publicar agora</button>
+          </div>
+        </div></div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -927,7 +1193,7 @@ function toggleMobileSidebar(){document.getElementById('sidebar').classList.togg
 function toggleTheme(){setTheme(document.body.classList.contains('dark-mode')?'light':'dark');}
 function toggleModoApresentacao(){document.body.classList.toggle('modo-apresentacao');const ativo=document.body.classList.contains('modo-apresentacao');showToast(ativo?'Modo apresentação ATIVO (ESC para sair)':'Desativado','info',3000);localStorage.setItem('modoApresentacao',ativo?'1':'0');}
 
-const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'}};
+const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'}};
 const CRM_ROUTE_TO_TAB=Object.fromEntries(Object.entries(CRM_PAGES).map(([t,p])=>[p.route,t]));
 function crmTabFromLocation(){const path=location.pathname.replace(/\/+$/,'')||'/';return CRM_ROUTE_TO_TAB[path]||CRM_ROUTE_TO_TAB[path.replace(/\.html$/,'')]||'dashboardTab';}
 function crmApplyRoute(id,replace=false){const page=CRM_PAGES[id];if(!page)return;document.title=page.title+' | CRM Recupera AI';if(location.pathname!==page.route){history[replace?'replaceState':'pushState']({tab:id},'',page.route);}}
@@ -950,6 +1216,7 @@ function switchTab(id,opts={}){
     if(id==='parcelasTab'){popularFiltrosParcelas();setTimeout(()=>{try{if(window.crmParcelas)window.crmParcelas.renderParcelas();}catch(e){console.error('renderParcelas:',e)}},80);}
     if(id==='perfilTab'){carregarPreferencias();renderLeadStatuses();renderStatuses();renderPracasList();renderAdministradorasList();renderAcomodacoesList();renderCoparticipacoesList();renderModalidadesList();renderFontesVendaList();renderPessoasList();}
     if(id==='importarTab')irParaPassoImport(1);
+    if(id==='siteHapvidaTab'&&window.siteHapvidaInit)window.siteHapvidaInit();
   } catch (error) {
     console.error('Error switching tab:', error);
     showToast('Erro ao mudar de aba. Verifique o console.', 'danger');
@@ -1732,5 +1999,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="modules/crm-parcelas.js?v=20261214"></script>
 <script src="modules/crm-tags.js?v=20261214-blob"></script>
 <script src="modules/crm-global-search.js?v=20261214-modais"></script>
+<script src="modules/crm-site-hapvida.js?v=20261215"></script>
 </body>
 </html>

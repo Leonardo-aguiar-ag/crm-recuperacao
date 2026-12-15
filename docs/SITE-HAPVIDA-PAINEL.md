@@ -1,0 +1,69 @@
+# Painel administrativo do site Hapvida (aba Site Hapvida)
+
+Rota `/site-hapvida` no CRM. Só o dono (uid = `CRM_LEAD_OWNER_UID`) usa;
+toda escrita passa pelo servidor, que valida de novo.
+
+## Arquitetura
+
+- `GET /api/site-config` — público, CORS só para o site. Lê
+  `site_config/published`; sem documento/erro devolve a config padrão
+  tudo-null (= padrão embutido atual do site: campanha 75% OFF empresarial
+  SP/RJ até 31/12/2026, sem depoimentos, preços NotreOne 14/12/2026).
+  Cache `s-maxage=60, stale-while-revalidate=300`.
+- `POST /api/site-event` — público, CORS só para o site. Eventos anônimos
+  (`pageview`, `simulation`, `whatsapp_click`, `heartbeat`) com código
+  SM1/NT1/CALC1/RMKT1/organico, página, referrer (hostname), UTMs, device/
+  browser/OS (enums) e `vid`/`sid` UUID anônimos. Grava contador diário em
+  `site_events_daily/{data}_{code}` (heartbeat não entra) e evento bruto em
+  `site_events_raw` com `vidHash`/`sidHash` (SHA-256; nunca o valor cru),
+  país do header `x-vercel-ip-country` e nenhum IP/user-agent. A primeira
+  coleta grava `site_meta/events.startedAt`.
+- `POST /api/site-admin` — autenticado (ID token Firebase + dono).
+  Ações: `getState`, `saveDraft`, `publish` (exige `confirm:true`),
+  `restore` (exige `confirm:true`, publica como nova versão) e `funnel`
+  (7/30/90 dias ou 24h móveis; filtro por código opcional).
+- Firestore: `site_config/published`, `site_config/draft`,
+  `site_config_history/v{n}`, `site_events_daily`, `site_events_raw`,
+  `site_meta/events`. Acesso só via service account no servidor
+  (`FIREBASE_SERVICE_ACCOUNT_JSON`, mesmo padrão do `site-lead`); regras do
+  Firestore e App Check não mudam.
+
+## Trava de preços
+
+`prices: null` = site usa a tabela padrão embutida. Publicar preços exige a
+tabela **completa**: o servidor busca
+`https://hapvida-saude-nine.vercel.app/assets/data/price-defaults.json`
+(cache de 5 min) e confere chave por chave — faltando, sobrando, zero,
+negativo ou texto, nada publica. Se não conseguir buscar a tabela, recusa
+publicar preços (mas permite publicar o resto sem preços). Rascunho aceita
+tabela ainda incompleta; a completude é exigida na publicação. No painel,
+publicar exige modal com o resumo das alterações + checkbox de confirmação.
+
+Depoimentos só salvam/publicam com `authorized: true` (checkbox "tenho
+autorização deste cliente" na tela e validação no servidor). Textos sem
+HTML, com limites de tamanho.
+
+## Métricas (funil + estilo Vercel Analytics)
+
+- Cards/funil/série/comparativo: contadores diários + leads da coleção
+  `leads` (`origin: site-hapvida`, código em `codigoAnuncio`, modalidade no
+  texto de `obs`, data em `abertura`), já carregados no CRM.
+- Visitors = `vidHash` distintos com pageview; Page Views = pageviews;
+  Bounce Rate aproximado = sessões (`sidHash`) com exatamente 1 pageview e
+  nenhuma simulação/clique; Online agora = sessões com evento/heartbeat nos
+  últimos 5 min. Dimensões Pages/Referrers/UTM/Countries/Devices/Browsers/OS
+  contam visitantes distintos e % sobre os visitantes do período.
+- Variação vs. período anterior só quando a coleta já existia no período
+  anterior inteiro; senão a tela mostra "sem base anterior".
+- Observability (CDN Requests, Function Invocations, Error Rate) fica na
+  Vercel: o painel mostra card honesto com link, sem token e sem inventar.
+
+## Limitações conhecidas
+
+- Contadores de evento são públicos (qualquer um pode POSTar); números são
+  indicativos, não auditoria. Sem IP/UA por privacidade.
+- `funnel` lê até 20.000 eventos brutos do período (+ anterior); volume
+  acima disso subconta visitors/dimensões (contadores diários seguem certos).
+- Dia dos contadores é UTC; 24h é janela móvel calculada dos eventos brutos.
+- A grade de preços depende do `price-defaults.json` do site estar no ar e
+  acessível ao navegador do CRM (CORS); sem ele, edição de preços desativa.

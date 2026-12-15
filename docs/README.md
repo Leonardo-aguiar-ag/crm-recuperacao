@@ -2,6 +2,7 @@
 
 - [`IMPLEMENTACAO.md`](IMPLEMENTACAO.md): melhorias já implementadas e passos de implantação do Firebase.
 - [`plan.md`](plan.md): plano de evolução do produto e critérios técnicos.
+- [`SITE-HAPVIDA-PAINEL.md`](SITE-HAPVIDA-PAINEL.md): painel do site Hapvida (funil, conteúdo, preços com trava, endpoints).
 - [`TODO.md`](TODO.md): entregas planejadas para as próximas etapas.
 - [`archive/`](archive/): cópias históricas mantidas apenas para referência; não são usadas no deploy.
 

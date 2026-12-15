@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v9-20261214-blob-contraste';
+const CACHE_NAME = 'crm-recupera-v10-20261215-site-hapvida';
 const URLS_TO_CACHE = [
   './',
   './index.html',

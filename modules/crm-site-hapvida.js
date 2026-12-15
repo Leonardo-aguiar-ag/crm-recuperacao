@@ -1,0 +1,956 @@
+// Painel administrativo do site Hapvida (aba Site Hapvida).
+// Funil/gráficos (Chart.js já usado no CRM), leads do site, conteúdo,
+// preços com prévia e trava de publicação, rascunho e histórico.
+// Toda escrita passa por POST /api/site-admin com o ID token do usuário;
+// o servidor valida de novo (aqui é só experiência de uso).
+(function () {
+  'use strict';
+  var CODIGOS = ['SM1', 'NT1', 'CALC1', 'RMKT1', 'organico'];
+  var ROTULO_CODIGO = { SM1: 'SM1', NT1: 'NT1', CALC1: 'CALC1', RMKT1: 'RMKT1', organico: 'Orgânico' };
+  var PALETA = ['#0057b8', '#f26522', '#00a381', '#ffb81c', '#29a3e8', '#7c4dff', '#e4572e', '#44586e'];
+  var PRECO_DEFAULTS_URL = 'https://hapvida-saude-nine.vercel.app/assets/data/price-defaults.json';
+
+  var SH = {
+    loaded: false, loading: false,
+    published: null, draft: null, history: [], eventsStartedAt: null,
+    defaults: null, defaultsError: false,
+    depoimentos: [], funnel: null, charts: {}, precosTimer: null,
+  };
+
+  function el(id) { return document.getElementById(id); }
+  function esc(v) {
+    if (typeof _esc === 'function') return _esc(v);
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function toast(msg, type) { if (typeof showToast === 'function') showToast(msg, type || 'info', 5000); }
+  function moeda(v) {
+    return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  }
+  function dataHora(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso);
+    return isNaN(d) ? '—' : d.toLocaleString('pt-BR');
+  }
+  function dataCurta(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso);
+    return isNaN(d) ? '—' : d.toLocaleDateString('pt-BR');
+  }
+  function pct(num, den) { return den > 0 ? (num / den * 100).toFixed(1).replace('.', ',') + '%' : '—'; }
+  function norm(s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+  function configPadrao() {
+    return { banner: null, campaign: null, texts: {}, testimonials: null, prices: null };
+  }
+
+  async function apiAdmin(payload) {
+    var user = (window.auth && window.auth.currentUser) || window.currentUser;
+    if (!user) throw new Error('Faça login para usar o painel do site.');
+    var token = await user.getIdToken();
+    var r = await fetch('/api/site-admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify(payload),
+    });
+    var data = await r.json().catch(function () { return {}; });
+    if (!r.ok || data.ok === false) {
+      throw new Error(data.message || data.error || ('Erro ' + r.status + ' no painel do site.'));
+    }
+    return data;
+  }
+
+  // ---------- leads do site (coleção leads já carregada no CRM) ----------
+  function leadsDoSite() {
+    var todos = window.leadsData || [];
+    return todos.filter(function (l) {
+      return l && (l.origin === 'site-hapvida' || l.createdBy === 'site-hapvida' || l.fonteVenda === 'Site Hapvida');
+    });
+  }
+  function codigoDoLead(lead) {
+    var codigo = String(lead.codigoAnuncio || '').trim().toUpperCase();
+    return CODIGOS.indexOf(codigo) >= 0 && codigo !== 'ORGANICO' ? codigo : 'organico';
+  }
+  function modalidadeDoLead(lead) {
+    var bruta = lead.modalidade || lead.tipo || '';
+    if (!bruta && lead.obs) {
+      var m = String(lead.obs).match(/Modalidade:\s*(.+)/i);
+      if (m) bruta = m[1].trim();
+    }
+    var n = norm(bruta);
+    if (!n) return 'Não informado';
+    if (n.indexOf('mei') >= 0) return 'MEI';
+    if (/(^|\b)(pf|individual|familiar|familia|pessoa fisica)/.test(n)) return 'PF';
+    if (/(pj|empres|pme|empresa|cnpj|caepf)/.test(n)) return 'Empresas';
+    return String(bruta).slice(0, 40);
+  }
+  function leadsNoPeriodo(inicio, fim, codigo) {
+    return leadsDoSite().filter(function (l) {
+      var dia = String(l.abertura || l.createdAt || '').slice(0, 10);
+      if (!dia || dia < inicio || dia > fim) return false;
+      return codigo === 'todos' || codigoDoLead(l) === codigo;
+    });
+  }
+
+  // ---------- gráficos (Chart.js do CRM) ----------
+  function desenharGrafico(id, config) {
+    var canvas = el(id);
+    if (!canvas) return;
+    if (SH.charts[id]) { SH.charts[id].destroy(); delete SH.charts[id]; }
+    if (typeof Chart === 'undefined') return;
+    SH.charts[id] = new Chart(canvas.getContext('2d'), config);
+  }
+  function mostrarVazio(canvasId, vazioId, mensagem) {
+    var canvas = el(canvasId), vazio = el(vazioId);
+    if (SH.charts[canvasId]) { SH.charts[canvasId].destroy(); delete SH.charts[canvasId]; }
+    if (canvas && canvas.parentElement) canvas.parentElement.style.display = mensagem ? 'none' : '';
+    if (vazio) { vazio.style.display = mensagem ? '' : 'none'; vazio.textContent = mensagem || ''; }
+  }
+  var LEGENDA = { position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 12, color: '#33475e', font: { size: 11, weight: '600' } } };
+  var TOOLTIP = { backgroundColor: '#003d82', titleFont: { weight: '700' }, bodyFont: { weight: '600' }, padding: 12, cornerRadius: 10 };
+  var EIXO = { grid: { color: 'rgba(0,87,184,.10)' }, ticks: { color: '#52677d', precision: 0 }, border: { display: false } };
+
+  function graficoRosca(canvasId, vazioId, contagem, mensagemVazio) {
+    var entradas = Object.entries(contagem).filter(function (e) { return e[1] > 0; })
+      .sort(function (a, b) { return b[1] - a[1]; });
+    if (!entradas.length) return mostrarVazio(canvasId, vazioId, mensagemVazio);
+    mostrarVazio(canvasId, vazioId, null);
+    desenharGrafico(canvasId, {
+      type: 'doughnut',
+      data: {
+        labels: entradas.map(function (e) { return e[0]; }),
+        datasets: [{ data: entradas.map(function (e) { return e[1]; }), backgroundColor: PALETA, borderColor: '#fff', borderWidth: 3, hoverOffset: 8, borderRadius: 6, spacing: 2 }],
+      },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: LEGENDA, tooltip: TOOLTIP } },
+    });
+  }
+  function graficoBarras(canvasId, vazioId, contagem, mensagemVazio, limite) {
+    var entradas = Object.entries(contagem).filter(function (e) { return e[1] > 0; })
+      .sort(function (a, b) { return b[1] - a[1]; });
+    if (limite && entradas.length > limite) {
+      var resto = entradas.slice(limite).reduce(function (s, e) { return s + e[1]; }, 0);
+      entradas = entradas.slice(0, limite);
+      if (resto > 0) entradas.push(['Outros', resto]);
+    }
+    if (!entradas.length) return mostrarVazio(canvasId, vazioId, mensagemVazio);
+    mostrarVazio(canvasId, vazioId, null);
+    desenharGrafico(canvasId, {
+      type: 'bar',
+      data: {
+        labels: entradas.map(function (e) { return e[0]; }),
+        datasets: [{ label: 'Leads', data: entradas.map(function (e) { return e[1]; }), backgroundColor: '#0057b8', hoverBackgroundColor: '#f26522', borderRadius: 8, maxBarThickness: 36 }],
+      },
+      options: {
+        indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: TOOLTIP },
+        scales: { x: Object.assign({ beginAtZero: true }, EIXO), y: { grid: { display: false }, ticks: { color: '#33475e', font: { size: 11, weight: '600' } } } },
+      },
+    });
+  }
+
+  // ---------- funil / cards / comparativo ----------
+  function variacao(atual, anterior, baseValida) {
+    if (!baseValida || !anterior) return '<span class="text-muted">sem base anterior</span>';
+    var v = (atual - anterior) / anterior * 100;
+    var sinal = v >= 0 ? '▲' : '▼';
+    var cor = v >= 0 ? '#0a7d4f' : '#c0392b';
+    return '<span style="color:' + cor + ';font-weight:700;">' + sinal + ' ' +
+      Math.abs(v).toFixed(1).replace('.', ',') + '%</span> <span class="text-muted">vs. período anterior</span>';
+  }
+
+  function renderFunil() {
+    var f = SH.funnel;
+    var aviso = el('shEventosAviso');
+    if (!f) { if (aviso) aviso.textContent = 'Carregando eventos do site…'; return; }
+    var codigo = el('shCodigoFiltro').value;
+    var coletando = !!f.eventsStartedAt;
+    if (aviso) {
+      aviso.textContent = coletando
+        ? 'Eventos do site contam a partir de ' + dataHora(f.eventsStartedAt) + '; antes disso só há leads. Período: ' + dataCurta(f.startDate) + ' a ' + dataCurta(f.endDate) + '.'
+        : 'Ainda sem eventos — a coleta começa quando o site atualizado entrar no ar. Por enquanto, só os leads abaixo são reais.';
+    }
+    renderAnalytics(f);
+    var linhas = f.rows.filter(function (r) { return codigo === 'todos' || r.code === codigo; });
+    var anteriores = (f.previous.rows || []).filter(function (r) { return codigo === 'todos' || r.code === codigo; });
+    var soma = function (rows, campo) { return rows.reduce(function (s, r) { return s + (r[campo] || 0); }, 0); };
+    var visitas = soma(linhas, 'pageview'), simulacoes = soma(linhas, 'simulation'), cliques = soma(linhas, 'whatsapp_click');
+    var visitasAnt = soma(anteriores, 'pageview'), simulacoesAnt = soma(anteriores, 'simulation'), cliquesAnt = soma(anteriores, 'whatsapp_click');
+    var leads = leadsNoPeriodo(f.startDate, f.endDate, codigo);
+    var fimAnterior = new Date(f.startDate + 'T00:00:00Z'); fimAnterior.setUTCDate(fimAnterior.getUTCDate() - 1);
+    var inicioAnterior = new Date(fimAnterior); inicioAnterior.setUTCDate(inicioAnterior.getUTCDate() - (f.days - 1));
+    var leadsAnt = leadsNoPeriodo(inicioAnterior.toISOString().slice(0, 10), fimAnterior.toISOString().slice(0, 10), codigo);
+    // Variação de eventos só vale se a coleta já existia no período anterior inteiro.
+    var baseEventos = coletando && String(f.eventsStartedAt).slice(0, 10) <= inicioAnterior.toISOString().slice(0, 10);
+    var conversao = visitas > 0 ? leads.length / visitas * 100 : null;
+    var conversaoAnt = visitasAnt > 0 ? leadsAnt.length / visitasAnt * 100 : null;
+
+    var card = function (icone, titulo, valor, sub) {
+      return '<div class="col-lg col-md-4 col-6"><div class="card card-custom h-100 sh-card-resumo">' +
+        '<div class="small text-muted"><i class="bi ' + icone + ' me-1"></i>' + titulo + '</div>' +
+        '<div class="sh-card-valor">' + valor + '</div><div class="small">' + sub + '</div></div></div>';
+    };
+    el('shCards').innerHTML =
+      card('bi-eye', 'Visitas', coletando ? visitas : '—', coletando ? variacao(visitas, visitasAnt, baseEventos) : '<span class="text-muted">coleta não começou</span>') +
+      card('bi-calculator', 'Simulações', coletando ? simulacoes : '—', coletando ? variacao(simulacoes, simulacoesAnt, baseEventos) : '<span class="text-muted">coleta não começou</span>') +
+      card('bi-whatsapp', 'Cliques WhatsApp', coletando ? cliques : '—', coletando ? variacao(cliques, cliquesAnt, baseEventos) : '<span class="text-muted">coleta não começou</span>') +
+      card('bi-people', 'Leads', leads.length, variacao(leads.length, leadsAnt.length, true)) +
+      card('bi-percent', 'Conversão geral', conversao === null ? '—' : conversao.toFixed(1).replace('.', ',') + '%',
+        conversao === null || conversaoAnt === null ? '<span class="text-muted">sem base anterior</span>'
+          : variacao(conversao, conversaoAnt, baseEventos));
+
+    // Gráfico de funil + taxas entre etapas
+    var semEventos = !coletando
+      ? 'Ainda sem eventos — a coleta começa com o site atualizado no ar.'
+      : (visitas + simulacoes + cliques === 0 ? 'Sem eventos no período/filtro escolhido.' : null);
+    if (semEventos) {
+      mostrarVazio('shFunilChart', 'shFunilVazio', semEventos);
+      el('shFunilTaxas').innerHTML = leads.length
+        ? 'Leads no período: <strong>' + leads.length + '</strong> (eventos ainda sem coleta).' : '';
+    } else {
+      mostrarVazio('shFunilChart', 'shFunilVazio', null);
+      desenharGrafico('shFunilChart', {
+        type: 'bar',
+        data: {
+          labels: ['Visitas', 'Simulações', 'Cliques WhatsApp', 'Leads'],
+          datasets: [{ label: 'Quantidade', data: [visitas, simulacoes, cliques, leads.length], backgroundColor: ['#0057b8', '#29a3e8', '#f26522', '#00a381'], borderRadius: 8, maxBarThickness: 44 }],
+        },
+        options: {
+          indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false }, tooltip: TOOLTIP },
+          scales: { x: Object.assign({ beginAtZero: true }, EIXO), y: { grid: { display: false }, ticks: { color: '#33475e', font: { size: 11, weight: '600' } } } },
+        },
+      });
+      el('shFunilTaxas').innerHTML =
+        'Visita → simulação: <strong>' + pct(simulacoes, visitas) + '</strong> · ' +
+        'Simulação → clique: <strong>' + pct(cliques, simulacoes) + '</strong> · ' +
+        'Clique → lead: <strong>' + pct(leads.length, cliques) + '</strong> · ' +
+        'Visita → lead: <strong>' + pct(leads.length, visitas) + '</strong>';
+    }
+
+    // Série diária
+    if (semEventos && !leads.length) {
+      mostrarVazio('shSerieChart', 'shSerieVazio', semEventos);
+    } else {
+      mostrarVazio('shSerieChart', 'shSerieVazio', null);
+      var dias = [];
+      for (var d = new Date(f.startDate + 'T00:00:00Z'); d.toISOString().slice(0, 10) <= f.endDate; d.setUTCDate(d.getUTCDate() + 1)) {
+        dias.push(d.toISOString().slice(0, 10));
+      }
+      var porDia = {};
+      dias.forEach(function (dia) { porDia[dia] = { pageview: 0, simulation: 0, whatsapp_click: 0, leads: 0 }; });
+      (f.series || []).forEach(function (s) {
+        if (codigo !== 'todos' && s.code !== codigo) return;
+        if (!porDia[s.date]) return;
+        porDia[s.date].pageview += s.pageview || 0;
+        porDia[s.date].simulation += s.simulation || 0;
+        porDia[s.date].whatsapp_click += s.whatsapp_click || 0;
+      });
+      leads.forEach(function (l) {
+        var dia = String(l.abertura || '').slice(0, 10);
+        if (porDia[dia]) porDia[dia].leads++;
+      });
+      var serie = function (campo, rotulo, cor) {
+        return { label: rotulo, data: dias.map(function (dia) { return porDia[dia][campo]; }), borderColor: cor, backgroundColor: cor, tension: 0.3, pointRadius: dias.length > 31 ? 0 : 3, fill: false };
+      };
+      desenharGrafico('shSerieChart', {
+        type: 'line',
+        data: {
+          labels: dias.map(function (dia) { return dia.slice(8, 10) + '/' + dia.slice(5, 7); }),
+          datasets: [serie('pageview', 'Visitas', '#0057b8'), serie('simulation', 'Simulações', '#29a3e8'),
+            serie('whatsapp_click', 'Cliques WhatsApp', '#f26522'), serie('leads', 'Leads', '#00a381')],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+          plugins: { legend: LEGENDA, tooltip: TOOLTIP },
+          scales: { y: Object.assign({ beginAtZero: true }, EIXO), x: { grid: { display: false }, ticks: { color: '#52677d', maxTicksLimit: 10 } } },
+        },
+      });
+    }
+
+    // Comparativo por código (tabela sempre completa; filtro destaca a linha)
+    var leadsPorCodigo = {};
+    CODIGOS.forEach(function (c) { leadsPorCodigo[c] = leadsNoPeriodo(f.startDate, f.endDate, c).length; });
+    var tbody = el('shCampanhaTabela').querySelector('tbody');
+    tbody.innerHTML = f.rows.map(function (r) {
+      var destaque = codigo !== 'todos' && r.code === codigo ? ' class="table-active fw-bold"' : '';
+      var ev = function (v) { return coletando ? v : '—'; };
+      return '<tr' + destaque + '><td>' + esc(ROTULO_CODIGO[r.code]) + '</td><td>' + ev(r.pageview) + '</td><td>' +
+        ev(r.simulation) + '</td><td>' + ev(r.whatsapp_click) + '</td><td>' + leadsPorCodigo[r.code] + '</td><td>' +
+        (coletando ? pct(r.simulation, r.pageview) : '—') + '</td><td>' +
+        (coletando ? pct(leadsPorCodigo[r.code], r.whatsapp_click) : '—') + '</td></tr>';
+    }).join('');
+    var totalLeads = CODIGOS.reduce(function (s, c) { return s + leadsPorCodigo[c]; }, 0);
+    if (!coletando && !totalLeads) {
+      mostrarVazio('shCampanhaChart', 'shCampanhaVazio', 'Ainda sem eventos nem leads no período — nada para comparar ainda.');
+    } else {
+      mostrarVazio('shCampanhaChart', 'shCampanhaVazio', null);
+      desenharGrafico('shCampanhaChart', {
+        data: {
+          labels: CODIGOS.map(function (c) { return ROTULO_CODIGO[c]; }),
+          datasets: [
+            { type: 'bar', label: 'Leads', data: CODIGOS.map(function (c) { return leadsPorCodigo[c]; }), backgroundColor: '#0057b8', hoverBackgroundColor: '#f26522', borderRadius: 8, maxBarThickness: 40, yAxisID: 'y' },
+            { type: 'line', label: 'Conversão lead/visita (%)', data: f.rows.map(function (r) { return coletando && r.pageview > 0 ? +(leadsPorCodigo[r.code] / r.pageview * 100).toFixed(1) : null; }), borderColor: '#f26522', backgroundColor: '#f26522', tension: 0.3, yAxisID: 'y1', spanGaps: false },
+          ],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: LEGENDA, tooltip: TOOLTIP },
+          scales: {
+            y: Object.assign({ beginAtZero: true, title: { display: true, text: 'Leads' } }, EIXO),
+            y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, ticks: { color: '#f26522' }, title: { display: true, text: '% lead/visita' } },
+            x: { grid: { display: false }, ticks: { color: '#33475e', font: { weight: '600' } } },
+          },
+        },
+      });
+    }
+
+    // Recortes dos leads (período + código aplicados)
+    var contar = function (fn) {
+      var c = {};
+      leads.forEach(function (l) { var k = fn(l); c[k] = (c[k] || 0) + 1; });
+      return c;
+    };
+    var vazioLeads = 'Sem leads do site no período/filtro escolhido.';
+    graficoRosca('shLeadsCodigoChart', 'shLeadsCodigoVazio',
+      contar(function (l) { return ROTULO_CODIGO[codigoDoLead(l)]; }), vazioLeads);
+    graficoBarras('shLeadsCidadeChart', 'shLeadsCidadeVazio',
+      contar(function (l) { return (l.cidade || 'Não informado') + (l.uf ? '/' + l.uf : ''); }), vazioLeads, 8);
+    graficoRosca('shLeadsModalidadeChart', 'shLeadsModalidadeVazio',
+      contar(modalidadeDoLead), vazioLeads);
+    graficoBarras('shLeadsStatusChart', 'shLeadsStatusVazio',
+      contar(function (l) { return l.status || 'Sem status'; }), vazioLeads, 8);
+  }
+
+
+  // ---------- visão estilo Vercel Analytics ----------
+  function nomePais(codigo) {
+    if (!codigo || codigo === '—') return '—';
+    try {
+      var nome = new Intl.DisplayNames(['pt-BR'], { type: 'region' }).of(codigo);
+      return nome ? nome + ' (' + codigo + ')' : codigo;
+    } catch (e) { return codigo; }
+  }
+  function renderDimensao(id, linhas, formatar) {
+    var alvo = el(id);
+    if (!alvo) return;
+    if (!linhas || !linhas.length) {
+      alvo.innerHTML = '<p class="text-muted small mb-0">Ainda sem dados — a coleta começa com o site atualizado no ar.</p>';
+      return;
+    }
+    alvo.innerHTML = linhas.map(function (r) {
+      var rotulo = formatar ? formatar(r) : r.value;
+      return '<div class="sh-dim-linha"><div class="sh-dim-barra" style="width:' + Math.min(100, r.pct) + '%"></div>' +
+        '<div class="sh-dim-conteudo"><span class="sh-dim-valor" title="' + esc(rotulo) + '">' + esc(rotulo) + '</span>' +
+        '<span><strong>' + r.visitors + '</strong> <span class="text-muted">' +
+        String(r.pct).replace('.', ',') + '%</span></span></div></div>';
+    }).join('');
+  }
+  function renderAnalytics(f) {
+    var a = f.analytics;
+    var coletando = !!f.eventsStartedAt;
+    el('shOnlineAgora').textContent = coletando && a ? a.onlineNow : '—';
+    var card = function (titulo, valor, sub) {
+      return '<div class="col-lg-4 col-md-4 col-6"><div class="card card-custom h-100 sh-card-resumo">' +
+        '<div class="small text-muted">' + titulo + '</div><div class="sh-card-valor">' + valor +
+        '</div><div class="small">' + sub + '</div></div></div>';
+    };
+    if (!coletando || !a) {
+      el('shVercelCards').innerHTML =
+        card('Visitors', '—', '<span class="text-muted">coleta não começou</span>') +
+        card('Page Views', '—', '<span class="text-muted">coleta não começou</span>') +
+        card('Bounce Rate', '—', '<span class="text-muted">coleta não começou</span>');
+      mostrarVazio('shVisitorsChart', 'shVisitorsVazio', 'Ainda sem eventos — a coleta começa com o site atualizado no ar.');
+      ['shDimPages', 'shDimReferrers', 'shDimUtm', 'shDimCountries', 'shDimDevices', 'shDimBrowsers', 'shDimOs']
+        .forEach(function (id) { renderDimensao(id, []); });
+      return;
+    }
+    var inicioAnterior = new Date(f.startDate + 'T00:00:00Z');
+    inicioAnterior.setUTCDate(inicioAnterior.getUTCDate() - f.days);
+    var baseValida = String(f.eventsStartedAt).slice(0, 10) <= inicioAnterior.toISOString().slice(0, 10);
+    el('shVercelCards').innerHTML =
+      card('Visitors', a.visitors, variacao(a.visitors, a.previous.visitors, baseValida)) +
+      card('Page Views', a.pageViews, variacao(a.pageViews, a.previous.pageViews, baseValida)) +
+      card('Bounce Rate', a.bounceRate === null ? '—' : String(a.bounceRate).replace('.', ',') + '%',
+        a.bounceRate === null || a.previous.bounceRate === null
+          ? '<span class="text-muted">sem base anterior</span>'
+          : variacao(a.bounceRate, a.previous.bounceRate, baseValida));
+    if (!a.series.length) {
+      mostrarVazio('shVisitorsChart', 'shVisitorsVazio', 'Sem visitas no período/filtro escolhido.');
+    } else {
+      mostrarVazio('shVisitorsChart', 'shVisitorsVazio', null);
+      var rotuloBucket = function (b) {
+        return b.length > 10 ? b.slice(11, 13) + 'h' : b.slice(8, 10) + '/' + b.slice(5, 7);
+      };
+      desenharGrafico('shVisitorsChart', {
+        type: 'line',
+        data: {
+          labels: a.series.map(function (x) { return rotuloBucket(x.bucket); }),
+          datasets: [
+            { label: 'Visitors', data: a.series.map(function (x) { return x.visitors; }), borderColor: '#0057b8', backgroundColor: 'rgba(0,87,184,.18)', fill: true, tension: 0.35, pointRadius: a.series.length > 31 ? 0 : 3 },
+            { label: 'Page Views', data: a.series.map(function (x) { return x.pageViews; }), borderColor: '#f26522', backgroundColor: 'rgba(242,101,34,.14)', fill: true, tension: 0.35, pointRadius: a.series.length > 31 ? 0 : 3 },
+          ],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+          plugins: { legend: LEGENDA, tooltip: TOOLTIP },
+          scales: { y: Object.assign({ beginAtZero: true }, EIXO), x: { grid: { display: false }, ticks: { color: '#52677d', maxTicksLimit: 10 } } },
+        },
+      });
+    }
+    renderDimensao('shDimPages', a.dimensions.pages);
+    renderDimensao('shDimReferrers', a.dimensions.referrers);
+    renderDimensao('shDimUtm', a.dimensions.utm, function (r) { return r.param + ': ' + r.value; });
+    renderDimensao('shDimCountries', a.dimensions.countries, function (r) { return nomePais(r.value); });
+    renderDimensao('shDimDevices', a.dimensions.devices);
+    renderDimensao('shDimBrowsers', a.dimensions.browsers);
+    renderDimensao('shDimOs', a.dimensions.os);
+  }
+
+  function renderLeadsRecentes() {
+    var leads = leadsDoSite().slice()
+      .sort(function (a, b) { return String(b.abertura || '').localeCompare(String(a.abertura || '')); })
+      .slice(0, 15);
+    if (!leads.length) {
+      el('shLeadsRecentes').innerHTML = '<p class="text-muted small mb-0">Nenhum lead do site ainda. Eles aparecem aqui e na aba Leads quando o formulário do site enviar.</p>';
+      return;
+    }
+    var mascara = typeof _maskPhone === 'function' ? _maskPhone : function (p) { return p ? '****' + String(p).slice(-4) : '—'; };
+    el('shLeadsRecentes').innerHTML =
+      '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr>' +
+      '<th>Data</th><th>Nome</th><th>Cidade/UF</th><th>Modalidade</th><th>Código</th><th>Telefone</th><th>Status</th></tr></thead><tbody>' +
+      leads.map(function (l) {
+        return '<tr><td>' + dataHora(l.abertura) + '</td><td>' + esc(l.nome || '—') + '</td><td>' +
+          esc((l.cidade || '—') + (l.uf ? '/' + l.uf : '')) + '</td><td>' + esc(modalidadeDoLead(l)) + '</td><td>' +
+          esc(ROTULO_CODIGO[codigoDoLead(l)]) + '</td><td>' + esc(mascara(l.telefone)) + '</td><td>' + esc(l.status || '—') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  // ---------- conteúdo / depoimentos ----------
+  function renderDepoimentos() {
+    var lista = el('shDepoimentosLista');
+    if (!SH.depoimentos.length) {
+      lista.innerHTML = '<p class="text-muted small mb-0">Nenhum depoimento — o site não mostra depoimentos (padrão atual).</p>';
+      return;
+    }
+    lista.innerHTML = SH.depoimentos.map(function (t, i) {
+      return '<div class="d-flex justify-content-between align-items-start gap-2 border rounded p-2 mb-2">' +
+        '<div class="small"><strong>' + esc(t.name) + '</strong> · ' + esc(t.city) +
+        ' <span class="badge bg-success">autorizado</span><br>' + esc(t.text) + '</div>' +
+        '<button class="btn btn-outline-danger btn-sm" onclick="siteHapvidaRemoverDepoimento(' + i + ')" aria-label="Remover depoimento"><i class="bi bi-trash"></i></button></div>';
+    }).join('');
+  }
+
+  window.siteHapvidaAdicionarDepoimento = function () {
+    var nome = el('shDepNome').value.trim(), cidade = el('shDepCidade').value.trim(), texto = el('shDepTexto').value.trim();
+    if (!nome || !cidade || !texto) return toast('Preencha nome, cidade e o depoimento.', 'warning');
+    if (!el('shDepAutorizacao').checked) {
+      return toast('Sem a autorização do cliente o depoimento não pode ser salvo nem publicado.', 'warning');
+    }
+    SH.depoimentos.push({ name: nome, city: cidade, text: texto, authorized: true });
+    el('shDepNome').value = ''; el('shDepCidade').value = ''; el('shDepTexto').value = '';
+    el('shDepAutorizacao').checked = false;
+    renderDepoimentos(); atualizarEstado();
+    toast('Depoimento adicionado ao rascunho. Salve/publicar para valer no site.', 'success');
+  };
+  window.siteHapvidaRemoverDepoimento = function (i) {
+    SH.depoimentos.splice(i, 1);
+    renderDepoimentos(); atualizarEstado();
+  };
+  window.siteHapvidaCampanhaCustomMudou = function () {
+    var custom = el('shCampaignCustom').checked;
+    ['shCampaignEnabled', 'shCampaignEndsAt', 'shCampaignLabel'].forEach(function (id) { el(id).disabled = !custom; });
+    atualizarEstado();
+  };
+
+  // ---------- preços ----------
+  function precosVigentes() {
+    if (SH.published && SH.published.config.prices) return SH.published.config.prices;
+    return SH.defaults ? SH.defaults.prices : null;
+  }
+  function rotuloPreco(chave) {
+    return (SH.defaults && SH.defaults.labels && SH.defaults.labels[chave]) || chave;
+  }
+  function grupoPreco(chave) {
+    var rotulo = rotuloPreco(chave);
+    var partes = rotulo.split(/\s+[—–|]\s+/);
+    return partes.length > 1 ? partes[0] : 'Preços';
+  }
+  function parseValor(texto) {
+    var v = Number(String(texto || '').trim().replace(/\./g, '').replace(',', '.'));
+    return Number.isFinite(v) ? Math.round(v * 100) / 100 : NaN;
+  }
+  function lerPrecosEditados() {
+    var prices = {}, invalidos = [];
+    document.querySelectorAll('#shPrecosGrade input[data-sh-preco]').forEach(function (input) {
+      var chave = input.getAttribute('data-sh-preco');
+      var valor = parseValor(input.value);
+      if (!Number.isFinite(valor) || valor <= 0 || valor > 100000) invalidos.push(chave);
+      else prices[chave] = valor;
+    });
+    return { prices: prices, invalidos: invalidos };
+  }
+  function diferencasPrecos() {
+    var vigentes = precosVigentes() || {};
+    var lidos = lerPrecosEditados();
+    var diffs = [];
+    Object.keys(lidos.prices).forEach(function (chave) {
+      if (vigentes[chave] !== undefined && vigentes[chave] !== lidos.prices[chave]) {
+        diffs.push({ chave: chave, antes: vigentes[chave], depois: lidos.prices[chave] });
+      }
+    });
+    return { diffs: diffs, invalidos: lidos.invalidos };
+  }
+
+  function renderGradePrecos(valoresIniciais) {
+    var grade = el('shPrecosGrade');
+    if (!SH.defaults) {
+      grade.innerHTML = '<tr><td colspan="3" class="text-muted small">Tabela padrão indisponível — edição de preços desativada.</td></tr>';
+      el('shPreviaChave').innerHTML = '';
+      return;
+    }
+    var vigentes = precosVigentes() || {};
+    var chaves = Object.keys(SH.defaults.prices);
+    var grupos = {};
+    chaves.forEach(function (chave) {
+      var g = grupoPreco(chave);
+      (grupos[g] = grupos[g] || []).push(chave);
+    });
+    var editando = el('shPrecosEditar').checked;
+    var html = '';
+    Object.keys(grupos).sort().forEach(function (grupo) {
+      html += '<tr class="sh-preco-grupo" data-sh-grupo="' + esc(grupo) + '"><td colspan="3" class="fw-bold">' + esc(grupo) + '</td></tr>';
+      grupos[grupo].forEach(function (chave) {
+        var inicial = valoresIniciais && valoresIniciais[chave] !== undefined ? valoresIniciais[chave] : vigentes[chave];
+        var mudou = inicial !== undefined && vigentes[chave] !== undefined && Number(inicial) !== Number(vigentes[chave]);
+        html += '<tr class="sh-preco-linha' + (mudou ? ' sh-preco-mudou' : '') + '" data-sh-busca="' +
+          esc(norm(rotuloPreco(chave) + ' ' + chave + ' ' + grupo)) + '" data-sh-grupo-linha="' + esc(grupo) + '">' +
+          '<td class="small">' + esc(rotuloPreco(chave)) + '</td>' +
+          '<td class="small">' + (vigentes[chave] !== undefined ? moeda(vigentes[chave]) : '—') + '</td>' +
+          '<td><input type="text" inputmode="decimal" class="form-control form-control-sm" data-sh-preco="' + esc(chave) +
+          '" value="' + (inicial !== undefined ? Number(inicial).toFixed(2).replace('.', ',') : '') + '"' +
+          (editando ? '' : ' disabled') + ' oninput="siteHapvidaPrecoMudou(this)" aria-label="Novo valor de ' + esc(rotuloPreco(chave)) + '"></td></tr>';
+      });
+    });
+    grade.innerHTML = html;
+    el('shPreviaChave').innerHTML = chaves.map(function (chave) {
+      return '<option value="' + esc(chave) + '">' + esc(rotuloPreco(chave)) + '</option>';
+    }).join('');
+    atualizarResumoPrecos();
+    siteHapvidaPrevia();
+  }
+
+  function atualizarResumoPrecos() {
+    var resumo = el('shPrecosResumo');
+    if (!SH.defaults) { resumo.textContent = ''; return; }
+    if (!el('shPrecosEditar').checked) {
+      resumo.textContent = SH.published && SH.published.config.prices
+        ? 'Ao publicar assim, o site volta aos preços padrão embutidos.'
+        : 'Site usando os preços padrão embutidos.';
+      return;
+    }
+    var d = diferencasPrecos();
+    resumo.textContent = d.invalidos.length
+      ? d.invalidos.length + ' valor(es) inválido(s) — corrija para salvar/publicar.'
+      : d.diffs.length + ' preço(s) diferente(s) do vigente.';
+  }
+
+  window.siteHapvidaPrecosToggle = function () {
+    var editando = el('shPrecosEditar').checked;
+    document.querySelectorAll('#shPrecosGrade input[data-sh-preco]').forEach(function (input) {
+      input.disabled = !editando || !SH.defaults;
+    });
+    atualizarResumoPrecos(); atualizarEstado();
+  };
+  window.siteHapvidaPrecoMudou = function (input) {
+    var vigentes = precosVigentes() || {};
+    var chave = input.getAttribute('data-sh-preco');
+    var valor = parseValor(input.value);
+    var linha = input.closest('tr');
+    var invalido = !Number.isFinite(valor) || valor <= 0 || valor > 100000;
+    input.classList.toggle('is-invalid', invalido);
+    if (linha) linha.classList.toggle('sh-preco-mudou', !invalido && vigentes[chave] !== valor);
+    atualizarResumoPrecos(); atualizarEstado();
+    clearTimeout(SH.precosTimer);
+    SH.precosTimer = setTimeout(function () {
+      if (el('shDiferencasCard').style.display !== 'none') renderDiferencas();
+      siteHapvidaPrevia();
+    }, 400);
+  };
+  window.siteHapvidaPrecosFiltrar = function () {
+    var q = norm(el('shPrecosBusca').value.trim());
+    var gruposVisiveis = {};
+    document.querySelectorAll('#shPrecosGrade .sh-preco-linha').forEach(function (linha) {
+      var mostra = !q || linha.getAttribute('data-sh-busca').indexOf(q) >= 0;
+      linha.style.display = mostra ? '' : 'none';
+      if (mostra) gruposVisiveis[linha.getAttribute('data-sh-grupo-linha')] = true;
+    });
+    document.querySelectorAll('#shPrecosGrade .sh-preco-grupo').forEach(function (linha) {
+      linha.style.display = gruposVisiveis[linha.getAttribute('data-sh-grupo')] ? '' : 'none';
+    });
+  };
+
+  function renderDiferencas() {
+    var card = el('shDiferencasCard');
+    card.style.display = '';
+    if (!el('shPrecosEditar').checked) {
+      mostrarVazio('shPrecosChart', 'shPrecosChartVazio', 'Edição de preços desligada — o site usa a tabela padrão embutida.');
+      el('shPrecosDiferencas').innerHTML = '';
+      return;
+    }
+    var d = diferencasPrecos();
+    if (!d.diffs.length) {
+      mostrarVazio('shPrecosChart', 'shPrecosChartVazio', 'Nenhum preço diferente do vigente.');
+      el('shPrecosDiferencas').innerHTML = d.invalidos.length
+        ? '<p class="text-danger small mb-0">' + d.invalidos.length + ' valor(es) inválido(s) na grade.</p>' : '';
+      return;
+    }
+    mostrarVazio('shPrecosChart', 'shPrecosChartVazio', null);
+    var top = d.diffs.slice(0, 30);
+    desenharGrafico('shPrecosChart', {
+      type: 'bar',
+      data: {
+        labels: top.map(function (x) { return rotuloPreco(x.chave); }),
+        datasets: [
+          { label: 'Publicado', data: top.map(function (x) { return x.antes; }), backgroundColor: '#98a8bb', borderRadius: 6 },
+          { label: 'Editado', data: top.map(function (x) { return x.depois; }), backgroundColor: '#f26522', borderRadius: 6 },
+        ],
+      },
+      options: {
+        indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+        plugins: { legend: LEGENDA, tooltip: Object.assign({}, TOOLTIP, { callbacks: { label: function (ctx) { return ctx.dataset.label + ': ' + moeda(ctx.parsed.x); } } }) },
+        scales: {
+          x: { beginAtZero: true, grid: { color: 'rgba(0,87,184,.10)' }, ticks: { color: '#52677d', callback: function (v) { return moeda(v); } } },
+          y: { grid: { display: false }, ticks: { color: '#33475e', font: { size: 10 } } },
+        },
+      },
+    });
+    el('shPrecosDiferencas').innerHTML =
+      (d.diffs.length > 30 ? '<p class="small text-muted">Gráfico com as 30 primeiras alterações; tabela completa abaixo (' + d.diffs.length + ').</p>' : '') +
+      '<div class="table-responsive sh-precos-scroll"><table class="table table-sm align-middle"><thead><tr>' +
+      '<th>Plano / faixa</th><th>Publicado</th><th>Editado</th><th>Diferença</th></tr></thead><tbody>' +
+      d.diffs.map(function (x) {
+        var dif = x.depois - x.antes;
+        return '<tr><td class="small">' + esc(rotuloPreco(x.chave)) + '</td><td>' + moeda(x.antes) + '</td><td><strong>' +
+          moeda(x.depois) + '</strong></td><td style="color:' + (dif >= 0 ? '#c0392b' : '#0a7d4f') + ';font-weight:700;">' +
+          (dif >= 0 ? '+' : '−') + moeda(Math.abs(dif)) + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  window.siteHapvidaVerDiferencas = function () { renderDiferencas(); };
+
+  window.siteHapvidaPrevia = function () {
+    var chave = el('shPreviaChave').value;
+    var alvo = el('shPreviaResultado');
+    if (!chave || !SH.defaults) { alvo.textContent = 'Prévia indisponível sem a tabela padrão do site.'; return; }
+    var vigentes = precosVigentes() || {};
+    var antes = vigentes[chave];
+    var input = document.querySelector('#shPrecosGrade input[data-sh-preco="' + CSS.escape(chave) + '"]');
+    var depois = el('shPrecosEditar').checked && input ? parseValor(input.value) : antes;
+    if (antes === undefined || !Number.isFinite(depois)) { alvo.textContent = 'Valor inválido para a prévia.'; return; }
+    alvo.innerHTML =
+      'Mensalidade: <strong>' + moeda(antes) + '</strong> → <strong>' + moeda(depois) + '</strong><br>' +
+      '1ª mensalidade empresarial com 75% OFF (SP/RJ): <strong>' + moeda(antes * 0.25) + '</strong> → <strong>' + moeda(depois * 0.25) + '</strong>';
+  };
+
+  // ---------- config da tela / estado ----------
+  function coletarConfig() {
+    var bannerTexto = el('shBannerText').value.trim();
+    var bannerAtivo = el('shBannerEnabled').checked;
+    var texts = {};
+    [['heroTitle', 'shHeroTitle'], ['heroSubtitle', 'shHeroSubtitle'], ['ctaText', 'shCtaText']].forEach(function (par) {
+      var v = el(par[1]).value.trim();
+      if (v) texts[par[0]] = v;
+    });
+    var prices = null, invalidos = [];
+    if (!SH.defaults && SH.published && SH.published.config.prices) {
+      prices = SH.published.config.prices; // sem tabela padrão, preserva o publicado
+    } else if (el('shPrecosEditar').checked && SH.defaults) {
+      var lidos = lerPrecosEditados();
+      prices = lidos.prices; invalidos = lidos.invalidos;
+    }
+    return {
+      config: {
+        banner: !bannerAtivo && !bannerTexto ? null : { enabled: bannerAtivo, text: bannerTexto },
+        campaign: el('shCampaignCustom').checked ? {
+          discount75Enabled: el('shCampaignEnabled').checked,
+          endsAt: el('shCampaignEndsAt').value,
+          label: el('shCampaignLabel').value.trim(),
+        } : null,
+        texts: texts,
+        testimonials: SH.depoimentos.length ? SH.depoimentos.slice() : null,
+        prices: prices,
+      },
+      invalidos: invalidos,
+    };
+  }
+
+  function aplicarConfigNaTela(config) {
+    var c = Object.assign(configPadrao(), config || {});
+    el('shBannerEnabled').checked = !!(c.banner && c.banner.enabled);
+    el('shBannerText').value = c.banner ? c.banner.text || '' : '';
+    el('shCampaignCustom').checked = !!c.campaign;
+    el('shCampaignEnabled').checked = c.campaign ? !!c.campaign.discount75Enabled : true;
+    el('shCampaignEndsAt').value = c.campaign ? c.campaign.endsAt : '2026-12-31';
+    el('shCampaignLabel').value = c.campaign ? c.campaign.label || '' : '75% OFF na 1ª mensalidade';
+    siteHapvidaCampanhaCustomMudou();
+    el('shHeroTitle').value = c.texts.heroTitle || '';
+    el('shHeroSubtitle').value = c.texts.heroSubtitle || '';
+    el('shCtaText').value = c.texts.ctaText || '';
+    SH.depoimentos = (c.testimonials || []).map(function (t) {
+      return { name: t.name, city: t.city, text: t.text, authorized: true };
+    });
+    renderDepoimentos();
+    el('shPrecosEditar').checked = !!c.prices && !!SH.defaults;
+    if (!SH.defaults) el('shPrecosEditar').disabled = true;
+    renderGradePrecos(c.prices || null);
+    atualizarEstado();
+  }
+
+  function contarAlteracoes(antes, depois) {
+    var conteudo = 0;
+    var igual = function (a, b) { return JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b); };
+    if (!igual(antes.banner, depois.banner)) conteudo++;
+    if (!igual(antes.campaign, depois.campaign)) conteudo++;
+    ['heroTitle', 'heroSubtitle', 'ctaText'].forEach(function (k) {
+      if ((antes.texts[k] || '') !== (depois.texts[k] || '')) conteudo++;
+    });
+    if (!igual(antes.testimonials, depois.testimonials)) conteudo++;
+    var precos = 0;
+    if (depois.prices && precosVigentes()) {
+      var vigentes = precosVigentes();
+      Object.keys(depois.prices).forEach(function (k) { if (vigentes[k] !== depois.prices[k]) precos++; });
+    }
+    return {
+      conteudo: conteudo, precos: precos,
+      modoPrecos: (antes.prices === null) !== (depois.prices === null),
+    };
+  }
+
+  function atualizarEstado() {
+    var barra = el('shEstadoBar');
+    if (!barra || !SH.published) return;
+    var publicado = SH.published.version > 0
+      ? 'Publicado <strong>v' + SH.published.version + '</strong> em ' + dataHora(SH.published.publishedAt) +
+        (SH.published.publishedBy ? ' por ' + esc(SH.published.publishedBy) : '')
+      : 'Ainda nada publicado pelo painel — o site usa o padrão embutido atual.';
+    var atual = coletarConfig().config;
+    var alteracoes = contarAlteracoes(SH.published.config, atual);
+    var sujo = alteracoes.conteudo > 0 || alteracoes.precos > 0 || alteracoes.modoPrecos;
+    var rascunho = sujo
+      ? ' <span class="badge bg-warning text-dark">Rascunho com alterações não publicadas</span>'
+      : ' <span class="badge bg-success">Sem alterações pendentes</span>';
+    if (SH.draft && SH.draft.updatedAt) {
+      rascunho += ' <span class="text-muted">(rascunho salvo em ' + dataHora(SH.draft.updatedAt) + ')</span>';
+    }
+    barra.innerHTML = publicado + '<br>' + rascunho;
+  }
+
+  function validarNaTela(coletado) {
+    var c = coletado.config;
+    if (c.banner && c.banner.enabled && !c.banner.text) return 'Banner ligado precisa de texto.';
+    if (c.campaign && !c.campaign.endsAt) return 'Informe a data final da campanha.';
+    if (coletado.invalidos.length) {
+      return coletado.invalidos.length + ' preço(s) inválido(s) (vazio, zero ou negativo). Corrija antes de salvar/publicar.';
+    }
+    if (el('shPrecosEditar').checked && SH.defaults && c.prices &&
+        Object.keys(c.prices).length !== Object.keys(SH.defaults.prices).length) {
+      return 'Tabela de preços incompleta — não dá para publicar assim.';
+    }
+    return null;
+  }
+
+  window.siteHapvidaSalvarRascunho = async function () {
+    var coletado = coletarConfig();
+    var erro = validarNaTela(coletado);
+    if (erro) return toast(erro, 'warning');
+    try {
+      var r = await apiAdmin({ action: 'saveDraft', config: coletado.config });
+      SH.draft = { config: coletado.config, updatedAt: r.updatedAt };
+      atualizarEstado();
+      toast('Rascunho salvo. O site continua como está até você publicar.', 'success');
+    } catch (e) { toast(e.message, 'danger'); }
+  };
+
+  window.siteHapvidaDescartarRascunho = async function () {
+    if (!SH.published) return;
+    var confirmar = typeof _confirmar === 'function'
+      ? await _confirmar('Descartar o rascunho e voltar ao que está publicado?', 'Descartar', 'btn-warning')
+      : window.confirm('Descartar o rascunho e voltar ao que está publicado?');
+    if (!confirmar) return;
+    try {
+      var r = await apiAdmin({ action: 'saveDraft', config: SH.published.config });
+      SH.draft = { config: SH.published.config, updatedAt: r.updatedAt };
+      aplicarConfigNaTela(SH.published.config);
+      toast('Rascunho descartado.', 'success');
+    } catch (e) { toast(e.message, 'danger'); }
+  };
+
+  window.siteHapvidaAbrirPublicar = function () {
+    var coletado = coletarConfig();
+    var erro = validarNaTela(coletado);
+    if (erro) return toast(erro, 'warning');
+    var alteracoes = contarAlteracoes(SH.published.config, coletado.config);
+    var linhas = [];
+    linhas.push('<strong>' + alteracoes.conteudo + '</strong> alteração(ões) de conteúdo (banner/campanha/textos/depoimentos)');
+    if (coletado.config.prices) {
+      linhas.push('<strong>' + alteracoes.precos + '</strong> preço(s) diferente(s) do vigente, em tabela completa de ' +
+        Object.keys(coletado.config.prices).length + ' valores');
+      var d = diferencasPrecos().diffs.slice(0, 10);
+      if (d.length) {
+        linhas.push(d.map(function (x) {
+          return esc(rotuloPreco(x.chave)) + ': ' + moeda(x.antes) + ' → <strong>' + moeda(x.depois) + '</strong>';
+        }).join('<br>') + (alteracoes.precos > 10 ? '<br>… e mais ' + (alteracoes.precos - 10) + ' (veja em Ver diferenças).' : ''));
+      }
+    } else if (SH.published.config.prices) {
+      linhas.push('Preços voltam ao <strong>padrão embutido do site</strong> (tabela editada sai do ar).');
+    } else {
+      linhas.push('Preços continuam no padrão embutido do site.');
+    }
+    if (coletado.config.campaign && !coletado.config.campaign.discount75Enabled) {
+      linhas.push('<span class="text-danger fw-bold">Atenção: o 75% OFF será desligado no site.</span>');
+    }
+    if (!alteracoes.conteudo && !alteracoes.precos && !alteracoes.modoPrecos) {
+      linhas.push('<span class="text-muted">Nenhuma alteração em relação ao publicado.</span>');
+    }
+    el('shPublicarResumo').innerHTML = linhas.join('<br>');
+    el('shPublicarConfirmacao').checked = false;
+    el('shBtnPublicarConfirmar').disabled = true;
+    bootstrap.Modal.getOrCreateInstance(el('shModalPublicar')).show();
+  };
+  window.siteHapvidaPublicarConfirmacaoMudou = function () {
+    el('shBtnPublicarConfirmar').disabled = !el('shPublicarConfirmacao').checked;
+  };
+  window.siteHapvidaPublicar = async function () {
+    if (!el('shPublicarConfirmacao').checked) return;
+    var coletado = coletarConfig();
+    var erro = validarNaTela(coletado);
+    if (erro) return toast(erro, 'warning');
+    var btn = el('shBtnPublicarConfirmar');
+    btn.disabled = true;
+    try {
+      var r = await apiAdmin({ action: 'publish', config: coletado.config, confirm: true });
+      bootstrap.Modal.getInstance(el('shModalPublicar'))?.hide();
+      toast('Publicado v' + r.version + ' no site Hapvida.', 'success');
+      await carregarTudo(false);
+    } catch (e) {
+      toast(e.message, 'danger');
+      btn.disabled = false;
+    }
+  };
+
+  // ---------- histórico ----------
+  function renderHistorico() {
+    var lista = el('shHistoricoLista');
+    if (!SH.history.length) {
+      lista.innerHTML = '<p class="text-muted small mb-0">Nenhuma versão publicada pelo painel ainda. A primeira publicação aparece aqui e pode ser restaurada depois.</p>';
+      return;
+    }
+    lista.innerHTML = '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr>' +
+      '<th>Versão</th><th>Publicada em</th><th>Por</th><th>Resumo</th><th></th></tr></thead><tbody>' +
+      SH.history.map(function (h) {
+        return '<tr><td><strong>v' + esc(h.version) + '</strong></td><td>' + dataHora(h.publishedAt) + '</td><td>' +
+          esc(h.publishedBy || '—') + '</td><td class="small">' + esc(h.summary || '') + '</td>' +
+          '<td><button class="btn btn-outline-primary btn-sm" onclick="siteHapvidaRestaurar(\'' + esc(h.id) + '\',' + Number(h.version) + ')">Restaurar</button></td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  window.siteHapvidaRestaurar = async function (historyId, versao) {
+    var confirmar = typeof _confirmar === 'function'
+      ? await _confirmar('Restaurar a v' + versao + '? Ela será publicada como uma nova versão no site.', 'Restaurar e publicar', 'btn-warning')
+      : window.confirm('Restaurar a v' + versao + ' como nova versão publicada?');
+    if (!confirmar) return;
+    try {
+      var r = await apiAdmin({ action: 'restore', historyId: historyId, confirm: true });
+      toast('Versão v' + versao + ' restaurada como v' + r.version + '.', 'success');
+      await carregarTudo(false);
+    } catch (e) { toast(e.message, 'danger'); }
+  };
+
+  // ---------- navegação / filtros / carga ----------
+  window.siteHapvidaSecao = function (secao) {
+    document.querySelectorAll('#shSubNav .nav-link').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-sh-section') === secao);
+    });
+    ['funil', 'leads', 'conteudo', 'precos', 'historico'].forEach(function (nome) {
+      var div = el('shSecao' + nome.charAt(0).toUpperCase() + nome.slice(1));
+      if (div) div.style.display = nome === secao ? '' : 'none';
+    });
+    if (secao === 'leads') renderLeadsRecentes();
+    if (secao === 'funil') renderFunil();
+  };
+
+  window.siteHapvidaFiltroMudou = async function () {
+    try {
+      SH.funnel = await apiAdmin({ action: 'funnel', days: Number(el('shPeriodo').value), code: el('shCodigoFiltro').value });
+      renderFunil();
+    } catch (e) { toast(e.message, 'danger'); }
+  };
+
+  async function carregarPrecosPadrao() {
+    try {
+      var r = await fetch(PRECO_DEFAULTS_URL, { headers: { Accept: 'application/json' } });
+      if (!r.ok) throw new Error('http ' + r.status);
+      var data = await r.json();
+      if (!data || !data.prices || !Object.keys(data.prices).length) throw new Error('formato inválido');
+      SH.defaults = data; SH.defaultsError = false;
+      el('shPrecosAviso').className = 'alert alert-info small';
+      el('shPrecosAviso').textContent = 'Tabela padrão do site carregada: ' + Object.keys(data.prices).length +
+        ' valores' + (data.referenceDate ? ' (referência ' + data.referenceDate + ')' : '') + '.';
+    } catch (e) {
+      SH.defaults = null; SH.defaultsError = true;
+      el('shPrecosAviso').className = 'alert alert-warning small';
+      el('shPrecosAviso').textContent = 'Não consegui carregar a tabela padrão de preços do site — a edição de preços está desativada (nenhum valor é inventado). Conteúdo e funil continuam funcionando.';
+      el('shPrecosEditar').disabled = true;
+    }
+  }
+
+  async function carregarTudo(manterEdicao) {
+    if (SH.loading) return;
+    SH.loading = true;
+    try {
+      var estado = await apiAdmin({ action: 'getState' });
+      SH.published = estado.published;
+      SH.draft = estado.draft;
+      SH.history = estado.history || [];
+      SH.eventsStartedAt = estado.eventsStartedAt;
+      await carregarPrecosPadrao();
+      if (!manterEdicao) {
+        aplicarConfigNaTela((SH.draft && SH.draft.config) || SH.published.config);
+      } else {
+        atualizarEstado();
+      }
+      renderHistorico();
+      renderLeadsRecentes();
+      SH.funnel = await apiAdmin({ action: 'funnel', days: Number(el('shPeriodo').value), code: el('shCodigoFiltro').value });
+      renderFunil();
+      SH.loaded = true;
+    } catch (e) {
+      el('shEstadoBar').innerHTML = '<span class="text-danger">Não foi possível carregar o painel do site: ' + esc(e.message) + '</span>';
+      toast(e.message, 'danger');
+    } finally {
+      SH.loading = false;
+    }
+  }
+
+  window.siteHapvidaRecarregar = async function () {
+    if (SH.loaded && SH.published) {
+      var alteracoes = contarAlteracoes(SH.published.config, coletarConfig().config);
+      if (alteracoes.conteudo || alteracoes.precos || alteracoes.modoPrecos) {
+        var confirmar = typeof _confirmar === 'function'
+          ? await _confirmar('Recarregar descarta alterações não salvas da tela. Continuar?', 'Recarregar', 'btn-warning')
+          : window.confirm('Recarregar descarta alterações não salvas da tela. Continuar?');
+        if (!confirmar) return;
+      }
+    }
+    carregarTudo(false);
+  };
+
+  window.siteHapvidaInit = function () {
+    if (!SH.loaded) carregarTudo(false);
+    else { renderFunil(); renderLeadsRecentes(); }
+  };
+
+  // Qualquer edição na aba atualiza a faixa de estado (rascunho sujo).
+  var pane = el('siteHapvidaTab');
+  if (pane) pane.addEventListener('input', function () { if (SH.published) atualizarEstado(); });
+})();
