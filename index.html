@@ -28,7 +28,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jquery-ui@1.13.2/dist/jquery-ui.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pivottable@2.23.0/dist/pivot.min.js"></script>
 <script type="module" src="botid-client.js"></script>
-<link rel="stylesheet" href="styles.css?v=20261215-mobile-appcheck" />
+<link rel="stylesheet" href="styles.css?v=20261215-calc-visual" />
 </head>
 <body>
 
@@ -505,18 +505,32 @@
 
     <!-- CALCULADORA -->
     <div class="tab-pane fade" id="calculadoraTab">
-      <div class="card card-custom">
-        <h5 class="fw-bold"><i class="bi bi-calculator me-2"></i>Calculadora de planos</h5>
-        <p class="text-muted small">Mesma tabela do site/painel, sem abrir o site. <span id="calcFonte"></span></p>
-        <div class="row g-2 mb-3">
-          <div class="col-md-2"><label>Modalidade</label><select id="calcModalidade" class="form-select" onchange="renderCalculadora()"><option value="pf">PF</option><option value="mei">MEI</option><option value="pj">Demais empresas</option></select></div>
-          <div class="col-md-2"><label>Região</label><select id="calcRegiao" class="form-select" onchange="renderCalculadora()"><option value="sp">SP</option><option value="rj">RJ</option></select></div>
-          <div class="col-md-3"><label>Plano</label><select id="calcPlano" class="form-select" onchange="window.crmCalcAcom&&crmCalcAcom()"></select></div>
-          <div class="col-md-2"><label>Acomodação</label><select id="calcAcomodacao" class="form-select"></select></div>
-          <div class="col-md-3"><label>Idades (separadas por vírgula)</label><input id="calcIdades" class="form-control" placeholder="Ex.: 40, 38, 8"></div>
+      <div class="calc-shell">
+        <div class="calc-hero">
+          <div class="calc-hero-icone"><i class="bi bi-calculator"></i></div>
+          <div class="calc-hero-texto">
+            <h5>Calculadora de planos</h5>
+            <p>Mesma tabela do site e do painel, sem abrir o site. <span id="calcFonte"></span></p>
+          </div>
+          <span class="calc-hero-selo">75% OFF na 1ª mensalidade empresarial SP/RJ</span>
         </div>
-        <button class="btn btn-primary mb-3" onclick="window.crmCalcCalcular&&crmCalcCalcular()">Simular</button>
-        <div id="calcResultado"></div>
+        <div class="calc-grid">
+          <section class="calc-card calc-form" aria-label="Dados da simulação">
+            <h6 class="calc-card-titulo"><span class="calc-passo">1</span> Monte a simulação</h6>
+            <div class="calc-campos">
+              <div class="calc-campo"><label for="calcModalidade">Modalidade</label><select id="calcModalidade" class="form-select" onchange="renderCalculadora()"><option value="pf">PF</option><option value="mei">MEI</option><option value="pj">Demais empresas</option></select></div>
+              <div class="calc-campo"><label for="calcRegiao">Região</label><select id="calcRegiao" class="form-select" onchange="renderCalculadora()"><option value="sp">SP</option><option value="rj">RJ</option></select></div>
+              <div class="calc-campo calc-campo-largo"><label for="calcPlano">Plano</label><select id="calcPlano" class="form-select" onchange="window.crmCalcAcom&&crmCalcAcom()"></select></div>
+              <div class="calc-campo"><label for="calcAcomodacao">Acomodação</label><select id="calcAcomodacao" class="form-select"></select></div>
+              <div class="calc-campo calc-campo-largo"><label for="calcIdades">Idades de quem entra no plano</label><input id="calcIdades" class="form-control" inputmode="numeric" placeholder="Ex.: 40, 38, 8"><small class="calc-ajuda">Separe por vírgula, uma idade por pessoa.</small></div>
+            </div>
+            <button class="btn calc-btn-simular" onclick="window.crmCalcCalcular&&crmCalcCalcular()"><i class="bi bi-lightning-charge-fill me-2"></i>Simular agora</button>
+          </section>
+          <section class="calc-card calc-resultado-card" aria-label="Resultado da simulação">
+            <h6 class="calc-card-titulo"><span class="calc-passo calc-passo-laranja">2</span> Resultado</h6>
+            <div id="calcResultado"><div class="calc-vazio"><i class="bi bi-clipboard2-pulse"></i><p>Preencha as idades e toque em <strong>Simular agora</strong> para ver total, parcial e a 1ª mensalidade.</p></div></div>
+          </section>
+        </div>
       </div>
     </div>
 
@@ -2163,6 +2177,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="modules/crm-site-hapvida.js?v=20261215k"></script>
 <script src="modules/crm-integracoes.js?v=20261215a"></script>
 <script src="modules/crm-funil-meta-aniv.js?v=20261215a"></script>
-<script src="modules/crm-calc-cal-docs.js?v=20261215a"></script>
+<script src="modules/crm-calc-cal-docs.js?v=20261215b"></script>
 </body>
 </html>

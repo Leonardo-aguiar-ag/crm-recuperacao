@@ -73,3 +73,18 @@ test('index tem calculadora boletos e anexos por tipo sem polling novo', () => {
   assert.match(index, /crm-calc-cal-docs\.js/);
   assert.doesNotMatch(src, /setInterval/);
 });
+
+test('calculadora redesenhada: hero, cards, precos em destaque e mobile', () => {
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+  assert.match(index, /class="calc-hero"/);
+  assert.match(index, /class="calc-grid"/);
+  assert.match(index, /calc-btn-simular/);
+  assert.match(src, /calc-preco-total/);
+  assert.match(src, /calc-preco-parcial/);
+  assert.match(src, /calc-primeira/);
+  assert.match(src, /crmCalcCopiar/);
+  assert.match(src, /crmCalcSalvar/);
+  assert.match(css, /\.calc-grid\{display:grid/);
+  assert.match(css, /\.calc-precos\{grid-template-columns:1fr\}/);
+  assert.match(css, /body\.dark-mode \.calc-preco-parcial/);
+});

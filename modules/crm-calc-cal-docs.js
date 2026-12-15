@@ -168,17 +168,32 @@
         idades: idades
       });
       var el = document.getElementById('calcResultado');
-      if (s.erro) { el.innerHTML = '<div class="alert alert-warning">' + esc(s.erro) + '</div>'; ultimaSimulacao = null; return; }
+      if (s.erro) { el.innerHTML = '<div class="calc-erro"><i class="bi bi-exclamation-triangle-fill"></i><span>' + esc(s.erro) + '</span></div>'; ultimaSimulacao = null; return; }
       ultimaSimulacao = s;
-      el.innerHTML = '<div class="table-responsive"><table class="table table-sm"><thead><tr><th>Idade</th><th>Faixa</th><th>Total</th><th>Parcial</th></tr></thead><tbody>' +
-        s.linhas.map(function (l) { return '<tr><td>' + l.idade + '</td><td>' + l.faixa + '</td><td>' + moeda(l.total) + '</td><td>' + moeda(l.parcial) + '</td></tr>'; }).join('') +
-        '</tbody></table></div>' +
-        '<p class="mb-1">Coparticipação <strong>total: ' + moeda(s.mensalTotal) + '/mês</strong> · <strong>parcial: ' + moeda(s.mensalParcial) + '/mês</strong></p>' +
-        (s.desconto75 ? '<p class="mb-1 text-success">1ª mensalidade com 75% OFF (empresarial SP/RJ): total ' + moeda(s.primeiraTotal) + ' · parcial ' + moeda(s.primeiraParcial) + '</p>' : '<p class="mb-1 text-muted small">Sem 75% OFF (só empresarial SP/RJ).</p>') +
-        '<div class="d-flex gap-2 flex-wrap mt-2"><button class="btn btn-success btn-sm" onclick="crmCalcCopiar()">Copiar p/ WhatsApp</button>' +
-        '<select id="calcSalvarCliente" class="form-select form-select-sm" style="max-width:260px"><option value="">Salvar na ficha de...</option>' +
+      el.innerHTML =
+        '<div class="calc-resumo"><span class="calc-resumo-plano">' + esc(rotuloPlano(s.plano)) + '</span>' +
+        '<span class="calc-chip">' + esc(s.modalidade.toUpperCase()) + ' · ' + esc(s.regiao.toUpperCase()) + '</span>' +
+        '<span class="calc-chip">' + esc(rotuloPlano(s.acomodacao)) + '</span>' +
+        '<span class="calc-chip">' + s.vidas + (s.vidas === 1 ? ' vida' : ' vidas') + '</span></div>' +
+        '<div class="calc-precos">' +
+          '<div class="calc-preco calc-preco-total"><span class="calc-preco-rotulo">Coparticipação total</span>' +
+          '<strong class="calc-preco-valor">' + moeda(s.mensalTotal) + '<small>/mês</small></strong>' +
+          '<span class="calc-preco-nota">Paga coparticipação em consultas, exames e urgência</span></div>' +
+          '<div class="calc-preco calc-preco-parcial"><span class="calc-preco-rotulo">Coparticipação parcial</span>' +
+          '<strong class="calc-preco-valor">' + moeda(s.mensalParcial) + '<small>/mês</small></strong>' +
+          '<span class="calc-preco-nota">Coparticipação só em terapias especiais</span></div>' +
+        '</div>' +
+        (s.desconto75
+          ? '<div class="calc-primeira"><i class="bi bi-tag-fill"></i><div><strong>1ª mensalidade com 75% OFF</strong><span>Empresarial SP/RJ · total ' + moeda(s.primeiraTotal) + ' · parcial ' + moeda(s.primeiraParcial) + '</span></div></div>'
+          : '<div class="calc-primeira calc-primeira-neutra"><i class="bi bi-info-circle-fill"></i><div><strong>Sem 75% OFF nesta simulação</strong><span>O desconto da 1ª mensalidade é só empresarial SP/RJ.</span></div></div>') +
+        '<div class="calc-pessoas"><h6>Valor por pessoa</h6>' +
+        s.linhas.map(function (l) {
+          return '<div class="calc-pessoa"><span class="calc-pessoa-idade">' + l.idade + ' anos</span><span class="calc-pessoa-faixa">faixa ' + l.faixa + '</span><span class="calc-pessoa-valor">total <strong>' + moeda(l.total) + '</strong></span><span class="calc-pessoa-valor">parcial <strong>' + moeda(l.parcial) + '</strong></span></div>';
+        }).join('') + '</div>' +
+        '<div class="calc-acoes"><button class="btn calc-btn-whats" onclick="crmCalcCopiar()"><i class="bi bi-whatsapp me-2"></i>Copiar p/ WhatsApp</button>' +
+        '<div class="calc-salvar"><select id="calcSalvarCliente" class="form-select" aria-label="Salvar na ficha de"><option value="">Salvar na ficha de...</option>' +
         (global.clients || []).map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.nomeTitular || c.nome || c.id) + '</option>'; }).join('') + '</select>' +
-        '<button class="btn btn-outline-primary btn-sm" onclick="crmCalcSalvar()">Salvar simulação</button></div>';
+        '<button class="btn calc-btn-salvar" onclick="crmCalcSalvar()"><i class="bi bi-folder-check me-2"></i>Salvar simulação</button></div></div>';
     });
   }
   global.crmCalcCopiar = function () {

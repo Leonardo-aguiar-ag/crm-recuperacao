@@ -447,3 +447,86 @@ body.dark-mode #shBtnDescartar:disabled,body.dark-mode #shBtnSalvarRascunho:disa
   .dashboard-card{min-height:104px;padding:1rem}
   .ranking-card{padding:1rem}
 }
+
+/* ===== Calculadora redesenhada (15/12/2026) =====
+   Identidade Hapvida NotreDame: azul profundo + laranja suave,
+   superficies claras sem brilho estourado, resultado em destaque. */
+.calc-shell{max-width:1180px;margin:0 auto}
+.calc-hero{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;background:linear-gradient(120deg,#0f3355,#17507e 65%,#1d639e);border-radius:18px;padding:1.25rem 1.5rem;margin-bottom:1.25rem;box-shadow:0 10px 28px rgba(15,51,85,.20);border-bottom:4px solid #c85414}
+.calc-hero-icone{width:56px;height:56px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);border-radius:16px;color:#fff;font-size:1.6rem}
+.calc-hero-texto{flex:1 1 260px;min-width:0}
+.calc-hero-texto h5{color:#fff;font-weight:800;font-size:1.35rem;margin:0 0 .2rem}
+.calc-hero-texto p{color:#d7e6f2;margin:0;font-size:.9rem}
+.calc-hero-texto p span{color:#f4c9a8;font-weight:600}
+.calc-hero-selo{background:#fdf0e6;color:#8a3c0d;border:1px solid #f0c9a8;border-radius:999px;padding:.45rem .9rem;font-size:.78rem;font-weight:800;white-space:normal}
+.calc-grid{display:grid;grid-template-columns:minmax(300px,5fr) minmax(320px,7fr);gap:1.25rem;align-items:start}
+.calc-card{background:var(--card);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow);padding:1.4rem;min-width:0}
+.calc-card-titulo{display:flex;align-items:center;gap:.6rem;font-size:1.02rem;font-weight:800;color:var(--text);margin:0 0 1.1rem}
+.calc-passo{width:28px;height:28px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:#0b5cad;color:#fff;font-size:.85rem;font-weight:800}
+.calc-passo-laranja{background:#b84a10}
+.calc-campos{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.calc-campo{min-width:0}
+.calc-campo-largo{grid-column:1/-1}
+.calc-campo label{font-size:.82rem;font-weight:700;color:var(--text);margin-bottom:.35rem}
+.calc-campo .form-select,.calc-campo .form-control{min-height:52px;font-size:1rem;border-radius:12px;width:100%}
+.calc-ajuda{display:block;margin-top:.35rem;font-size:.78rem;color:var(--text-secondary)}
+.calc-btn-simular{width:100%;min-height:56px;margin-top:1.25rem;border:none;border-radius:14px;background:linear-gradient(90deg,#b84a10,#c85414);color:#fff;font-size:1.05rem;font-weight:800;box-shadow:0 8px 20px rgba(184,74,16,.28)}
+.calc-btn-simular:hover,.calc-btn-simular:focus{background:linear-gradient(90deg,#a8430f,#b84a10);color:#fff}
+.calc-vazio{text-align:center;padding:2.2rem 1rem;border:2px dashed var(--border);border-radius:14px;color:var(--text-secondary)}
+.calc-vazio i{font-size:2.2rem;color:#0b5cad;display:block;margin-bottom:.6rem}
+.calc-vazio p{margin:0;font-size:.95rem}
+.calc-erro{display:flex;gap:.7rem;align-items:flex-start;background:#fdf0e6;border:1px solid #f0c9a8;color:#7a3508;border-radius:14px;padding:1rem;font-weight:600}
+.calc-resumo{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem}
+.calc-resumo-plano{font-size:1.15rem;font-weight:800;color:var(--text);margin-right:.25rem}
+.calc-chip{background:var(--primary-light);color:#084a8a;border-radius:999px;padding:.3rem .75rem;font-size:.78rem;font-weight:700}
+.calc-precos{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1rem}
+.calc-preco{border-radius:16px;padding:1.15rem 1.25rem;min-width:0}
+.calc-preco-total{background:linear-gradient(145deg,#0f3355,#17507e);color:#fff;box-shadow:0 10px 24px rgba(15,51,85,.22)}
+.calc-preco-parcial{background:#fdf6ef;border:2px solid #eec39f;color:#2b3a4a}
+.calc-preco-rotulo{display:block;font-size:.78rem;font-weight:800;text-transform:uppercase;letter-spacing:.6px;opacity:.92}
+.calc-preco-valor{display:block;font-size:2rem;font-weight:800;line-height:1.15;margin:.35rem 0}
+.calc-preco-valor small{font-size:.95rem;font-weight:600;opacity:.85}
+.calc-preco-nota{display:block;font-size:.82rem;line-height:1.35;opacity:.92}
+.calc-primeira{display:flex;gap:.85rem;align-items:center;background:#e7f4ee;border:1px solid #bfe3d2;color:#0b4a38;border-radius:14px;padding:1rem 1.15rem;margin-bottom:1.1rem}
+.calc-primeira i{font-size:1.5rem;color:#067a5f;flex:0 0 auto}
+.calc-primeira strong{display:block;font-size:1rem}
+.calc-primeira span{display:block;font-size:.9rem}
+.calc-primeira-neutra{background:var(--primary-light);border-color:var(--border);color:var(--text)}
+.calc-primeira-neutra i{color:#0b5cad}
+.calc-pessoas h6{font-size:.85rem;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--text-secondary);margin:0 0 .6rem}
+.calc-pessoa{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:.7rem .95rem;margin-bottom:.5rem;font-size:.92rem}
+.calc-pessoa-idade{font-weight:800;color:var(--text)}
+.calc-pessoa-faixa{color:var(--text-secondary);font-size:.82rem}
+.calc-pessoa-valor{margin-left:auto;color:var(--text-secondary)}
+.calc-pessoa-valor+.calc-pessoa-valor{margin-left:0}
+.calc-pessoa-valor strong{color:var(--text)}
+.calc-acoes{margin-top:1.15rem;display:flex;flex-direction:column;gap:.8rem}
+.calc-btn-whats{min-height:54px;border:none;border-radius:14px;background:#067a5f;color:#fff;font-size:1rem;font-weight:800;box-shadow:0 8px 20px rgba(6,122,95,.25)}
+.calc-btn-whats:hover,.calc-btn-whats:focus{background:#056550;color:#fff}
+.calc-salvar{display:grid;grid-template-columns:1fr auto;gap:.7rem}
+.calc-salvar .form-select{min-height:52px;border-radius:12px;min-width:0}
+.calc-btn-salvar{min-height:52px;border:2px solid #0b5cad;border-radius:12px;background:transparent;color:#0b5cad;font-weight:800;padding:0 1.2rem}
+.calc-btn-salvar:hover{background:#0b5cad;color:#fff}
+body.dark-mode .calc-card{background:var(--card)}
+body.dark-mode .calc-chip{background:#1d3a56;color:#b3d4f2}
+body.dark-mode .calc-preco-parcial{background:#2a2118;border-color:#6b4a2a;color:#f3e2cf}
+body.dark-mode .calc-primeira{background:#12352a;border-color:#1f5c47;color:#c9ecdc}
+body.dark-mode .calc-primeira i{color:#4adeb8}
+body.dark-mode .calc-erro{background:#33241a;border-color:#6b4a2a;color:#f4c9a8}
+body.dark-mode .calc-btn-salvar{border-color:#8fc0ec;color:#8fc0ec}
+body.dark-mode .calc-btn-salvar:hover{background:#0b5cad;color:#fff}
+@media (max-width:900px){.calc-grid{grid-template-columns:1fr}}
+@media (max-width:576px){
+  .calc-hero{padding:1rem;border-radius:16px}
+  .calc-hero-icone{width:46px;height:46px;font-size:1.3rem}
+  .calc-hero-texto h5{font-size:1.15rem}
+  .calc-hero-selo{flex:1 1 100%;text-align:center}
+  .calc-card{padding:1.05rem;border-radius:16px}
+  .calc-campos{grid-template-columns:1fr 1fr;gap:.8rem}
+  .calc-precos{grid-template-columns:1fr}
+  .calc-preco-valor{font-size:1.8rem}
+  .calc-salvar{grid-template-columns:1fr}
+  .calc-btn-salvar{width:100%}
+  .calc-pessoa-valor{margin-left:0}
+}
+@media (max-width:400px){.calc-campos{grid-template-columns:1fr}}
