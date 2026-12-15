@@ -492,7 +492,38 @@ test('Fortaleza PF e Goiania PF/PJ2+ NotreOne sem 75, PJ1 Goiania sem tabela', (
   assert.match(M.carenciasPadrao(gpj),/Sem 75% OFF em Goiânia/);
   const rede=M.redeDoPlano([],gpj); assert.equal(rede.total,18); assert.match(rede.aviso,/18 unidades/);
   assert.match(index,/Goiânia - GO/);
-  assert.match(M.alertaCidadeCliente('Anápolis/GO',rede,gpj),/área de comercialização/);
-  assert.match(M.alertaCidadeCliente('Brasília/DF',rede,gpj),/não consta na área de comercialização/);
-  assert.match(M.alertaCidadeCliente('Juazeiro do Norte/CE',M.redeDoPlano([],pf),pf),/área de comercialização/);
+  assert.match(M.alertaCidadeCliente('Anápolis/GO',rede,gpj),/filial Anápolis\/GO.*não tem tabela/);
+  assert.match(M.alertaCidadeCliente('Brasília/DF',rede,gpj),/filial Brasília\/DF.*não tem tabela/);
+  assert.match(M.alertaCidadeCliente('Juazeiro do Norte/CE',M.redeDoPlano([],pf),pf),/filial Juazeiro do Norte\/CE.*não tem tabela/);
+});
+
+
+test('mapa comercializacao PDF: cidade -> filial -> tabela, sem presumir', () => {
+  const casos = [
+    ['Mauá/SP','sbc'],['Praia Grande/SP','santos'],['Suzano/SP','mogi'],
+    ['Guarulhos/SP','sp'],['Indaiatuba/SP','campinas'],['Itatiba/SP','jundiai'],
+    ['Santa Bárbara d\'Oeste/SP','americana'],['Itu/SP','sorocaba'],
+    ['Niterói/RJ','rj'],['Maracanaú/CE','fortaleza'],['Aparecida de Goiânia/GO','goiania'],
+    ['Senador Canedo/GO','goiania'],['Caucaia/CE','fortaleza']
+  ];
+  for (const [cidade,praca] of casos) {
+    const m = M.mapearCidadeComercializacao(cidade);
+    assert.equal(m.praca, praca, cidade); assert.match(m.alerta, /tabela aplicada/);
+  }
+  // Filiais do PDF sem tabela com fonte no cotador: alerta, praca nula.
+  for (const cidade of ['Anápolis/GO','Rio Verde/GO','Quirinópolis/GO','Juazeiro do Norte/CE','Belo Horizonte/MG','Salvador/BA','Ribeirão Preto/SP','Curitiba/PR']) {
+    const m = M.mapearCidadeComercializacao(cidade);
+    assert.equal(m.praca, null, cidade); assert.match(m.alerta, /não tem tabela com fonte no cotador/);
+    assert.match(m.alerta, /não cotar pela tabela de outra praça/);
+  }
+  // Homonima sem UF nao presume; com UF resolve.
+  assert.equal(M.mapearCidadeComercializacao('Vera Cruz').ambiguo, true);
+  assert.equal(M.mapearCidadeComercializacao('São Gonçalo/RJ').praca, 'rj');
+  assert.match(M.mapearCidadeComercializacao('São Gonçalo do Amarante/CE').nota, /somente ambulatorial/);
+  assert.match(M.mapearCidadeComercializacao('Pacajus/CE').nota, /somente ambulatorial/);
+  // Cidade fora do mapa e tabela trocada alertam elegibilidade.
+  assert.match(M.mapearCidadeComercializacao('Cidade Inventada/XX').alerta, /não consta no mapa/);
+  const sSP = { regiao:'sp', modalidade:'pj', plano:'smart-up', acomodacao:'enfermaria', vidas:2 };
+  assert.match(M.alertaCidadeCliente('Mauá/SP', null, sSP), /tabela São Bernardo do Campo\/SP.*praça São Paulo\/SP/);
+  assert.match(index, /cotCidadeMapa/);
 });

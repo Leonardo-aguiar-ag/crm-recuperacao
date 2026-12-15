@@ -327,29 +327,134 @@
         (dias == null ? '' : dias < 0 ? ' — campanha encerrada, confirmar condições atuais no NotreOne' :
           dias === 0 ? ' — último dia da campanha' : ' — faltam ' + dias + ' dia(s)') };
   }
-  // Base PDF Area de Comercializacao: cidades onde a venda e permitida
-  // nao significam unidade de rede na cidade (alertar deslocamento).
-  var AREAS_COMERCIALIZACAO = {
-    goiania: ['Goiânia', 'Aparecida de Goiânia', 'Anápolis', 'Rio Verde', 'Jataí', 'Quirinópolis'],
-    fortaleza: ['Fortaleza', 'Maracanaú', 'Juazeiro do Norte']
-  };
-  function alertaCidadeCliente(clienteCidade, rede, s) {
-    var cidade = normTexto(String(clienteCidade || '').split('/')[0].split('-')[0]);
-    if (!cidade) return '';
-    var area = AREAS_COMERCIALIZACAO[s.regiao];
-    if (area) {
-      var naArea = area.some(function (c) { return normTexto(c) === cidade; });
-      if (!naArea) return 'Atenção: ' + clienteCidade + ' não consta na área de comercialização base de ' + rotuloPraca(s.regiao) +
-        ' (' + area.join(', ') + ' e região) — confirmar elegibilidade/comercialização antes de fechar, sem presumir venda nem rede local.';
-      var temUnidade = rede && rede.cidades.some(function (c) { return normTexto(String(c).split('/')[0].split('-')[0]) === cidade; });
-      if (!temUnidade) return clienteCidade + ' está na área de comercialização de ' + rotuloPraca(s.regiao) +
-        ', mas nenhuma unidade deste plano consta na cidade na base do cotador — confirmar unidade mais próxima e deslocamento com o cliente.';
-      return '';
+  // Base PDF Area de Comercializacao - Varejo Brasil: cada cidade pertence
+  // a uma filial; so cota pela tabela da praca quando essa filial tem tabela
+  // com fonte no cotador. Filial sem tabela: alerta, nunca presumir a tabela
+  // de outra praca (ex.: Anapolis nao cota pela tabela de Goiania).
+  // Formato: [filial, praca|null, UF, cidades separadas por |, nota opcional]
+  var FILIAIS_COMERCIALIZACAO = [
+    ['São Paulo/SP','sp','SP','São Paulo|Taboão da Serra|Carapicuíba|Guarulhos|Caieiras|Embu das Artes|Barueri|Osasco|Mairiporã|Embu-Guaçu|Jandira|Franco da Rocha|Itapecerica da Serra|Cotia|Itapevi'],
+    ['Santos/SP','santos','SP','Santos|São Vicente|Praia Grande|Guarujá|Cubatão|Bertioga|Mongaguá'],
+    ['São Bernardo do Campo/SP','sbc','SP','São Bernardo do Campo|Santo André|Diadema|São Caetano do Sul|Mauá|Ribeirão Pires|Rio Grande da Serra'],
+    ['Sorocaba/SP','sorocaba','SP','Sorocaba|Votorantim|Araçoiaba da Serra|Salto de Pirapora|Alumínio|Piedade|Ibiúna|Iperó|São Roque|Porto Feliz|Salto|Itu|Cabreúva|Sarapuí|Araçariguama|Capela do Alto'],
+    ['Americana/SP','americana','SP','Americana|Artur Nogueira|Cosmópolis|Nova Odessa|Santa Bárbara d\'Oeste'],
+    ['Campinas/SP','campinas','SP','Campinas|Valinhos|Paulínia|Hortolândia|Jaguariúna|Pedreira|Indaiatuba|Monte Mor|Holambra|Sumaré|Elias Fausto|Santo Antônio de Posse|Amparo'],
+    ['Jundiaí/SP','jundiai','SP','Jundiaí|Várzea Paulista|Louveira|Itupeva|Cajamar|Vinhedo|Itatiba'],
+    ['Mogi das Cruzes/SP','mogi','SP','Mogi das Cruzes|Suzano|Poá|Itaquaquecetuba|Ferraz de Vasconcelos|Arujá|Guararema|Santa Isabel'],
+    ['Rio de Janeiro/RJ','rj','RJ','Rio de Janeiro|Niterói|Duque de Caxias|São Gonçalo|São João de Meriti|Nilópolis|Belford Roxo|Mesquita|Nova Iguaçu|Magé|Itaboraí|Maricá|Queimados'],
+    ['Fortaleza/CE','fortaleza','CE','Fortaleza|Aquiraz|Caucaia|Eusébio|Itaitinga|Maracanaú|Maranguape|Pacatuba'],
+    ['Fortaleza/CE','fortaleza','CE','Pacajus|São Gonçalo do Amarante','somente ambulatorial nesta área (PDF) — confirmar plano/acomodação elegível'],
+    ['Goiânia/GO','goiania','GO','Goiânia|Abadia de Goiás|Aparecida de Goiânia|Araçu|Aragoiânia|Goianira|Guapó|Nerópolis|Santo Antônio de Goiás|Senador Canedo|Trindade'],
+    ['Anápolis/GO',null,'GO','Anápolis|Abadiânia|Campo Limpo de Goiás|Goianápolis|Ouro Verde de Goiás|Terezópolis de Goiás'],
+    ['Rio Verde/GO',null,'GO','Rio Verde|Jataí|Montividiu|Santa Helena de Goiás','filial Super Simples/PME no PDF'],
+    ['Quirinópolis/GO',null,'GO','Quirinópolis|Paranaiguara','filial Super Simples/PME no PDF'],
+    ['Juazeiro do Norte/CE',null,'CE','Juazeiro do Norte|Barbalha|Caririaçu|Crato|Missão Velha'],
+    ['Brasília/DF',null,'DF','Brasília'],
+    ['Brasília/DF',null,'GO','Águas Lindas de Goiás|Cidade Ocidental|Formosa|Novo Gama|Planaltina|Santo Antônio do Descoberto|Valparaíso de Goiás'],
+    ['Belo Horizonte/MG',null,'MG','Belo Horizonte|Contagem|Santa Luzia|Juatuba|Igarapé|Sabará|Lagoa Santa|Nova Lima|Brumadinho|São José da Lapa|Esmeraldas|Vespasiano|Ibirité|Betim|Confins|Sarzedo|Rio Acima|Raposos|Ribeirão das Neves|São Joaquim de Bicas|Pedro Leopoldo|Mário Campos'],
+    ['Divinópolis/MG',null,'MG','Divinópolis|São Sebastião do Oeste|Nova Serrana|São Gonçalo do Pará|Perdigão|Pitangui|Leandro Ferreira|Carmo do Cajuru|Onça de Pitangui|Carmo da Mata|Bom Despacho|Cláudio|Pará de Minas|Itaúna|Conceição do Pará|Mateus Leme|Araújos|Pedra do Indaiá|Igaratinga|Santo Antônio do Monte'],
+    ['Alfenas/MG',null,'MG','Alfenas|Campos Gerais|Fama|Alterosa|Areado|Campestre|Poço Fundo|Serrania|Botelhos|Cabo Verde'],
+    ['Poços de Caldas/MG',null,'MG','Poços de Caldas|Bandeira do Sul|Divinolândia|Caconde|São João da Boa Vista|Campestre|Monte Belo|São José do Rio Pardo|Águas da Prata|Santa Rita de Caldas|São Sebastião da Grama|Andradas|Vargem Grande do Sul|Ibitiúra de Minas'],
+    ['Varginha/MG',null,'MG','Varginha|Elói Mendes|Três Corações|Paraguaçu|Cambuquira|Carmo da Cachoeira|Monsenhor Paulo|Santana da Vargem|Cordislândia|Três Pontas|Campanha|São Bento Abade'],
+    ['Uberaba/MG',null,'MG','Uberaba'],['Uberlândia/MG',null,'MG','Uberlândia'],
+    ['Salvador/BA',null,'BA','Salvador|Candeias|Lauro de Freitas|Simões Filho|Vera Cruz'],
+    ['Feira de Santana/BA',null,'BA','Feira de Santana|Antônio Cardoso|Conceição do Jacuípe|São Gonçalo dos Campos'],
+    ['Camaçari/BA',null,'BA','Camaçari'],
+    ['Belém/PA',null,'PA','Belém|Ananindeua'],['Parauapebas/PA',null,'PA','Parauapebas|Curionópolis'],
+    ['Teresina/PI',null,'PI','Teresina|Demerval Lobão|Nazária'],['Teresina/PI',null,'MA','Timon'],
+    ['São Luís/MA',null,'MA','São Luís|Paço do Lumiar|Raposa|São José de Ribamar'],
+    ['Recife/PE',null,'PE','Recife|Abreu e Lima|Cabo de Santo Agostinho|Camaragibe|Goiana|Igarassu|Itapissuma|Jaboatão dos Guararapes|Moreno|Olinda|Paulista|São Lourenço da Mata'],
+    ['Natal/RN',null,'RN','Natal|Extremoz|Macaíba|Parnamirim|São Gonçalo do Amarante'],
+    ['Mossoró/RN',null,'RN','Mossoró|Baraúna|Serra do Mel|Tibau'],
+    ['Manaus/AM',null,'AM','Manaus|Careiro da Várzea|Iranduba'],
+    ['Aracaju/SE',null,'SE','Aracaju|Barra dos Coqueiros|Laranjeiras|Nossa Senhora do Socorro|São Cristóvão'],
+    ['Campina Grande/PB',null,'PB','Campina Grande|Fagundes|Lagoa Seca|Massaranduba|Puxinanã|Queimadas'],
+    ['João Pessoa/PB',null,'PB','João Pessoa|Bayeux|Cabedelo|Conde|Santa Rita'],
+    ['Maceió/AL',null,'AL','Maceió|Coqueiro Seco|Marechal Deodoro|Rio Largo|Santa Luzia do Norte|Satuba'],
+    ['Cuiabá/MT',null,'MT','Cuiabá|Várzea Grande'],
+    ['Rondonópolis/MT',null,'MT','Rondonópolis|Juscimeira|Pedra Preta|São José do Povo'],
+    ['Campo Grande/MS',null,'MS','Campo Grande|Jaraguari|Nova Alvorada do Sul|Ribas do Rio Pardo|Sidrolândia|Terenos'],
+    ['Dourados/MS',null,'MS','Dourados|Deodápolis|Douradina|Fátima do Sul|Itaporã|Rio Brilhante'],
+    ['Três Lagoas/MS',null,'MS','Três Lagoas'],
+    ['Ribeirão Preto/SP',null,'SP','Ribeirão Preto|Brodowski|Cravinhos|Dumont|Guatapará|Jardinópolis|Luís Antônio|Serrana'],
+    ['Araraquara/SP',null,'SP','Araraquara|Américo Brasiliense|Boa Esperança do Sul|Gavião Peixoto|Matão|Motuca|Rincão|Santa Lúcia'],
+    ['Barretos/SP',null,'SP','Barretos|Colina|Colômbia|Guaíra|Guaraci|Jaborandi|Olímpia|Severínia'],
+    ['Jaboticabal/SP',null,'SP','Jaboticabal|Guariba|Monte Alto|Taiúva|Taquaral|Taquaritinga'],
+    ['Leme/SP',null,'SP','Leme|Araras'],
+    ['Limeira/SP',null,'SP','Limeira|Cordeirópolis|Engenheiro Coelho|Iracemápolis'],
+    ['Lins/SP',null,'SP','Lins|Cafelândia|Getulina|Guaiçara|Sabino'],
+    ['Marília/SP',null,'SP','Marília|Álvaro de Carvalho|Campos Novos Paulista|Echaporã|Guaimbê|Júlio Mesquita|Ocauçu|Oriente|Pompeia|Vera Cruz'],
+    ['São José dos Campos/SP',null,'SP','São José dos Campos|Caçapava|Igaratá|Jacareí|Monteiro Lobato|Santa Branca|Paraibuna|Taubaté'],
+    ['Franca/SP',null,'SP','Franca|Cristais Paulista|Patrocínio Paulista|Restinga|Ribeirão Corrente|São José da Bela Vista'],
+    ['Piracicaba/SP',null,'SP','Piracicaba|Capivari|Charqueada|Ipeúna|Laranjal Paulista|Rio Claro|Rio das Pedras|Saltinho|Santa Maria da Serra|São Pedro|Tietê'],
+    ['Pirassununga/SP',null,'SP','Pirassununga|Aguaí|Analândia|Porto Ferreira|Santa Cruz da Conceição|Santa Cruz das Palmeiras|Santa Rita do Passa Quatro'],
+    ['Sertãozinho/SP',null,'SP','Sertãozinho|Barrinha|Pitangueiras|Pontal'],
+    ['São Carlos/SP',null,'SP','São Carlos|Descalvado|Ibaté|Itirapina|Ribeirão Bonito'],
+    ['Bauru/SP',null,'SP','Bauru|Agudos|Arealva|Avaí|Duartina|Pederneiras|Piratininga'],
+    ['Joinville/SC',null,'SC','Joinville|Araquari|Garuva|São Francisco do Sul'],
+    ['Balneário Camboriú/SC',null,'SC','Balneário Camboriú|Camboriú|Itajaí|Navegantes|Itapema|Bombinhas|Porto Belo|Ilhota|Penha|Balneário Piçarras|Tijucas'],
+    ['Curitiba/PR',null,'PR','Curitiba|Almirante Tamandaré|Colombo|Pinhais|Araucária|Campo Magro|Itaperuçu|Campina Grande do Sul|Campo Largo|Rio Branco do Sul|Quatro Barras|São José dos Pinhais|Piraquara|Fazenda Rio Grande'],
+    ['Londrina/PR',null,'PR','Londrina|Arapongas|Rolândia|Cambé|Jataizinho|Ibiporã|Primeiro de Maio'],
+    ['Maringá/PR',null,'PR','Maringá|Ângulo|Iguaraçu|Floresta|Marialva|Sarandi|Paiçandu|Mandaguaçu'],
+    ['Porto Alegre/RS',null,'RS','Porto Alegre|Eldorado do Sul|Alvorada|Cachoeirinha|Viamão|Guaíba|Gravataí'],
+    ['Novo Hamburgo/RS',null,'RS','Novo Hamburgo|Araricá|Dois Irmãos|Estância Velha|Ivoti|Nova Hartz|Parobé|São Sebastião do Caí|Sapiranga'],
+    ['São Leopoldo/RS',null,'RS','São Leopoldo|Capela de Santana|Campo Bom|Montenegro|Portão'],
+    ['Canoas/RS',null,'RS','Canoas|Esteio|Nova Santa Rita|Sapucaia do Sul']
+  ];
+  function mapearCidadeComercializacao(clienteCidade) {
+    var bruto = String(clienteCidade || '').trim();
+    if (!bruto) return null;
+    var m = bruto.match(/^(.*?)[\/\-–]\s*([A-Za-z]{2})$/) ||
+      bruto.match(/^(.*\S)\s+(AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO)$/i);
+    var cidade = normTexto(m ? m[1] : bruto.split('/')[0]);
+    var uf = m ? m[2].toUpperCase() : '';
+    var achados = [];
+    FILIAIS_COMERCIALIZACAO.forEach(function (f) {
+      var cidades = f[3].split('|');
+      for (var i = 0; i < cidades.length; i++) {
+        if (normTexto(cidades[i]) === cidade && (!uf || f[2] === uf)) {
+          achados.push({ cidade: cidades[i], uf: f[2], filial: f[0], praca: f[1],
+            tabela: f[1] ? rotuloPraca(f[1]) : null, nota: f[4] || '' });
+          break;
+        }
+      }
+    });
+    if (!achados.length) return { cidade: bruto, uf: uf, filial: null, praca: null, tabela: null, nota: '',
+      alerta: bruto + ' não consta no mapa de área de comercialização (PDF) do cotador — confirmar elegibilidade, filial e tabela no NotreOne antes de fechar, sem presumir venda, preço ou rede local.' };
+    // Sem UF e cidade homonima em pracas diferentes: nao presumir.
+    var pracas = achados.map(function (a) { return a.praca || a.filial; });
+    if (!uf && pracas.filter(function (v, i) { return pracas.indexOf(v) === i; }).length > 1) {
+      return { cidade: bruto, uf: '', filial: null, praca: null, tabela: null, nota: '', ambiguo: true,
+        alerta: bruto + ' existe em mais de uma filial (' + achados.map(function (a) { return a.filial; }).join(', ') +
+          ') — informe a UF (ex.: ' + achados[0].cidade + '/' + achados[0].uf + ') para aplicar a tabela certa, sem presumir.' };
     }
-    if (!rede) return 'Cidade do cliente (' + clienteCidade + '): rede deste plano nesta cidade não consta na base do cotador — confirmar unidade mais próxima na contratação, sem presumir atendimento local.';
-    var atende = rede.cidades.some(function (c) { return normTexto(String(c).split('/')[0].split('-')[0]) === cidade; });
-    return atende ? '' : 'Atenção: nenhuma unidade deste plano em ' + clienteCidade + ' na base da praça ' + rotuloPraca(s.regiao) +
-      ' (cidades com rede: ' + rede.cidades.join(', ') + '). Confirmar deslocamento com o cliente.';
+    var a = achados[0];
+    a.alerta = a.praca
+      ? a.cidade + '/' + a.uf + ' é área da filial ' + a.filial + ' — tabela aplicada: ' + a.tabela + '.' +
+        (a.nota ? ' Atenção: ' + a.nota + '.' : '')
+      : a.cidade + '/' + a.uf + ' consta na área da filial ' + a.filial + ' (PDF), mas essa filial não tem tabela com fonte no cotador' +
+        (a.nota ? ' (' + a.nota + ')' : '') +
+        ' — não cotar pela tabela de outra praça; confirmar valores, planos e rede no NotreOne antes de propor.';
+    return a;
+  }
+  var AREAS_COMERCIALIZACAO = {};
+  FILIAIS_COMERCIALIZACAO.forEach(function (f) {
+    if (f[1]) AREAS_COMERCIALIZACAO[f[1]] = (AREAS_COMERCIALIZACAO[f[1]] || []).concat(f[3].split('|'));
+  });
+  function alertaCidadeCliente(clienteCidade, rede, s) {
+    if (!String(clienteCidade || '').trim()) return '';
+    var mapa = mapearCidadeComercializacao(clienteCidade);
+    if (!mapa.filial) return mapa.alerta;
+    if (!mapa.praca) return mapa.alerta;
+    if (mapa.praca !== s.regiao) return 'Atenção: ' + clienteCidade + ' é área da filial ' + mapa.filial +
+      ', tabela ' + mapa.tabela + ', mas esta cotação está na praça ' + rotuloPraca(s.regiao) +
+      ' — trocar a tabela antes de fechar, sem presumir o preço de outra praça.' + (mapa.nota ? ' ' + mapa.nota + '.' : '');
+    var cidade = normTexto(mapa.cidade);
+    var temUnidade = rede && rede.cidades.some(function (c) { return normTexto(String(c).split('/')[0].split('-')[0]) === cidade; });
+    if (!temUnidade) return clienteCidade + ' está na área de comercialização da filial ' + mapa.filial +
+      ' (tabela ' + mapa.tabela + '), mas nenhuma unidade deste plano consta na cidade na base do cotador — confirmar unidade mais próxima e deslocamento com o cliente.' +
+      (mapa.nota ? ' Atenção: ' + mapa.nota + '.' : '');
+    return mapa.nota ? 'Atenção: ' + clienteCidade + ' — ' + mapa.nota + '.' : '';
   }
   function buscarHospital(unidades, termo) {
     var t = normTexto(termo);
@@ -768,7 +873,23 @@
     if (!el || !el.id) return;
     var outro = document.getElementById(el.id.endsWith('2') ? el.id.slice(0, -1) : el.id + '2');
     if (outro && outro.value !== el.value) outro.value = el.value;
+    if (/calcClienteCidade/.test(el.id)) aplicarMapaCidade(el.value);
   };
+  // Cidade do cliente -> filial (PDF) -> tabela da praca, automatico.
+  // Filial sem tabela no cotador: so alerta, nao troca nem presume preco.
+  function aplicarMapaCidade(valor) {
+    var caixa = document.getElementById('cotCidadeMapa');
+    var mapa = mapearCidadeComercializacao(valor);
+    if (!mapa || !String(valor || '').trim()) { if (caixa) caixa.textContent = ''; return mapa; }
+    if (caixa) caixa.textContent = (mapa.praca ? '📍 ' : '⚠️ ') + mapa.alerta;
+    var sel = document.getElementById('calcRegiao');
+    if (mapa.praca && sel && sel.value !== mapa.praca) {
+      sel.value = mapa.praca;
+      if (typeof cot !== 'undefined') { cot.selecionadas = []; cot.resultados = []; }
+      if (typeof cotRenderDados === 'function') cotRenderDados();
+    }
+    return mapa;
+  }
   function preencherCliente(cliente) {
     cliente = cliente || {};
     var valores = { Nome: cliente.nome, Telefone: cliente.telefone, Cidade: cliente.cidade, Empresa: cliente.empresa, Cnpj: cliente.cnpj };
@@ -2020,7 +2141,8 @@
     checklistDocs: checklistDocs, PRACAS: PRACAS, rotuloPraca: rotuloPraca, TIPOS_DOC: TIPOS_DOC, dataHoraBR: dataHoraBR,
     operadoraDoPlano: operadoraDoPlano, PLANOS_NOTREDAME: PLANOS_NOTREDAME, rotuloPlano: rotuloPlano, rotuloAcomodacao: rotuloAcomodacao, aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
     PROP_AUTO_REFRESH_MS: PROP_AUTO_REFRESH_MS, deveAutoAtualizarPropostas: deveAutoAtualizarPropostas,
-    avisoValidadeTabela: avisoValidadeTabela, alertaCidadeCliente: alertaCidadeCliente, AREAS_COMERCIALIZACAO: AREAS_COMERCIALIZACAO, buscarHospital: buscarHospital,
+    avisoValidadeTabela: avisoValidadeTabela, alertaCidadeCliente: alertaCidadeCliente, AREAS_COMERCIALIZACAO: AREAS_COMERCIALIZACAO,
+    FILIAIS_COMERCIALIZACAO: FILIAIS_COMERCIALIZACAO, mapearCidadeComercializacao: mapearCidadeComercializacao, buscarHospital: buscarHospital,
     exemploUsoCopart: exemploUsoCopart, reajusteProximaFaixa: reajusteProximaFaixa, vigenciaVencimento: vigenciaVencimento,
     textosObjecoes: textosObjecoes, odontoInfo: odontoInfo
   };
