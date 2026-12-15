@@ -351,7 +351,7 @@ test('propostas recarrega automaticamente 30s so aba visivel sem modal/edicao', 
 test('praças têm tabela própria PF/MEI/PJ e rede local por plano', () => {
   const base = JSON.parse(readFileSync(new URL('../assets/data/praca-prices.json', import.meta.url), 'utf8'));
   const prices = base.prices;
-  assert.equal(Object.keys(M.PRACAS).length, 16);
+  assert.equal(Object.keys(M.PRACAS).length, 30);
   assert.ok(Object.keys(prices).length >= 6000);
   const sp = M.simular(prices, { modalidade: 'pf', regiao: 'sp', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40] });
   const santos = M.simular(prices, { modalidade: 'pf', regiao: 'santos', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40] });
@@ -555,7 +555,7 @@ test('mapa comercializacao PDF: cidade -> filial -> tabela, sem presumir', () =>
     assert.equal(m.praca, praca, cidade); assert.match(m.alerta, /tabela aplicada/);
   }
   // Filiais do PDF sem tabela com fonte no cotador: alerta, praca nula.
-  for (const cidade of ['Belo Horizonte/MG','Salvador/BA','Ribeirão Preto/SP','Curitiba/PR']) {
+  for (const cidade of ['Belo Horizonte/MG','Salvador/BA','Curitiba/PR']) {
     const m = M.mapearCidadeComercializacao(cidade);
     assert.equal(m.praca, null, cidade); assert.match(m.alerta, /não tem tabela com fonte no cotador/);
     assert.match(m.alerta, /não cotar pela tabela de outra praça/);
@@ -644,4 +644,61 @@ test('SJC Pleno Vale do Paraiba empresarial pelo PDF, PF sem tabela', () => {
   assert.match(M.redeDoPlano([],um).aviso,/a confirmar na contratação/);
   assert.match(index,/São José dos Campos - SP/);
   assert.match(src,/não tem tabela PF no cotador/);
+});
+
+
+test('Regional 1 Interior SP NotreOne Grupo A/B PF PJ1 PJ2 so Hapvida', () => {
+  const r1 = JSON.parse(readFileSync(new URL('../assets/data/regional1-sp-prices.json', import.meta.url), 'utf8'));
+  assert.equal(Object.keys(r1.prices).length, 5100);
+  const sim = (modalidade,regiao,plano,acomodacao,idades) => M.simular(r1.prices,{modalidade,regiao,plano,acomodacao,idades});
+  // Grupo A
+  const pfA = sim('pf','ribeirao-preto','nosso-medico','enfermaria',[30]);
+  assert.equal(pfA.mensalTotal,218.62); assert.equal(pfA.mensalParcial,312.70); assert.equal(pfA.desconto75,false);
+  const pj1A = sim('pj','araraquara','pleno','apartamento',[30]);
+  assert.equal(pj1A.mensalTotal,291.12); assert.equal(pj1A.mensalParcial,411.39); assert.equal(pj1A.desconto75,true);
+  assert.equal(pj1A.primeiraTotal,72.78);
+  const pj2A = sim('mei','bauru','nosso-plano','enfermaria',[30,30]);
+  assert.equal(pj2A.mensalTotal,270.42); assert.equal(pj2A.mensalParcial,412.96);
+  // Limeira sem Pleno
+  assert.ok(sim('pf','limeira','pleno','enfermaria',[30]).erro);
+  assert.ok(sim('pj','limeira','pleno','enfermaria',[30,30]).erro);
+  assert.equal(sim('pf','limeira','nosso-plano','apartamento',[30]).mensalTotal,318.22);
+  assert.equal(M.rotuloPlanosPraca('limeira','empresa'),'Nosso Médico e Nosso Plano');
+  // Grupo B + Jaboticabal PF Plano / PJ Integrado
+  const pfB = sim('pf','barretos','integrado','enfermaria',[30]);
+  assert.equal(pfB.mensalTotal,251.82); assert.equal(pfB.mensalParcial,362.48);
+  const pj2B = sim('pj','piracicaba','integrado','enfermaria',[30,30]);
+  assert.equal(pj2B.mensalTotal,270.42); assert.equal(pj2B.mensalParcial,415.14);
+  const jabPf = sim('pf','jaboticabal','nosso-plano','enfermaria',[30]);
+  assert.equal(jabPf.mensalTotal,251.82); assert.ok(sim('pf','jaboticabal','integrado','enfermaria',[30]).erro);
+  assert.equal(sim('pj','jaboticabal','integrado','enfermaria',[30]).mensalTotal,175.78);
+  assert.equal(M.rotuloPlanosPraca('jaboticabal','pf'),'Nosso Plano e Pleno');
+  assert.equal(M.rotuloPlanosPraca('jaboticabal','empresa'),'Integrado e Pleno');
+  // Todas as 13 com venda: so Hapvida, tabela unica, mapa/autocomplete
+  for (const reg of Object.keys(M.PRACAS_REGIONAL1)) {
+    assert.equal(M.operadoraDisponivelNaPraca(reg,'notredame'),false,reg);
+    assert.equal(M.tabelaEmpresarialUnica(reg),true,reg);
+    assert.equal(M.modalidadeEfetiva('mei',reg),'pj',reg);
+    assert.ok(Object.keys(M.planosDisponiveis(r1.prices,'pf',reg,'hapvida')).length,reg+' pf');
+    assert.ok(Object.keys(M.planosDisponiveis(r1.prices,'pj',reg,'hapvida')).length,reg+' pj');
+  }
+  assert.equal(M.buscarCidadesComercializacao('ribeirao preto')[0].praca,'ribeirao-preto');
+  assert.equal(M.buscarCidadesComercializacao('limeira')[0].praca,'limeira');
+  assert.equal(M.mapearCidadeComercializacao('Matão/SP').praca,'araraquara');
+  assert.equal(M.mapearCidadeComercializacao('Taquaritinga/SP').praca,'jaboticabal');
+  // Leme sem venda
+  const leme = M.mapearCidadeComercializacao('Leme/SP');
+  assert.equal(leme.praca,null); assert.match(leme.nota,/sem venda Hapvida\/NotreDame/);
+  assert.match(leme.alerta,/sem venda Hapvida\/NotreDame/);
+  assert.equal(M.rotuloPlanosPraca('leme','pf'),'Sem venda Hapvida/NotreDame');
+  assert.match(src,/Leme\/SP sem venda Hapvida\/NotreDame/);
+  assert.match(index,/Leme - SP \(sem venda Hapvida\/NotreDame\)/);
+  // Rede nomeada / contagens NotreOne
+  assert.match(JSON.stringify(M.redeDoPlano([],sim('pf','araraquara','nosso-medico','enfermaria',[30])).porCidade),/Hospital Araraquara/);
+  assert.match(JSON.stringify(M.redeDoPlano([],sim('pf','limeira','nosso-medico','enfermaria',[30])).porCidade),/Hospital Medical/);
+  assert.match(M.redeDoPlano([],pfA).aviso,/12 unidade/);
+  assert.equal(M.redeDoPlano([],sim('pf','bauru','nosso-medico','enfermaria',[30])).total,5);
+  assert.equal(M.redeDoPlano([],sim('pf','sao-carlos','integrado','enfermaria',[30])).total,2);
+  assert.match(src,/regional1-sp-prices\.json/);
+  assert.match(index,/Ribeirão Preto - SP/); assert.match(index,/São Carlos - SP/);
 });

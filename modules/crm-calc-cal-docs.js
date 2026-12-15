@@ -9,15 +9,26 @@
     sp: 'São Paulo/SP', santos: 'Santos/SP', campinas: 'Campinas/SP', jundiai: 'Jundiaí/SP',
     mogi: 'Mogi das Cruzes/SP', sbc: 'São Bernardo do Campo/SP', sorocaba: 'Sorocaba/SP',
     americana: 'Americana/SP', sjc: 'São José dos Campos/SP', rj: 'Rio de Janeiro/RJ', fortaleza: 'Fortaleza/CE', goiania: 'Goiânia/GO',
-    anapolis: 'Anápolis/GO', 'rio-verde': 'Rio Verde/GO', quirinopolis: 'Quirinópolis/GO', juazeiro: 'Juazeiro do Norte/CE'
+    anapolis: 'Anápolis/GO', 'rio-verde': 'Rio Verde/GO', quirinopolis: 'Quirinópolis/GO', juazeiro: 'Juazeiro do Norte/CE',
+    'ribeirao-preto': 'Ribeirão Preto/SP', araraquara: 'Araraquara/SP', barretos: 'Barretos/SP',
+    jaboticabal: 'Jaboticabal/SP', limeira: 'Limeira/SP', lins: 'Lins/SP', marilia: 'Marília/SP',
+    franca: 'Franca/SP', piracicaba: 'Piracicaba/SP', pirassununga: 'Pirassununga/SP',
+    sertaozinho: 'Sertãozinho/SP', 'sao-carlos': 'São Carlos/SP', bauru: 'Bauru/SP', leme: 'Leme/SP'
   };
   // Filiais regionais Hapvida (NotreOne 15/12/2026): sem NotreDame, sem
   // 75% OFF SP/RJ e sem desconto familia PF presumido.
   var PRACAS_REGIONAIS = { fortaleza: 1, goiania: 1, anapolis: 1, 'rio-verde': 1, quirinopolis: 1, juazeiro: 1 };
   function pracaRegional(regiao) { return !!PRACAS_REGIONAIS[regiao]; }
-  // Fortaleza/Goiania/filiais regionais: tabela empresarial UNICA, sem
-  // diferenciacao MEI x Demais empresas (seletor escondido; preco pj).
-  function tabelaEmpresarialUnica(regiao) { return pracaRegional(regiao); }
+  // Regional 1 Interior SP (NotreOne 15/12/2026): so Hapvida, PF/PJ1/PJ2,
+  // tabela empresarial unica; 75% OFF empresarial observado na tela.
+  // Leme consta no PDF, mas Hapvida/NotreDame nao cotam (sem venda).
+  var PRACAS_REGIONAL1 = { 'ribeirao-preto': 1, araraquara: 1, barretos: 1, jaboticabal: 1,
+    limeira: 1, lins: 1, marilia: 1, franca: 1, piracicaba: 1, pirassununga: 1,
+    sertaozinho: 1, 'sao-carlos': 1, bauru: 1 };
+  function pracaRegional1(regiao) { return !!PRACAS_REGIONAL1[regiao]; }
+  // Fortaleza/Goiania/filiais regionais e Regional 1: tabela empresarial
+  // UNICA, sem diferenciacao MEI x Demais empresas (seletor escondido).
+  function tabelaEmpresarialUnica(regiao) { return pracaRegional(regiao) || pracaRegional1(regiao); }
   function modalidadeEfetiva(modalidade, regiao) {
     return modalidade !== 'pf' && tabelaEmpresarialUnica(regiao) ? 'pj' : modalidade;
   }
@@ -61,7 +72,11 @@
   // Nosso Plano/Mix e PJ Nosso Medico/Nosso Plano, RJ Linha Smart Rio.
   function rotuloPlanosPraca(regiao, tipo) {
     if (regiao === 'goiania' || regiao === 'anapolis' || regiao === 'juazeiro') return 'Nosso Médico e Nosso Plano';
-    if (regiao === 'rio-verde' || regiao === 'quirinopolis') return 'Integrado e Pleno';
+    if (regiao === 'limeira') return 'Nosso Médico e Nosso Plano';
+    if (['ribeirao-preto','araraquara','lins','franca','sertaozinho','bauru'].indexOf(regiao) !== -1) return 'Nosso Médico, Nosso Plano e Pleno';
+    if (regiao === 'jaboticabal') return tipo === 'pf' ? 'Nosso Plano e Pleno' : 'Integrado e Pleno';
+    if (regiao === 'leme') return 'Sem venda Hapvida/NotreDame';
+    if (regiao === 'rio-verde' || regiao === 'quirinopolis' || pracaRegional1(regiao)) return 'Integrado e Pleno';
     if (regiao === 'sjc') return 'Pleno Vale do Paraíba';
     if (regiao === 'fortaleza') return tipo === 'pf' ? 'Nosso Plano e Mix' : 'Nosso Médico e Nosso Plano';
     if (regiao === 'rj') return 'Linha Smart Rio';
@@ -154,7 +169,7 @@
     }
     var empresarial = opts.modalidade === 'mei' || opts.modalidade === 'pj';
     // Desconto familia PF 2+ vidas (tabela dez/2026): Smart/Nosso Medico 7%.
-    var descontoFamiliaPct = (opts.modalidade === 'pf' && vidas >= 2 && !pracaRegional(opts.regiao) && operadoraDoPlano(opts.plano) === 'hapvida') ? 7 : 0;
+    var descontoFamiliaPct = (opts.modalidade === 'pf' && vidas >= 2 && !pracaRegional(opts.regiao) && !pracaRegional1(opts.regiao) && operadoraDoPlano(opts.plano) === 'hapvida') ? 7 : 0;
     var desconto75 = empresarial && !pracaRegional(opts.regiao) && !!PRACAS[opts.regiao] && operadoraDoPlano(opts.plano) === 'hapvida' && vidas <= 29;
     return {
       linhas: linhas, vidas: vidas, modalidade: opts.modalidade, regiao: opts.regiao, operadora: operadoraDoPlano(opts.plano),
@@ -186,7 +201,7 @@
     // Dezembro/2026 (Hapvida): Individual/Familiar e Super Simples 1 a 29
     // vidas sem carencia em consultas/exames simples, propostas ate
     // 31/12/2026. NotreDame nao presume a isencao (confirmar no fechamento).
-    if (operadoraDoPlano(s.plano) === 'notredame' || pracaRegional(s.regiao)) return false;
+    if (operadoraDoPlano(s.plano) === 'notredame' || pracaRegional(s.regiao) || pracaRegional1(s.regiao)) return false;
     var d = hoje ? new Date(hoje) : new Date();
     if (d > new Date(2026, 11, 31, 23, 59, 59)) return false;
     return s.modalidade === 'pf' || s.vidas <= 29;
@@ -339,6 +354,32 @@
             : 'Rede própria Fortaleza no NotreOne (15/12/2026): 33 unidades na cidade (40 em 4 cidades da região). Confirmar lista vigente na contratação.' };
       }
     }
+    if (pracaRegional1(s.regiao)) {
+      var redesR1 = {
+        'ribeirao-preto': { cidade: 'Ribeirão Preto - SP', total: 12, unidades: [] },
+        araraquara: { cidade: 'Araraquara - SP', unidades: [['Hospital Araraquara','Hospital'],['Clínica Jardim Primavera','Clínica'],['Unidade de Araraquara','Unidade própria'],['Hemac Araraquara','Diagnóstico']] },
+        barretos: { cidade: 'Barretos - SP', unidades: [['Hospital São Jorge','Hospital'],['PA Barretos','Pronto Atendimento'],['CEDIB','Diagnóstico'],['Diagnóstico Jardim Alvorada','Diagnóstico'],['HEMAC','Diagnóstico']] },
+        jaboticabal: { cidade: 'Jaboticabal - SP', unidades: [['PA Jaboticabal','Pronto Atendimento'],['Laboratório São Francisco','Laboratório']], nota: 'Sem hospital próprio listado no NotreOne — confirmar internação/rede regional.' },
+        limeira: { cidade: 'Limeira - SP', unidades: [['Hospital Medical','Hospital'],['Clínica de Especialidades','Clínica'],['Clínica Médica Limeira','Clínica'],['Clínica Oncológica','Clínica'],['Clínica Trajano de Barros','Clínica'],['Diagnóstico Vila São João','Diagnóstico']] },
+        lins: { cidade: 'Lins - SP', unidades: [['Hospital Lins','Hospital'],['Clínica Lins','Clínica']] },
+        marilia: { cidade: 'Marília - SP', unidades: [['Hospital Unimar (HBU)','Hospital'],['Pronto Atendimento Marília','Pronto Atendimento']] },
+        franca: { cidade: 'Franca - SP', unidades: [['Hospital Regional','Hospital'],['Clínica e Diagnóstico Conceição','Clínica/Diagnóstico'],['Clínica Médica Franca','Clínica'],['Unidade de Franca','Unidade própria'],['Diagnóstico Campos Sales','Diagnóstico']] },
+        piracicaba: { cidade: 'Piracicaba - SP', unidades: [['PA Piracicaba','Pronto Atendimento'],['Clínica Campos Sales','Clínica'],['Clínica Prudente de Moraes','Clínica'],['Clínica Florença Paulista','Clínica'],['Hospital Dia','Hospital Dia'],['Diagnóstico Frei Evaristo','Diagnóstico'],['Diagnóstico Madre Cecília','Diagnóstico']] },
+        pirassununga: { cidade: 'Pirassununga - SP', unidades: [['Clínica e Diagnóstico Lauro Pozzi','Clínica/Diagnóstico'],['Unidade Oncologia','Oncologia'],['Unidade Pirassununga','Unidade própria']], nota: 'Sem hospital próprio listado no NotreOne — confirmar internação/rede regional.' },
+        sertaozinho: { cidade: 'Sertãozinho - SP', unidades: [['Hospital Netto Campello','Hospital'],['Clínica Barão do Rio Branco','Clínica'],['Hemac','Diagnóstico']] },
+        'sao-carlos': { cidade: 'São Carlos - SP', total: 2, unidades: [] },
+        bauru: { cidade: 'Bauru - SP', total: 5, unidades: [] }
+      };
+      var r1 = redesR1[s.regiao];
+      var listaR1 = r1.unidades.map(function (u) { return { city: r1.cidade, name: u[0], address: '', type: u[1], network: 'Própria', plans: [] }; });
+      var pcR1 = {}; pcR1[r1.cidade] = listaR1;
+      var totalR1 = r1.total || listaR1.length;
+      return { rotulo: rotuloPlano(s.plano), praca: rotuloPraca(s.regiao), total: totalR1,
+        cidades: [r1.cidade], porCidade: pcR1,
+        aviso: 'Rede própria ' + rotuloPraca(s.regiao) + ' no NotreOne (15/12/2026): ' + totalR1 + ' unidade(s)' +
+          (listaR1.length ? ' — ' + listaR1.map(function (u) { return u.name; }).join('; ') + '.' : ' (nomes a confirmar na contratação, sem unidade presumida).') +
+          (r1.nota ? ' ' + r1.nota : '') + ' Confirmar lista vigente na contratação.' };
+    }
     if (s.regiao === 'sjc') return { rotulo: rotuloPlano(s.plano), praca: rotuloPraca(s.regiao), total: 0, cidades: [], porCidade: {}, aviso: 'Rede Pleno Vale do Paraíba (São José dos Campos e cidades da filial no PDF de comercialização) a confirmar na contratação — sem unidade presumida.' };
     var rotulo = rotuloRede(s);
     if (!rotulo || !Array.isArray(unidades)) return null;
@@ -434,21 +475,21 @@
     ['Campo Grande/MS',null,'MS','Campo Grande|Jaraguari|Nova Alvorada do Sul|Ribas do Rio Pardo|Sidrolândia|Terenos'],
     ['Dourados/MS',null,'MS','Dourados|Deodápolis|Douradina|Fátima do Sul|Itaporã|Rio Brilhante'],
     ['Três Lagoas/MS',null,'MS','Três Lagoas'],
-    ['Ribeirão Preto/SP',null,'SP','Ribeirão Preto|Brodowski|Cravinhos|Dumont|Guatapará|Jardinópolis|Luís Antônio|Serrana'],
-    ['Araraquara/SP',null,'SP','Araraquara|Américo Brasiliense|Boa Esperança do Sul|Gavião Peixoto|Matão|Motuca|Rincão|Santa Lúcia'],
-    ['Barretos/SP',null,'SP','Barretos|Colina|Colômbia|Guaíra|Guaraci|Jaborandi|Olímpia|Severínia'],
-    ['Jaboticabal/SP',null,'SP','Jaboticabal|Guariba|Monte Alto|Taiúva|Taquaral|Taquaritinga'],
-    ['Leme/SP',null,'SP','Leme|Araras'],
-    ['Limeira/SP',null,'SP','Limeira|Cordeirópolis|Engenheiro Coelho|Iracemápolis'],
-    ['Lins/SP',null,'SP','Lins|Cafelândia|Getulina|Guaiçara|Sabino'],
-    ['Marília/SP',null,'SP','Marília|Álvaro de Carvalho|Campos Novos Paulista|Echaporã|Guaimbê|Júlio Mesquita|Ocauçu|Oriente|Pompeia|Vera Cruz'],
+    ['Ribeirão Preto/SP','ribeirao-preto','SP','Ribeirão Preto|Brodowski|Cravinhos|Dumont|Guatapará|Jardinópolis|Luís Antônio|Serrana'],
+    ['Araraquara/SP','araraquara','SP','Araraquara|Américo Brasiliense|Boa Esperança do Sul|Gavião Peixoto|Matão|Motuca|Rincão|Santa Lúcia'],
+    ['Barretos/SP','barretos','SP','Barretos|Colina|Colômbia|Guaíra|Guaraci|Jaborandi|Olímpia|Severínia'],
+    ['Jaboticabal/SP','jaboticabal','SP','Jaboticabal|Guariba|Monte Alto|Taiúva|Taquaral|Taquaritinga'],
+    ['Leme/SP',null,'SP','Leme|Araras','sem venda Hapvida/NotreDame no NotreOne (15/12/2026) — não cotar PF nem PJ; rede própria existe, mas sem tabela de venda'],
+    ['Limeira/SP','limeira','SP','Limeira|Cordeirópolis|Engenheiro Coelho|Iracemápolis'],
+    ['Lins/SP','lins','SP','Lins|Cafelândia|Getulina|Guaiçara|Sabino'],
+    ['Marília/SP','marilia','SP','Marília|Álvaro de Carvalho|Campos Novos Paulista|Echaporã|Guaimbê|Júlio Mesquita|Ocauçu|Oriente|Pompeia|Vera Cruz'],
     ['São José dos Campos/SP','sjc','SP','São José dos Campos|Caçapava|Igaratá|Jacareí|Monteiro Lobato|Santa Branca|Paraibuna|Taubaté'],
-    ['Franca/SP',null,'SP','Franca|Cristais Paulista|Patrocínio Paulista|Restinga|Ribeirão Corrente|São José da Bela Vista'],
-    ['Piracicaba/SP',null,'SP','Piracicaba|Capivari|Charqueada|Ipeúna|Laranjal Paulista|Rio Claro|Rio das Pedras|Saltinho|Santa Maria da Serra|São Pedro|Tietê'],
-    ['Pirassununga/SP',null,'SP','Pirassununga|Aguaí|Analândia|Porto Ferreira|Santa Cruz da Conceição|Santa Cruz das Palmeiras|Santa Rita do Passa Quatro'],
-    ['Sertãozinho/SP',null,'SP','Sertãozinho|Barrinha|Pitangueiras|Pontal'],
-    ['São Carlos/SP',null,'SP','São Carlos|Descalvado|Ibaté|Itirapina|Ribeirão Bonito'],
-    ['Bauru/SP',null,'SP','Bauru|Agudos|Arealva|Avaí|Duartina|Pederneiras|Piratininga'],
+    ['Franca/SP','franca','SP','Franca|Cristais Paulista|Patrocínio Paulista|Restinga|Ribeirão Corrente|São José da Bela Vista'],
+    ['Piracicaba/SP','piracicaba','SP','Piracicaba|Capivari|Charqueada|Ipeúna|Laranjal Paulista|Rio Claro|Rio das Pedras|Saltinho|Santa Maria da Serra|São Pedro|Tietê'],
+    ['Pirassununga/SP','pirassununga','SP','Pirassununga|Aguaí|Analândia|Porto Ferreira|Santa Cruz da Conceição|Santa Cruz das Palmeiras|Santa Rita do Passa Quatro'],
+    ['Sertãozinho/SP','sertaozinho','SP','Sertãozinho|Barrinha|Pitangueiras|Pontal'],
+    ['São Carlos/SP','sao-carlos','SP','São Carlos|Descalvado|Ibaté|Itirapina|Ribeirão Bonito'],
+    ['Bauru/SP','bauru','SP','Bauru|Agudos|Arealva|Avaí|Duartina|Pederneiras|Piratininga'],
     ['Joinville/SC',null,'SC','Joinville|Araquari|Garuva|São Francisco do Sul'],
     ['Balneário Camboriú/SC',null,'SC','Balneário Camboriú|Camboriú|Itajaí|Navegantes|Itapema|Bombinhas|Porto Belo|Ilhota|Penha|Balneário Piçarras|Tijucas'],
     ['Curitiba/PR',null,'PR','Curitiba|Almirante Tamandaré|Colombo|Pinhais|Araucária|Campo Magro|Itaperuçu|Campina Grande do Sul|Campo Largo|Rio Branco do Sul|Quatro Barras|São José dos Pinhais|Piraquara|Fazenda Rio Grande'],
@@ -609,7 +650,7 @@
   }
   function odontoInfo(s, incluir) {
     if (!incluir) return null;
-    if (pracaRegional(s.regiao) && s.regiao !== 'fortaleza') return { nome: 'Odonto ' + rotuloPraca(s.regiao), mensal: null, texto: 'Odonto em ' + rotuloPraca(s.regiao) + ': valor e condições a confirmar na contratação (tabela sem odonto, não presumido nesta proposta).' };
+    if ((pracaRegional(s.regiao) && s.regiao !== 'fortaleza') || pracaRegional1(s.regiao)) return { nome: 'Odonto ' + rotuloPraca(s.regiao), mensal: null, texto: 'Odonto em ' + rotuloPraca(s.regiao) + ': valor e condições a confirmar na contratação (tabela sem odonto, não presumido nesta proposta).' };
     if (s.regiao === 'fortaleza' && s.modalidade === 'pf') return { nome: 'Odonto Fortaleza', mensal: null, texto: 'Odonto PF Fortaleza: valor e condições a confirmar na contratação (tabela PF sem odonto). Taxa de adesão médica R$ 20,00/usuário.' };
     if (s.regiao === 'fortaleza') return { nome: 'Odonto Fortaleza', mensal: s.vidas >= 30 ? 14.87 : 23.25, texto: 'Odonto Premium Fortaleza promocional ' + (s.vidas >= 30 ? 'R$ 14,87' : 'R$ 23,25') + '/mês em contrato separado' + (s.vidas < 30 ? '; Odonto Proteção R$ 0,00 nas tabelas SS' : '') + '. Taxa de adesão médica R$ 20,00/usuário.' };
     var empresarial = s.modalidade !== 'pf';
@@ -1074,11 +1115,12 @@
       fetch('assets/data/notredame-prices.json').then(function (r) { return r.json(); }).catch(function () { return null; }),
       fetch('assets/data/fortaleza-prices.json').then(function (r) { return r.json(); }).catch(function () { return null; }),
       fetch('assets/data/goiania-prices.json').then(function (r) { return r.json(); }).catch(function () { return null; }),
-      fetch('assets/data/filiais-prices.json').then(function (r) { return r.json(); }).catch(function () { return null; })
+      fetch('assets/data/filiais-prices.json').then(function (r) { return r.json(); }).catch(function () { return null; }),
+      fetch('assets/data/regional1-sp-prices.json').then(function (r) { return r.json(); }).catch(function () { return null; })
     ]).then(function (res) {
-      var defaults = res[0], config = res[1], pracas = res[2], notre = res[3], fortaleza = res[4], goiania = res[5], filiais = res[6];
+      var defaults = res[0], config = res[1], pracas = res[2], notre = res[3], fortaleza = res[4], goiania = res[5], filiais = res[6], regional1 = res[7];
       if (!defaults || !defaults.prices) throw new Error('Tabela de preços indisponível.');
-      var prices = Object.assign({}, defaults.prices, pracas && pracas.prices ? pracas.prices : {}, notre && notre.prices ? notre.prices : {}, fortaleza && fortaleza.prices ? fortaleza.prices : {}, goiania && goiania.prices ? goiania.prices : {}, filiais && filiais.prices ? filiais.prices : {});
+      var prices = Object.assign({}, defaults.prices, pracas && pracas.prices ? pracas.prices : {}, notre && notre.prices ? notre.prices : {}, fortaleza && fortaleza.prices ? fortaleza.prices : {}, goiania && goiania.prices ? goiania.prices : {}, filiais && filiais.prices ? filiais.prices : {}, regional1 && regional1.prices ? regional1.prices : {});
       if (config && config.config && config.config.prices) Object.assign(prices, config.config.prices);
       var campanha = config && config.config && config.config.campaign;
       precosCache = { prices: prices, referenceDate: defaults.referenceDate || '', publicada: !!(config && config.config && config.config.prices),
@@ -1095,7 +1137,7 @@
     'nosso-medico-anapolis': 'Nosso Médico Anápolis', 'nosso-plano-anapolis': 'Nosso Plano Anápolis',
     'integrado-rio-verde': 'Integrado Rio Verde', 'pleno-rio-verde': 'Pleno Rio Verde',
     'integrado-quirinopolis': 'Integrado Quirinópolis', 'pleno-quirinopolis': 'Pleno Quirinópolis',
-    'pleno-vale-do-paraiba': 'Pleno Vale do Paraíba',
+    'pleno-vale-do-paraiba': 'Pleno Vale do Paraíba', 'nosso-medico': 'Nosso Médico', 'nosso-plano': 'Nosso Plano', pleno: 'Pleno', integrado: 'Integrado',
     'nosso-medico-juazeiro': 'Nosso Médico Juazeiro do Norte', 'nosso-plano-juazeiro': 'Nosso Plano Juazeiro do Norte' };
   function rotuloPlano(plano) {
     if (PLANOS_NOTREDAME[plano]) return PLANOS_NOTREDAME[plano];
@@ -1356,6 +1398,8 @@
       ? 'Em ' + cotCidadeTxt() + ': NotreDame Linha Metais e Tradicional (Advance, Premium, Infinity).'
       : regiaoAtual === 'fortaleza' ? 'Em Fortaleza/CE: Hapvida ' + rotuloPlanosPraca(regiaoAtual, cot.tipo) + ' (sem 75% OFF).'
       : (regiaoAtual === 'goiania' || regiaoAtual === 'anapolis' || regiaoAtual === 'juazeiro') ? 'Em ' + cotCidadeTxt() + ': Hapvida Nosso Médico e Nosso Plano — PF e empresarial a partir de 2 vidas (PJ 1 vida sem tabela; sem 75% OFF).'
+      : regiaoAtual === 'leme' ? 'Leme/SP: Hapvida e NotreDame não cotam PF nem PJ no NotreOne (sem venda) — não propor preço; confirmar alternativa na contratação.'
+      : pracaRegional1(regiaoAtual) ? 'Em ' + cotCidadeTxt() + ': Hapvida ' + rotuloPlanosPraca(regiaoAtual, cot.tipo) + ' — PF, empresarial 1 vida e 2–29 vidas, tabela empresarial única (75% OFF empresarial na 1ª mensalidade, confirmar na contratação).'
       : regiaoAtual === 'sjc' ? 'Em ' + cotCidadeTxt() + ': Hapvida Pleno Vale do Paraíba — só empresarial (1 vida, 2–29 e 30–99; PF sem tabela, confirmar no NotreOne).'
       : (regiaoAtual === 'rio-verde' || regiaoAtual === 'quirinopolis') ? 'Em ' + cotCidadeTxt() + ': Hapvida Integrado e Pleno — só empresarial a partir de 2 vidas (PF e PJ 1 vida sem tabela; sem 75% OFF).'
       : 'Em ' + cotCidadeTxt() + ': Hapvida ' + rotuloPlanosPraca(regiaoAtual, cot.tipo) + (cot.tipo === 'pf' && regiaoAtual !== 'rj' ? ', Ambulatorial e 50+.' : '.'));
@@ -1404,6 +1448,9 @@
       area.innerHTML = '<p class="cot-ajuda">NotreDame nesta tabela é Demais empresas a partir de 2 vidas. Para 1 vida, cote Hapvida ou confirme no NotreOne.</p>'; cotResumo(); return;
     }
     var regProdutos = document.getElementById('calcRegiao').value;
+    if (regProdutos === 'leme') {
+      area.innerHTML = '<p class="cot-ajuda">Leme/SP sem venda Hapvida/NotreDame no NotreOne (15/12/2026): não cota PF nem PJ, sem preço presumido. A rede própria existe, mas não há tabela de venda — confirmar alternativa antes de propor.</p>'; cotResumo(); return;
+    }
     if (regProdutos === 'sjc' && cot.tipo === 'pf') {
       area.innerHTML = '<p class="cot-ajuda">São José dos Campos/SP não tem tabela PF no cotador — Pleno Vale do Paraíba é empresarial (1 vida, 2–29 e 30–99), sem preço PF presumido. Confirmar PF no NotreOne.</p>'; cotResumo(); return;
     }
@@ -2333,7 +2380,7 @@
     htmlProposta: htmlProposta, carenciasPadrao: carenciasPadrao, coparticipacaoPlano: coparticipacaoPlano, isencaoDezembro: isencaoDezembro,
     carenciasGrupos: carenciasGrupos, redeDoPlano: redeDoPlano, eventosBoletos: eventosBoletos,
     checklistDocs: checklistDocs, PRACAS: PRACAS, rotuloPraca: rotuloPraca, TIPOS_DOC: TIPOS_DOC, dataHoraBR: dataHoraBR,
-    operadoraDoPlano: operadoraDoPlano, pracaRegional: pracaRegional, PRACAS_REGIONAIS: PRACAS_REGIONAIS, operadoraDisponivelNaPraca: operadoraDisponivelNaPraca, rotuloPlanosPraca: rotuloPlanosPraca, tabelaEmpresarialUnica: tabelaEmpresarialUnica, modalidadeEfetiva: modalidadeEfetiva, rotuloModalidade: rotuloModalidade, PRACAS_NOTREDAME: PRACAS_NOTREDAME, PLANOS_NOTREDAME: PLANOS_NOTREDAME, rotuloPlano: rotuloPlano, rotuloAcomodacao: rotuloAcomodacao, aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
+    operadoraDoPlano: operadoraDoPlano, pracaRegional: pracaRegional, PRACAS_REGIONAIS: PRACAS_REGIONAIS, pracaRegional1: pracaRegional1, PRACAS_REGIONAL1: PRACAS_REGIONAL1, operadoraDisponivelNaPraca: operadoraDisponivelNaPraca, rotuloPlanosPraca: rotuloPlanosPraca, tabelaEmpresarialUnica: tabelaEmpresarialUnica, modalidadeEfetiva: modalidadeEfetiva, rotuloModalidade: rotuloModalidade, PRACAS_NOTREDAME: PRACAS_NOTREDAME, PLANOS_NOTREDAME: PLANOS_NOTREDAME, rotuloPlano: rotuloPlano, rotuloAcomodacao: rotuloAcomodacao, aplicarFiltrosPropostas: aplicarFiltros, filtrosPadraoPropostas: filtrosPadrao, PROP_STATUS: PROP_STATUS,
     PROP_AUTO_REFRESH_MS: PROP_AUTO_REFRESH_MS, deveAutoAtualizarPropostas: deveAutoAtualizarPropostas,
     avisoValidadeTabela: avisoValidadeTabela, alertaCidadeCliente: alertaCidadeCliente, AREAS_COMERCIALIZACAO: AREAS_COMERCIALIZACAO,
     FILIAIS_COMERCIALIZACAO: FILIAIS_COMERCIALIZACAO, mapearCidadeComercializacao: mapearCidadeComercializacao, buscarCidadesComercializacao: buscarCidadesComercializacao, buscarHospital: buscarHospital,
