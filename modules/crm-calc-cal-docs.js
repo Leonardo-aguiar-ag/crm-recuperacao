@@ -797,17 +797,30 @@
         'Se surgir dúvida de qualquer um, me chama aqui que explico ponto a ponto.']
     ];
   }
+  // Mapa odonto por praca (NotreOne/tabelas 15/12/2026): nem toda praca
+  // inclui; onde e opcional/separado o valor medico NAO embute o odonto.
   function odontoInfo(s, incluir) {
     if (!incluir) return null;
     if (pracaRegional1(s.regiao)) {
-      if (s.modalidade === 'pf') return { nome: 'Odonto ' + rotuloPraca(s.regiao), mensal: -6 * s.vidas, texto: 'Odonto PF ' + rotuloPraca(s.regiao) + ': com odonto o total fica cerca de R$ 6,00/vida/mês menor (desconto médico ~R$ 30,50 − odonto R$ 24,50/vida; ambulatorial R$ 3,85), já somado no NotreOne. Taxa de adesão médica R$ 35,00.' };
-      return { nome: 'Odonto Premium Nacional', mensal: Math.round(23.25 * s.vidas * 100) / 100, texto: 'Odonto empresarial ' + rotuloPraca(s.regiao) + ': Premium Nacional promocional R$ 23,25/vida/mês somado ao total (contratação separada, carências próprias do odonto; Pro R$ 54,90/vida/mês).' };
+      if (s.modalidade === 'pf') return { nome: 'Odonto ' + rotuloPraca(s.regiao), tipo: 'opcional-com-desconto', selo: 'Odonto opcional', mensal: -6 * s.vidas, texto: 'Odonto PF opcional ' + rotuloPraca(s.regiao) + ': com odonto o total fica cerca de R$ 6,00/vida/mês menor (desconto médico ~R$ 30,50 − odonto R$ 24,50/vida; ambulatorial R$ 3,85), já somado no NotreOne. Taxa de adesão médica R$ 35,00.' };
+      return { nome: 'Odonto Premium Nacional', tipo: 'opcional-separado', selo: 'Odonto opcional', mensal: Math.round(23.25 * s.vidas * 100) / 100, texto: 'Odonto empresarial opcional ' + rotuloPraca(s.regiao) + ': Premium Nacional promocional R$ 23,25/vida/mês somado ao total (contratação separada, carências próprias do odonto; Pro R$ 54,90/vida/mês).' };
     }
-    if (pracaRegional(s.regiao) && s.regiao !== 'fortaleza') return { nome: 'Odonto ' + rotuloPraca(s.regiao), mensal: null, texto: 'Odonto em ' + rotuloPraca(s.regiao) + ': valor e condições a confirmar na contratação (tabela sem odonto, não presumido nesta proposta).' };
-    if (s.regiao === 'fortaleza' && s.modalidade === 'pf') return { nome: 'Odonto Fortaleza', mensal: null, texto: 'Odonto PF Fortaleza: valor e condições a confirmar na contratação (tabela PF sem odonto). Taxa de adesão médica R$ 20,00/usuário.' };
-    if (s.regiao === 'fortaleza') return { nome: 'Odonto Fortaleza', mensal: s.vidas >= 30 ? 14.87 : 23.25, texto: 'Odonto Premium Fortaleza promocional ' + (s.vidas >= 30 ? 'R$ 14,87' : 'R$ 23,25') + '/mês em contrato separado' + (s.vidas < 30 ? '; Odonto Proteção R$ 0,00 nas tabelas SS' : '') + '. Taxa de adesão médica R$ 20,00/usuário.' };
+    if (pracaRegional(s.regiao) && s.regiao !== 'fortaleza') return { nome: 'Odonto ' + rotuloPraca(s.regiao), tipo: 'a-confirmar', selo: 'Odonto a confirmar', mensal: null, texto: 'Odonto em ' + rotuloPraca(s.regiao) + ': tabela médica sem odonto; se opcional e o valor, a confirmar no NotreOne/contratação (não presumido nesta proposta).' };
+    if (s.regiao === 'fortaleza' && s.modalidade === 'pf') return { nome: 'Odonto Fortaleza', tipo: 'a-confirmar', selo: 'Odonto a confirmar', mensal: null, texto: 'Odonto PF Fortaleza: tabela PF sem odonto; valor/condições a confirmar na contratação. Taxa de adesão médica R$ 20,00/usuário.' };
+    if (s.regiao === 'fortaleza') {
+      var porVida = s.vidas >= 30 ? 14.87 : 23.25;
+      var semOdonto = /sem-odonto/.test(s.plano || '');
+      return { nome: 'Odonto Fortaleza', tipo: s.vidas >= 30 && !semOdonto ? 'condicionado' : 'opcional-separado',
+        selo: s.vidas >= 30 && !semOdonto ? 'Com odonto (separado)' : 'Odonto opcional',
+        mensal: Math.round(porVida * s.vidas * 100) / 100,
+        texto: s.vidas >= 30
+          ? (semOdonto
+            ? 'Valor médico Fortaleza PME Médica² (sem odonto). Odonto opcional em contrato separado: Premium Nacional promocional R$ 14,87/vida/mês; contratando o odonto, vale a variante Médica¹ promocional. Taxa de adesão médica R$ 20,00/usuário.'
+            : 'Valor médico Fortaleza PME Médica¹ já é o promocional condicionado à contratação do odonto; o odonto vai em contrato separado: Premium Nacional promocional R$ 14,87/vida/mês (não embutido no valor médico). Sem odonto, vale a variante Médica². Taxa de adesão médica R$ 20,00/usuário.')
+          : 'Valor médico Fortaleza SS sem odonto embutido. Odonto opcional em contrato separado: Proteção R$ 0,00/vida/mês promocional ou Premium Nacional R$ 23,25/vida/mês promocional. Taxa de adesão médica R$ 20,00/usuário.' };
+    }
     var empresarial = s.modalidade !== 'pf';
-    return { nome: 'Odonto Premium', mensal: 0,
+    return { nome: 'Odonto Premium', tipo: 'incluso-separado', selo: 'Odonto Premium incluso', mensal: 0,
       texto: 'Odonto Premium R$ 0,00/mês junto com o plano médico (contrato separado)' +
         (empresarial ? ' + taxa de implantação de R$ 25,00' : '') + '.' };
   }
@@ -882,7 +895,7 @@
     var chips = [vidasTxt, plano, 'Coparticipação total e parcial', acomTxt];
     if (s.desconto75) chips.push('75% OFF na 1ª mensalidade');
     if (comparacao) chips.push('Comparando com ' + (comparacao.rotulo || comparacao.simulacao.plano));
-    if (extras.odonto !== false) chips.push(pracaRegional(s.regiao) ? 'Odonto a confirmar' : pracaRegional1(s.regiao) ? 'Odonto Regional 1' : 'Odonto Premium incluso');
+    if (extras.odonto !== false) chips.push(odontoInfo(s, true).selo);
     chips.push('Clube de Vantagens + TotalPass');
     var capa = '<section class="prop-pagina prop-capa">' +
       logoHtml('prop-logo-capa') +
@@ -901,7 +914,7 @@
       '<div><strong>Total e parcial</strong><span>Modalidades cotadas</span></div></div></section>';
     // Página 2 — resumo do investimento
     function linhaResumo(copart, mensal, primeira) {
-      return '<tr><td>' + esc(plano) + (extras.odonto !== false ? ' <span class="prop-selo">' + (pracaRegional(s.regiao) ? 'Odonto a confirmar' : pracaRegional1(s.regiao) ? 'Odonto Regional 1' : 'Odonto Premium grátis') + '</span>' : '') + '</td>' +
+      return '<tr><td>' + esc(plano) + (extras.odonto !== false ? ' <span class="prop-selo">' + esc(odontoInfo(s, true).selo === 'Odonto Premium incluso' ? 'Odonto Premium grátis' : odontoInfo(s, true).selo) + '</span>' : '') + '</td>' +
         '<td>' + esc(acomTxt) + '</td><td>' + copart + '</td>' +
         '<td class="prop-num">' + moeda(mensal) + '</td>' +
         '<td class="prop-num">' + (s.desconto75 ? moeda(primeira) : '—') + '</td></tr>';

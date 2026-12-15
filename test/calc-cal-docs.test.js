@@ -513,6 +513,16 @@ test('Fortaleza tabelas SS/PME sem 75 rede copart proprios', () => {
   const pme = M.simular(base.prices,{modalidade:'pj',regiao:'fortaleza',plano:'nosso-plano-fortaleza',acomodacao:'apartamento',idades:Array(30).fill(40)});
   assert.equal(pme.erro,undefined); assert.ok(M.planosDisponiveis(base.prices,'pj','fortaleza')['nosso-plano-fortaleza-sem-odonto']);
   assert.match(M.carenciasPadrao(tres),/Sem 75% OFF/); assert.equal(M.coparticipacaoPlano(tres).tetos[0],40);
+  // Odonto Fortaleza: SS medico sem odonto embutido, odonto opcional separado;
+  // PME 30+ Medica1 condicionada ao odonto, Medica2 sem odonto.
+  const odSS = M.odontoInfo(tres, true);
+  assert.equal(odSS.tipo,'opcional-separado'); assert.equal(odSS.mensal,69.75);
+  assert.match(odSS.texto,/sem odonto embutido.*Proteção R\$ 0,00\/vida.*Premium Nacional R\$ 23,25\/vida/);
+  const odPME = M.odontoInfo(pme, true);
+  assert.equal(odPME.tipo,'condicionado'); assert.equal(odPME.mensal,446.10); assert.equal(odPME.selo,'Com odonto (separado)');
+  assert.match(odPME.texto,/Médica¹.*condicionado.*R\$ 14,87\/vida.*não embutido/);
+  const pmeSem = M.simular(base.prices,{modalidade:'pj',regiao:'fortaleza',plano:'nosso-plano-fortaleza-sem-odonto',acomodacao:'apartamento',idades:Array(30).fill(40)});
+  assert.match(M.odontoInfo(pmeSem,true).texto,/Médica² \(sem odonto\)/);
   const rede=M.redeDoPlano([],tres); assert.equal(rede.total,34); assert.match(rede.cidades.join(' '),/Maracanaú/);
   assert.match(index,/Fortaleza - CE/);
 });
