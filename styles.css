@@ -626,3 +626,73 @@ body.dark-mode .calc-btn-salvar:hover{background:#0b5cad;color:#fff}
   .prop-tabela-wrap{overflow:visible}
   .prop-tabela tr{page-break-inside:avoid}
 }
+
+/* Proposta PDF mais bonita — contraste e hierarquia (15/12/2026)
+   Regras especificas da folha: vencem o tema claro/escuro do CRM
+   (h1-h5 generico pintava o titulo da capa de escuro sobre o azul). */
+.prop-folha{font-family:'Inter',-apple-system,'Segoe UI',Arial,sans-serif}
+.prop-pagina{padding:2.2rem 2.4rem;border-radius:20px;border-color:#cfdde9;box-shadow:0 16px 40px rgba(8,42,78,.16)}
+.prop-pagina h5,.prop-pagina h6{letter-spacing:-.01em}
+.prop-capa{background:radial-gradient(720px 420px at 88% -8%,rgba(255,122,26,.38),rgba(255,122,26,0) 60%),linear-gradient(155deg,#03163d 0%,#07306e 52%,#0b5cad 100%);color:#fff;min-height:600px;padding:2.6rem}
+.prop-capa .prop-marca-capa{color:#fff;font-size:1.85rem;font-weight:800}
+.prop-capa .prop-marca-capa span{color:#ffa25e}
+.prop-capa .prop-sobretitulo{color:#ffc79b;font-size:.8rem;margin:2.6rem 0 .55rem}
+.prop-capa .prop-sobretitulo::after{content:'';display:block;width:56px;height:4px;border-radius:4px;background:#ff7a1a;margin-top:.7rem}
+.prop-capa .prop-capa-titulo{color:#fff;font-size:2.45rem;font-weight:800;line-height:1.12;max-width:15ch}
+.prop-capa .prop-capa-contexto{color:#e3effb;font-size:1rem;line-height:1.55;margin-top:1rem}
+.prop-capa .prop-capa-cliente{color:#fff;font-size:1.65rem;margin-top:2rem}
+.prop-capa .prop-chips{gap:.55rem;margin:1.2rem 0 1.6rem}
+.prop-capa .prop-chip{color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.55);padding:.42rem .9rem;font-size:.88rem}
+.prop-capa .prop-capa-cards{gap:.9rem}
+.prop-capa .prop-capa-cards div{background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.28);border-radius:14px;padding:1rem 1.05rem}
+.prop-capa .prop-capa-cards strong{color:#fff;font-size:1.02rem;line-height:1.35}
+.prop-capa .prop-capa-cards span{color:#d7e8f8;font-size:.82rem;line-height:1.45}
+.prop-pagina .prop-topo{border-bottom:3px solid #0b5cad;padding-bottom:.9rem;margin-bottom:1.4rem}
+.prop-pagina .prop-marca{color:#0a2c52;font-size:1.35rem;font-weight:800}
+.prop-pagina .prop-marca span{color:#c85414}
+.prop-pagina .prop-topo-dir strong{color:#0a2c52;font-size:.98rem}
+.prop-pagina .prop-topo-dir small{color:#4c6176;font-size:.82rem}
+.prop-pagina .prop-secao{color:#0a4d8f;font-size:1.28rem;font-weight:800;line-height:1.25;border-left:5px solid #ff7a1a;padding-left:.7rem;margin:1.7rem 0 .75rem}
+.prop-pagina .prop-secao:first-of-type{margin-top:0}
+.prop-pagina .prop-subsecao{color:#123a5c;font-size:1.02rem;font-weight:800;margin:1.35rem 0 .6rem}
+.prop-pagina .prop-texto{color:#33475c;line-height:1.65;margin:.4rem 0 .9rem}
+.prop-pagina .prop-texto strong{color:#0a2c52}
+.prop-pagina .prop-grade{background:linear-gradient(180deg,#f2f7fc,#e9f1f9);border:1px solid #d7e4f0;border-radius:14px;padding:1.1rem;gap:1rem}
+.prop-pagina .prop-grade span{color:#54687c}
+.prop-pagina .prop-grade strong{color:#0a2c52;font-size:.98rem}
+.prop-pagina .prop-tabela-wrap{border:1px solid #d7e4f0;border-radius:14px;overflow-x:auto;margin:.35rem 0 1rem}
+.prop-pagina .prop-tabela{font-size:.95rem;margin:0}
+.prop-pagina .prop-tabela th{background:#0f3a63;color:#fff;text-transform:uppercase;font-size:.74rem;letter-spacing:.07em;padding:.75rem .85rem;border:none}
+.prop-pagina .prop-tabela td{color:#24384c;padding:.72rem .85rem;border-bottom:1px solid #e3ebf3;vertical-align:middle}
+.prop-pagina .prop-tabela tbody tr:nth-child(even) td{background:#f5f9fc}
+.prop-pagina .prop-tabela tbody tr:last-child td{border-bottom:none}
+.prop-pagina .prop-tabela tr.prop-destaque td{background:#fff1e6;color:#5c2d08;font-weight:700;box-shadow:inset 4px 0 0 #ff7a1a}
+.prop-pagina .prop-tabela tr.prop-total td{background:#e6f0fa;color:#0a2c52;font-weight:800;border-top:2px solid #0b5cad}
+.prop-pagina .prop-tabela td small{color:#54687c;line-height:1.5}
+.prop-pagina .prop-tabela td strong{color:#0a2c52}
+.prop-pagina .prop-num{font-variant-numeric:tabular-nums;font-weight:600}
+.prop-pagina .prop-selo{background:#dcf2e4;color:#0a5a3c;border:1px solid #a9dcc0}
+.prop-pagina .prop-nota{color:#33475c;background:#f2f7fc;border-left:4px solid #0b5cad;border-radius:0 12px 12px 0;padding:.8rem 1rem;line-height:1.6}
+.prop-pagina .prop-condicoes{color:#33475c;line-height:1.65}
+.prop-pagina .prop-condicoes li{margin:.55rem 0}
+.prop-pagina .prop-condicoes li::marker{color:#e85d04;font-weight:800}
+.prop-pagina .prop-condicoes strong{color:#0a2c52}
+.prop-pagina .prop-tabela-rede{font-size:.86rem}
+.prop-pagina .prop-rodape{color:#5a6d80;font-size:.8rem;border-top:1px solid #d7e4f0;margin-top:1.8rem;padding-top:.85rem}
+@media (max-width:576px){
+  .prop-pagina{padding:1.25rem 1.1rem;border-radius:16px}
+  .prop-capa{min-height:0;padding:1.6rem 1.3rem}
+  .prop-capa .prop-capa-titulo{font-size:1.85rem}
+  .prop-capa .prop-capa-cliente{font-size:1.35rem}
+  .prop-pagina .prop-secao{font-size:1.12rem}
+}
+@media print{
+  @page{size:A4;margin:11mm}
+  .prop-pagina{display:flex;flex-direction:column;min-height:262mm;padding:5mm 3mm 0;border-radius:0}
+  .prop-capa{min-height:262mm;padding:14mm 12mm}
+  .prop-pagina .prop-rodape{margin-top:auto;padding-top:.85rem}
+  .prop-pagina,.prop-pagina *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .prop-pagina .prop-secao,.prop-pagina .prop-subsecao,.prop-pagina .prop-topo{break-after:avoid;page-break-after:avoid}
+  .prop-pagina .prop-tabela thead{display:table-header-group}
+  .prop-pagina .prop-tabela-wrap{overflow:visible}
+}

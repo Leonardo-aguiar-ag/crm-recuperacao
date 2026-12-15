@@ -241,6 +241,10 @@ test('proposta completa 7 paginas estilo NotreOne por plano', () => {
   assert.equal(M.coparticipacaoPlano({ plano: 'plano-x', modalidade: 'pj', acomodacao: 'enfermaria' }), null);
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.prop-capa\{/);
+  // capa: titulo branco sobre o azul (h5 generico nao pode escurecer)
+  assert.match(css, /\.prop-capa \.prop-capa-titulo\{color:#fff/);
+  assert.match(css, /\.prop-pagina \.prop-tabela th\{background:#0f3a63;color:#fff/);
+  assert.match(css, /@page\{size:A4/);
   assert.match(css, /page-break-after:always/);
   assert.match(src, /network-data\.js/);
 });
