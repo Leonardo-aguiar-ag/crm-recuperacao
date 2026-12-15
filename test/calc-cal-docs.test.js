@@ -313,3 +313,27 @@ test('praças têm tabela própria PF/MEI/PJ e rede local por plano', () => {
   assert.match(html, /tabela própria Santos\/SP/);
   assert.match(html, /Praça/);
 });
+
+test('dados do cliente visiveis etapa1/personalizar e saem texto/proposta', () => {
+  for (const id of ['calcClienteNome','calcClienteTelefone','calcClienteCidade','calcClienteEmpresa','calcClienteCnpj',
+    'calcClienteNome2','calcClienteTelefone2','calcClienteCidade2','calcClienteEmpresa2','calcClienteCnpj2']) {
+    assert.match(index, new RegExp('id="' + id + '"'));
+  }
+  assert.match(index, /Dados do cliente \(saem na proposta\)/);
+  assert.match(index, /Personalizar proposta — dados do cliente/);
+  assert.doesNotMatch(index, /<details class="cot-detalhes"><summary><strong>Dados do cliente/);
+  assert.match(src, /crmCotClienteSync/);
+  const prices = { 'pj.sp.2-29.smart-up.enfermaria.total.39-43': 200, 'pj.sp.2-29.smart-up.enfermaria.parcial.39-43': 260 };
+  const s = M.simular(prices, { modalidade: 'pj', regiao: 'sp', plano: 'smart-up', acomodacao: 'enfermaria', idades: [40, 41] });
+  const cliente = { nome: 'Maria Silva', telefone: '(11) 99999-0000', cidade: 'Guarulhos/SP', empresa: 'Padaria do Zé LTDA', cnpj: '12.345.678/0001-90' };
+  const texto = M.textoProposta(s, cliente, 'Smart Up', '14/12/2026');
+  assert.match(texto, /Cliente: Maria Silva/);
+  assert.match(texto, /Empresa: Padaria do Zé LTDA · CNPJ 12\.345\.678\/0001-90/);
+  assert.match(texto, /Telefone: \(11\) 99999-0000/);
+  assert.match(texto, /Cidade: Guarulhos\/SP/);
+  const html = M.htmlProposta(s, cliente, 'Smart Up', '14/12/2026', '15/12/2026');
+  assert.match(html, /Maria Silva/);
+  assert.match(html, /Padaria do Zé LTDA/);
+  assert.match(html, /CNPJ 12\.345\.678\/0001-90/);
+  assert.match(html, /\(11\) 99999-0000/);
+});

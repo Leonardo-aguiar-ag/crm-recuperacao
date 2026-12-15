@@ -241,6 +241,9 @@
     cliente = cliente || {}; extras = extras || {};
     var t = 'Proposta ' + (operadoraDoPlano(s.plano) === 'notredame' ? 'NotreDame' : 'Hapvida') + ' — ' + (rotuloPlano || s.plano) + '\n';
     if (cliente.nome) t += 'Cliente: ' + cliente.nome + '\n';
+    if (cliente.empresa) t += 'Empresa: ' + cliente.empresa + (cliente.cnpj ? ' · CNPJ ' + cliente.cnpj : '') + '\n';
+    else if (cliente.cnpj) t += 'CNPJ: ' + cliente.cnpj + '\n';
+    if (cliente.telefone) t += 'Telefone: ' + cliente.telefone + '\n';
     if (cliente.cidade) t += 'Cidade: ' + cliente.cidade + '\n';
     t += textoSimulacao(s, rotuloPlano) + '\n' + carenciasPadrao(s);
     var cop = coparticipacaoPlano(s);
@@ -306,7 +309,10 @@
       '<p class="prop-sobretitulo">PROPOSTA COMERCIAL</p><h5 class="prop-capa-titulo">' + titulo + '</h5>' +
       '<p class="prop-capa-contexto">' + operadoraTxt + ' · ' + esc(modalidadeRotulo) + ' · ' + esc(porte) + ' · ' + vidasTxt +
       ' · tabela própria ' + esc(rotuloPraca(s.regiao)) + (cliente.cidade ? ' · ' + esc(cliente.cidade) : '') + '</p>' +
-      '<p class="prop-capa-cliente">' + esc(cliente.nome || (empresarial ? 'Empresa' : 'Cliente')) + '</p>' +
+      '<p class="prop-capa-cliente">' + esc(cliente.nome || cliente.empresa || (empresarial ? 'Empresa' : 'Cliente')) + '</p>' +
+      ((cliente.empresa && cliente.nome) || cliente.cnpj || cliente.telefone
+        ? '<p class="prop-capa-contexto">' + esc([cliente.empresa && cliente.nome ? cliente.empresa : '',
+            cliente.cnpj ? 'CNPJ ' + cliente.cnpj : '', cliente.telefone || ''].filter(Boolean).join(' · ')) + '</p>' : '') +
       '<div class="prop-chips">' + chips.map(function (c) { return '<span class="prop-chip">' + esc(c) + '</span>'; }).join('') + '</div>' +
       '<div class="prop-capa-cards">' +
       '<div><strong>Leonardo Aguiar Nogueira Moreira</strong><span>Consultor responsável · Corretora: Amels · (11) 93415-2666</span></div>' +
@@ -343,6 +349,8 @@
       ['Corretora', 'Amels']
     ];
     if (cliente.telefone) dados.splice(2, 0, ['Telefone', cliente.telefone]);
+    if (cliente.empresa) dados.splice(1, 0, ['Empresa', cliente.empresa]);
+    if (cliente.cnpj) dados.splice(cliente.empresa ? 2 : 1, 0, ['CNPJ', cliente.cnpj]);
     var p2 = pagina(2,
       '<h6 class="prop-secao">Resumo do investimento mensal</h6>' +
       '<p class="prop-texto">Valores calculados pela distribuição de vidas informada (' +
@@ -547,9 +555,30 @@
   // ---------- UI calculadora ----------
   var precosCache = null, ultimaSimulacao = null, ultimaComparacao = null, ultimoCliente = {}, ultimaReferencia = '', redeCache = null;
   function validadeDiasUI(){var el=document.getElementById('calcValidadeDias');var n=el?Math.trunc(Number(el.value)):7;return Number.isFinite(n)&&n>=1&&n<=90?n:7;}
+  var CAMPOS_CLIENTE = ['Nome', 'Telefone', 'Cidade', 'Empresa', 'Cnpj'];
   function dadosCliente() {
-    var v = function (id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; };
-    return { nome: v('calcClienteNome'), cidade: v('calcClienteCidade'), telefone: v('calcClienteTelefone') };
+    var v = function (campo) {
+      var a = document.getElementById('calcCliente' + campo);
+      var b = document.getElementById('calcCliente' + campo + '2');
+      return ((a && a.value.trim()) || (b && b.value.trim()) || '');
+    };
+    return { nome: v('Nome'), telefone: v('Telefone'), cidade: v('Cidade'), empresa: v('Empresa'), cnpj: v('Cnpj') };
+  }
+  // Etapa 1 e Personalizar (etapa 4) mostram os mesmos dados do cliente.
+  global.crmCotClienteSync = function (el) {
+    if (!el || !el.id) return;
+    var outro = document.getElementById(el.id.endsWith('2') ? el.id.slice(0, -1) : el.id + '2');
+    if (outro && outro.value !== el.value) outro.value = el.value;
+  };
+  function preencherCliente(cliente) {
+    cliente = cliente || {};
+    var valores = { Nome: cliente.nome, Telefone: cliente.telefone, Cidade: cliente.cidade, Empresa: cliente.empresa, Cnpj: cliente.cnpj };
+    CAMPOS_CLIENTE.forEach(function (campo) {
+      ['', '2'].forEach(function (sufixo) {
+        var el = document.getElementById('calcCliente' + campo + sufijo);
+        if (el) el.value = valores[campo] || '';
+      });
+    });
   }
   function carregarPrecos() {
     if (precosCache) return Promise.resolve(precosCache);
@@ -941,6 +970,7 @@
   };
   global.crmCotNova = function () {
     cot.selecionadas = []; cot.resultados = []; cot.etapa = 1;
+    preencherCliente({});
     FAIXAS.forEach(function (f) { cot.faixas[f] = 0; });
     cotRenderDados(); cotRenderFaixas(); cotRenderEtapa();
   };
@@ -1025,7 +1055,10 @@
     ctx.fillStyle = '#f59e0b'; ctx.font = 'bold 44px sans-serif';
     ctx.fillText('Cotação ' + (cot.operadora === 'notredame' ? 'NotreDame' : 'Hapvida'), 60, 90);
     ctx.fillStyle = '#ffffff'; ctx.font = '32px sans-serif';
-    ctx.fillText(cotCidadeTxt() + ' · ' + cotVidas() + ' vidas', 60, 150);
+    var cliImg = dadosCliente();
+    var linhaCliente = [cliImg.nome, cliImg.empresa, cliImg.cnpj ? 'CNPJ ' + cliImg.cnpj : '', cliImg.telefone].filter(Boolean).join(' · ');
+    ctx.fillText(cotCidadeTxt() + (cliImg.cidade ? ' · ' + cliImg.cidade : '') + ' · ' + cotVidas() + ' vidas', 60, 150);
+    if (linhaCliente) { ctx.font = '28px sans-serif'; ctx.fillStyle = '#d4d4d8'; ctx.fillText(linhaCliente.slice(0, 62), 60, 195); ctx.fillStyle = '#ffffff'; }
     ordenados.slice(0, 4).forEach(function (r, i) {
       ctx.font = 'bold 36px sans-serif'; ctx.fillText(rotuloPlano(r.plano), 60, 240 + i * 110);
       ctx.font = '30px sans-serif'; ctx.fillStyle = '#d4d4d8';
@@ -1034,7 +1067,9 @@
       ctx.fillText(moeda(r.valor) + '/mês', 700, 260 + i * 110); ctx.fillStyle = '#ffffff';
     });
     var a = document.createElement('a');
-    a.download = 'cotacao-' + cot.operadora + '.png';
+    var slugImg = String(cliImg.nome || cliImg.empresa || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    a.download = 'cotacao-' + cot.operadora + (slugImg ? '-' + slugImg : '') + '.png';
     a.href = canvas.toDataURL('image/png');
     a.click();
   };
@@ -1244,7 +1279,7 @@
     var p=propEstado.lista.find(function(x){return x.id===id;});if(!p)return;
     if(!global.confirm('Reabrir a calculadora com os dados de '+p.clienteNome+' para gerar nova versão/link?\n\nA proposta atual fica no histórico. Para substituir, apague a antiga depois.'))return;
     var set=function(elId,v){var el=document.getElementById(elId);if(el&&v)el.value=v;};
-    set('calcClienteNome',p.clienteNome);set('calcClienteCidade',p.clienteCidade);set('calcClienteTelefone',p.clienteTelefone);
+    preencherCliente({nome:p.clienteNome,telefone:p.clienteTelefone,cidade:p.clienteCidade,empresa:p.clienteEmpresa,cnpj:p.clienteCnpj});
     set('calcModalidade',String(p.modalidade||'').toLowerCase());set('calcRegiao',String(p.regiao||'').toLowerCase());
     if(global.switchTab)global.switchTab('calculadoraTab');
     if(global.renderCalculadora)global.renderCalculadora();

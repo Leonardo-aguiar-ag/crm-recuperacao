@@ -387,3 +387,11 @@ test('regressao 15/12: cache CDN do Blob + corrida acesso/leitura/aceite nao som
   const publica = fs.readFileSync(new URL('../proposta.html', import.meta.url), 'utf8');
   assert.ok(publica.includes('bruto.slice(-32)'));
 });
+
+test('resumo guarda empresa/CNPJ e slug bonito do nome', () => {
+  const v = validarNovaProposta({ ...corpo, cliente: { nome: 'Maria Silva', telefone: '(11) 99999-0000', cidade: 'Guarulhos/SP', empresa: 'Padaria do Zé LTDA', cnpj: '12.345.678/0001-90' } });
+  assert.ok(!v.erro);
+  assert.equal(v.resumo.clienteEmpresa, 'Padaria do Zé LTDA');
+  assert.equal(v.resumo.clienteCnpj, '12.345.678/0001-90');
+  assert.equal(v.resumo.slug, 'maria-silva');
+});

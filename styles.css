@@ -933,6 +933,7 @@ body.dark-mode #calculadoraTab .calc-preco-parcial{background:#241a12}
 .cot-operadoras span{color:#54687c}
 .cot-logo-hap{color:#b84a10}
 .cot-detalhes{border:1px solid #d3dde7;background:#f7fafd}
+.cot-cliente{border:1px solid #d3dde7;background:#f7fafd;border-radius:12px;padding:1rem;margin-top:1rem}
 .cot-detalhes summary{color:#0f3355}
 .cot-detalhes summary small{color:#54687c}
 .cot-colar{color:#b84a10;border-color:#c85414;background:#fff}

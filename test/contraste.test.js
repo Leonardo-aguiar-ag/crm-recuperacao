@@ -49,7 +49,7 @@ test('filtro de tela so fora do padrao e valores salvos limitados', () => {
   assert.ok(css.includes('html.tela-filtro-ativo{filter:var(--app-filter)}'));
   assert.ok(html.includes("classList.toggle('tela-filtro-ativo'"));
   assert.ok(html.includes('clamp(savedFilters.b,50,150,100)'));
-  assert.ok(html.includes('styles.css?v=20261215-cotador-branco'));
+  assert.ok(html.includes('styles.css?v=20261215-cliente-proposta'));
 });
 
 test('mobile 360/390: sem rolagem horizontal, alvos 44px, tabelas legiveis', () => {
