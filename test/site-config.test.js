@@ -320,6 +320,14 @@ test('painel: leads/auth ligados ao index e falha de funil não apaga leads', as
   assert.ok(modulo.includes("<code>META_AD_ACCOUNT_ID' + sufixo + '</code>"));
   assert.ok(modulo.includes('Todas as contas'));
   assert.ok(modulo.includes('siteHapvidaMetaConta'));
+  // Regressão 15/12: com a conta 1 conectada, o seletor e o aviso da
+  // conta 2 pendente continuam na tela (auditoria não pode sobrescrever).
+  assert.ok(modulo.includes('id="shMetaConta"'));
+  assert.ok(modulo.includes("metaConta: 'todas'"));
+  assert.ok(modulo.includes('ainda não conectada.</strong>'));
+  assert.ok(modulo.includes('As contas conectadas seguem mostrando normalmente.'));
+  assert.ok(modulo.includes('rotuloContaMeta'));
+  assert.ok(modulo.includes('todas as contas conectadas somadas'));
 });
 
 

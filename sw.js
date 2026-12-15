@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v15-20261215-meta-contas';
+const CACHE_NAME = 'crm-recupera-v16-20261215-meta-seletor';
 const URLS_TO_CACHE = [
   './',
   './index.html',
