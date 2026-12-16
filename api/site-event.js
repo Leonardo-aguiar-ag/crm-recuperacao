@@ -1,6 +1,6 @@
 // POST /api/site-event — eventos anônimos do site Hapvida (funil + analytics).
 // Body: {type:'pageview'|'simulation'|'whatsapp_click'|'heartbeat',
-//        code:'SM1'|'NT1'|'CALC1'|'RMKT1'|'LEAD1'|'organico', page, referrer,
+//        code:'SM1'|'NT1'|'CALC1'|'RMKT1'|'LEAD1'|'SITE1'|'organico', page, referrer,
 //        utm:{source,medium,campaign}, device, browser, os, vid, sid}
 // Grava: contador diário site_events_daily/{AAAA-MM-DD}_{code} (heartbeat não
 // entra) + evento bruto anônimo em site_events_raw com vid/sid apenas como

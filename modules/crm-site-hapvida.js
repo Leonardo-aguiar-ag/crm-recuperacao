@@ -5,8 +5,8 @@
 // o servidor valida de novo (aqui é só experiência de uso).
 (function () {
   'use strict';
-  var CODIGOS = ['SM1', 'NT1', 'CALC1', 'RMKT1', 'LEAD1', 'organico'];
-  var ROTULO_CODIGO = { SM1: 'SM1', NT1: 'NT1', CALC1: 'CALC1', RMKT1: 'RMKT1', LEAD1: 'LEAD1', organico: 'Orgânico' };
+  var CODIGOS = ['SM1', 'NT1', 'CALC1', 'RMKT1', 'LEAD1', 'SITE1', 'organico'];
+  var ROTULO_CODIGO = { SM1: 'SM1', NT1: 'NT1', CALC1: 'CALC1', RMKT1: 'RMKT1', LEAD1: 'LEAD1', SITE1: 'SITE1', organico: 'Orgânico' };
   var PALETA = ['#0057b8', '#f26522', '#00a381', '#ffb81c', '#29a3e8', '#7c4dff', '#e4572e', '#44586e'];
   var PRECO_DEFAULTS_URL = 'https://hapvida-saude-nine.vercel.app/assets/data/price-defaults.json';
 
@@ -64,7 +64,7 @@
   function norm(s) {
     return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   }
-  var ROTULO_SITE = { todos: 'Todos os sites', principal: 'Site principal', simule1min: 'Simule em 1 minuto (LEAD1)' };
+  var ROTULO_SITE = { todos: 'Todos os sites', principal: 'Site principal', simule1min: 'Simule em 1 minuto (LEAD1/SITE1)' };
   function siteSelecionado() {
     var select = el('shSiteFiltro');
     var site = select ? select.value : 'todos';
@@ -79,7 +79,7 @@
     if (site === 'todos') return true;
     var pagina = lead.pagina || lead.paginaOrigem || lead.page || lead.origemPagina || lead.landing_page || '';
     var obs = String(lead.obs || '').match(/Página:\s*([^\n]+)/i);
-    var simule = codigoDoLead(lead) === 'LEAD1' || ehPaginaSimule(pagina) || ehPaginaSimule(obs && obs[1]);
+    var simule = ['LEAD1', 'SITE1'].indexOf(codigoDoLead(lead)) >= 0 || ehPaginaSimule(pagina) || ehPaginaSimule(obs && obs[1]);
     return site === 'simule1min' ? simule : !simule;
   }
   function configPadrao() {
@@ -758,7 +758,7 @@
     var porCodigo = {};
     leadsAtuais().forEach(function (l) {
       var codigo = String(l.codigoAnuncio || '').trim().toUpperCase();
-      if (['SM1', 'NT1', 'CALC1', 'RMKT1', 'LEAD1'].indexOf(codigo) < 0) return;
+      if (['SM1', 'NT1', 'CALC1', 'RMKT1', 'LEAD1', 'SITE1'].indexOf(codigo) < 0) return;
       if (!leadDoSiteSelecionado(l)) return;
       var abertura = aberturaIsoLead(l);
       var dia = abertura.slice(0, 10);
@@ -1052,7 +1052,7 @@
     // ---------- funil completo Meta -> site -> CRM ----------
     var funil = dados.fullFunnel;
     if (funil) {
-      var rotuloCodigoFunil = { SM1: 'SM1', NT1: 'NT1', CALC1: 'CALC1', RMKT1: 'RMKT1', LEAD1: 'LEAD1', organico: 'Orgânico', 'sem-codigo': 'Sem código', total: 'TOTAL' };
+      var rotuloCodigoFunil = { SM1: 'SM1', NT1: 'NT1', CALC1: 'CALC1', RMKT1: 'RMKT1', LEAD1: 'LEAD1', SITE1: 'SITE1', organico: 'Orgânico', 'sem-codigo': 'Sem código', total: 'TOTAL' };
       var corteMeta = m.metricsResetAt && (!m.startDate || m.metricsResetAt.slice(0, 10) >= m.startDate) ? m.metricsResetAt : null;
       html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-2"><i class="bi bi-funnel me-2"></i>Funil completo: Meta → site → CRM</h6>' +
         '<p class="small text-muted">Gasto/impressões/cliques/conversas da Meta, visitas/simulações/cliques no WhatsApp do site e leads/propostas/vendas do CRM, por código do anúncio.' +

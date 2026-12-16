@@ -29,6 +29,9 @@ test('seletor de site valida valores e classifica página/código LEAD1', () => 
   assert.equal(eventMatchesSite(eventos[0], 'principal'), true);
   assert.equal(eventMatchesSite(eventos[2], 'principal'), false);
   assert.equal(leadMatchesSite({ codigoAnuncio: 'LEAD1' }, 'simule1min'), true);
+  assert.equal(leadMatchesSite({ codigoAnuncio: 'SITE1' }, 'simule1min'), true);
+  assert.equal(leadMatchesSite({ codigoAnuncio: 'SITE1' }, 'principal'), false);
+  assert.equal(eventMatchesSite({ code: 'SITE1', page: '/' }, 'principal'), false);
   assert.equal(leadMatchesSite({ obs: 'Página: /simule-em-1-minuto.html' }, 'principal'), false);
   assert.equal(leadMatchesSite({ codigoAnuncio: 'SM1' }, 'principal'), true);
 });
@@ -73,7 +76,7 @@ test('Meta, CRM, qualidade e primeira resposta separam principal de LEAD1', () =
   const periodo = { since: '2026-12-16', until: '2026-12-16' };
   assert.deepEqual(Object.keys(crmCountsByCode(leads, { ...periodo, site: 'principal' })), ['SM1']);
   assert.deepEqual(Object.keys(crmCountsByCode(leads, { ...periodo, site: 'simule1min' })), ['LEAD1']);
-  assert.deepEqual(leadQualityByCode(leads, { ...periodo, site: 'simule1min' }).map(r => r.code), ['LEAD1', 'organico']);
+  assert.deepEqual(leadQualityByCode(leads, { ...periodo, site: 'simule1min' }).map(r => r.code), ['LEAD1', 'SITE1', 'organico']);
   assert.equal(firstResponseStats(leads, { ...periodo, site: 'principal' }).total, 1);
   assert.equal(firstResponseStats(leads, { ...periodo, site: 'simule1min' }).medianMinutes, 3);
 
@@ -83,7 +86,7 @@ test('Meta, CRM, qualidade e primeira resposta separam principal de LEAD1', () =
     crmByCode: crmCountsByCode(leads, { ...periodo, site: 'simule1min' }),
     site: 'simule1min',
   });
-  assert.deepEqual(funil.rows.map(r => r.code), ['LEAD1', 'organico']);
+  assert.deepEqual(funil.rows.map(r => r.code), ['LEAD1', 'SITE1', 'organico']);
   assert.equal(funil.total.spend, 30);
   assert.equal(funil.total.leads, 1);
 });
@@ -94,8 +97,9 @@ test('tela tem seletor Site/Página e preserva filtro no auto-refresh', () => {
   assert.match(index, /id="shSiteFiltro"/);
   assert.match(index, /Todos os sites/);
   assert.match(index, /Site principal/);
-  assert.match(index, /Simule em 1 minuto \(LEAD1\)/);
-  assert.match(index, /value="LEAD1">LEAD1 — Simule em 1 minuto/);
+  assert.match(index, /Simule em 1 minuto \(LEAD1\/SITE1\)/);
+  assert.match(index, /value="LEAD1">LEAD1 — Simule em 1 minuto \(campanha\)/);
+  assert.match(index, /value="SITE1">SITE1 — Simule em 1 minuto \(menu do site\)/);
   assert.match(modulo, /siteHapvidaSiteMudou/);
   assert.match(modulo, /site: site/);
   assert.match(modulo, /siteSelecionado\(\) !== site/);
