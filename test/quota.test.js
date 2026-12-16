@@ -28,9 +28,9 @@ const postAdmin = async (admin, payload) => {
   return { status: res.statusCode, body: res.json() };
 };
 
-test('auto-refresh do painel e 15s; CDN da config publica e 5 min', () => {
+test('auto-refresh do painel e 60s; CDN da config publica e 5 min', () => {
   const modulo = readFileSync(new URL('../modules/crm-site-hapvida.js', import.meta.url), 'utf8');
-  assert.match(modulo, /AUTO_INTERVALO_MS = 15 \* 1000/);
+  assert.match(modulo, /AUTO_INTERVALO_MS = 60 \* 1000/);
   assert.match(SITE_CONFIG_CACHE_CONTROL, /s-maxage=300/);
 });
 
@@ -135,7 +135,7 @@ test('getState stale marca unavailable (cliente bloqueia escrita)', async () => 
   assert.deepEqual(bom.body.unavailable, []);
   assert.equal(bom.body.published.version, 3);
 
-  agoraMs += 10 * 60 * 1000;
+  agoraMs += 20 * 60 * 1000;
   falhar = true;
   const degradado = await postAdmin(admin, { action: 'getState' });
   // Último dado bom preservado (versão 3, não padrão versão 0)...

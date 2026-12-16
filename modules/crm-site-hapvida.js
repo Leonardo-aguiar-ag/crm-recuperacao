@@ -188,6 +188,9 @@
     }
     SH.funnel = novo;
     SH.funnelIndisponivel = !!(novo && novo.eventsUnavailable);
+    if (novo && !novo.eventsUnavailable) {
+      try { localStorage.setItem('crm_site_hapvida_funil_bom', JSON.stringify({ salvoEm: new Date().toISOString(), funnel: novo })); } catch (e) {}
+    }
     return true;
   }
 
@@ -422,7 +425,14 @@
   function renderFunil() {
     var f = SH.funnel;
     var aviso = el('shEventosAviso');
-    if (!f) { if (aviso) aviso.textContent = 'Carregando eventos do site…'; return; }
+    if (!f) {
+      try {
+        var snap = JSON.parse(localStorage.getItem('crm_site_hapvida_funil_bom') || 'null');
+        if (snap && snap.funnel) { SH.funnel = snap.funnel; SH.funnelIndisponivel = true; SH.funilSalvoEm = snap.salvoEm; return renderFunil(); }
+      } catch (e) {}
+      if (aviso) aviso.textContent = 'Eventos ainda não carregaram. Se persistir, pode ser limite/quota do Firestore; leads e conteúdo continuam disponíveis e a atualização automática tenta de novo em 1 minuto.';
+      return;
+    }
     var codigo = el('shCodigoFiltro').value;
     var site = siteSelecionado();
     var coletando = !!f.eventsStartedAt;
@@ -439,7 +449,7 @@
           (SH.funnelIndisponivel && !f.eventsUnavailable
             ? 'mantendo os últimos números bons abaixo; '
             : 'os números podem estar incompletos e isso não significa ausência de coleta; ') +
-          'tente de novo em instantes. Os leads abaixo continuam reais.'
+          (SH.funilSalvoEm ? 'mostrando o último dado bom salvo às ' + dataHora(SH.funilSalvoEm) + '; ' : '') + 'a atualização automática tenta de novo em 1 minuto. Os leads abaixo continuam reais.'
         : coletando
           ? 'Eventos do site contam a partir de ' + dataHora(f.eventsStartedAt) + '; antes disso só há leads. ' +
             'Período: ' + rotuloPeriodoDados(f.periodo, f.startDate || (f.series && f.series[0] && f.series[0].date), f.endDate) + '. Site/página: ' + ROTULO_SITE[site] + '.'
@@ -2055,12 +2065,12 @@
   };
 
 
-  // ---------- atualização automática das métricas (15s, meta+delta, quota Firestore) ----------
+  // ---------- atualização automática das métricas (60s, meta+delta, quota Firestore) ----------
   // Atualiza só funil/gráficos/leads (e Meta se a seção estiver aberta),
   // preservando filtros e NUNCA tocando em rascunho de conteúdo/preços,
   // modal aberto ou estado de edição. Pausa com a aba oculta e retoma ao
   // voltar; falha mantém os números exibidos, sem toast repetido.
-  var AUTO_INTERVALO_MS = 15 * 1000;
+  var AUTO_INTERVALO_MS = 60 * 1000;
   function marcarAtualizado() {
     SH.ultimaAtualizacao = new Date();
     var alvo = el('shAoVivo');

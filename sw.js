@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v81-20261216-origem-leads';
+const CACHE_NAME = 'crm-recupera-v82-20261216-quiz-rede-quota';
 // Nunca cachear index.html/navegação: HTML velho prende login/App Check velhos.
 const URLS_TO_CACHE = [
   './logo.png',

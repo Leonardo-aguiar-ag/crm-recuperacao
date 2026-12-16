@@ -140,9 +140,7 @@ function createSiteEventHandler({
       path: 'site_meta/events',
       data: { lastEventAt: ts, ...(event.type !== 'heartbeat' ? { lastFunnelEventAt: ts } : {}) },
       updateMask: event.type === 'heartbeat' ? ['lastEventAt'] : ['lastEventAt', 'lastFunnelEventAt'],
-      increments: event.type === 'heartbeat'
-        ? { eventsVersion: 1 }
-        : { eventsVersion: 1, funnelVersion: 1 },
+      increments: event.type === 'heartbeat' ? {} : { eventsVersion: 1, funnelVersion: 1 },
     });
     if (event.type !== 'heartbeat') {
       writes.push({
