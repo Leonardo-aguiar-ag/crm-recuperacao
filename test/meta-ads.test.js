@@ -10,6 +10,7 @@ test('mapeia código pelo nome da campanha; sem código vira null', () => {
   assert.equal(mapCampaignCode('calc1 calculadora site'), 'CALC1');
   assert.equal(mapCampaignCode('[RMKT1] Remarketing'), 'RMKT1');
   assert.equal(mapCampaignCode('NT1_Natal'), 'NT1');
+  assert.equal(mapCampaignCode('[LEAD1] Leads site - Dez/2026'), 'LEAD1');
   assert.equal(mapCampaignCode('Campanha institucional'), null);
   assert.equal(mapCampaignCode('SM10 teste'), null); // não casa prefixo
   assert.equal(mapCampaignCode(''), null);

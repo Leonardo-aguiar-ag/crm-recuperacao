@@ -5,8 +5,8 @@
 // o servidor valida de novo (aqui é só experiência de uso).
 (function () {
   'use strict';
-  var CODIGOS = ['SM1', 'NT1', 'CALC1', 'RMKT1', 'organico'];
-  var ROTULO_CODIGO = { SM1: 'SM1', NT1: 'NT1', CALC1: 'CALC1', RMKT1: 'RMKT1', organico: 'Orgânico' };
+  var CODIGOS = ['SM1', 'NT1', 'CALC1', 'RMKT1', 'LEAD1', 'organico'];
+  var ROTULO_CODIGO = { SM1: 'SM1', NT1: 'NT1', CALC1: 'CALC1', RMKT1: 'RMKT1', LEAD1: 'LEAD1', organico: 'Orgânico' };
   var PALETA = ['#0057b8', '#f26522', '#00a381', '#ffb81c', '#29a3e8', '#7c4dff', '#e4572e', '#44586e'];
   var PRECO_DEFAULTS_URL = 'https://hapvida-saude-nine.vercel.app/assets/data/price-defaults.json';
 
@@ -68,6 +68,57 @@
     return { banner: null, campaign: null, texts: {}, testimonials: null, prices: null };
   }
 
+  // Período padrão (Todos/30/60/90/120/180/Mês atual/Intervalo) do
+  // funil do site e das Campanhas Meta. Mostra/esconde início/fim,
+  // valida o intervalo na tela e monta o payload da API. Intervalo
+  // inválido retorna null: nenhuma consulta sai e o dado bom fica.
+  function periodoSelecionado(prefixo) {
+    var select = el(prefixo + 'Periodo');
+    var periodo = select ? select.value : '30';
+    var personalizado = periodo === 'intervalo';
+    [prefixo + 'DataInicioWrap', prefixo + 'DataFimWrap'].forEach(function (id) {
+      var wrap = el(id);
+      if (wrap) wrap.style.display = personalizado ? 'block' : 'none';
+    });
+    var inicio = el(prefixo + 'DataInicio') ? el(prefixo + 'DataInicio').value : '';
+    var fim = el(prefixo + 'DataFim') ? el(prefixo + 'DataFim').value : '';
+    var fimInput = el(prefixo + 'DataFim');
+    if (fimInput) fimInput.min = inicio || '';
+    var janela = window.crmPeriodos
+      ? crmPeriodos.resolver({ periodo: periodo, startDate: inicio, endDate: fim })
+      : { error: 'invalid_period', mensagem: 'Período inválido.' };
+    var feedback = el(prefixo + 'PeriodoFeedback');
+    if (feedback) feedback.textContent = janela.error ? (janela.mensagem || 'Período inválido.') : '';
+    if (janela.error) return null;
+    return {
+      periodo: janela.periodo, startDate: inicio || undefined, endDate: fim || undefined,
+      chave: janela.chave, label: janela.label
+    };
+  }
+  function rotuloPeriodoDados(periodo, inicio, fim) {
+    if (periodo === 'todos') {
+      return inicio ? 'Todos (desde ' + dataCurta(inicio) + ')' : 'Todos';
+    }
+    return dataCurta(inicio) + ' a ' + dataCurta(fim);
+  }
+  // Série longa (Todos/intervalo de anos) agrupa por mês no gráfico
+  // para não travar a tela com milhares de pontos diários.
+  function agruparSerieLonga(pontos, campoData) {
+    if (!pontos || pontos.length <= 366) return pontos || [];
+    var porMes = {};
+    pontos.forEach(function (p) {
+      var mes = String(p[campoData] || '').slice(0, 7);
+      if (!mes) return;
+      var item = porMes[mes] || (porMes[mes] = { [campoData]: mes + '-01' });
+      Object.keys(p).forEach(function (k) {
+        if (k !== campoData && typeof p[k] === 'number') item[k] = (item[k] || 0) + p[k];
+      });
+    });
+    return Object.values(porMes).sort(function (a, b) {
+      return String(a[campoData]).localeCompare(String(b[campoData]));
+    });
+  }
+
   // ---------- degradação: banner + trava de escrita ----------
   var ROTULO_INDISPONIVEL = {
     published: 'configuração publicada', draft: 'rascunho',
@@ -107,7 +158,7 @@
   // do mesmo período/código com zeros: mantém os números e sinaliza.
   function aceitarFunil(novo, periodo, codigo) {
     if (novo && novo.eventsUnavailable && SH.funnel && !SH.funnel.eventsUnavailable &&
-        SH.funnel.days === Number(periodo) && (SH.funnel.code || 'todos') === codigo) {
+        (SH.funnel.periodoChave || String(SH.funnel.days)) === (periodo && periodo.chave ? periodo.chave : String(periodo)) && (SH.funnel.code || 'todos') === codigo) {
       SH.funnelIndisponivel = true;
       if (SH.metricsResetAt && (!SH.funnel.metricsResetAt ||
           SH.metricsResetAt > SH.funnel.metricsResetAt)) {
@@ -262,7 +313,7 @@
   function leadsNoPeriodo(inicio, fim, codigo) {
     return leadsDoSite().filter(function (l) {
       var dia = aberturaIsoLead(l).slice(0, 10);
-      if (!dia || dia < inicio || dia > fim) return false;
+      if (!dia || (inicio && dia < inicio) || (fim && dia > fim)) return false;
       return codigo === 'todos' || codigoDoLead(l) === codigo;
     });
   }
@@ -356,9 +407,7 @@
           'tente de novo em instantes. Os leads abaixo continuam reais.'
         : coletando
           ? 'Eventos do site contam a partir de ' + dataHora(f.eventsStartedAt) + '; antes disso só há leads. ' +
-            (f.days === 1 && f.fromTs && f.toTs
-              ? 'Últimas 24 horas: ' + dataHora(f.fromTs) + ' a ' + dataHora(f.toTs) + '.'
-              : 'Período: ' + dataCurta(f.startDate) + ' a ' + dataCurta(f.endDate) + '.')
+            'Período: ' + rotuloPeriodoDados(f.periodo, f.startDate || (f.series && f.series[0] && f.series[0].date), f.endDate) + '.'
           : 'Ainda sem eventos — a coleta começa quando o site atualizado entrar no ar. Por enquanto, só os leads abaixo são reais.';
     }
     renderAnalytics(f);
@@ -368,11 +417,11 @@
     var visitas = soma(linhas, 'pageview'), simulacoes = soma(linhas, 'simulation'), cliques = soma(linhas, 'whatsapp_click');
     var visitasAnt = soma(anteriores, 'pageview'), simulacoesAnt = soma(anteriores, 'simulation'), cliquesAnt = soma(anteriores, 'whatsapp_click');
     var leads = leadsNoPeriodo(f.startDate, f.endDate, codigo);
-    var fimAnterior = new Date(f.startDate + 'T00:00:00Z'); fimAnterior.setUTCDate(fimAnterior.getUTCDate() - 1);
-    var inicioAnterior = new Date(fimAnterior); inicioAnterior.setUTCDate(inicioAnterior.getUTCDate() - (f.days - 1));
-    var leadsAnt = leadsNoPeriodo(inicioAnterior.toISOString().slice(0, 10), fimAnterior.toISOString().slice(0, 10), codigo);
+    var leadsAnt = f.previousStartDate
+      ? leadsNoPeriodo(f.previousStartDate, f.previousEndDate, codigo) : [];
     // Variação de eventos só vale se a coleta já existia no período anterior inteiro.
-    var baseEventos = coletando && String(f.eventsStartedAt).slice(0, 10) <= inicioAnterior.toISOString().slice(0, 10);
+    var baseEventos = coletando && !!f.previousStartDate &&
+      String(f.eventsStartedAt).slice(0, 10) <= f.previousStartDate;
     var conversao = visitas > 0 ? leads.length / visitas * 100 : null;
     var conversaoAnt = visitasAnt > 0 ? leadsAnt.length / visitasAnt * 100 : null;
 
@@ -424,22 +473,40 @@
       mostrarVazio('shSerieChart', 'shSerieVazio', semEventos);
     } else {
       mostrarVazio('shSerieChart', 'shSerieVazio', null);
+      var datasSerie = (f.series || []).map(function (s) { return s.date; })
+        .concat(leads.map(function (l) { return aberturaIsoLead(l).slice(0, 10); }))
+        .filter(Boolean).sort();
+      var inicioSerie = f.startDate || datasSerie[0] || f.endDate;
+      var totalDias = Math.round((Date.parse(f.endDate + 'T12:00:00') - Date.parse(inicioSerie + 'T12:00:00')) / 86400000) + 1;
+      var porMes = totalDias > 366;
+      var chaveData = function (dia) { return porMes ? dia.slice(0, 7) + '-01' : dia; };
       var dias = [];
-      for (var d = new Date(f.startDate + 'T00:00:00Z'); d.toISOString().slice(0, 10) <= f.endDate; d.setUTCDate(d.getUTCDate() + 1)) {
-        dias.push(d.toISOString().slice(0, 10));
+      if (porMes) {
+        var cursor = inicioSerie.slice(0, 7) + '-01';
+        while (cursor <= f.endDate) {
+          dias.push(cursor);
+          var partes = cursor.split('-').map(Number);
+          var prox = new Date(Date.UTC(partes[0], partes[1], 1));
+          cursor = prox.toISOString().slice(0, 10);
+        }
+      } else {
+        for (var d = new Date(inicioSerie + 'T00:00:00Z'); d.toISOString().slice(0, 10) <= f.endDate; d.setUTCDate(d.getUTCDate() + 1)) {
+          dias.push(d.toISOString().slice(0, 10));
+        }
       }
       var porDia = {};
       dias.forEach(function (dia) { porDia[dia] = { pageview: 0, simulation: 0, whatsapp_click: 0, leads: 0 }; });
       (f.series || []).forEach(function (s) {
         if (codigo !== 'todos' && s.code !== codigo) return;
-        if (!porDia[s.date]) return;
-        porDia[s.date].pageview += s.pageview || 0;
-        porDia[s.date].simulation += s.simulation || 0;
-        porDia[s.date].whatsapp_click += s.whatsapp_click || 0;
+        var chave = chaveData(s.date);
+        if (!porDia[chave]) return;
+        porDia[chave].pageview += s.pageview || 0;
+        porDia[chave].simulation += s.simulation || 0;
+        porDia[chave].whatsapp_click += s.whatsapp_click || 0;
       });
       leads.forEach(function (l) {
-        var dia = aberturaIsoLead(l).slice(0, 10);
-        if (porDia[dia]) porDia[dia].leads++;
+        var chave = chaveData(aberturaIsoLead(l).slice(0, 10));
+        if (porDia[chave]) porDia[chave].leads++;
       });
       var serie = function (campo, rotulo, cor) {
         return { label: rotulo, data: dias.map(function (dia) { return porDia[dia][campo]; }), borderColor: cor, backgroundColor: cor, tension: 0.3, pointRadius: dias.length > 31 ? 0 : 3, fill: false };
@@ -447,7 +514,7 @@
       desenharGrafico('shSerieChart', {
         type: 'line',
         data: {
-          labels: dias.map(function (dia) { return dia.slice(8, 10) + '/' + dia.slice(5, 7); }),
+          labels: dias.map(function (dia) { return porMes ? dia.slice(5, 7) + '/' + dia.slice(0, 4) : dia.slice(8, 10) + '/' + dia.slice(5, 7); }),
           datasets: [serie('pageview', 'Visitas', '#0057b8'), serie('simulation', 'Simulações', '#29a3e8'),
             serie('whatsapp_click', 'Cliques WhatsApp', '#f26522'), serie('leads', 'Leads', '#00a381')],
         },
@@ -511,6 +578,53 @@
       contar(modalidadeDoLead), vazioLeads);
     graficoBarras('shLeadsStatusChart', 'shLeadsStatusVazio',
       contar(function (l) { return l.status || 'Sem status'; }), vazioLeads, 8);
+    renderInsightsSite(f, leads);
+  }
+
+  // Opções 6-8: cidades, horários e lead quente (dados consentidos).
+  function renderInsightsSite(f, leads) {
+    var cidadesEl = el('shCidadesRanking');
+    if (cidadesEl) {
+      var porCidade = {};
+      ((f.cities && f.cities.rows) || []).forEach(function (r) {
+        porCidade[r.city] = { city: r.city, pageview: r.pageview || 0, simulation: r.simulation || 0, whatsapp_click: r.whatsapp_click || 0, leads: 0 };
+      });
+      (leads || []).forEach(function (l) {
+        var cidade = (l.cidade || '') + (l.uf ? '/' + l.uf : '');
+        if (!cidade) return;
+        var item = porCidade[cidade] || (porCidade[cidade] = { city: cidade, pageview: 0, simulation: 0, whatsapp_click: 0, leads: 0 });
+        item.leads++;
+      });
+      var cidades = Object.values(porCidade).sort(function (a, b) {
+        return (b.whatsapp_click + b.simulation + b.leads) - (a.whatsapp_click + a.simulation + a.leads);
+      }).slice(0, 10);
+      cidadesEl.innerHTML = cidades.length
+        ? '<div class="table-responsive"><table class="table table-sm"><thead><tr><th>Cidade</th><th>Visitas</th><th>Simul.</th><th>WhatsApp</th><th>Leads</th></tr></thead><tbody>' +
+          cidades.map(function (r) { return '<tr><td>' + esc(r.city) + '</td><td>' + r.pageview + '</td><td>' + r.simulation + '</td><td>' + r.whatsapp_click + '</td><td>' + r.leads + '</td></tr>'; }).join('') +
+          '</tbody></table></div><p class="small text-muted mb-0">Cidade do evento só entra quando o visitante informa na simulação e aceita cookies; histórico antigo sem cidade não é inventado.</p>'
+        : '<p class="text-muted small mb-0">Sem cidade coletada ainda. A coleta consentida começa quando o site atualizado entrar no ar; leads do formulário aparecem aqui pela cidade informada.</p>';
+    }
+    var horasEl = el('shHorariosRanking');
+    if (horasEl) {
+      var horas = ((f.hours && f.hours.rows) || []).filter(function (r) { return r.pageview || r.simulation || r.whatsapp_click; })
+        .sort(function (a, b) { return b.whatsapp_click - a.whatsapp_click || b.simulation - a.simulation; }).slice(0, 8);
+      var melhor = f.hours && f.hours.bestHour;
+      horasEl.innerHTML = horas.length
+        ? (melhor ? '<p class="small mb-2">Melhor hora: <strong>' + esc(melhor.label) + '</strong> (America/Fortaleza), ' + melhor.whatsapp_click + ' clique(s) WhatsApp.</p>' : '') +
+          '<div class="table-responsive"><table class="table table-sm"><thead><tr><th>Hora</th><th>Visitas</th><th>Simul.</th><th>WhatsApp</th><th>Conv.</th></tr></thead><tbody>' +
+          horas.map(function (r) { return '<tr><td>' + esc(r.label) + '</td><td>' + r.pageview + '</td><td>' + r.simulation + '</td><td>' + r.whatsapp_click + '</td><td>' + (r.conversionRate === null ? '—' : String(r.conversionRate).replace('.', ',') + '%') + '</td></tr>'; }).join('') +
+          '</tbody></table></div><p class="small text-muted mb-0">Conversas Meta são diárias na API atual, sem hora; horário aqui é do site.</p>'
+        : '<p class="text-muted small mb-0">Sem eventos por hora no período.</p>';
+    }
+    var quenteEl = el('shLeadQuente');
+    if (quenteEl) {
+      var quentes = f.hotLeads || [];
+      quenteEl.innerHTML = quentes.length
+        ? '<div class="table-responsive"><table class="table table-sm"><thead><tr><th>Quando</th><th>Código</th><th>Cidade</th></tr></thead><tbody>' +
+          quentes.map(function (r) { return '<tr><td>' + dataHoraCurta(r.whatsappAt) + '</td><td><span class="badge bg-danger">🔥 ' + esc(r.code || 'organico') + '</span></td><td>' + esc(r.city || 'Não informada') + '</td></tr>'; }).join('') +
+          '</tbody></table></div><p class="small text-muted mb-0">Simulou e clicou WhatsApp na mesma sessão anônima. Sem nome/telefone aqui; lead identificado fica na aba Leads.</p>'
+        : '<p class="text-muted small mb-0">Nenhum visitante simulou e clicou WhatsApp na mesma sessão no período.</p>';
+    }
   }
 
 
@@ -540,7 +654,7 @@
   function renderAnalytics(f) {
     var a = f.analytics;
     var coletando = !!f.eventsStartedAt;
-    el('shOnlineAgora').textContent = coletando && a ? a.onlineNow : '—';
+    el('shOnlineAgora').textContent = coletando && a && a.onlineNow !== null && a.onlineNow !== undefined ? a.onlineNow : '—';
     var card = function (titulo, valor, sub) {
       return '<div class="col-lg-4 col-md-4 col-6"><div class="card card-custom h-100 sh-card-resumo">' +
         '<div class="small text-muted">' + titulo + '</div><div class="sh-card-valor">' + valor +
@@ -556,9 +670,8 @@
         .forEach(function (id) { renderDimensao(id, []); });
       return;
     }
-    var inicioAnterior = new Date(f.startDate + 'T00:00:00Z');
-    inicioAnterior.setUTCDate(inicioAnterior.getUTCDate() - f.days);
-    var baseValida = String(f.eventsStartedAt).slice(0, 10) <= inicioAnterior.toISOString().slice(0, 10);
+    var baseValida = !!f.previousStartDate &&
+      String(f.eventsStartedAt).slice(0, 10) <= f.previousStartDate;
     el('shVercelCards').innerHTML =
       card('Visitors', a.visitors, variacao(a.visitors, a.previous.visitors, baseValida)) +
       card('Page Views', a.pageViews, variacao(a.pageViews, a.previous.pageViews, baseValida)) +
@@ -626,10 +739,10 @@
     var porCodigo = {};
     leadsAtuais().forEach(function (l) {
       var codigo = String(l.codigoAnuncio || '').trim().toUpperCase();
-      if (['SM1', 'NT1', 'CALC1', 'RMKT1'].indexOf(codigo) < 0) return;
+      if (['SM1', 'NT1', 'CALC1', 'RMKT1', 'LEAD1'].indexOf(codigo) < 0) return;
       var abertura = aberturaIsoLead(l);
       var dia = abertura.slice(0, 10);
-      if (!dia || dia < inicio || dia > fim) return;
+      if (!dia || (inicio && dia < inicio) || (fim && dia > fim)) return;
       // Custo por lead pós-corte: lead aberto antes do zeramento não entra
       // no cruzamento (o lead em si nunca é apagado, só sai desta conta).
       if (resetAt && abertura <= resetAt) return;
@@ -658,7 +771,8 @@
           previous: conta.previous || null, comparison: conta.comparison || null,
           ads: conta.ads || [], adsError: conta.adsError || null,
           fullFunnel: conta.fullFunnel || null,
-          fullFunnelPrevious: conta.fullFunnelPrevious || null,
+          fullFunnelPrevious: conta.fullFunnelPrevious || null, insights: conta.insights || [],
+          budgetSuggestions: conta.budgetSuggestions || [],
         };
       }
     }
@@ -668,7 +782,8 @@
       series: m.series || [], previous: m.previous || null,
       comparison: m.comparison || null, ads: m.ads || [],
       adsError: m.adsError || null, fullFunnel: m.fullFunnel || null,
-      fullFunnelPrevious: m.fullFunnelPrevious || null,
+      fullFunnelPrevious: m.fullFunnelPrevious || null, insights: m.insights || [],
+      budgetSuggestions: m.budgetSuggestions || [],
     };
   }
 
@@ -734,6 +849,41 @@
       (item.diff >= 0 ? '+' : '−') + formatar(Math.abs(item.diff)) + ') vs. período anterior</span>';
   }
 
+
+  function metaObjetivoCusto() {
+    var lim = (SH.meta && SH.meta.thresholds) || {};
+    var meta = Number(lim.costPerConversationMax);
+    return Number.isFinite(meta) && meta > 0 ? meta : null;
+  }
+  function metaSeloCusto(custo, conversas) {
+    var meta = metaObjetivoCusto();
+    if (!meta) return '<span class="badge bg-secondary">sem meta</span>';
+    if (!conversas || custo === null || custo === undefined) {
+      return '<span class="badge bg-danger">sem conversa</span>';
+    }
+    return custo <= meta
+      ? '<span class="badge bg-success">dentro da meta ' + moeda(meta) + '</span>'
+      : '<span class="badge bg-danger">acima da meta ' + moeda(meta) + '</span>';
+  }
+  function metaCelulaCusto(custo, conversas) {
+    var meta = metaObjetivoCusto();
+    var cor = !conversas || custo === null || custo === undefined ? '#c0392b'
+      : meta && custo <= meta ? '#0a7d4f' : meta ? '#c0392b' : 'inherit';
+    return '<span style="color:' + cor + ';font-weight:700;">' +
+      (custo === null || custo === undefined ? '—' : moeda(custo)) + '</span><br>' +
+      metaSeloCusto(custo, conversas);
+  }
+  function metaDuracao(minutos) {
+    if (minutos === null || minutos === undefined || !Number.isFinite(minutos)) return '—';
+    if (minutos < 1) return 'menos de 1 min';
+    if (minutos < 60) return Math.round(minutos) + ' min';
+    if (minutos < 1440) {
+      var h = Math.floor(minutos / 60), min = Math.round(minutos % 60);
+      return h + 'h' + (min ? String(min).padStart(2, '0') : '');
+    }
+    return (minutos / 1440).toFixed(1).replace('.', ',') + ' dia(s)';
+  }
+
   function renderMeta() {
     var alvo = el('shMetaConteudo');
     var m = SH.meta;
@@ -762,7 +912,7 @@
         '</div></div>';
     };
 
-    var html = metaSeletorContasHtml() + '<p class="small text-muted">Período: ' + dataCurta(m.since) + ' a ' + dataCurta(m.until) +
+    var html = metaSeletorContasHtml() + '<p class="small text-muted">Período: ' + rotuloPeriodoDados(m.periodo, m.since, m.until) +
       (m.previousRange ? ' · anterior: ' + dataCurta(m.previousRange.since) + ' a ' + dataCurta(m.previousRange.until) : '') +
       ' · ' + (dados.conta ? esc(metaRotuloConta(dados.conta)) : 'todas as contas conectadas somadas') +
       ' · fonte: Meta Marketing API (somente leitura). Conversas = conversas iniciadas após 7 dias sem mensagem.</p>';
@@ -790,7 +940,7 @@
       card('bi-cash-stack', 'Gasto', moeda(t.spend), 'no período', 'spend', moeda) +
       card('bi-eye', 'Impressões', numFmt(t.impressions), 'CPM ' + moedaFmt(t.cpm), 'impressions', numFmt) +
       card('bi-cursor', 'Cliques', numFmt(t.clicks), 'CTR ' + pctFmt(t.ctr) + ' · CPC ' + moedaFmt(t.cpc), 'clicks', numFmt) +
-      card('bi-chat-dots', 'Conversas iniciadas', numFmt(t.conversations), 'custo/conversa ' + moedaFmt(t.costPerConversation), 'conversations', numFmt) +
+      card('bi-chat-dots', 'Conversas iniciadas', numFmt(t.conversations), 'custo/conversa ' + moedaFmt(t.costPerConversation) + '<br>' + metaSeloCusto(t.costPerConversation, t.conversations), 'conversations', numFmt) +
       '</div>';
 
     // ---------- alertas automáticos + limiares ----------
@@ -816,7 +966,7 @@
       '<details class="small"><summary class="fw-bold" style="cursor:pointer;">Limiares dos alertas (0 desliga a regra)</summary>' +
       '<div class="row g-2 mt-1" id="shMetaLimiares">' +
       [['spendNoConversation', 'Gasto sem conversa (R$)'],
-       ['costPerConversationMax', 'Custo/conversa máximo (R$)'],
+       ['costPerConversationMax', 'Meta custo/conversa (R$)'],
        ['campaignSpendNoConversation', 'Gasto por campanha sem conversa (R$)'],
        ['ctrDropPct', 'Queda de CTR (%)'],
        ['conversationsDropPct', 'Queda de conversas (%)']].map(function (campo) {
@@ -827,14 +977,63 @@
       }).join('') +
       '<div class="col-12 d-flex gap-2 flex-wrap"><button class="btn btn-primary btn-sm" onclick="siteHapvidaMetaSalvarLimiares()">Salvar limiares</button>' +
       '<button class="btn btn-outline-secondary btn-sm" onclick="siteHapvidaMetaLimiaresPadrao()">Restaurar padrão</button>' +
-      '<span class="text-muted align-self-center">Padrão: R$ 30 sem conversa · R$ 30/conversa · R$ 20/campanha · queda de 30%.</span></div>' +
+      '<span class="text-muted align-self-center">Padrão: R$ 30 sem conversa · meta R$ 20/conversa · R$ 20/campanha · queda de 30%. Verde = dentro da meta; vermelho = acima ou sem conversa.</span></div>' +
       '</div></details></div>';
+
+
+    // ---------- sugestão de verba / qualidade / 1ª resposta / resumo ----------
+    var sugestoesVerba = dados.budgetSuggestions || [];
+    html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-2"><i class="bi bi-piggy-bank me-2"></i>Sugestão automática de verba</h6>' +
+      (sugestoesVerba.length
+        ? sugestoesVerba.map(function (sug) {
+            return '<div class="alert alert-' + (sug.severity === 'alta' ? 'danger' : sug.severity === 'media' ? 'warning' : 'success') + ' small py-2 mb-2">' +
+              '<strong>' + esc(sug.title) + '</strong><br>' + esc(sug.detail) +
+              '<br><span class="text-muted">' + esc(sug.suggestion) + '</span></div>';
+          }).join('')
+        : '<p class="small text-muted mb-0">Sem sugestão segura neste período: falta uma entrega claramente melhor e outra claramente pior para comparar.</p>') +
+      '<p class="small text-muted mb-0">Somente sugestão. O CRM não pausa campanha nem altera orçamento na Meta.</p></div>';
+
+    var qualidade = m.leadQuality || [];
+    html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-2"><i class="bi bi-gem me-2"></i>Qualidade do lead por campanha/código</h6>' +
+      '<p class="small text-muted">Leads do site abertos no período, pelo código do anúncio. Triagem = saiu de “Novo” ou teve primeiro registro de atendimento; proposta/implantado pelo status atual + histórico; sumiu/perdido só quando o status foi marcado assim — silêncio não é contado como perda.</p>' +
+      '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Código</th><th>Leads</th><th>Responderam triagem</th><th>Chegaram a proposta</th><th>Implantados</th><th>Sumiram/perdidos</th><th>Aguardando triagem</th></tr></thead><tbody>' +
+      qualidade.map(function (q) {
+        var celula = function (n, taxa) {
+          return n + (taxa === null || taxa === undefined ? '' : ' <span class="text-muted">(' + taxa.toFixed(1).replace('.', ',') + '%)</span>');
+        };
+        return '<tr><td><strong>' + esc(q.code === 'organico' ? 'Orgânico' : q.code) + '</strong></td><td>' + q.leads +
+          '</td><td>' + celula(q.triagem, q.rates && q.rates.triagem) +
+          '</td><td>' + celula(q.proposta, q.rates && q.rates.proposta) +
+          '</td><td>' + celula(q.implantado, q.rates && q.rates.implantado) +
+          '</td><td>' + celula(q.sumiuPerdido, q.rates && q.rates.sumiuPerdido) +
+          '</td><td>' + q.aguardandoTriagem + '</td></tr>';
+      }).join('') + '</tbody></table></div></div>';
+
+    var primeira = m.firstResponse || {};
+    html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-2"><i class="bi bi-stopwatch me-2"></i>Tempo de primeira resposta</h6>' +
+      (primeira.measured
+        ? '<div class="row g-3 mb-2">' +
+          '<div class="col-md-3 col-6"><div class="small text-muted">Mediana</div><div class="sh-card-valor">' + metaDuracao(primeira.medianMinutes) + '</div></div>' +
+          '<div class="col-md-3 col-6"><div class="small text-muted">Média</div><div class="sh-card-valor">' + metaDuracao(primeira.averageMinutes) + '</div></div>' +
+          '<div class="col-md-3 col-6"><div class="small text-muted">Até 5 min</div><div class="sh-card-valor">' + pctFmt(primeira.within5MinutesPct) + '</div></div>' +
+          '<div class="col-md-3 col-6"><div class="small text-muted">Até 30 min</div><div class="sh-card-valor">' + pctFmt(primeira.within30MinutesPct) + '</div></div></div>' +
+          '<p class="small mb-1">Amostra: ' + primeira.measured + ' de ' + primeira.total + ' lead(s) do site com registro; ' +
+          primeira.withoutRecord + ' sem registro de atendimento no CRM.</p>'
+        : '<p class="small mb-1">Ainda sem amostra: nenhum lead do site do período tem registro de atendimento no CRM.</p>') +
+      '<p class="small text-muted mb-0">' + esc(primeira.limitation || 'Primeiro registro de atendimento no CRM, não o horário real da primeira mensagem no WhatsApp.') + '</p></div>';
+
+    var resumoDiario = m.dailySummary || {};
+    html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-2"><i class="bi bi-whatsapp me-2"></i>Resumo diário no WhatsApp</h6>' +
+      '<p class="small mb-2">Preparado para <strong>9h (America/Fortaleza)</strong>, resumindo ontem: gasto, conversas, custo/conversa x meta, melhor campanha, alertas e sugestão de verba.</p>' +
+      '<p class="small text-muted">' + esc(resumoDiario.activation || 'Envio depende de segredo e agendamento ativados; aqui é só prévia.') + '</p>' +
+      '<button class="btn btn-outline-primary btn-sm" onclick="siteHapvidaMetaResumoDiarioPrevia()">Ver prévia de ontem</button>' +
+      '<pre id="shMetaResumoDiarioPrevia" class="small border rounded p-2 mt-2 mb-0" style="display:none;white-space:pre-wrap;"></pre></div>';
 
     // ---------- funil completo Meta -> site -> CRM ----------
     var funil = dados.fullFunnel;
     if (funil) {
-      var rotuloCodigoFunil = { SM1: 'SM1', NT1: 'NT1', CALC1: 'CALC1', RMKT1: 'RMKT1', organico: 'Orgânico', 'sem-codigo': 'Sem código', total: 'TOTAL' };
-      var corteMeta = m.metricsResetAt && m.metricsResetAt.slice(0, 10) >= m.since ? m.metricsResetAt : null;
+      var rotuloCodigoFunil = { SM1: 'SM1', NT1: 'NT1', CALC1: 'CALC1', RMKT1: 'RMKT1', LEAD1: 'LEAD1', organico: 'Orgânico', 'sem-codigo': 'Sem código', total: 'TOTAL' };
+      var corteMeta = m.metricsResetAt && (!m.startDate || m.metricsResetAt.slice(0, 10) >= m.startDate) ? m.metricsResetAt : null;
       html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-2"><i class="bi bi-funnel me-2"></i>Funil completo: Meta → site → CRM</h6>' +
         '<p class="small text-muted">Gasto/impressões/cliques/conversas da Meta, visitas/simulações/cliques no WhatsApp do site e leads/propostas/vendas do CRM, por código do anúncio.' +
         (corteMeta ? ' Métricas zeradas em <strong>' + dataHora(corteMeta) + '</strong>: site e leads contam só depois do corte (gasto da Meta é o do período inteiro).' : '') +
@@ -888,6 +1087,13 @@
         '<p class="small text-muted mb-0">Custo menor é melhor; conversa/clique/CTR maiores são melhores; gasto é neutro.</p></div>';
     }
 
+    if ((dados.insights || []).length) {
+      html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-2"><i class="bi bi-lightbulb me-2"></i>Insights automáticos</h6>' +
+        dados.insights.map(function (i) {
+          return '<div class="alert alert-' + (i.level === 'positive' ? 'success' : 'warning') + ' small py-2 mb-2">' + esc(i.text) + '</div>';
+        }).join('') + '</div>';
+    }
+
     html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-3"><i class="bi bi-graph-up me-2"></i>Gasto x conversas por dia</h6>' +
       '<div class="sh-chart-wrap"><canvas id="shMetaChart"></canvas></div>' +
       '<p class="text-muted small mb-0 sh-vazio" id="shMetaChartVazio" style="display:none;"></p></div>';
@@ -903,17 +1109,34 @@
               '<td>' + esc(c.code || 'sem código') + '</td><td>' + moeda(c.spend) +
               '</td><td>' + numFmt(c.impressions) + '</td><td>' + numFmt(c.clicks) + '</td><td>' + pctFmt(c.ctr) +
               '</td><td>' + moedaFmt(c.cpc) + '</td><td>' + moedaFmt(c.cpm) + '</td><td>' + numFmt(c.conversations) +
-              '</td><td>' + moedaFmt(c.costPerConversation) + '</td></tr>';
+               '</td><td>' + metaCelulaCusto(c.costPerConversation, c.conversations) + '</td></tr>';
           }).join('') + '</tbody></table></div>'
         : '<p class="text-muted small mb-0">Nenhuma campanha com entrega no período.</p>') + '</div>';
 
+    var corteRanking = m.metricsResetAt && (!m.startDate || m.metricsResetAt.slice(0, 10) >= m.startDate) ? m.metricsResetAt : null;
+    var cruzamentoRanking = leadsComCodigoNoPeriodo(m.startDate, m.until, corteRanking);
+    var gastoPorCodigo = {};
+    (dados.codes || []).forEach(function (c) { if (c.code) gastoPorCodigo[c.code] = c.spend || 0; });
     // ---------- ranking de criativos ----------
     var ordem = SH.metaOrdemCriativos || 'costPerConversation';
     var anuncios = (dados.ads || []).slice();
+    anuncios.forEach(function (ad) {
+      var crm = ad.code ? (cruzamentoRanking[ad.code] || { propostas: 0, vendas: 0 }) : null;
+      ad._propostasCodigo = crm ? crm.propostas : null;
+      ad._implantadosCodigo = crm ? crm.vendas : null;
+      ad._custoImplantadoCodigo = crm && crm.vendas > 0 ? (gastoPorCodigo[ad.code] || 0) / crm.vendas : null;
+    });
     anuncios.sort(function (a, b) {
       if (ordem === 'conversations') return b.conversations - a.conversations || b.spend - a.spend;
       if (ordem === 'spend') return b.spend - a.spend;
       if (ordem === 'ctr') return (b.ctr || 0) - (a.ctr || 0) || b.spend - a.spend;
+      if (ordem === 'implanted') return (b._implantadosCodigo || 0) - (a._implantadosCodigo || 0) || b.spend - a.spend;
+      if (ordem === 'costPerImplanted') {
+        if (a._custoImplantadoCodigo === null && b._custoImplantadoCodigo === null) return b.spend - a.spend;
+        if (a._custoImplantadoCodigo === null) return 1;
+        if (b._custoImplantadoCodigo === null) return -1;
+        return a._custoImplantadoCodigo - b._custoImplantadoCodigo;
+      }
       var ca = a.costPerConversation, cb = b.costPerConversation;
       if (ca === null && cb === null) return b.spend - a.spend;
       if (ca === null) return 1;
@@ -924,14 +1147,15 @@
       '<h6 class="fw-bold m-0"><i class="bi bi-trophy me-2"></i>Ranking de criativos</h6>' +
       '<select id="shMetaOrdemCriativos" class="form-select form-select-sm" style="width:auto;" onchange="siteHapvidaMetaOrdemCriativos()" aria-label="Ordenar ranking de criativos">' +
       [['costPerConversation', 'Menor custo por conversa'], ['conversations', 'Mais conversas'],
-       ['spend', 'Maior gasto'], ['ctr', 'Maior CTR']].map(function (op) {
+       ['spend', 'Maior gasto'], ['ctr', 'Maior CTR'], ['implanted', 'Mais implantados (código)'], ['costPerImplanted', 'Menor custo/implantado (código)']].map(function (op) {
         return '<option value="' + op[0] + '"' + (ordem === op[0] ? ' selected' : '') + '>' + op[1] + '</option>';
       }).join('') + '</select></div>' +
+      '<p class="small text-muted">Propostas/implantados são do <strong>código</strong> (SM1/CALC1…), compartilhados entre anúncios do mesmo código: o CRM não guarda vínculo anúncio → proposta, então não atribuímos venda a um criativo específico.</p>' +
       (dados.adsError ? '<div class="alert alert-warning small">' + esc(dados.adsError) + '</div>' : '') +
       (anuncios.length
         ? '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>#</th><th>Criativo</th><th>Anúncio / campanha</th>' +
           (dados.conta ? '' : '<th>Conta</th>') +
-          '<th>Gasto</th><th>Impressões</th><th>Cliques</th><th>CTR</th><th>Conversas</th><th>Custo/conversa</th></tr></thead><tbody>' +
+          '<th>Gasto</th><th>Impressões</th><th>Cliques</th><th>CTR</th><th>Conversas</th><th>Custo/conversa</th><th>Propostas (código)</th><th>Implantados (código)</th><th>Custo/implantado (código)</th></tr></thead><tbody>' +
           anuncios.map(function (ad, i) {
             var thumb = ad.thumbnailUrl
               ? '<img src="' + esc(ad.thumbnailUrl) + '" alt="" loading="lazy" class="sh-meta-thumb" onerror="this.outerHTML=\'<span class=&quot;sh-meta-thumb sh-meta-thumb-vazia&quot; aria-hidden=&quot;true&quot;><i class=&quot;bi bi-image&quot;></i></span>\'">'
@@ -942,14 +1166,17 @@
               (dados.conta ? '' : '<td class="small">' + esc(ad.accountName || ('Conta ' + ad.accountSlot)) + '</td>') +
               '<td>' + moeda(ad.spend) + '</td><td>' + numFmt(ad.impressions) + '</td><td>' + numFmt(ad.clicks) +
               '</td><td>' + pctFmt(ad.ctr) + '</td><td>' + numFmt(ad.conversations) +
-              '</td><td>' + moedaFmt(ad.costPerConversation) + '</td></tr>';
+               '</td><td>' + metaCelulaCusto(ad.costPerConversation, ad.conversations) + '</td><td>' +
+              (ad._propostasCodigo === null ? '— sem vínculo' : ad._propostasCodigo) + '</td><td>' +
+              (ad._implantadosCodigo === null ? '— sem vínculo' : ad._implantadosCodigo) + '</td><td>' +
+              moedaFmt(ad._custoImplantadoCodigo) + '</td></tr>';
           }).join('') + '</tbody></table></div>'
         : '<p class="text-muted small mb-0">Nenhum anúncio com entrega no período.</p>') + '</div>';
 
-    var corteMeta2 = m.metricsResetAt && m.metricsResetAt.slice(0, 10) >= m.since ? m.metricsResetAt : null;
-    var cruzamento = leadsComCodigoNoPeriodo(m.since, m.until, corteMeta2);
+    var corteMeta2 = m.metricsResetAt && (!m.startDate || m.metricsResetAt.slice(0, 10) >= m.startDate) ? m.metricsResetAt : null;
+    var cruzamento = leadsComCodigoNoPeriodo(m.startDate, m.until, corteMeta2);
     html += '<div class="card card-custom"><h6 class="fw-bold mb-2">Custo por lead / proposta / venda (cruzamento com o CRM)</h6>' +
-      '<p class="small text-muted">Gasto da Meta por código (nome da campanha contendo SM1, NT1, CALC1 ou RMKT1) dividido pelos leads do CRM com o mesmo código abertos no período.' +
+      '<p class="small text-muted">Gasto da Meta por código (nome da campanha contendo SM1, NT1, CALC1, RMKT1 ou LEAD1) dividido pelos leads do CRM com o mesmo código abertos no período.' +
       (corteMeta2 ? ' Métricas zeradas em <strong>' + dataHora(corteMeta2) + '</strong>: o cruzamento conta só leads abertos <strong>depois do corte</strong> (o gasto da Meta é o do período inteiro).' : '') +
       ' Proposta/venda usam o <strong>status atual</strong> do lead — o CRM não guarda a data da mudança de status, então trate como aproximação.</p>' +
       '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Código</th><th>Gasto Meta</th><th>Conversas</th><th>Leads CRM</th><th>Custo/lead</th><th>Propostas</th><th>Custo/proposta</th><th>Vendas</th><th>Custo/venda</th></tr></thead><tbody>' +
@@ -1016,16 +1243,18 @@
       }
     }
 
+    var serieMeta = agruparSerieLonga(dados.series, 'date');
+    var serieMetaMensal = serieMeta.length !== dados.series.length;
     if (!dados.series.length) {
       mostrarVazio('shMetaChart', 'shMetaChartVazio', 'Sem entrega no período.');
     } else {
       mostrarVazio('shMetaChart', 'shMetaChartVazio', null);
       desenharGrafico('shMetaChart', {
         data: {
-          labels: dados.series.map(function (x) { return x.date.slice(8, 10) + '/' + x.date.slice(5, 7); }),
+          labels: serieMeta.map(function (x) { return serieMetaMensal ? x.date.slice(5, 7) + '/' + x.date.slice(0, 4) : x.date.slice(8, 10) + '/' + x.date.slice(5, 7); }),
           datasets: [
-            { type: 'bar', label: 'Gasto (R$)', data: dados.series.map(function (x) { return x.spend; }), backgroundColor: '#0057b8', hoverBackgroundColor: '#f26522', borderRadius: 6, maxBarThickness: 36, yAxisID: 'y' },
-            { type: 'line', label: 'Conversas iniciadas', data: dados.series.map(function (x) { return x.conversations; }), borderColor: '#f26522', backgroundColor: '#f26522', tension: 0.3, yAxisID: 'y1' },
+            { type: 'bar', label: 'Gasto (R$)', data: serieMeta.map(function (x) { return x.spend; }), backgroundColor: '#0057b8', hoverBackgroundColor: '#f26522', borderRadius: 6, maxBarThickness: 36, yAxisID: 'y' },
+            { type: 'line', label: 'Conversas iniciadas', data: serieMeta.map(function (x) { return x.conversations; }), borderColor: '#f26522', backgroundColor: '#f26522', tension: 0.3, yAxisID: 'y1' },
           ],
         },
         options: {
@@ -1065,7 +1294,7 @@
   };
 
   window.siteHapvidaMetaLimiaresPadrao = function () {
-    var padrao = { spendNoConversation: 30, costPerConversationMax: 30, campaignSpendNoConversation: 20, ctrDropPct: 30, conversationsDropPct: 30 };
+    var padrao = { spendNoConversation: 30, costPerConversationMax: 20, campaignSpendNoConversation: 20, ctrDropPct: 30, conversationsDropPct: 30 };
     Object.keys(padrao).forEach(function (campo) {
       var input = el('shLim_' + campo);
       if (input) input.value = padrao[campo];
@@ -1074,23 +1303,46 @@
     toast('Padrão preenchido — clique em Salvar limiares para valer.', 'info');
   };
 
+
+  window.siteHapvidaMetaResumoDiarioPrevia = async function () {
+    var alvo = el('shMetaResumoDiarioPrevia');
+    if (!alvo) return;
+    alvo.style.display = 'block';
+    alvo.textContent = 'Preparando prévia de ontem…';
+    try {
+      var user = await aguardarUsuario();
+      if (!user) throw new Error('Faça login para ver a prévia.');
+      var token = await user.getIdToken();
+      var r = await fetch('/api/meta-daily-summary?mode=preview', {
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+      });
+      var dados = await r.json().catch(function () { return {}; });
+      if (!r.ok || dados.ok === false) throw new Error(dados.message || 'Não consegui preparar a prévia agora.');
+      alvo.textContent = dados.message || 'Sem mensagem preparada para ontem.';
+    } catch (e) {
+      alvo.textContent = mensagemErroAmigavel(e);
+    }
+  };
+
   window.siteHapvidaMetaCarregar = async function (silencioso) {
     // Atualização automática (silenciosa) não apaga o que está na tela:
     // só troca quando a resposta nova chega; falha mantém os números.
     // Editando limiares: atualiza os dados sem re-renderizar por cima.
+    var periodo = periodoSelecionado('shMeta');
+    if (!periodo) return; // intervalo inválido: mantém o dado bom
     if (!silencioso || !SH.meta) {
       el('shMetaConteudo').innerHTML = '<p class="text-muted small">Consultando a Meta Ads (somente leitura)…</p>';
     }
     try {
-      var periodo = Number(el('shMetaPeriodo').value);
-      var dados = await apiAdmin({ action: 'metaAds', days: periodo });
-      if (Number(el('shMetaPeriodo').value) !== periodo) return; // filtro mudou no meio
+      var dados = await apiAdmin({ action: 'metaAds', periodo: periodo.periodo, startDate: periodo.startDate, endDate: periodo.endDate });
+      var atual = periodoSelecionado('shMeta');
+      if (!atual || atual.chave !== periodo.chave) return; // filtro mudou no meio
       // Atualização silenciosa degradada (erro de conta ou fonte do
       // site/CRM indisponível) não apaga o último dado bom do mesmo
       // período; carregamento manual mostra o estado honesto novo.
       var degradado = dados.siteUnavailable || dados.crmUnavailable ||
         (dados.accounts || []).some(function (a) { return a.configured && a.error; });
-      var anteriorLimpo = SH.meta && SH.meta.days === periodo &&
+      var anteriorLimpo = SH.meta && (SH.meta.periodoChave || String(SH.meta.days)) === periodo.chave &&
         !SH.meta.siteUnavailable && !SH.meta.crmUnavailable &&
         !(SH.meta.accounts || []).some(function (a) { return a.configured && a.error; });
       if (silencioso && degradado && anteriorLimpo) return;
@@ -1755,13 +2007,15 @@
     var pane = el('siteHapvidaTab');
     if (!pane || pane.offsetParent === null && !pane.classList.contains('active')) return;
     if (document.querySelector('.modal.show')) return; // modal aberto (inclusive o de zerar, no body): não mexer
-    var periodo = el('shPeriodo').value;
+    var periodo = periodoSelecionado('sh');
+    if (!periodo) return;
     var codigo = el('shCodigoFiltro').value;
     SH.autoAtualizando = true;
     try {
-      var funnel = await apiAdmin({ action: 'funnel', days: Number(periodo), code: codigo });
+      var funnel = await apiAdmin({ action: 'funnel', periodo: periodo.periodo, startDate: periodo.startDate, endDate: periodo.endDate, code: codigo });
       // Filtro mudou durante a busca: descarta o resultado velho.
-      if (el('shPeriodo').value !== periodo || el('shCodigoFiltro').value !== codigo) return;
+      var atual = periodoSelecionado('sh');
+      if (!atual || atual.chave !== periodo.chave || el('shCodigoFiltro').value !== codigo) return;
       // Degradado não zera: mantém o último funil bom do mesmo filtro.
       var aceitou = aceitarFunil(funnel, periodo, codigo);
       renderFunil();
@@ -1794,10 +2048,11 @@
   }
 
   window.siteHapvidaFiltroMudou = async function () {
+    var periodo = periodoSelecionado('sh');
+    if (!periodo) return;
     try {
-      var periodo = el('shPeriodo').value;
       var codigo = el('shCodigoFiltro').value;
-      var funnel = await apiAdmin({ action: 'funnel', days: Number(periodo), code: codigo });
+      var funnel = await apiAdmin({ action: 'funnel', periodo: periodo.periodo, startDate: periodo.startDate, endDate: periodo.endDate, code: codigo });
       if (!aceitarFunil(funnel, periodo, codigo)) {
         toast('Eventos indisponíveis agora (possível quota) — mantendo os últimos números bons.', 'warning');
       }
@@ -1884,9 +2139,10 @@
         iniciarAtualizacaoAutomatica();
       }
       try {
-        var periodo = el('shPeriodo').value;
+        var periodo = periodoSelecionado('sh');
+        if (!periodo) throw new Error('periodo_invalido');
         var codigo = el('shCodigoFiltro').value;
-        var funnel = await apiAdmin({ action: 'funnel', days: Number(periodo), code: codigo });
+        var funnel = await apiAdmin({ action: 'funnel', periodo: periodo.periodo, startDate: periodo.startDate, endDate: periodo.endDate, code: codigo });
         aceitarFunil(funnel, periodo, codigo);
         renderFunil();
       } catch (e) {

@@ -628,8 +628,13 @@ test('filiais Anapolis RioVerde Quirinopolis Juazeiro NotreOne so Hapvida sem 75
   for (const [s,nome] of [[apf,/Pronto Atendimento Anápolis/],[rv,/Hospital Santa Terezinha/],[qu,/Diagnóstico Quirinópolis/],[jpf,/Hospital Padre Cícero/]]) {
     const rede=M.redeDoPlano([],s); assert.equal(rede.total,3); assert.match(JSON.stringify(rede.porCidade),nome);
     assert.match(M.carenciasPadrao(s),/Sem 75% OFF/); assert.equal(M.isencaoDezembro(s,new Date(2026,11,15)),false);
-    assert.equal(M.odontoInfo(s,true).mensal,null);
   }
+  // Odonto filiais (NotreOne 15-16/12): PF Anapolis -1/vida, PF Juazeiro
+  // hospitalar -16,10/vida, PJ 2-29 Rio Verde/Quirinopolis +23,25/vida.
+  assert.equal(M.odontoInfo(apf,true).mensal,-1);
+  assert.equal(M.odontoInfo(jpf,true).mensal,-16.10);
+  assert.equal(M.odontoInfo(rv,true).mensal,46.50);
+  assert.equal(M.odontoInfo(qu,true).mensal,46.50);
   assert.match(index,/Anápolis - GO/); assert.match(index,/Rio Verde - GO/);
   assert.match(index,/Quirinópolis - GO/); assert.match(index,/Juazeiro do Norte - CE/);
   assert.match(src,/filiais-prices\.json/);
@@ -818,12 +823,35 @@ test('odonto toggle igual NotreOne: por praca/segmento, somado ao total', () => 
   assert.equal(M.odontoToggle({regiao:'fortaleza',modalidade:'pj',vidas:3,plano:'nosso-plano-fortaleza'}).porVida, 23.25);
   const pme = M.odontoToggle({regiao:'fortaleza',modalidade:'pj',vidas:30,plano:'nosso-plano-fortaleza'});
   assert.equal(pme.porVida, 14.87); assert.match(pme.rotulo, /condicionado/);
-  // Goiania/Fortaleza PF: a confirmar, toggle indisponivel, sem valor presumido
+  // Filiais regionais (NotreOne 15-16/12/2026): PJ 2-29 +23,25/vida sem
+  // desconto medico nas 5 pracas; PF com odonto total menor.
   for (const regiao of ['goiania','anapolis','rio-verde','quirinopolis','juazeiro']) {
-    const t = M.odontoToggle({regiao, modalidade:'pj', vidas:2, plano:'nosso-plano'});
-    assert.equal(t.disponivel, false, regiao); assert.equal(t.porVida, null, regiao);
+    const t = M.odontoToggle({regiao, modalidade:'pj', vidas:2, plano:'nosso-plano', acomodacao:'enfermaria'});
+    assert.equal(t.disponivel, true, regiao); assert.equal(t.porVida, 23.25, regiao);
   }
-  assert.equal(M.odontoToggle({regiao:'fortaleza',modalidade:'pf',vidas:1,plano:'nosso-plano-fortaleza'}).disponivel, false);
+  // Exemplos conferidos: Goiania PF Medico Enf T29-33 315,55 -> 299,45;
+  // Fortaleza PF Plano Enf T 381,34 -> 365,24; Anapolis PF 401,62 -> 400,62.
+  const basePf = { modalidade:'pf', vidas:1, acomodacao:'enfermaria', desconto75:false };
+  assert.equal(M.totaisComOdonto({...basePf, regiao:'goiania', plano:'nosso-medico-goiania', mensalTotal:315.55, mensalParcial:400, primeiraTotal:315.55, primeiraParcial:400}, true).mensalTotal, 299.45);
+  assert.equal(M.totaisComOdonto({...basePf, regiao:'fortaleza', plano:'nosso-plano-fortaleza', mensalTotal:381.34, mensalParcial:500, primeiraTotal:381.34, primeiraParcial:500}, true).mensalTotal, 365.24);
+  assert.equal(M.totaisComOdonto({...basePf, regiao:'anapolis', plano:'nosso-medico-anapolis', mensalTotal:401.62, mensalParcial:500, primeiraTotal:401.62, primeiraParcial:500}, true).mensalTotal, 400.62);
+  // PF ambulatorial Goiania/Juazeiro/Fortaleza: -3,80/vida; Anapolis -1 tudo
+  for (const regiao of ['goiania','juazeiro','fortaleza']) {
+    assert.equal(M.odontoToggle({regiao, modalidade:'pf', vidas:2, plano:'nosso-plano-ambulatorial', acomodacao:'ambulatorial'}).porVida, -3.80, regiao);
+    assert.equal(M.odontoToggle({regiao, modalidade:'pf', vidas:2, plano:'nosso-plano', acomodacao:'apartamento'}).porVida, -16.10, regiao);
+  }
+  assert.equal(M.odontoToggle({regiao:'anapolis', modalidade:'pf', vidas:2, plano:'nosso-plano-ambulatorial', acomodacao:'ambulatorial'}).porVida, -1);
+  // Sem formula verificada segue a confirmar: PF Rio Verde/Quirinopolis
+  // (sem cotacao PF), PJ 1 vida e PJ 30+ nas filiais.
+  for (const regiao of ['rio-verde','quirinopolis']) {
+    assert.equal(M.odontoToggle({regiao, modalidade:'pf', vidas:1, plano:'integrado', acomodacao:'enfermaria'}).disponivel, false, regiao);
+  }
+  assert.equal(M.odontoToggle({regiao:'goiania', modalidade:'pj', vidas:1, plano:'nosso-plano', acomodacao:'enfermaria'}).disponivel, false);
+  assert.equal(M.odontoToggle({regiao:'goiania', modalidade:'pj', vidas:30, plano:'nosso-plano', acomodacao:'enfermaria'}).disponivel, false);
+  // Proposta/WhatsApp propagam o delta (totaisComOdonto) e o texto da regra
+  const simGo = {...basePf, regiao:'goiania', plano:'nosso-medico-goiania', mensalTotal:315.55, mensalParcial:400, primeiraTotal:315.55, primeiraParcial:400};
+  assert.match(M.odontoInfo(simGo, true).texto, /R\$ 16,10\/vida\/mês menor/);
+  assert.match(M.odontoToggle(simGo).rotulo, /R\$ 16,10\/vida\/mês menor/);
   // UI: toggle Sem/Com na etapa Produtos + select dinamico na etapa 4
   assert.match(index, /data-cot-odonto="sem"/); assert.match(index, /data-cot-odonto="com"/);
   assert.match(index, /id="cotOdontoAjuda"/); assert.match(index, /crmCotOdonto\(this\.value==='sim'\)/);

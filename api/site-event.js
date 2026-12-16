@@ -1,6 +1,6 @@
 // POST /api/site-event — eventos anônimos do site Hapvida (funil + analytics).
 // Body: {type:'pageview'|'simulation'|'whatsapp_click'|'heartbeat',
-//        code:'SM1'|'NT1'|'CALC1'|'RMKT1'|'organico', page, referrer,
+//        code:'SM1'|'NT1'|'CALC1'|'RMKT1'|'LEAD1'|'organico', page, referrer,
 //        utm:{source,medium,campaign}, device, browser, os, vid, sid}
 // Grava: contador diário site_events_daily/{AAAA-MM-DD}_{code} (heartbeat não
 // entra) + evento bruto anônimo em site_events_raw com vid/sid apenas como
@@ -130,7 +130,7 @@ function createSiteEventHandler({
     const raw = {
       ts, date, type: event.type, code: event.code, page: event.page,
       referrer: event.referrer, utm: event.utm, device: event.device,
-      browser: event.browser, os: event.os, country,
+      browser: event.browser, os: event.os, country, city: event.city, uf: event.uf,
       vidHash: hashId(event.vid), sidHash: hashId(event.sid),
     };
     const writes = [{ path: `site_events_raw/${crypto.randomUUID()}`, data: raw }];

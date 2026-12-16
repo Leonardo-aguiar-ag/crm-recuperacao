@@ -1257,3 +1257,39 @@ body.dark-mode .form-control::placeholder{color:#a7bccf}
   .cot-faixa div{gap:.45rem}
   .cot-acoes-rapidas .cot-btn-secundario{flex:1 1 140px}
 }
+
+/* ===== WhatsApps de atendimento: cadastro, ficha e ranking (16/12/2026) ===== */
+.crm-whatsapp-badge{display:inline-flex;align-items:center;gap:5px;background:#128c4b;color:#fff;border-radius:999px;padding:3px 9px;font-size:.72rem;font-weight:700;white-space:nowrap;max-width:100%}
+.crm-whatsapp-badge i{font-size:.82rem}
+.crm-whatsapp-settings{border-top:4px solid #25d366}
+.crm-whatsapp-item{display:flex;align-items:center;gap:12px;padding:11px 12px;border:1px solid var(--border);border-radius:14px;background:var(--bg);margin-bottom:9px}
+.crm-whatsapp-avatar{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;flex:0 0 42px;border-radius:50%;background:#128c4b;color:#fff;font-size:1.25rem}
+.crm-whatsapp-item-main{display:flex;flex-direction:column;min-width:0;flex:1}
+.crm-whatsapp-item-main strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crm-whatsapp-item-main small{color:var(--text-secondary)}
+.crm-whatsapp-item-actions{display:flex;gap:6px;flex-shrink:0}
+.crm-whatsapp-empty,.crm-whatsapp-ranking-empty{display:flex;align-items:center;gap:14px;padding:16px;border:1px dashed var(--border);border-radius:14px;background:var(--bg)}
+.crm-whatsapp-empty>i,.crm-whatsapp-ranking-empty>i{font-size:2rem;color:#128c4b;flex-shrink:0}
+.crm-whatsapp-empty div,.crm-whatsapp-ranking-empty div{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.crm-whatsapp-empty span,.crm-whatsapp-ranking-empty span{color:var(--text-secondary);font-size:.86rem}
+.crm-whatsapp-ranking-card{border-top:4px solid #25d366}
+.crm-whatsapp-rank{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:center;padding:13px 4px;border-bottom:1px solid var(--border)}
+.crm-whatsapp-rank:last-child{border-bottom:none}
+.crm-whatsapp-rank.is-empty{opacity:.72}
+.crm-whatsapp-rank-pos{font-size:1.45rem;text-align:center}
+.crm-whatsapp-rank-main{min-width:0}
+.crm-whatsapp-rank-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.crm-whatsapp-rank-title strong{font-size:1rem}
+.crm-whatsapp-rank-title small{color:var(--text-secondary)}
+.crm-whatsapp-rank-bar{height:8px;background:rgba(18,140,75,.14);border-radius:999px;overflow:hidden;margin:7px 0 6px}
+.crm-whatsapp-rank-bar span{display:block;height:100%;min-width:0;background:linear-gradient(90deg,#128c4b,#25d366);border-radius:999px;transition:width .35s ease}
+.crm-whatsapp-rank-meta{font-size:.8rem;color:var(--text-secondary)}
+.crm-whatsapp-rank-value{text-align:right;min-width:86px}
+.crm-whatsapp-rank-value strong{display:block;font-size:1.55rem;line-height:1;color:#128c4b}
+.crm-whatsapp-rank-value small{color:var(--text-secondary);font-size:.72rem}
+@media (max-width:640px){
+  .crm-whatsapp-rank{grid-template-columns:34px minmax(0,1fr);gap:10px}
+  .crm-whatsapp-rank-value{grid-column:2;text-align:left;display:flex;align-items:baseline;gap:7px}
+  .crm-whatsapp-rank-value strong{font-size:1.25rem}
+  .crm-whatsapp-empty,.crm-whatsapp-ranking-empty{align-items:flex-start;flex-wrap:wrap}
+}

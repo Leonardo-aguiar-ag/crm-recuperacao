@@ -966,8 +966,35 @@
       if (s.modalidade === 'pf') return { nome: 'Odonto ' + rotuloPraca(s.regiao), tipo: 'opcional-com-desconto', selo: 'Odonto opcional', mensal: -6 * s.vidas, texto: 'Odonto PF opcional ' + rotuloPraca(s.regiao) + ': com odonto o total fica cerca de R$ 6,00/vida/mês menor (desconto médico ~R$ 30,50 − odonto R$ 24,50/vida; ambulatorial R$ 3,85), já somado no NotreOne. Taxa de adesão médica R$ 35,00.' };
       return { nome: 'Odonto Premium Nacional', tipo: 'opcional-separado', selo: 'Odonto opcional', mensal: Math.round(23.25 * s.vidas * 100) / 100, texto: 'Odonto empresarial opcional ' + rotuloPraca(s.regiao) + ': Premium Nacional promocional R$ 23,25/vida/mês somado ao total (contratação separada, carências próprias do odonto; Pro R$ 54,90/vida/mês).' };
     }
-    if (pracaRegional(s.regiao) && s.regiao !== 'fortaleza') return { nome: 'Odonto ' + rotuloPraca(s.regiao), tipo: 'a-confirmar', selo: 'Odonto a confirmar', mensal: null, texto: 'Odonto em ' + rotuloPraca(s.regiao) + ': tabela médica sem odonto; se opcional e o valor, a confirmar no NotreOne/contratação (não presumido nesta proposta).' };
-    if (s.regiao === 'fortaleza' && s.modalidade === 'pf') return { nome: 'Odonto Fortaleza', tipo: 'a-confirmar', selo: 'Odonto a confirmar', mensal: null, texto: 'Odonto PF Fortaleza: tabela PF sem odonto; valor/condições a confirmar na contratação. Taxa de adesão médica R$ 20,00/usuário.' };
+    // Filiais regionais (NotreOne 15-16/12/2026, formula verificada):
+    // PF Goiania/Juazeiro/Fortaleza com odonto = sem -16,10/vida hospitalar
+    // e -3,80/vida ambulatorial (desconto medico Saude Integral maior que o
+    // odonto PF R$ 24,50, ambulatorial R$ 3,85, ja somado); PF Anapolis
+    // -1,00/vida em tudo. PJ 2-29 Goiania/Anapolis/Juazeiro/Rio Verde/
+    // Quirinopolis: +23,25/vida, sem desconto medico. Fora disso (PF Rio
+    // Verde/Quirinopolis sem cotacao PF, PJ 1 ou 30+ sem formula
+    // verificada) segue a confirmar, sem presumir.
+    if (pracaRegional(s.regiao) && (s.regiao !== 'fortaleza' || s.modalidade === 'pf')) {
+      var amb = /ambulatorial/.test(s.plano || '') || s.acomodacao === 'ambulatorial';
+      if (s.modalidade === 'pf' && s.regiao !== 'rio-verde' && s.regiao !== 'quirinopolis') {
+        var deltaPf = s.regiao === 'anapolis' ? -1 : (amb ? -3.80 : -16.10);
+        return { nome: 'Odonto ' + rotuloPraca(s.regiao), tipo: 'opcional-com-desconto', selo: 'Odonto opcional',
+          mensal: Math.round(deltaPf * s.vidas * 100) / 100,
+          texto: 'Odonto PF opcional ' + rotuloPraca(s.regiao) + ': com odonto o total fica ' +
+            moeda(Math.abs(deltaPf)) + '/vida/mês menor' +
+            (s.regiao === 'anapolis' ? ' (hospitalar e ambulatorial)' :
+              amb ? ' no ambulatorial (hospitalar: R$ 16,10/vida/mês menor)' :
+              ' no hospitalar (ambulatorial: R$ 3,80/vida/mês menor)') +
+            ' — desconto médico Saúde Integral maior que o odonto, já somado igual ao NotreOne.' +
+            (s.regiao === 'fortaleza' ? ' Taxa de adesão médica R$ 20,00/usuário.' : '') };
+      }
+      if (s.modalidade !== 'pf' && s.vidas >= 2 && s.vidas <= 29) {
+        return { nome: 'Odonto ' + rotuloPraca(s.regiao), tipo: 'opcional-separado', selo: 'Odonto opcional',
+          mensal: Math.round(23.25 * s.vidas * 100) / 100,
+          texto: 'Odonto empresarial opcional ' + rotuloPraca(s.regiao) + ': R$ 23,25/vida/mês somado ao total, sem desconto no valor médico (igual ao NotreOne).' };
+      }
+      return { nome: 'Odonto ' + rotuloPraca(s.regiao), tipo: 'a-confirmar', selo: 'Odonto a confirmar', mensal: null, texto: 'Odonto em ' + rotuloPraca(s.regiao) + ' neste segmento/porte: valor a confirmar no NotreOne/contratação (não presumido nesta proposta).' };
+    }
     if (s.regiao === 'fortaleza') {
       var porVida = s.vidas >= 30 ? 14.87 : 23.25;
       var semOdonto = /sem-odonto/.test(s.plano || '');
@@ -994,7 +1021,7 @@
     var rotulo = !disponivel ? 'Odonto a confirmar nesta praça'
       : r.tipo === 'incluso-separado' ? 'Com odonto — R$ 0,00/mês junto ao médico (contrato separado)'
       : r.tipo === 'condicionado' ? 'Com odonto (separado) — ' + moeda(porVida) + '/vida/mês; preço médico condicionado'
-      : r.tipo === 'opcional-com-desconto' ? 'Com odonto — total cerca de R$ 6,00/vida/mês menor (já somado)'
+      : r.tipo === 'opcional-com-desconto' ? 'Com odonto — total ' + moeda(Math.abs(porVida)) + '/vida/mês menor (já somado)'
       : 'Com odontologia — +' + moeda(porVida) + '/vida/mês somado ao total (separado)';
     return { disponivel: disponivel, padrao: disponivel, porVida: porVida, rotulo: rotulo,
       tipo: r.tipo, selo: r.selo, texto: r.texto };
@@ -1759,7 +1786,8 @@
     var planoRef = cot.selecionadas[0] ? cot.selecionadas[0].plano
       : (cot.operadora === 'notredame' ? 'nd-prata' : '');
     return odontoToggle({ regiao: document.getElementById('calcRegiao').value,
-      modalidade: cot.modalidade, vidas: cotVidas() || 1, plano: planoRef });
+      modalidade: cot.modalidade, vidas: cotVidas() || 1, plano: planoRef,
+      acomodacao: cot.selecionadas[0] ? cot.selecionadas[0].acomodacao : '' });
   }
   function cotRenderOdonto() {
     var regra = cotOdontoRegra();

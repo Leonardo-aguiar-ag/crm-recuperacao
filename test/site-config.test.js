@@ -88,8 +88,8 @@ test('rascunho aceita tabela incompleta, mas não valor inválido', () => {
 });
 
 test('evento valida enums e ignora campos extras (sem PII gravada)', () => {
-  const e = validateEvent({ type: 'pageview', code: 'CALC1', page: '/planos.html' });
-  assert.equal(e.type, 'pageview'); assert.equal(e.page, '/planos.html');
+  const e = validateEvent({ type: 'pageview', code: 'LEAD1', page: '/simule-em-1-minuto.html' });
+  assert.equal(e.type, 'pageview'); assert.equal(e.code, 'LEAD1'); assert.equal(e.page, '/simule-em-1-minuto.html');
   assert.equal(e.referrer, 'direto'); assert.equal(e.vid, null);
   const comPii = validateEvent({ type: 'whatsapp_click', code: 'organico', nome: 'Maria', telefone: '11999990000' });
   assert.equal(comPii.nome, undefined); assert.equal(comPii.telefone, undefined);
@@ -169,7 +169,7 @@ test('funil agrega por código com zeros e série diária ordenada', () => {
     { date: '2026-12-15', code: 'XX1', pageview: 99 },
   ];
   const { rows, totals } = aggregateFunnel(docs);
-  assert.deepEqual(rows.map(r => r.code), ['SM1', 'NT1', 'CALC1', 'RMKT1', 'organico']);
+  assert.deepEqual(rows.map(r => r.code), ['SM1', 'NT1', 'CALC1', 'RMKT1', 'LEAD1', 'organico']);
   assert.deepEqual(rows[2], { code: 'CALC1', pageview: 15, simulation: 5, whatsapp_click: 3 });
   assert.deepEqual(rows[0], { code: 'SM1', pageview: 0, simulation: 0, whatsapp_click: 0 });
   assert.deepEqual(totals, { pageview: 18, simulation: 5, whatsapp_click: 3 });
@@ -343,7 +343,7 @@ test('atualização automática das métricas: 1 min (quota), pausa oculta, pres
   assert.match(modulo, /modal\.show/); // não mexe com modal aberto
   const auto = modulo.slice(modulo.indexOf('atualizarMetricasAutomatico'), modulo.indexOf('iniciarAtualizacaoAutomatica'));
   assert.doesNotMatch(auto, /carregarTudo|aplicarConfigNaTela|coletarConfig/); // rascunho intocado
-  assert.match(auto, /shPeriodo/); // preserva filtros selecionados
+  assert.match(auto, /periodoSelecionado\('sh'\)/); // preserva período/filtros selecionados
   assert.match(index, /id="shAoVivo"/);
 });
 
@@ -434,10 +434,11 @@ test('correções de tela do painel: período, percentuais, botões, diferenças
   const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
   const api = readFileSync(new URL('../api/site-admin.js', import.meta.url), 'utf8');
 
-  // 1) Rótulo do período: data sem hora não volta um dia no fuso UTC-3 e
-  // 24h mostra a janela móvel com horário (servidor manda fromTs/toTs).
+  // 1) Rótulo do período padrão: data sem hora não volta um dia no
+  // fuso UTC-3; Todos/mês/intervalo usam a janela resolvida na API.
   assert.match(modulo, /T12:00:00/);
-  assert.match(modulo, /Últimas 24 horas: /);
+  assert.match(modulo, /rotuloPeriodoDados/);
+  assert.doesNotMatch(index, /Últimas 24 horas|Últimos 7 dias/);
   assert.match(api, /startDate, endDate, fromTs, toTs/);
   const dia = new Date('2026-12-15T12:00:00');
   assert.equal(dia.toLocaleDateString('pt-BR', { timeZone: 'America/Fortaleza' }), '15/12/2026');

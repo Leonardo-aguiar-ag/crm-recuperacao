@@ -87,7 +87,7 @@ test('alertas: custo por conversa por campanha, com a conta identificada', () =>
       ],
     },
     previous: { totals: { conversations: 10, ctr: 2 } },
-  })]);
+  })], { costPerConversationMax: 30 });
   const porCampanha = alerts.filter(a => a.type === 'campanha-custo-conversa-alto');
   assert.deepEqual(porCampanha.map(a => a.campaignName), ['Vendas Dez', 'PME Smart Up']); // alta primeiro
   assert.equal(porCampanha[0].severity, 'alta'); // 62,61 > 1,5x o limiar

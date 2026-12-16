@@ -14,8 +14,10 @@ GET https://crm-recuperacao.vercel.app/api/meta-alerts?days=7
 Header: x-crm-secret: <CRM_ALERTS_SECRET>
 ```
 
-- `days`: `1`, `7` (padrão), `30` ou `90` — janela avaliada, comparada com o
-  período anterior equivalente (mesma lógica da aba Campanhas Meta).
+- `days`: legado `1`, `7` (padrão), `30`, `60`, `90`, `120` ou `180`; ou
+  `periodo=30|60|90|120|180|mes|intervalo` (+ `startDate`/`endDate` no
+  intervalo) — janela comparada com o período anterior equivalente.
+  `periodo=todos` é recusado aqui: alerta precisa de anterior equivalente.
 - Autenticação: segredo de servidor `CRM_ALERTS_SECRET` (header
   `x-crm-secret` ou `Authorization: Bearer ...`), **fail-closed** sem a
   variável; ou dono logado (token Firebase do dono + App Check). Sem
@@ -77,3 +79,20 @@ nunca em mensagem, log ou código.
 | `META_ADS_ACCESS_TOKEN_2` / `META_AD_ACCOUNT_ID_2` | Conta 2 (quando conectar) |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | Ler limiares e gravar o dedupe (já existe) |
 | `CRM_LEAD_OWNER_UID` | Caminho alternativo dono + App Check (já existe) |
+
+
+## Resumo diário das 9h
+
+```
+GET https://crm-recuperacao.vercel.app/api/meta-daily-summary
+Header: x-crm-secret: <CRM_ALERTS_SECRET>
+```
+
+Resume o dia anterior fechado em America/Fortaleza: gasto, conversas,
+custo/conversa x meta, melhor campanha, leads/propostas/implantados do
+CRM pelo status atual, alertas e sugestão de verba. A resposta traz
+`message` pronta e `summary` estruturado. O mesmo dia não repete
+(dedupe em `site_meta/meta_daily_summary_whatsapp`);
+`?mode=preview` não grava dedupe e é usado pelo botão de prévia do
+painel. Nada é enviado automaticamente por este endpoint: o envio no
+WhatsApp depende do segredo configurado e do agendamento das 9h ativado.

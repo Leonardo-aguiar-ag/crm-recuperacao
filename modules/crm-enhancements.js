@@ -52,16 +52,10 @@
   }
   const selectedPeriod = () => {
     const period = document.getElementById('anPeriodo')?.value || '90';
-    let start = document.getElementById('anDataInicio')?.value || '';
-    let end = document.getElementById('anDataFim')?.value || '';
-    if (period !== 'custom') {
-      const days = parseInt(period, 10) || 90;
-      const d = new Date();
-      d.setDate(d.getDate() - days);
-      start = d.toISOString().slice(0, 10);
-      end = '';
-    }
-    return { period, start, end, praca: document.getElementById('anPraca')?.value || '', vendedor: document.getElementById('anVendedor')?.value || '', valid: period !== 'custom' || Boolean(start && end && start <= end) };
+    const janela = window.crmPeriodos
+      ? crmPeriodos.resolver({ periodo: period, startDate: document.getElementById('anDataInicio')?.value || '', endDate: document.getElementById('anDataFim')?.value || '' })
+      : { error: 'invalid_period' };
+    return { period, start: janela.startDate || '', end: janela.endDate || '', praca: document.getElementById('anPraca')?.value || '', vendedor: document.getElementById('anVendedor')?.value || '', valid: !janela.error, janela };
   };
   const getFilters = () => {
     const f = selectedPeriod();
@@ -69,8 +63,8 @@
     return f;
   };
   const clientMatches = (client, f) => {
-    if (!f.valid || !client || !client.data || client.data < f.start) return false;
-    if (f.end && client.data > f.end) return false;
+    if (!f.valid || !client) return false;
+    if (f.period !== 'todos' && (!client.data || client.data < f.start || (f.end && client.data > f.end))) return false;
     if (f.praca && client.praca !== f.praca) return false;
     if (f.vendedor) {
       const person = (window.pessoas || []).find(p => p.id === f.vendedor);
@@ -84,8 +78,7 @@
     if (!f.valid) return [];
     return (window.leadsData || []).filter(l => {
       const d = String(l.abertura || l.createdAt || '').slice(0, 10);
-      if (d && d < f.start) return false;
-      if (f.end && d && d > f.end) return false;
+      if (f.period !== 'todos' && (!d || d < f.start || (f.end && d > f.end))) return false;
       if (f.praca && l.praca !== f.praca) return false;
       if (f.vendedor && l.vendedorId !== f.vendedor && l.responsavelId !== f.vendedor) return false;
       return true;
@@ -167,10 +160,10 @@
 
   function renderFilteredCashflow() {
     const ctx = document.getElementById('fluxoCaixaChart')?.getContext('2d'); if (!ctx) return;
-    const f = getFilters(), end = f.end || today(), months = []; if (!f.valid) { if (window.charts?.fluxoCaixa) window.charts.fluxoCaixa.destroy(); ['fluxoTotalPago','fluxoTotalPendente','fluxoTotalAtrasado','fluxoSaldoLiquido'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = money(0); }); return; } let cursor = new Date(`${f.start.slice(0, 7)}-01T12:00:00`); const last = new Date(`${end.slice(0, 7)}-01T12:00:00`);
+    const f = getFilters(), end = f.end || today(), months = []; if (!f.valid) { if (window.charts?.fluxoCaixa) window.charts.fluxoCaixa.destroy(); ['fluxoTotalPago','fluxoTotalPendente','fluxoTotalAtrasado','fluxoSaldoLiquido'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = money(0); }); return; } const last = new Date(`${end.slice(0, 7)}-01T12:00:00`); const inicioGrafico = new Date(last.getFullYear(), last.getMonth() - 23, 1, 12); let cursor = f.start ? new Date(`${f.start.slice(0, 7)}-01T12:00:00`) : inicioGrafico; if (cursor < inicioGrafico) cursor = inicioGrafico;
     while (cursor <= last && months.length < 24) { months.push({ key: cursor.toISOString().slice(0, 7), label: cursor.toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }) }); cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1, 12); }
     const totals = {}; let paid = 0, pending = 0, overdue = 0;
-    filteredClients().forEach(c => (c.pagamentos || []).forEach(p => { if (!p.data || p.data < f.start || p.data > end) return; const key = p.data.slice(0, 7); totals[key] ||= { paid: 0, pending: 0, overdue: 0 }; const value = Number(String(p.valor || 0).replace(/\./g, '').replace(',', '.')) || 0; if (p.status === 'Pago') { totals[key].paid += value; paid += value; } else if (p.status === 'Atrasado') { totals[key].overdue += value; overdue += value; } else { totals[key].pending += value; pending += value; } }));
+    filteredClients().forEach(c => (c.pagamentos || []).forEach(p => { if (!p.data || (f.start && p.data < f.start) || p.data > end) return; const key = p.data.slice(0, 7); totals[key] ||= { paid: 0, pending: 0, overdue: 0 }; const value = Number(String(p.valor || 0).replace(/\./g, '').replace(',', '.')) || 0; if (p.status === 'Pago') { totals[key].paid += value; paid += value; } else if (p.status === 'Atrasado') { totals[key].overdue += value; overdue += value; } else { totals[key].pending += value; pending += value; } }));
     if (window.charts?.fluxoCaixa) window.charts.fluxoCaixa.destroy(); window.charts.fluxoCaixa = new Chart(ctx, { type: 'bar', data: { labels: months.map(x => x.label), datasets: [{ label: 'Recebido', data: months.map(x => totals[x.key]?.paid || 0), backgroundColor: '#00b894' }, { label: 'Pendente', data: months.map(x => totals[x.key]?.pending || 0), backgroundColor: '#fdcb6e' }, { label: 'Atrasado', data: months.map(x => totals[x.key]?.overdue || 0), backgroundColor: '#e17055' }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } } });
     const set = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = money(value); }; set('fluxoTotalPago', paid); set('fluxoTotalPendente', pending); set('fluxoTotalAtrasado', overdue); set('fluxoSaldoLiquido', paid - overdue);
   }
@@ -245,7 +238,8 @@
     const closed = data.filter(client => ['Implantado', 'Vendido'].includes(client.status));
     const deployed = data.filter(client => client.status === 'Implantado');
     const open = data.filter(client => !closedStatuses.has(client.status));
-    const monthStart = filters.start ? new Date(`${filters.start}T12:00:00`) : new Date();
+    const datas = data.map(c => String(c.data || c.createdAt || '').slice(0, 10)).filter(Boolean).sort();
+    const monthStart = filters.start ? new Date(`${filters.start}T12:00:00`) : datas[0] ? new Date(`${datas[0]}T12:00:00`) : new Date();
     const monthEnd = filters.end ? new Date(`${filters.end}T12:00:00`) : new Date();
     const months = Math.max(1, (monthEnd.getFullYear() - monthStart.getFullYear()) * 12 + monthEnd.getMonth() - monthStart.getMonth() + 1);
     const settings = projectionSettings();
@@ -291,7 +285,7 @@
     const body = scenarios.map(result => `<tr><th scope="row" class="text-capitalize">${esc(result.name)}</th><td>${result.openCount}</td><td>${result.deployedCount}<span class="text-muted small"> · ${Math.round(result.deployedLives)} vidas</span></td><td>${Math.round(result.projectedLives)}</td><td>${result.probability.toFixed(1)}%</td><td><strong>${money(result.monthlyValue)}</strong></td><td>${result.valueGoalProgress === null ? 'Meta não definida' : `${result.valueGoalProgress.toFixed(0)}%`}</td><td>${result.proposalGoalProgress === null ? 'Meta não definida' : `${result.proposalGoalProgress.toFixed(0)}%`}</td></tr>`).join('');
     const stageInputs = Object.entries(settings.stageProbabilities).map(([stage, probability]) => `<div class="col-6 col-md-3"><label class="form-label small" for="crmProjectionStage${esc(stage)}">${esc(stage)} (%)</label><input class="form-control form-control-sm" type="number" min="0" max="100" step="1" id="crmProjectionStage${esc(stage)}" data-projection-stage="${esc(stage)}" value="${probability}"></div>`).join('');
     const bucketRows = calibration.buckets.map(bucket => `<tr><th scope="row">${bucket.min}–${bucket.max}%</th><td>${bucket.count}</td><td>${bucket.count ? `${(bucket.predictedTotal / bucket.count).toFixed(1)}%` : '—'}</td><td>${bucket.count ? `${(bucket.wins / bucket.count * 100).toFixed(1)}%` : '—'}</td><td>${bucket.count >= 8 ? 'Aplicada' : 'Amostra insuficiente'}</td></tr>`).join('');
-    const period = filters.valid ? `${esc(filters.start || '—')} a ${esc(filters.end || today())}` : 'Intervalo personalizado inválido';
+    const period = !filters.valid ? 'Intervalo personalizado inválido' : filters.period === 'todos' ? 'Todos' : `${esc(filters.start || '—')} a ${esc(filters.end || today())}`;
     const note = calibration.samples ? `${calibration.samples} fechamento(s) históricos com probabilidade registrada (vendedor/praça selecionados; sem restringir pela data da proposta). A calibração é aplicada por faixa somente a partir de 8 casos; usa suavização com a taxa geral para reduzir oscilações.` : 'Sem histórico suficiente com probabilidade registrada no fechamento; projeções usam as premissas editáveis por etapa.';
     const html = `<p class="small text-muted">Período: ${period}. Média mensal comparada às metas mensais. ${note}</p><details class="mb-3"><summary class="fw-semibold">Ajustar premissas e probabilidades por etapa</summary><div class="row g-2 mt-1"><div class="col-6 col-md-3"><label class="form-label small" for="crmProjectionConservative">Conservador: % da probabilidade calibrada</label><input class="form-control form-control-sm" type="number" min="0" max="100" step="1" id="crmProjectionConservative" value="${settings.conservativePercent}"></div><div class="col-6 col-md-3"><label class="form-label small" for="crmProjectionOptimistic">Otimista: % do espaço até 100%</label><input class="form-control form-control-sm" type="number" min="0" max="100" step="1" id="crmProjectionOptimistic" value="${settings.optimisticUplift}"></div>${stageInputs}<div class="col-12 d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-primary" id="crmProjectionSave">Salvar premissas</button><button type="button" class="btn btn-sm btn-outline-secondary" id="crmProjectionReset">Restaurar padrão</button><span class="small text-muted align-self-center">Configuração local deste usuário e navegador.</span></div></div></details><div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th scope="col">Cenário</th><th scope="col">Propostas abertas</th><th scope="col">Implantadas</th><th scope="col">Vidas projetadas</th><th scope="col">Prob. ponderada</th><th scope="col">Média mensal</th><th scope="col">Meta R$</th><th scope="col">Meta propostas</th></tr></thead><tbody>${body}</tbody></table></div><details><summary class="fw-semibold">Calibração com fechamentos reais (${calibration.samples})</summary><div class="table-responsive mt-2"><table class="table table-sm"><thead><tr><th scope="col">Probabilidade prevista</th><th scope="col">Casos</th><th scope="col">Média prevista</th><th scope="col">Fechamento real</th><th scope="col">Uso</th></tr></thead><tbody>${bucketRows}</tbody></table><p class="small text-muted mb-0">Amostra usa todos os fechamentos disponíveis para vendedor/praça selecionados, independentemente da data da proposta. Considera apenas probabilidade explícita no último evento de fechamento ou no campo atual. Implantado/Vendido contam como sucesso; Perdido/Desistiu como não conversão.</p></div></details>`;
     installCard('crmProjecaoAvancada', 'Projeção comercial avançada', html);
@@ -324,7 +318,7 @@
   }
   function exportPdf() {
     const f = getFilters(), rows = exportRows(); const win = window.open('', '_blank'); if (!win) return window.showToast?.('Permita pop-ups para gerar o relatório.', 'warning');
-    win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Relatório CRM</title><style>body{font:12px Arial;padding:24px;color:#222}h1{color:#6c5ce7}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:6px;text-align:left}th{background:#ede9fe}.meta{color:#555;margin-bottom:16px}</style></head><body><h1>Relatório Comercial</h1><div class="meta">Período: ${esc(f.start)} a ${esc(f.end || 'hoje')} · Praça: ${esc(f.praca || 'Todas')} · Vendedor: ${esc(f.vendedor || 'Todos')}</div><table><thead><tr><th>Proposta</th><th>Cliente</th><th>Status</th><th>Vendedor</th><th>Origem</th><th>Valor</th><th>Vidas</th><th>Data</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.Proposta)}</td><td>${esc(r.Cliente)}</td><td>${esc(r.Status)}</td><td>${esc(r.Vendedor)}</td><td>${esc(r.Origem)}</td><td>${money(r.Valor)}</td><td>${r.Vidas}</td><td>${esc(r.Data)}</td></tr>`).join('')}</tbody></table><script>window.onload=()=>setTimeout(()=>window.print(),200)<\/script></body></html>`); win.document.close(); window.logAuditoria?.('EXPORT_ANALISES_PDF', { rows: rows.length });
+    win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Relatório CRM</title><style>body{font:12px Arial;padding:24px;color:#222}h1{color:#6c5ce7}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:6px;text-align:left}th{background:#ede9fe}.meta{color:#555;margin-bottom:16px}</style></head><body><h1>Relatório Comercial</h1><div class="meta">Período: ${f.period === 'todos' ? 'Todos' : esc(f.start) + ' a ' + esc(f.end || 'hoje')} · Praça: ${esc(f.praca || 'Todas')} · Vendedor: ${esc(f.vendedor || 'Todos')}</div><table><thead><tr><th>Proposta</th><th>Cliente</th><th>Status</th><th>Vendedor</th><th>Origem</th><th>Valor</th><th>Vidas</th><th>Data</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.Proposta)}</td><td>${esc(r.Cliente)}</td><td>${esc(r.Status)}</td><td>${esc(r.Vendedor)}</td><td>${esc(r.Origem)}</td><td>${money(r.Valor)}</td><td>${r.Vidas}</td><td>${esc(r.Data)}</td></tr>`).join('')}</tbody></table><script>window.onload=()=>setTimeout(()=>window.print(),200)<\/script></body></html>`); win.document.close(); window.logAuditoria?.('EXPORT_ANALISES_PDF', { rows: rows.length });
   }
 
   function addReportActions() {

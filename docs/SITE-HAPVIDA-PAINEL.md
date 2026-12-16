@@ -27,7 +27,8 @@ toda escrita passa pelo servidor, que valida de novo.
 - `POST /api/site-admin` — autenticado (ID token Firebase + dono).
   Ações: `getState`, `saveDraft`, `publish` (exige `confirm:true`),
   `restore` (exige `confirm:true`, publica como nova versão) e `funnel`
-  (7/30/90 dias ou 24h móveis; filtro por código opcional). As ações de
+  (período padrão Todos/30/60/90/120/180/Mês atual/Intervalo personalizado;
+  filtro por código opcional; legado `days=1/7` só p/ chamadas antigas). As ações de
   escrita exigem também **App Check** válido (`X-Firebase-AppCheck`,
   verificado no servidor em `lib/app-check.js`; número do projeto público,
   `FIREBASE_PROJECT_NUMBER` sobrescreve). Emergência: `SITE_ADMIN_APP_CHECK=off`
@@ -79,7 +80,7 @@ HTML, com limites de tamanho.
 - **Zerar métricas** (botão na seção Funil e gráficos, confirmação digitando
   `ZERAR`): grava um marcador de corte (`site_meta/events.metricsResetAt` +
   auditoria em `site_metrics_resets/`) e as métricas passam a contar só
-  eventos depois do corte, em todos os períodos (24h/7/30/90) e códigos.
+  eventos depois do corte, em todos os períodos padrão e códigos.
   Não apaga eventos antigos, leads, clientes, propostas, vendas, conteúdo,
   preços nem histórico. Com corte na janela, o funil usa os eventos brutos
   filtrados (contadores diários contariam o dia do zeramento parcial). O
@@ -92,7 +93,7 @@ HTML, com limites de tamanho.
   indicativos, não auditoria. Sem IP/UA por privacidade.
 - `funnel` lê até 20.000 eventos brutos do período (+ anterior); volume
   acima disso subconta visitors/dimensões (contadores diários seguem certos).
-- Dia dos contadores é UTC; 24h é janela móvel calculada dos eventos brutos.
+- Dia dos contadores é UTC; período anterior é a janela equivalente imediatamente anterior (Todos não tem anterior).
 - A grade de preços depende do `price-defaults.json` do site estar no ar e
   acessível ao navegador do CRM (CORS); sem ele, edição de preços desativa.
 
@@ -101,7 +102,7 @@ HTML, com limites de tamanho.
 Seção **Campanhas Meta** da aba Site Hapvida: gasto, impressões, cliques,
 CTR, CPC, CPM, conversas iniciadas
 (`onsite_conversion.messaging_conversation_started_7d`) e custo por conversa,
-por campanha e por dia (24h/7/30/90 dias), com gráfico gasto x conversas e
+por campanha e por dia no período padrão (Todos = máximo disponível na conta Meta), com gráfico gasto x conversas e
 cruzamento por código (SM1/NT1/CALC1/RMKT1 no nome da campanha) com leads do
 CRM para custo por lead/proposta/venda. **Somente leitura**: nada pausa, edita
 orçamento ou altera campanha. A consulta passa por `POST /api/site-admin`
@@ -146,7 +147,7 @@ expirado/sem permissão) vira mensagem amigável em português só nela.
   vs. período anterior equivalente, conta desconectada ou com erro.
   Limiares configuráveis na própria aba (salvos em
   `site_meta/meta_alerts`, só o dono; 0 desliga a regra). Padrões:
-  R$ 30 gasto sem conversa, R$ 30/conversa, R$ 20/campanha sem conversa,
+  R$ 30 gasto sem conversa, meta de R$ 20/conversa, R$ 20/campanha sem conversa,
   queda de 30% de CTR e de conversas. Somente leitura: alerta sugere,
   nunca pausa/edita campanha.
 - **Funil completo numa tela só**: gasto/impressões/cliques/conversas da
@@ -159,7 +160,7 @@ expirado/sem permissão) vira mensagem amigável em português só nela.
   Vale o período e a conta selecionados (Todas soma os portfólios e o
   lead é contado uma única vez).
 - **Comparativo de períodos**: atual vs. anterior equivalente
-  (24h/7/30/90) nos cards e em tabela, variação absoluta e % com cor —
+  (janela equivalente anterior; Todos sem base anterior) nos cards e em tabela, variação absoluta e % com cor —
   custo menor é melhor, conversa/clique/CTR maiores são melhores, gasto
   é neutro; anterior zero vira "novo", sem dividir por zero.
 - **Ranking de criativos**: anúncios da conta selecionada (ou Todas)
@@ -170,3 +171,26 @@ expirado/sem permissão) vira mensagem amigável em português só nela.
 - A consulta Meta tem cache curto no servidor (45s) para a atualização
   automática de 5 min não martelar a Marketing API; salvar limiares limpa
   o cache e os alertas recalculam na leitura seguinte.
+
+### Meta, verba, qualidade, primeira resposta e resumo diário
+
+- **Meta de custo/conversa**: o limiar `costPerConversationMax` é a meta
+  editável pelo dono (padrão novo R$ 20; valor já salvo continua valendo).
+  Cards, campanhas e criativos mostram verde dentro da meta e vermelho
+  acima da meta ou sem conversa.
+- **Sugestão automática de verba**: compara a melhor entrega com a pior
+  (sem conversa acima do limiar ou custo muito acima da meta) e sugere
+  valor/dia proporcional ao período. É só sugestão; nenhuma escrita é
+  feita na Meta.
+- **Qualidade do lead por código**: leads do site do período por
+  SM1/NT1/CALC1/RMKT1/Orgânico — triagem, proposta, implantado e
+  sumiu/perdido pelo status atual + histórico. Silêncio não vira perda
+  inferida.
+- **Tempo de primeira resposta**: abertura do lead até o primeiro registro
+  de atendimento no CRM (mudança de status, interação ou último contato),
+  com mediana, média, % até 5/30 min e tamanho da amostra. Não é o
+  horário real da primeira mensagem no WhatsApp.
+- **Resumo diário**: `GET /api/meta-daily-summary` prepara a mensagem de
+  ontem para o agendamento das 9h America/Fortaleza, com dedupe diário;
+  `?mode=preview` é a prévia do painel e não grava dedupe. Envio no
+  WhatsApp só depois de `CRM_ALERTS_SECRET` + agendamento ativados.

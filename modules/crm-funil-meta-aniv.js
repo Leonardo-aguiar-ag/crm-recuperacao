@@ -5,22 +5,47 @@
 (function (global) {
   'use strict';
   function dataStr(v) { return String(v || '').slice(0, 10); }
-  function inicioPeriodo(periodo, hoje) {
+  function dois(n) { return String(n).padStart(2, '0'); }
+  function formatarData(d) { return d.getFullYear() + '-' + dois(d.getMonth() + 1) + '-' + dois(d.getDate()); }
+  // Janela padrão (crm-periodos.js): Todos/30/60/90/120/180/Mês atual/
+  // Intervalo personalizado. Fallback local só p/ teste isolado do módulo.
+  function janelaPeriodo(periodo, hoje, inicio, fim) {
+    if (global.crmPeriodos) {
+      return global.crmPeriodos.resolver({ periodo: periodo || 'mes', startDate: inicio || '', endDate: fim || '' }, hoje);
+    }
     var h = hoje || new Date();
-    if (periodo === '30') { var d = new Date(h.getFullYear(), h.getMonth(), h.getDate() - 29); return d.toISOString().slice(0, 10); }
-    return new Date(h.getFullYear(), h.getMonth(), 1).toISOString().slice(0, 10);
+    var hojeStr = formatarData(h);
+    var p = periodo || 'mes';
+    if (p === 'todos' || p === '') return { periodo: 'todos', startDate: null, endDate: hojeStr };
+    if (p === 'intervalo' || p === 'custom') {
+      if (!inicio || !fim || inicio > fim) return { error: 'invalid_period', periodo: 'intervalo', mensagem: 'Informe a data inicial e a data final para aplicar o intervalo personalizado.' };
+      return { periodo: 'intervalo', startDate: inicio, endDate: fim };
+    }
+    if (p === 'mes') return { periodo: 'mes', startDate: hojeStr.slice(0, 7) + '-01', endDate: hojeStr };
+    var dias = Number(p);
+    if ([30, 60, 90, 120, 180].indexOf(dias) < 0) return { error: 'invalid_period', periodo: p, mensagem: 'Período inválido.' };
+    return { periodo: p, startDate: formatarData(new Date(h.getFullYear(), h.getMonth(), h.getDate() - (dias - 1))), endDate: hojeStr };
   }
-  function noPeriodo(data, inicio) { var d = dataStr(data); return !!d && d >= inicio; }
+  function inicioPeriodo(periodo, hoje) {
+    var j = janelaPeriodo(periodo || 'mes', hoje);
+    return j.startDate || '';
+  }
+  function noPeriodo(data, janela) {
+    if (!janela || janela.error) return false;
+    if (janela.periodo === 'todos') return true;
+    var d = dataStr(data);
+    return !!d && d >= janela.startDate && d <= janela.endDate;
+  }
   function implantado(c) { return c && (c.status === 'Implantado' || c.status === 'Vendido' || !!c.dataImplantacao); }
   function pago(c) {
     if (!c) return false;
     if (c.dataPagamento) return true;
     return (c.pagamentos || []).some(function (p) { return /pago|recebido|quitado/i.test(String(p && p.status || '')); });
   }
-  function funilVendas(leads, clients, periodo, hoje) {
-    var inicio = inicioPeriodo(periodo, hoje);
-    var ls = (leads || []).filter(function (l) { return noPeriodo(l.abertura || l.createdAt || l.data, inicio); });
-    var propostas = (clients || []).filter(function (c) { return noPeriodo(c.data || c.createdAt, inicio) && c.status !== 'Desistiu'; });
+  function funilVendas(leads, clients, periodo, hoje, inicio, fim) {
+    var janela = janelaPeriodo(periodo || 'mes', hoje, inicio, fim);
+    var ls = janela.error ? [] : (leads || []).filter(function (l) { return noPeriodo(l.abertura || l.createdAt || l.data, janela); });
+    var propostas = janela.error ? [] : (clients || []).filter(function (c) { return noPeriodo(c.data || c.createdAt, janela) && c.status !== 'Desistiu'; });
     var implantacoes = propostas.filter(implantado);
     var pagamentos = implantacoes.filter(pago);
     var etapas = [
@@ -33,7 +58,7 @@
       e.conversaoAnterior = i === 0 ? null : (etapas[i - 1].valor > 0 ? Math.round(e.valor / etapas[i - 1].valor * 1000) / 10 : null);
       e.conversaoTotal = etapas[0].valor > 0 ? Math.round(e.valor / etapas[0].valor * 1000) / 10 : null;
     });
-    return { periodo: periodo || 'mes', inicio: inicio, etapas: etapas };
+    return { periodo: janela.periodo, inicio: janela.startDate, fim: janela.endDate, erro: janela.error || null, mensagem: janela.mensagem || '', etapas: etapas };
   }
   function valorDe(c) {
     if (typeof global._getValorEfetivo === 'function') { try { return Number(global._getValorEfetivo(c)) || 0; } catch (e) { /* segue */ } }
@@ -44,7 +69,7 @@
   function metaMes(clients, config, hoje) {
     var cfg = config || {};
     var inicio = inicioPeriodo('mes', hoje);
-    var doMes = (clients || []).filter(function (c) { return noPeriodo(c.data || c.createdAt, inicio) && c.status !== 'Desistiu'; });
+    var janelaMes = janelaPeriodo('mes', hoje); var doMes = (clients || []).filter(function (c) { return noPeriodo(c.data || c.createdAt, janelaMes) && c.status !== 'Desistiu'; });
     var vendas = doMes.length;
     var valor = doMes.reduce(function (a, c) { return a + valorDe(c); }, 0);
     var metaVendas = Math.max(0, parseInt(cfg.metaVendas, 10) || 0);
@@ -96,7 +121,18 @@
   function renderFunil() {
     var el = document.getElementById('funilVendasDashboard'); if (!el) return;
     var periodo = (document.getElementById('funilPeriodo') || {}).value || 'mes';
-    var f = funilVendas(global.leadsData || [], global.clients || [], periodo);
+    var personalizado = periodo === 'intervalo';
+    ['funilDataInicioWrap', 'funilDataFimWrap'].forEach(function (id) {
+      var wrap = document.getElementById(id);
+      if (wrap) wrap.style.display = personalizado ? 'block' : 'none';
+    });
+    var inicio = (document.getElementById('funilDataInicio') || {}).value || '';
+    var fim = (document.getElementById('funilDataFim') || {}).value || '';
+    var fimInput = document.getElementById('funilDataFim');
+    if (fimInput) fimInput.min = inicio || '';
+    var f = funilVendas(global.leadsData || [], global.clients || [], periodo, null, inicio, fim);
+    var feedback = document.getElementById('funilPeriodoFeedback');
+    if (feedback) feedback.textContent = f.erro ? f.mensagem : '';
     var max = Math.max.apply(null, f.etapas.map(function (e) { return e.valor; }).concat([1]));
     var cores = ['#29a3e8', '#0057b8', '#00a381', '#f26522'];
     el.innerHTML = f.etapas.map(function (e, i) {

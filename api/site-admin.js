@@ -9,12 +9,15 @@
 import { requireFirebaseUser, sendJson } from '../lib/firebase-auth.js';
 import { limparCacheSiteConfig } from './site-config.js';
 import { createFirestoreClient } from '../lib/firestore-rest.js';
+import { resolverPeriodo } from '../lib/periodos.js';
 import {
   EVENT_CODES, PRICE_DEFAULTS_URL, aggregateAnalytics, aggregateFunnel,
   applyMetricsReset, countConfigChanges, dailySeries, defaultConfig,
   funnelRowsFromRaw, metricsResetConfirmationOk, metricsResetCutoff,
   siteAdminErrorMessage, summarizeChanges, validateConfig,
 } from '../lib/site-config.js';
+import { aggregateCities, aggregateHours, hotLeads, buildCodeInsights } from '../lib/site-insights.js';
+import { budgetSuggestions, leadQualityByCode, firstResponseStats } from '../lib/meta-operations.js';
 import {
   aggregateMetaAds, aggregateMetaInsights, buildFullFunnel, compareMetaTotals,
   creativeThumbnail, crmCountsByCode, evaluateMetaAlerts, metaAccountsFromEnv,
@@ -252,30 +255,31 @@ function createSiteAdminHandler({
     }
 
     if (action === 'funnel') {
-      const days = Number(payload.days);
-      if (![1, 7, 30, 90].includes(days)) return fail(res, 400, 'invalid_days');
+      // Período padrão: Todos/30/60/90/120/180/Mês atual/Intervalo.
+      // Legado days=1/7 continua aceito p/ chamadas antigas, sem seletor.
+      const now = new Date();
+      const janela = resolverPeriodo(payload, now);
+      if (janela.error) return fail(res, 400, 'invalid_period');
+      const days = janela.days;
       const code = payload.code === undefined ? 'todos' : String(payload.code);
       if (code !== 'todos' && !EVENT_CODES.includes(code)) return fail(res, 400, 'invalid_code');
-      const now = new Date();
-      const endDate = now.toISOString().slice(0, 10);
-      // Janelas: 24h é móvel (últimas 24 horas); 7/30/90 são dias corridos.
-      let startDate, fromTs, prevFromTs, prevToTs, queryFromDate;
-      if (days === 1) {
+      const startDate = janela.startDate;
+      const endDate = janela.endDate;
+      let fromTs, prevFromTs, prevToTs, queryFromDate, toTs;
+      if (janela.periodo === '1') {
+        // Legado: 24h móvel.
         fromTs = new Date(now.getTime() - 24 * 3600 * 1000).toISOString();
         prevToTs = fromTs;
         prevFromTs = new Date(now.getTime() - 48 * 3600 * 1000).toISOString();
-        startDate = fromTs.slice(0, 10);
         queryFromDate = prevFromTs.slice(0, 10);
+        toTs = now.toISOString();
       } else {
-        const start = new Date(now); start.setUTCDate(start.getUTCDate() - (days - 1));
-        startDate = start.toISOString().slice(0, 10);
-        fromTs = `${startDate}T00:00:00.000Z`;
-        const prevStart = new Date(start); prevStart.setUTCDate(prevStart.getUTCDate() - days);
-        queryFromDate = prevStart.toISOString().slice(0, 10);
-        prevFromTs = `${queryFromDate}T00:00:00.000Z`;
-        prevToTs = new Date(start.getTime() - 1).toISOString();
+        fromTs = startDate ? `${startDate}T00:00:00.000Z` : '0000-01-01T00:00:00.000Z';
+        toTs = endDate === now.toISOString().slice(0, 10) ? now.toISOString() : `${endDate}T23:59:59.999Z`;
+        prevFromTs = janela.previousStartDate ? `${janela.previousStartDate}T00:00:00.000Z` : '0000-01-01T00:00:00.000Z';
+        prevToTs = janela.previousEndDate ? `${janela.previousEndDate}T23:59:59.999Z` : '0000-01-01T00:00:00.000Z';
+        queryFromDate = janela.previousStartDate || startDate || '0000-01-01';
       }
-      const toTs = now.toISOString();
       // Colecoes de eventos podem ainda nao existir (coleta nao comecou) ou a
       // consulta pode falhar pontualmente. Daily e raw sao consultas pesadas
       // (TTL 5 min: o polling de 1 min nao rele as colecoes); o marcador
@@ -300,9 +304,11 @@ function createSiteAdminHandler({
       // Leads não passam por aqui (vêm da coleção leads, intocada).
       const metricsResetAt = metricsResetCutoff(meta);
       const analytics = aggregateAnalytics(rawDocs, {
-        fromTs, toTs, prevFromTs, prevToTs, now: toTs, code,
+        fromTs, toTs, prevFromTs, prevToTs, now: now.toISOString(), code,
         granularity: days === 1 ? 'hour' : 'day', resetAt: metricsResetAt,
       });
+      // Intervalo encerrado no passado não tem "online agora" na janela.
+      if (endDate < now.toISOString().slice(0, 10)) analytics.onlineNow = null;
       let current, previous, series;
       // Com corte dentro da janela consultada, contadores diários contariam
       // o dia do zeramento parcial: usa os eventos brutos filtrados.
@@ -322,14 +328,20 @@ function createSiteAdminHandler({
           }, new Map()).values()]);
       } else {
         const docs = (dailyRows || []).map(r => r.data);
-        current = aggregateFunnel(docs.filter(d => d.date >= startDate));
-        previous = aggregateFunnel(docs.filter(d => d.date >= queryFromDate && d.date < startDate));
-        series = dailySeries(docs.filter(d => d.date >= startDate));
+        current = aggregateFunnel(docs.filter(d => (!startDate || d.date >= startDate) && d.date <= endDate));
+        previous = janela.previousStartDate
+          ? aggregateFunnel(docs.filter(d => d.date >= janela.previousStartDate && d.date <= janela.previousEndDate))
+          : aggregateFunnel([]);
+        series = dailySeries(docs.filter(d => (!startDate || d.date >= startDate) && d.date <= endDate));
       }
       return sendJson(res, 200, {
-        ok: true, days, code, startDate, endDate, fromTs, toTs,
+        ok: true, periodo: janela.periodo, periodoChave: janela.chave, days, code, startDate, endDate, fromTs, toTs,
+        previousStartDate: janela.previousStartDate, previousEndDate: janela.previousEndDate,
         eventsStartedAt: meta?.startedAt || null, metricsResetAt, eventsUnavailable,
         ...current, previous, series,
+        cities: aggregateCities(rawDocs, { fromTs, toTs, resetAt: metricsResetAt, code }),
+        hours: aggregateHours(rawDocs, { fromTs, toTs, resetAt: metricsResetAt, code }),
+        hotLeads: hotLeads(rawDocs, { fromTs, toTs, resetAt: metricsResetAt, code }),
         visitors: analytics.visitors, pageViews: analytics.pageViews,
         bounceRate: analytics.bounceRate, onlineNow: analytics.onlineNow,
         analytics,
@@ -356,19 +368,15 @@ function createSiteAdminHandler({
       // Conta faltando ou com erro não derruba as outras nem o painel.
       // Inclui período anterior equivalente (comparativo/alertas),
       // ranking de criativos e o funil completo Meta -> site -> CRM.
-      const days = Number(payload.days);
-      if (![1, 7, 30, 90].includes(days)) return fail(res, 400, 'invalid_days');
-      const accounts = metaAccountsFromEnv(process.env);
       const until = new Date();
-      const since = new Date(until);
-      since.setUTCDate(since.getUTCDate() - (days - 1));
-      const range = { since: since.toISOString().slice(0, 10), until: until.toISOString().slice(0, 10) };
-      const prevUntil = new Date(since); prevUntil.setUTCDate(prevUntil.getUTCDate() - 1);
-      const prevSince = new Date(prevUntil); prevSince.setUTCDate(prevSince.getUTCDate() - (days - 1));
-      const previousRange = {
-        since: prevSince.toISOString().slice(0, 10),
-        until: prevUntil.toISOString().slice(0, 10),
-      };
+      const janela = resolverPeriodo(payload, until);
+      if (janela.error) return fail(res, 400, 'invalid_period');
+      const days = janela.days;
+      const accounts = metaAccountsFromEnv(process.env);
+      const range = { since: janela.startDate, until: janela.endDate };
+      const previousRange = janela.previousStartDate
+        ? { since: janela.previousStartDate, until: janela.previousEndDate }
+        : null;
 
       // Cache em memória POR PERÍODO (Map, não slot único: alternar
       // 7/30/7 dias não refaz a consulta da Meta a cada troca), TTL 5 min
@@ -376,7 +384,7 @@ function createSiteAdminHandler({
       // sem token; valor sem token. Resposta degradada (erro de conta ou
       // fonte do site/CRM indisponível/stale) NÃO entra no cache: o
       // próximo ciclo tenta de novo em vez de travar o erro por 5 min.
-      const cacheKey = `${days}:${range.since}:${range.until}:${accounts.map(a => `${a.slot}:${a.configured ? a.accountId : 'off'}`).join('|')}`;
+      const cacheKey = `${janela.chave}:${accounts.map(a => `${a.slot}:${a.configured ? a.accountId : 'off'}`).join('|')}`;
       const metaHit = cacheMeta.get(cacheKey);
       if (metaHit && metaHit.exp > agora()) {
         return sendJson(res, 200, metaHit.value);
@@ -385,8 +393,8 @@ function createSiteAdminHandler({
       const [metaSettled, thresholdsSettled, rawSettled, leadsSettled] = await Promise.allSettled([
         ler('metaAds:meta', () => db.getDoc('site_meta/events')),
         ler('metaAds:thresholds', () => db.getDoc('site_meta/meta_alerts')),
-        ler(`metaAds:raw:${previousRange.since}`, () => db.query('site_events_raw', {
-          where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: previousRange.since }, limit: 20000,
+        ler(`metaAds:raw:${previousRange?.since || 'todos'}`, () => db.query('site_events_raw', {
+          where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: previousRange?.since || '0000-01-01' }, limit: 20000,
         }), LEITURA_PESADA_TTL_MS),
         ler(`metaAds:leads:${donoUid}`, () => db.query('leads', { where: { field: 'userId', op: 'EQUAL', value: donoUid }, limit: 5000 }), LEITURA_PESADA_TTL_MS),
       ]);
@@ -406,15 +414,19 @@ function createSiteAdminHandler({
       // Funil do site nos mesmos dias corridos do período Meta (UTC),
       // respeitando o corte do Zerar métricas.
       const siteRowsAtual = funnelRowsFromRaw(rawDocs, {
-        fromTs: `${range.since}T00:00:00.000Z`, toTs: until.toISOString(), resetAt: metricsResetAt,
+        fromTs: range.since ? `${range.since}T00:00:00.000Z` : '0000-01-01T00:00:00.000Z',
+        toTs: range.until === until.toISOString().slice(0, 10) ? until.toISOString() : `${range.until}T23:59:59.999Z`,
+        resetAt: metricsResetAt,
       }).rows;
-      const siteRowsAnterior = funnelRowsFromRaw(rawDocs, {
+      const siteRowsAnterior = previousRange ? funnelRowsFromRaw(rawDocs, {
         fromTs: `${previousRange.since}T00:00:00.000Z`,
         toTs: `${previousRange.until}T23:59:59.999Z`, resetAt: metricsResetAt,
-      }).rows;
-      const corteCrm = metricsResetAt && metricsResetAt.slice(0, 10) >= range.since ? metricsResetAt : null;
-      const crmAtual = crmCountsByCode(crmLeads, { ...range, resetAt: corteCrm });
-      const crmAnterior = crmCountsByCode(crmLeads, { ...previousRange, resetAt: corteCrm });
+      }).rows : funnelRowsFromRaw([], { fromTs: '0000-01-01T00:00:00.000Z', toTs: '0000-01-01T00:00:00.000Z' }).rows;
+      const corteCrm = metricsResetAt && (!range.since || metricsResetAt.slice(0, 10) >= range.since) ? metricsResetAt : null;
+      const crmAtual = crmCountsByCode(crmLeads, { since: range.since || '0000-01-01', until: range.until, resetAt: corteCrm });
+      const crmAnterior = previousRange
+        ? crmCountsByCode(crmLeads, { ...previousRange, resetAt: corteCrm })
+        : crmCountsByCode([], { since: '0000-01-01', until: '0000-01-01' });
 
       const fetchInsights = async (cfg, headers, name, urlInicial) => {
         const rows = [];
@@ -452,7 +464,7 @@ function createSiteAdminHandler({
         try {
           [rows, previousRows] = await Promise.all([
             fetchInsights(cfg, headers, name, metaInsightsUrl(cfg.accountId, range)),
-            fetchInsights(cfg, headers, name, metaInsightsUrl(cfg.accountId, previousRange)),
+            previousRange ? fetchInsights(cfg, headers, name, metaInsightsUrl(cfg.accountId, previousRange)) : Promise.resolve([]),
           ]);
         } catch (error) {
           console.error('meta-ads:', cfg.slot, error.metaError?.code || error.status || error.message);
@@ -533,11 +545,11 @@ function createSiteAdminHandler({
       const allRows = results.flatMap(a => a.rows);
       const allPreviousRows = results.flatMap(a => a.previousRows);
       const atual = aggregateMetaInsights(allRows);
-      const anterior = aggregateMetaInsights(allPreviousRows);
+      const anterior = previousRange ? aggregateMetaInsights(allPreviousRows) : null;
 
       const accountsOut = results.map(({ rows, previousRows, ...a }) => {
         const contaAtual = a.configured && !a.error ? aggregateMetaInsights(rows) : null;
-        const contaAnterior = a.configured && !a.error ? aggregateMetaInsights(previousRows) : null;
+        const contaAnterior = previousRange && a.configured && !a.error ? aggregateMetaInsights(previousRows) : null;
         return {
           ...a,
           ...(contaAtual || {}),
@@ -550,6 +562,13 @@ function createSiteAdminHandler({
           fullFunnelPrevious: contaAnterior
             ? buildFullFunnel({ metaCodes: contaAnterior.codes, siteRows: siteRowsAnterior, crmByCode: crmAnterior })
             : null,
+          budgetSuggestions: contaAtual ? budgetSuggestions({
+            codes: contaAtual.codes, campaigns: contaAtual.campaigns, thresholds, days,
+          }) : [],
+          insights: contaAtual ? buildCodeInsights(
+            buildFullFunnel({ metaCodes: contaAtual.codes, siteRows: siteRowsAtual, crmByCode: crmAtual }).rows,
+            contaAnterior ? buildFullFunnel({ metaCodes: contaAnterior.codes, siteRows: siteRowsAnterior, crmByCode: crmAnterior }).rows : [],
+          ) : [],
         };
       });
       const alerts = evaluateMetaAlerts(results.map((r, i) => ({
@@ -560,7 +579,9 @@ function createSiteAdminHandler({
       })), thresholds);
 
       const body = {
-        ok: true, configured: anyConfigured, days, ...range, previousRange, metricsResetAt,
+        ok: true, configured: anyConfigured, periodo: janela.periodo, periodoChave: janela.chave,
+        days, since: range.since || atual.series[0]?.date || null, until: range.until,
+        startDate: range.since, endDate: range.until, previousRange, metricsResetAt,
         missing: results.flatMap(a => a.missing),
         accounts: accountsOut,
         ...atual,
@@ -570,9 +591,28 @@ function createSiteAdminHandler({
         adsError: results.find(a => a.adsError)?.adsError || null,
         alerts, thresholds,
         fullFunnel: buildFullFunnel({ metaCodes: atual.codes, siteRows: siteRowsAtual, crmByCode: crmAtual }),
-        fullFunnelPrevious: buildFullFunnel({
+        fullFunnelPrevious: anterior ? buildFullFunnel({
           metaCodes: anterior.codes, siteRows: siteRowsAnterior, crmByCode: crmAnterior,
+        }) : null,
+        insights: buildCodeInsights(
+          buildFullFunnel({ metaCodes: atual.codes, siteRows: siteRowsAtual, crmByCode: crmAtual }).rows,
+          anterior ? buildFullFunnel({ metaCodes: anterior.codes, siteRows: siteRowsAnterior, crmByCode: crmAnterior }).rows : [],
+        ),
+        budgetSuggestions: budgetSuggestions({
+          codes: atual.codes, campaigns: atual.campaigns, thresholds, days,
         }),
+        leadQuality: leadQualityByCode(crmLeads, {
+          since: range.since || '0000-01-01', until: range.until, resetAt: corteCrm,
+        }),
+        firstResponse: firstResponseStats(crmLeads, {
+          since: range.since || '0000-01-01', until: range.until, resetAt: corteCrm,
+        }),
+        dailySummary: {
+          endpoint: '/api/meta-daily-summary',
+          schedule: '09:00 America/Fortaleza (dia anterior)',
+          active: false,
+          activation: 'Depende de CRM_ALERTS_SECRET na Vercel e do agendamento ativado; o painel só prepara/pré-visualiza, não envia WhatsApp.',
+        },
         siteUnavailable, crmUnavailable,
       };
       const degradado = siteUnavailable || crmUnavailable

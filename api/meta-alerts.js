@@ -16,6 +16,7 @@ import {
   validateAlertThresholds, DEFAULT_ALERT_THRESHOLDS,
 } from '../lib/meta-ads.js';
 import { diaFortaleza, filterNewAlerts, whatsappAlertsMessage } from '../lib/meta-alerts-whatsapp.js';
+import { resolverPeriodo } from '../lib/periodos.js';
 
 const STATE_DOC = 'site_meta/meta_alerts_whatsapp';
 
@@ -94,24 +95,24 @@ function createMetaAlertsHandler({
       }
     }
 
-    const daysParam = Number(req.query?.days ?? req.body?.days ?? 7);
-    const days = [1, 7, 30, 90].includes(daysParam) ? daysParam : null;
-    if (!days) return sendJson(res, 400, { ok: false, error: 'invalid_days' });
+    // Aceita período padrão (30/60/90/120/180/mes/intervalo) e o legado
+    // days=1/7/30/90 do agendamento. "Todos" não serve p/ alerta: sem
+    // período anterior equivalente, queda de CTR/conversas não é avaliável.
+    const entrada = { ...(req.query || {}), ...(req.body || {}) };
+    if (entrada.periodo == null && entrada.days == null) entrada.days = 7;
+    const janela = resolverPeriodo(entrada, now());
+    if (janela.error || janela.periodo === 'todos') {
+      return sendJson(res, 400, { ok: false, error: 'invalid_period' });
+    }
+    const days = janela.days;
 
     const db = createDb();
     if (!db) return sendJson(res, 503, { ok: false, error: 'not_configured' });
 
     try {
       const until = now();
-      const since = new Date(until);
-      since.setUTCDate(since.getUTCDate() - (days - 1));
-      const range = { since: since.toISOString().slice(0, 10), until: until.toISOString().slice(0, 10) };
-      const prevUntil = new Date(since); prevUntil.setUTCDate(prevUntil.getUTCDate() - 1);
-      const prevSince = new Date(prevUntil); prevSince.setUTCDate(prevSince.getUTCDate() - (days - 1));
-      const previousRange = {
-        since: prevSince.toISOString().slice(0, 10),
-        until: prevUntil.toISOString().slice(0, 10),
-      };
+      const range = { since: janela.startDate, until: janela.endDate };
+      const previousRange = { since: janela.previousStartDate, until: janela.previousEndDate };
 
       const [thresholdsDoc, estado] = await Promise.all([
         db.getDoc('site_meta/meta_alerts').catch(() => null),
@@ -131,12 +132,12 @@ function createMetaAlertsHandler({
 
       return sendJson(res, 200, {
         ok: true,
-        days, ...range, date: hoje,
+        periodo: janela.periodo, days, ...range, previousRange, date: hoje,
         thresholds,
         totalAlerts: alerts.length,
         newAlerts: novos,
         suppressedToday: repetidos.length,
-        message: whatsappAlertsMessage(novos, { days }),
+        message: whatsappAlertsMessage(novos, { days, periodo: janela.periodo, ...range }),
       });
     } catch (error) {
       console.error('meta-alerts:', error.message);
