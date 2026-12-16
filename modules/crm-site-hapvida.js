@@ -79,7 +79,9 @@
     if (site === 'todos') return true;
     var pagina = lead.pagina || lead.paginaOrigem || lead.page || lead.origemPagina || lead.landing_page || '';
     var obs = String(lead.obs || '').match(/Página:\s*([^\n]+)/i);
-    var simule = ['LEAD1', 'SITE1'].indexOf(codigoDoLead(lead)) >= 0 || ehPaginaSimule(pagina) || ehPaginaSimule(obs && obs[1]);
+    var paginaConhecida = String(pagina || (obs && obs[1]) || '').trim();
+    var simule = paginaConhecida ? (ehPaginaSimule(pagina) || ehPaginaSimule(obs && obs[1]))
+      : ['LEAD1', 'SITE1'].indexOf(codigoDoLead(lead)) >= 0;
     return site === 'simule1min' ? simule : !simule;
   }
   function configPadrao() {
@@ -1014,8 +1016,8 @@
       '<p class="small text-muted mb-0">Somente sugestão. O CRM não pausa campanha nem altera orçamento na Meta.</p></div>';
 
     var qualidade = m.leadQuality || [];
-    html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-2"><i class="bi bi-gem me-2"></i>Qualidade do lead por campanha/código</h6>' +
-      '<p class="small text-muted">Leads do site abertos no período, pelo código do anúncio. Triagem = saiu de “Novo” ou teve primeiro registro de atendimento; proposta/implantado pelo status atual + histórico; sumiu/perdido só quando o status foi marcado assim — silêncio não é contado como perda.</p>' +
+    html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-2"><i class="bi bi-gem me-2"></i>Qualidade do lead Meta por campanha/código</h6>' +
+      '<p class="small text-muted">Só leads com código Meta (SITE1/menu e orgânico ficam no site, fora desta tabela). Triagem = saiu de “Novo” ou teve primeiro registro de atendimento; proposta/implantado pelo status atual + histórico; sumiu/perdido só quando o status foi marcado assim — silêncio não é contado como perda.</p>' +
       '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Código</th><th>Leads</th><th>Responderam triagem</th><th>Chegaram a proposta</th><th>Implantados</th><th>Sumiram/perdidos</th><th>Aguardando triagem</th></tr></thead><tbody>' +
       qualidade.map(function (q) {
         var celula = function (n, taxa) {
@@ -1052,10 +1054,10 @@
     // ---------- funil completo Meta -> site -> CRM ----------
     var funil = dados.fullFunnel;
     if (funil) {
-      var rotuloCodigoFunil = { SM1: 'SM1', NT1: 'NT1', CALC1: 'CALC1', RMKT1: 'RMKT1', LEAD1: 'LEAD1', SITE1: 'SITE1', organico: 'Orgânico', 'sem-codigo': 'Sem código', total: 'TOTAL' };
+      var rotuloCodigoFunil = { SM1: 'Meta · SM1', NT1: 'Meta · NT1', CALC1: 'Meta · CALC1', RMKT1: 'Meta · RMKT1', LEAD1: 'Meta · LEAD1', SITE1: 'Site · SITE1 (menu)', organico: 'Site · Orgânico', 'sem-codigo': 'Meta · Sem código', total: 'TOTAL META', 'site-total': 'TOTAL SITE (sem Meta)' };
       var corteMeta = m.metricsResetAt && (!m.startDate || m.metricsResetAt.slice(0, 10) >= m.startDate) ? m.metricsResetAt : null;
-      html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-2"><i class="bi bi-funnel me-2"></i>Funil completo: Meta → site → CRM</h6>' +
-        '<p class="small text-muted">Gasto/impressões/cliques/conversas da Meta, visitas/simulações/cliques no WhatsApp do site e leads/propostas/vendas do CRM, por código do anúncio.' +
+      html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-2"><i class="bi bi-funnel me-2"></i>Funil por origem: Meta separado do site</h6>' +
+        '<p class="small text-muted">Linhas <strong>Meta</strong>: gasto/impressões/cliques/conversas da Meta + visita/lead atribuídos pelo código. Linhas <strong>Site</strong> (SITE1/menu e orgânico): só site/CRM, sem gasto Meta e <strong>fora do TOTAL Meta</strong>.' +
         (corteMeta ? ' Métricas zeradas em <strong>' + dataHora(corteMeta) + '</strong>: site e leads contam só depois do corte (gasto da Meta é o do período inteiro).' : '') +
         ' Campanha <strong>sem código</strong> tem gasto real, mas visita/lead não é atribuível a ela. Proposta/venda usam o <strong>status atual</strong> do lead (aproximação).' +
         (funil.total && funil.total.mixedOrigins
@@ -1066,8 +1068,8 @@
         '<p class="text-muted small mb-0 sh-vazio" id="shMetaFunilVazio" style="display:none;"></p>' +
         '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr>' +
         '<th>Código</th><th>Gasto</th><th>Impressões</th><th>Cliques</th><th>Conversas</th><th>Visitas</th><th>Simulações</th><th>Cliques WhatsApp</th><th>Leads</th><th>Propostas</th><th>Vendas</th></tr></thead><tbody>' +
-        funil.rows.concat([funil.total]).map(function (r) {
-          var forte = r.code === 'total' ? ' class="fw-bold"' : '';
+        funil.rows.concat([funil.total, funil.siteOnlyTotal].filter(Boolean)).map(function (r) {
+          var forte = (r.code === 'total' || r.code === 'site-total') ? ' class="fw-bold"' : '';
           var cel = function (v) { return v === null || v === undefined ? '—' : numFmt(v); };
           return '<tr' + forte + '><td>' + esc(rotuloCodigoFunil[r.code] || r.code) + '</td><td>' + moeda(r.spend) +
             '</td><td>' + cel(r.impressions) + '</td><td>' + cel(r.clicks) + '</td><td>' + cel(r.conversations) +
@@ -1077,8 +1079,8 @@
         '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr>' +
         '<th>Código</th><th>Clique→visita</th><th>Visita→simulação</th><th>Simulação→WhatsApp</th><th>WhatsApp→lead</th><th>Lead→proposta</th><th>Proposta→venda</th>' +
         '<th>Custo/visita</th><th>Custo/simulação</th><th>Custo/clique WhatsApp</th><th>Custo/lead</th><th>Custo/proposta</th><th>Custo/venda</th></tr></thead><tbody>' +
-        funil.rows.concat([funil.total]).map(function (r) {
-          var forte = r.code === 'total' ? ' class="fw-bold"' : '';
+        funil.rows.concat([funil.total, funil.siteOnlyTotal].filter(Boolean)).map(function (r) {
+          var forte = (r.code === 'total' || r.code === 'site-total') ? ' class="fw-bold"' : '';
           return '<tr' + forte + '><td>' + esc(rotuloCodigoFunil[r.code] || r.code) + '</td>' +
             '<td>' + pctFmt(r.conversions.clickToVisit) + '</td><td>' + pctFmt(r.conversions.visitToSimulation) +
             '</td><td>' + pctFmt(r.conversions.simulationToWhatsapp) + '</td><td>' + pctFmt(r.conversions.whatsappToLead) +

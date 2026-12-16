@@ -199,8 +199,10 @@ test('funil completo: etapas, conversões e custos por código e total', () => {
   assert.equal(semCodigo.leads, null); // não atribuível
   assert.equal(semCodigo.costs.perLead, null);
   assert.equal(funil.total.spend, 150);
-  assert.equal(funil.total.visits, 130);
-  assert.equal(funil.total.leads, 12); // lead contado uma única vez
+  assert.equal(funil.total.visits, 100); // orgânico fora do TOTAL Meta
+  assert.equal(funil.siteOnlyTotal.visits, 30);
+  assert.equal(funil.total.leads, 10);
+  assert.equal(funil.siteOnlyTotal.leads, 2);
   // TOTAL com gasto sem código mistura origens: custo de site/CRM vira
   // null (— na tela), nunca um custo/visita ou custo/lead enganoso.
   assert.equal(funil.total.mixedOrigins, true);
@@ -288,7 +290,7 @@ test('tela: seletor de contas, alertas, funil, comparativo e ranking ligados', (
   assert.ok(modulo.includes('Todas as contas'));
   assert.ok(modulo.includes('siteHapvidaMetaContaMudou'));
   assert.ok(modulo.includes('Alertas automáticos'));
-  assert.ok(modulo.includes('Funil completo: Meta → site → CRM'));
+  assert.ok(modulo.includes('Funil por origem: Meta separado do site'));
   assert.ok(modulo.includes('Comparativo: período atual x anterior'));
   assert.ok(modulo.includes('Ranking de criativos'));
   assert.ok(modulo.includes('saveMetaAlertThresholds'));

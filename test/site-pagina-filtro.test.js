@@ -14,7 +14,7 @@ const eventos = [
   { ts, date: '2026-12-16', type: 'pageview', code: 'organico', page: '/', city: 'São Paulo', uf: 'SP', sidHash: 'a', vidHash: 'a' },
   { ts, date: '2026-12-16', type: 'simulation', code: 'CALC1', page: '/calculadora.html', sidHash: 'a', vidHash: 'a' },
   { ts, date: '2026-12-16', type: 'pageview', code: 'organico', page: '/simule-em-1-minuto.html', city: 'Campinas', uf: 'SP', sidHash: 'b', vidHash: 'b' },
-  { ts, date: '2026-12-16', type: 'simulation', code: 'LEAD1', page: '/outra.html', sidHash: 'b', vidHash: 'b' },
+  { ts, date: '2026-12-16', type: 'simulation', code: 'LEAD1', page: '/simule-em-1-minuto.html', sidHash: 'b', vidHash: 'b' },
   { ts, date: '2026-12-16', type: 'whatsapp_click', code: 'LEAD1', page: '/simule-em-1-minuto.html', sidHash: 'b', vidHash: 'b' },
 ];
 const janela = { fromTs: '2026-12-16T00:00:00.000Z', toTs: '2026-12-16T23:59:59.999Z' };
@@ -31,7 +31,9 @@ test('seletor de site valida valores e classifica página/código LEAD1', () => 
   assert.equal(leadMatchesSite({ codigoAnuncio: 'LEAD1' }, 'simule1min'), true);
   assert.equal(leadMatchesSite({ codigoAnuncio: 'SITE1' }, 'simule1min'), true);
   assert.equal(leadMatchesSite({ codigoAnuncio: 'SITE1' }, 'principal'), false);
-  assert.equal(eventMatchesSite({ code: 'SITE1', page: '/' }, 'principal'), false);
+  assert.equal(eventMatchesSite({ code: 'SITE1', page: '/' }, 'principal'), true); // página manda, código não arrasta
+  assert.equal(eventMatchesSite({ code: 'LEAD1', page: '/' }, 'simule1min'), false);
+  assert.equal(eventMatchesSite({ code: 'SITE1' }, 'simule1min'), true);
   assert.equal(leadMatchesSite({ obs: 'Página: /simule-em-1-minuto.html' }, 'principal'), false);
   assert.equal(leadMatchesSite({ codigoAnuncio: 'SM1' }, 'principal'), true);
 });
@@ -76,7 +78,7 @@ test('Meta, CRM, qualidade e primeira resposta separam principal de LEAD1', () =
   const periodo = { since: '2026-12-16', until: '2026-12-16' };
   assert.deepEqual(Object.keys(crmCountsByCode(leads, { ...periodo, site: 'principal' })), ['SM1']);
   assert.deepEqual(Object.keys(crmCountsByCode(leads, { ...periodo, site: 'simule1min' })), ['LEAD1']);
-  assert.deepEqual(leadQualityByCode(leads, { ...periodo, site: 'simule1min' }).map(r => r.code), ['LEAD1', 'SITE1', 'organico']);
+  assert.deepEqual(leadQualityByCode(leads, { ...periodo, site: 'simule1min' }).map(r => r.code), ['LEAD1']);
   assert.equal(firstResponseStats(leads, { ...periodo, site: 'principal' }).total, 1);
   assert.equal(firstResponseStats(leads, { ...periodo, site: 'simule1min' }).medianMinutes, 3);
 
@@ -89,6 +91,11 @@ test('Meta, CRM, qualidade e primeira resposta separam principal de LEAD1', () =
   assert.deepEqual(funil.rows.map(r => r.code), ['LEAD1', 'SITE1', 'organico']);
   assert.equal(funil.total.spend, 30);
   assert.equal(funil.total.leads, 1);
+  // SITE1/orgânico não entram no TOTAL Meta: visita orgânica da página
+  // Simule fica no total do site, separada do gasto LEAD1.
+  assert.equal(funil.total.visits, 0);
+  assert.equal(funil.siteOnlyTotal.visits, 1);
+  assert.equal(funil.siteOnlyTotal.spend, 0);
 });
 
 test('tela tem seletor Site/Página e preserva filtro no auto-refresh', () => {

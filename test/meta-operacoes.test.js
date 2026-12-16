@@ -185,7 +185,7 @@ test('tela/API: opções 1,3,4,5,6,7 ligadas e sem escrita Meta', () => {
   const resumo = readFileSync(new URL('../api/meta-daily-summary.js', import.meta.url), 'utf8');
   for (const texto of [
     'Alertas automáticos', 'Meta custo/conversa', 'dentro da meta', 'acima da meta',
-    'Sugestão automática de verba', 'Qualidade do lead por campanha/código',
+    'Sugestão automática de verba', 'Qualidade do lead Meta por campanha/código',
     'Tempo de primeira resposta', 'Resumo diário no WhatsApp',
     'siteHapvidaMetaResumoDiarioPrevia',
   ]) assert.ok(modulo.includes(texto), texto);
