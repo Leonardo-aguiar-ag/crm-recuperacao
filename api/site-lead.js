@@ -39,9 +39,17 @@ export default async function handler(req,res){
   try{
     const project=sa.project_id||process.env.FIREBASE_PROJECT_ID||'crm-recuperacao';
     const token=await googleToken(sa);
-    const url=`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(project)}/databases/(default)/documents/leads?documentId=${encodeURIComponent(built.id)}`;
-    const r=await fetch(url,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({fields:toFirestoreFields(built.doc,built.iso)})});
-    if(r.status===409) return sendJson(res,200,{ok:true,duplicate:true,leadId:built.id});
+    const base=`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(project)}/databases/(default)/documents/leads`;
+    const url=`${base}?documentId=${encodeURIComponent(built.id)}`;
+    let r=await fetch(url,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({fields:toFirestoreFields(built.doc,built.iso)})});
+    if(r.status===409){
+      // Mesmo request_id: atualiza o mesmo lead (parcial -> completo), sem duplicar.
+      const fields=toFirestoreFields(built.doc,built.iso);
+      delete fields.abertura; delete fields.createdAtTs; delete fields.historicoStatus; delete fields.status;
+      const mask=Object.keys(fields).map(k=>`updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&');
+      r=await fetch(`${base}/${encodeURIComponent(built.id)}?${mask}`,{method:'PATCH',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({fields})});
+      if(r.ok) return sendJson(res,200,{ok:true,duplicate:true,updated:true,leadId:built.id});
+    }
     if(!r.ok){ console.error('site-lead firestore status',r.status); return sendJson(res,502,{ok:false,error:'firestore_write_failed'}); }
     return sendJson(res,201,{ok:true,duplicate:false,leadId:built.id});
   }catch(error){ console.error('site-lead:',error.message); return sendJson(res,502,{ok:false,error:'crm_lead_ingest_failed'}); }
