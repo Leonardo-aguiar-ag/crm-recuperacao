@@ -937,7 +937,7 @@
     var html = metaSeletorContasHtml() + '<p class="small text-muted">Período: ' + rotuloPeriodoDados(m.periodo, m.since, m.until) +
       (m.previousRange ? ' · anterior: ' + dataCurta(m.previousRange.since) + ' a ' + dataCurta(m.previousRange.until) : '') +
       ' · ' + (dados.conta ? esc(metaRotuloConta(dados.conta)) : 'todas as contas conectadas somadas') +
-      ' · fonte: Meta Marketing API (somente leitura). Conversas = conversas iniciadas após 7 dias sem mensagem.</p>';
+      ' · fonte: Meta Marketing API (somente leitura).' + (m.periodo === 'todos' ? ' <strong>Todos na Meta = máximo da conta</strong>; site/CRM contam da coleta/zeramento, por isso os inícios podem diferir e taxas cruzadas ficam —.' : '') + ' Conversas = conversas iniciadas após 7 dias sem mensagem.</p>';
 
     // Estado honesto de cada conta: pendente/erro não some atrás da conectada.
     contas.forEach(function (conta) {
@@ -1066,9 +1066,10 @@
         (m.siteUnavailable || m.crmUnavailable ? ' <strong>Aviso:</strong> parte dos dados do site/CRM não carregou agora; os números podem estar incompletos.' : '') + '</p>' +
         '<div class="sh-chart-wrap mb-2"><canvas id="shMetaFunilChart"></canvas></div>' +
         '<p class="text-muted small mb-0 sh-vazio" id="shMetaFunilVazio" style="display:none;"></p>' +
+        '<h6 class="fw-bold mt-3">Meta (gasto e atribuição por código)</h6>' +
         '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr>' +
         '<th>Código</th><th>Gasto</th><th>Impressões</th><th>Cliques</th><th>Conversas</th><th>Visitas</th><th>Simulações</th><th>Cliques WhatsApp</th><th>Leads</th><th>Propostas</th><th>Vendas</th></tr></thead><tbody>' +
-        funil.rows.concat([funil.total, funil.siteOnlyTotal].filter(Boolean)).map(function (r) {
+        funil.rows.filter(function (r) { return r.source !== 'site'; }).concat([funil.total]).map(function (r) {
           var forte = (r.code === 'total' || r.code === 'site-total') ? ' class="fw-bold"' : '';
           var cel = function (v) { return v === null || v === undefined ? '—' : numFmt(v); };
           return '<tr' + forte + '><td>' + esc(rotuloCodigoFunil[r.code] || r.code) + '</td><td>' + moeda(r.spend) +
@@ -1076,10 +1077,21 @@
             '</td><td>' + cel(r.visits) + '</td><td>' + cel(r.simulations) + '</td><td>' + cel(r.whatsappClicks) +
             '</td><td>' + cel(r.leads) + '</td><td>' + cel(r.proposals) + '</td><td>' + cel(r.sales) + '</td></tr>';
         }).join('') + '</tbody></table></div>' +
+        '<h6 class="fw-bold mt-3">Site/CRM sem Meta (SITE1/menu e orgânico)</h6>' +
+        '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr>' +
+        '<th>Origem</th><th>Visitas</th><th>Simulações</th><th>Cliques WhatsApp</th><th>Leads</th><th>Propostas</th><th>Vendas</th></tr></thead><tbody>' +
+        funil.rows.filter(function (r) { return r.source === 'site'; }).concat([funil.siteOnlyTotal].filter(Boolean)).map(function (r) {
+          var forte = r.code === 'site-total' ? ' class="fw-bold"' : '';
+          var cel = function (v) { return v === null || v === undefined ? '—' : numFmt(v); };
+          return '<tr' + forte + '><td>' + esc(rotuloCodigoFunil[r.code] || r.code) + '</td><td>' + cel(r.visits) +
+            '</td><td>' + cel(r.simulations) + '</td><td>' + cel(r.whatsappClicks) + '</td><td>' + cel(r.leads) +
+            '</td><td>' + cel(r.proposals) + '</td><td>' + cel(r.sales) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        (funil.ratesUnavailable ? '<div class="alert alert-warning small">' + esc(funil.ratesUnavailableReason) + '</div>' : '') +
         '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr>' +
         '<th>Código</th><th>Clique→visita</th><th>Visita→simulação</th><th>Simulação→WhatsApp</th><th>WhatsApp→lead</th><th>Lead→proposta</th><th>Proposta→venda</th>' +
         '<th>Custo/visita</th><th>Custo/simulação</th><th>Custo/clique WhatsApp</th><th>Custo/lead</th><th>Custo/proposta</th><th>Custo/venda</th></tr></thead><tbody>' +
-        funil.rows.concat([funil.total, funil.siteOnlyTotal].filter(Boolean)).map(function (r) {
+        funil.rows.filter(function (r) { return r.source !== 'site'; }).concat([funil.total]).map(function (r) {
           var forte = (r.code === 'total' || r.code === 'site-total') ? ' class="fw-bold"' : '';
           return '<tr' + forte + '><td>' + esc(rotuloCodigoFunil[r.code] || r.code) + '</td>' +
             '<td>' + pctFmt(r.conversions.clickToVisit) + '</td><td>' + pctFmt(r.conversions.visitToSimulation) +
@@ -2071,12 +2083,19 @@
     });
   }
 
+  function limparNumerosAoTrocarFiltro() {
+    // Nunca mostrar número do filtro anterior sob o rótulo novo.
+    SH.funnel = null; SH.meta = null; SH.funnelIndisponivel = false;
+    if (el('shCards')) el('shCards').innerHTML = '<p class="text-muted small">Carregando filtro selecionado…</p>';
+    if (el('shMetaConteudo')) el('shMetaConteudo').innerHTML = '<p class="text-muted small">Carregando filtro selecionado…</p>';
+  }
   window.siteHapvidaSiteMudou = async function () {
+    limparNumerosAoTrocarFiltro();
     renderLeadsRecentes();
     await siteHapvidaFiltroMudou();
     var secaoMeta = el('shSecaoMeta');
     if ((secaoMeta && secaoMeta.style.display !== 'none') || SH.meta) {
-      await siteHapvidaMetaCarregar(true);
+      await siteHapvidaMetaCarregar(false);
     }
   };
 

@@ -613,7 +613,7 @@ function createSiteAdminHandler({
           comparison: contaAtual && contaAnterior
             ? compareMetaTotals(contaAtual.totals, contaAnterior.totals) : null,
           fullFunnel: contaAtual
-            ? buildFullFunnel({ metaCodes: contaAtual.codes, siteRows: siteRowsAtual, crmByCode: crmAtual, site })
+            ? buildFullFunnel({ metaCodes: contaAtual.codes, siteRows: siteRowsAtual, crmByCode: crmAtual, site, resetAt: metricsResetAt, startDate: range.since })
             : null,
           fullFunnelPrevious: contaAnterior
             ? buildFullFunnel({ metaCodes: contaAnterior.codes, siteRows: siteRowsAnterior, crmByCode: crmAnterior, site })
@@ -622,7 +622,7 @@ function createSiteAdminHandler({
             codes: contaAtual.codes, campaigns: contaAtual.campaigns, thresholds, days,
           }) : [],
           insights: contaAtual ? buildCodeInsights(
-            buildFullFunnel({ metaCodes: contaAtual.codes, siteRows: siteRowsAtual, crmByCode: crmAtual, site }).rows,
+            buildFullFunnel({ metaCodes: contaAtual.codes, siteRows: siteRowsAtual, crmByCode: crmAtual, site, resetAt: metricsResetAt, startDate: range.since }).rows,
             contaAnterior ? buildFullFunnel({ metaCodes: contaAnterior.codes, siteRows: siteRowsAnterior, crmByCode: crmAnterior, site }).rows : [],
           ) : [],
         };
@@ -646,12 +646,12 @@ function createSiteAdminHandler({
         ads: results.flatMap(a => a.ads),
         adsError: results.find(a => a.adsError)?.adsError || null,
         alerts, thresholds,
-        fullFunnel: buildFullFunnel({ metaCodes: atual.codes, siteRows: siteRowsAtual, crmByCode: crmAtual, site }),
+        fullFunnel: buildFullFunnel({ metaCodes: atual.codes, siteRows: siteRowsAtual, crmByCode: crmAtual, site, resetAt: metricsResetAt, startDate: range.since }),
         fullFunnelPrevious: anterior ? buildFullFunnel({
           metaCodes: anterior.codes, siteRows: siteRowsAnterior, crmByCode: crmAnterior, site,
         }) : null,
         insights: buildCodeInsights(
-          buildFullFunnel({ metaCodes: atual.codes, siteRows: siteRowsAtual, crmByCode: crmAtual, site }).rows,
+          buildFullFunnel({ metaCodes: atual.codes, siteRows: siteRowsAtual, crmByCode: crmAtual, site, resetAt: metricsResetAt, startDate: range.since }).rows,
           anterior ? buildFullFunnel({ metaCodes: anterior.codes, siteRows: siteRowsAnterior, crmByCode: crmAnterior, site }).rows : [],
         ),
         budgetSuggestions: budgetSuggestions({

@@ -111,3 +111,25 @@ test('tela tem seletor Site/Página e preserva filtro no auto-refresh', () => {
   assert.match(modulo, /site: site/);
   assert.match(modulo, /siteSelecionado\(\) !== site/);
 });
+
+test('evidência live: Todos soma Principal + Simule e zeramento anula taxa cruzada', () => {
+  const linhas = [
+    { date_start: '2026-12-16', campaign_id: 'p', campaign_name: 'Principal [SM1]', spend: '903.14', impressions: '1000', clicks: '10', actions: [] },
+    { date_start: '2026-12-16', campaign_id: 's', campaign_name: 'Leads [LEAD1]', spend: '0.98', impressions: '93', clicks: '1', actions: [] },
+  ];
+  const todos = aggregateMetaInsights(linhas, { site: 'todos' }).totals.spend;
+  const principal = aggregateMetaInsights(linhas, { site: 'principal' }).totals.spend;
+  const simule = aggregateMetaInsights(linhas, { site: 'simule1min' }).totals.spend;
+  assert.equal(principal, 903.14);
+  assert.equal(simule, 0.98);
+  assert.ok(Math.abs(todos - (principal + simule)) < 0.001);
+  const funil = buildFullFunnel({
+    metaCodes: [{ code: 'LEAD1', spend: 1.19, impressions: 100, clicks: 2, conversations: 0 }],
+    siteRows: [{ code: 'LEAD1', pageview: 0, simulation: 0, whatsapp_click: 0 }],
+    crmByCode: { LEAD1: { leads: 0, proposals: 0, sales: 0 } },
+    site: 'simule1min', resetAt: '2026-12-16T12:25:42.000Z', startDate: null,
+  });
+  assert.equal(funil.ratesUnavailable, true);
+  assert.equal(funil.total.costs.perVisit, null);
+  assert.equal(funil.total.conversions.clickToVisit, null);
+});
