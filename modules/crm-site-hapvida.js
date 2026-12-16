@@ -64,6 +64,24 @@
   function norm(s) {
     return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   }
+  var ROTULO_SITE = { todos: 'Todos os sites', principal: 'Site principal', simule1min: 'Simule em 1 minuto (LEAD1)' };
+  function siteSelecionado() {
+    var select = el('shSiteFiltro');
+    var site = select ? select.value : 'todos';
+    return ROTULO_SITE[site] ? site : 'todos';
+  }
+  function ehPaginaSimule(pagina) {
+    var path = String(pagina || '').split(/[?#]/)[0].trim().toLowerCase().replace(/\/$/, '');
+    return path === '/simule-em-1-minuto' || path === '/simule-em-1-minuto.html' || path.endsWith('/simule-em-1-minuto.html');
+  }
+  function leadDoSiteSelecionado(lead, site) {
+    site = site || siteSelecionado();
+    if (site === 'todos') return true;
+    var pagina = lead.pagina || lead.paginaOrigem || lead.page || lead.origemPagina || lead.landing_page || '';
+    var obs = String(lead.obs || '').match(/Página:\s*([^\n]+)/i);
+    var simule = codigoDoLead(lead) === 'LEAD1' || ehPaginaSimule(pagina) || ehPaginaSimule(obs && obs[1]);
+    return site === 'simule1min' ? simule : !simule;
+  }
   function configPadrao() {
     return { banner: null, campaign: null, texts: {}, testimonials: null, prices: null };
   }
@@ -156,9 +174,9 @@
   }
   // Funil degradado (eventsUnavailable) nunca substitui o último funil bom
   // do mesmo período/código com zeros: mantém os números e sinaliza.
-  function aceitarFunil(novo, periodo, codigo) {
+  function aceitarFunil(novo, periodo, codigo, site) {
     if (novo && novo.eventsUnavailable && SH.funnel && !SH.funnel.eventsUnavailable &&
-        (SH.funnel.periodoChave || String(SH.funnel.days)) === (periodo && periodo.chave ? periodo.chave : String(periodo)) && (SH.funnel.code || 'todos') === codigo) {
+        (SH.funnel.periodoChave || String(SH.funnel.days)) === (periodo && periodo.chave ? periodo.chave : String(periodo)) && (SH.funnel.code || 'todos') === codigo && (SH.funnel.site || 'todos') === (site || 'todos')) {
       SH.funnelIndisponivel = true;
       if (SH.metricsResetAt && (!SH.funnel.metricsResetAt ||
           SH.metricsResetAt > SH.funnel.metricsResetAt)) {
@@ -270,11 +288,11 @@
   }
 
   // ---------- leads do site (coleção leads já carregada no CRM) ----------
-  function leadsDoSite() {
+  function leadsDoSite(site) {
     var todos = leadsAtuais();
     return todos.filter(function (l) {
       return l && (l.origin === 'site-hapvida' || l.createdBy === 'site-hapvida' ||
-        l.fonteVenda === 'Site Hapvida' || l.fonte === 'Site Hapvida');
+        l.fonteVenda === 'Site Hapvida' || l.fonte === 'Site Hapvida') && leadDoSiteSelecionado(l, site);
     });
   }
   // Data de abertura do lead em ISO, tolerando os formatos que já existiram
@@ -310,8 +328,8 @@
     if (/(pj|empres|pme|empresa|cnpj|caepf)/.test(n)) return 'Empresas';
     return String(bruta).slice(0, 40);
   }
-  function leadsNoPeriodo(inicio, fim, codigo) {
-    return leadsDoSite().filter(function (l) {
+  function leadsNoPeriodo(inicio, fim, codigo, site) {
+    return leadsDoSite(site).filter(function (l) {
       var dia = aberturaIsoLead(l).slice(0, 10);
       if (!dia || (inicio && dia < inicio) || (fim && dia > fim)) return false;
       return codigo === 'todos' || codigoDoLead(l) === codigo;
@@ -390,6 +408,7 @@
     var aviso = el('shEventosAviso');
     if (!f) { if (aviso) aviso.textContent = 'Carregando eventos do site…'; return; }
     var codigo = el('shCodigoFiltro').value;
+    var site = siteSelecionado();
     var coletando = !!f.eventsStartedAt;
     SH.metricsResetAt = f.metricsResetAt || SH.metricsResetAt || null;
     var infoZeradas = el('shMetricasZeradasInfo');
@@ -407,7 +426,7 @@
           'tente de novo em instantes. Os leads abaixo continuam reais.'
         : coletando
           ? 'Eventos do site contam a partir de ' + dataHora(f.eventsStartedAt) + '; antes disso só há leads. ' +
-            'Período: ' + rotuloPeriodoDados(f.periodo, f.startDate || (f.series && f.series[0] && f.series[0].date), f.endDate) + '.'
+            'Período: ' + rotuloPeriodoDados(f.periodo, f.startDate || (f.series && f.series[0] && f.series[0].date), f.endDate) + '. Site/página: ' + ROTULO_SITE[site] + '.'
           : 'Ainda sem eventos — a coleta começa quando o site atualizado entrar no ar. Por enquanto, só os leads abaixo são reais.';
     }
     renderAnalytics(f);
@@ -416,9 +435,9 @@
     var soma = function (rows, campo) { return rows.reduce(function (s, r) { return s + (r[campo] || 0); }, 0); };
     var visitas = soma(linhas, 'pageview'), simulacoes = soma(linhas, 'simulation'), cliques = soma(linhas, 'whatsapp_click');
     var visitasAnt = soma(anteriores, 'pageview'), simulacoesAnt = soma(anteriores, 'simulation'), cliquesAnt = soma(anteriores, 'whatsapp_click');
-    var leads = leadsNoPeriodo(f.startDate, f.endDate, codigo);
+    var leads = leadsNoPeriodo(f.startDate, f.endDate, codigo, site);
     var leadsAnt = f.previousStartDate
-      ? leadsNoPeriodo(f.previousStartDate, f.previousEndDate, codigo) : [];
+      ? leadsNoPeriodo(f.previousStartDate, f.previousEndDate, codigo, site) : [];
     // Variação de eventos só vale se a coleta já existia no período anterior inteiro.
     var baseEventos = coletando && !!f.previousStartDate &&
       String(f.eventsStartedAt).slice(0, 10) <= f.previousStartDate;
@@ -528,7 +547,7 @@
 
     // Comparativo por código (tabela sempre completa; filtro destaca a linha)
     var leadsPorCodigo = {};
-    CODIGOS.forEach(function (c) { leadsPorCodigo[c] = leadsNoPeriodo(f.startDate, f.endDate, c).length; });
+    CODIGOS.forEach(function (c) { leadsPorCodigo[c] = leadsNoPeriodo(f.startDate, f.endDate, c, site).length; });
     var tbody = el('shCampanhaTabela').querySelector('tbody');
     tbody.innerHTML = f.rows.map(function (r) {
       var destaque = codigo !== 'todos' && r.code === codigo ? ' class="table-active fw-bold"' : '';
@@ -712,11 +731,11 @@
   }
 
   function renderLeadsRecentes() {
-    var leads = leadsDoSite().slice()
+    var leads = leadsDoSite(siteSelecionado()).slice()
       .sort(function (a, b) { return aberturaIsoLead(b).localeCompare(aberturaIsoLead(a)); })
       .slice(0, 15);
     if (!leads.length) {
-      el('shLeadsRecentes').innerHTML = '<p class="text-muted small mb-0">Nenhum lead do site ainda. Eles aparecem aqui e na aba Leads quando o formulário do site enviar.</p>';
+      el('shLeadsRecentes').innerHTML = '<p class="text-muted small mb-0">Nenhum lead neste site/página ainda. Eles aparecem aqui e na aba Leads quando o formulário enviar.</p>';
       return;
     }
     var mascara = typeof _maskPhone === 'function' ? _maskPhone : function (p) { return p ? '****' + String(p).slice(-4) : '—'; };
@@ -740,6 +759,7 @@
     leadsAtuais().forEach(function (l) {
       var codigo = String(l.codigoAnuncio || '').trim().toUpperCase();
       if (['SM1', 'NT1', 'CALC1', 'RMKT1', 'LEAD1'].indexOf(codigo) < 0) return;
+      if (!leadDoSiteSelecionado(l)) return;
       var abertura = aberturaIsoLead(l);
       var dia = abertura.slice(0, 10);
       if (!dia || (inicio && dia < inicio) || (fim && dia > fim)) return;
@@ -1330,19 +1350,20 @@
     // Editando limiares: atualiza os dados sem re-renderizar por cima.
     var periodo = periodoSelecionado('shMeta');
     if (!periodo) return; // intervalo inválido: mantém o dado bom
+    var site = siteSelecionado();
     if (!silencioso || !SH.meta) {
       el('shMetaConteudo').innerHTML = '<p class="text-muted small">Consultando a Meta Ads (somente leitura)…</p>';
     }
     try {
-      var dados = await apiAdmin({ action: 'metaAds', periodo: periodo.periodo, startDate: periodo.startDate, endDate: periodo.endDate });
+      var dados = await apiAdmin({ action: 'metaAds', periodo: periodo.periodo, startDate: periodo.startDate, endDate: periodo.endDate, site: site });
       var atual = periodoSelecionado('shMeta');
-      if (!atual || atual.chave !== periodo.chave) return; // filtro mudou no meio
+      if (!atual || atual.chave !== periodo.chave || siteSelecionado() !== site) return; // filtro mudou no meio
       // Atualização silenciosa degradada (erro de conta ou fonte do
       // site/CRM indisponível) não apaga o último dado bom do mesmo
       // período; carregamento manual mostra o estado honesto novo.
       var degradado = dados.siteUnavailable || dados.crmUnavailable ||
         (dados.accounts || []).some(function (a) { return a.configured && a.error; });
-      var anteriorLimpo = SH.meta && (SH.meta.periodoChave || String(SH.meta.days)) === periodo.chave &&
+      var anteriorLimpo = SH.meta && (SH.meta.periodoChave || String(SH.meta.days)) === periodo.chave && (SH.meta.site || 'todos') === site &&
         !SH.meta.siteUnavailable && !SH.meta.crmUnavailable &&
         !(SH.meta.accounts || []).some(function (a) { return a.configured && a.error; });
       if (silencioso && degradado && anteriorLimpo) return;
@@ -2010,14 +2031,15 @@
     var periodo = periodoSelecionado('sh');
     if (!periodo) return;
     var codigo = el('shCodigoFiltro').value;
+    var site = siteSelecionado();
     SH.autoAtualizando = true;
     try {
-      var funnel = await apiAdmin({ action: 'funnel', periodo: periodo.periodo, startDate: periodo.startDate, endDate: periodo.endDate, code: codigo });
+      var funnel = await apiAdmin({ action: 'funnel', periodo: periodo.periodo, startDate: periodo.startDate, endDate: periodo.endDate, code: codigo, site: site });
       // Filtro mudou durante a busca: descarta o resultado velho.
       var atual = periodoSelecionado('sh');
-      if (!atual || atual.chave !== periodo.chave || el('shCodigoFiltro').value !== codigo) return;
+      if (!atual || atual.chave !== periodo.chave || el('shCodigoFiltro').value !== codigo || siteSelecionado() !== site) return;
       // Degradado não zera: mantém o último funil bom do mesmo filtro.
-      var aceitou = aceitarFunil(funnel, periodo, codigo);
+      var aceitou = aceitarFunil(funnel, periodo, codigo, site);
       renderFunil();
       renderLeadsRecentes();
       var secaoMeta = el('shSecaoMeta');
@@ -2047,13 +2069,23 @@
     });
   }
 
+  window.siteHapvidaSiteMudou = async function () {
+    renderLeadsRecentes();
+    await siteHapvidaFiltroMudou();
+    var secaoMeta = el('shSecaoMeta');
+    if ((secaoMeta && secaoMeta.style.display !== 'none') || SH.meta) {
+      await siteHapvidaMetaCarregar(true);
+    }
+  };
+
   window.siteHapvidaFiltroMudou = async function () {
     var periodo = periodoSelecionado('sh');
     if (!periodo) return;
     try {
       var codigo = el('shCodigoFiltro').value;
-      var funnel = await apiAdmin({ action: 'funnel', periodo: periodo.periodo, startDate: periodo.startDate, endDate: periodo.endDate, code: codigo });
-      if (!aceitarFunil(funnel, periodo, codigo)) {
+      var site = siteSelecionado();
+      var funnel = await apiAdmin({ action: 'funnel', periodo: periodo.periodo, startDate: periodo.startDate, endDate: periodo.endDate, code: codigo, site: site });
+      if (!aceitarFunil(funnel, periodo, codigo, site)) {
         toast('Eventos indisponíveis agora (possível quota) — mantendo os últimos números bons.', 'warning');
       }
       renderFunil();
@@ -2142,8 +2174,9 @@
         var periodo = periodoSelecionado('sh');
         if (!periodo) throw new Error('periodo_invalido');
         var codigo = el('shCodigoFiltro').value;
-        var funnel = await apiAdmin({ action: 'funnel', periodo: periodo.periodo, startDate: periodo.startDate, endDate: periodo.endDate, code: codigo });
-        aceitarFunil(funnel, periodo, codigo);
+        var site = siteSelecionado();
+        var funnel = await apiAdmin({ action: 'funnel', periodo: periodo.periodo, startDate: periodo.startDate, endDate: periodo.endDate, code: codigo, site: site });
+        aceitarFunil(funnel, periodo, codigo, site);
         renderFunil();
       } catch (e) {
         // Funil falhou, mas conteúdo/preços/leads já estão na tela: mantém

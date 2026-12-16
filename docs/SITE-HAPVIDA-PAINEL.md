@@ -3,6 +3,8 @@
 Rota `/site-hapvida` no CRM. Só o dono (uid = `CRM_LEAD_OWNER_UID`) usa;
 toda escrita passa pelo servidor, que valida de novo.
 
+O seletor **Site / página** (Todos os sites, Site principal e Simule em 1 minuto/LEAD1) vale para funil, gráficos, leads, cidades, horários, lead quente, Campanhas Meta e insights. Site principal exclui eventos/leads da página `simule-em-1-minuto` e código LEAD1; Simule em 1 minuto inclui só essa página/código. Período e código continuam combinando com esse filtro. A separação usa os eventos brutos já lidos/cacheados, sem leitura extra no Firestore e sem inventar histórico.
+
 ## Arquitetura
 
 - `GET /api/site-config` — público, CORS só para o site. Lê

@@ -869,6 +869,18 @@
         </div>
       </div>
 
+      <div class="card card-custom mb-3">
+        <div class="row g-3 align-items-end">
+          <div class="col-md-4 col-12"><label for="shSiteFiltro">Site / página</label>
+            <select id="shSiteFiltro" class="form-select" onchange="siteHapvidaSiteMudou()">
+              <option value="todos" selected>Todos os sites</option>
+              <option value="principal">Site principal</option>
+              <option value="simule1min">Simule em 1 minuto (LEAD1)</option>
+            </select></div>
+          <div class="col-md-8 col-12"><p class="small text-muted mb-0">Este filtro vale para funil, gráficos, leads, cidades, horários, lead quente, Campanhas Meta e insights. <strong>Site principal</strong> exclui a página Simule em 1 minuto/LEAD1.</p></div>
+        </div>
+      </div>
+
       <ul class="nav nav-pills mb-3 flex-wrap gap-1" id="shSubNav">
         <li class="nav-item"><button class="nav-link active" data-sh-section="funil" onclick="siteHapvidaSecao('funil')"><i class="bi bi-funnel me-1"></i>Funil e gráficos</button></li>
         <li class="nav-item"><button class="nav-link" data-sh-section="meta" onclick="siteHapvidaSecao('meta')"><i class="bi bi-megaphone me-1"></i>Campanhas Meta</button></li>
@@ -892,6 +904,7 @@
               <option value="NT1">NT1 — arte Natal</option>
               <option value="CALC1">CALC1 — calculadora</option>
               <option value="RMKT1">RMKT1 — remarketing</option>
+              <option value="LEAD1">LEAD1 — Simule em 1 minuto</option>
               <option value="organico">Orgânico</option>
             </select></div>
           <div class="col-md-6 col-12 d-flex align-items-end gap-2 flex-wrap">
