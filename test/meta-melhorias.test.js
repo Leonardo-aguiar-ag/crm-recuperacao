@@ -165,6 +165,9 @@ test('comparativo: variação, custo menor é melhor, sem dividir por zero', () 
   assert.equal(comp.find(c => c.key === 'spend').pct, 100);
   assert.equal(comp.find(c => c.key === 'costPerConversation').trend, 'pior');
   assert.equal(comp.find(c => c.key === 'conversations').trend, 'igual');
+  // Periodo Todos: sem anterior (null) nao pode quebrar Campanhas Meta.
+  assert.ok(compareMetaTotals({ spend: 10 }, null).every(c => c.trend === 'sem-base'));
+  assert.ok(compareMetaTotals(null, null).every(c => c.trend === 'sem-base'));
 });
 
 test('funil completo: etapas, conversões e custos por código e total', () => {

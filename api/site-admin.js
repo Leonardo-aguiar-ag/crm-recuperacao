@@ -642,7 +642,7 @@ function createSiteAdminHandler({
         accounts: accountsOut,
         ...atual,
         previous: anterior,
-        comparison: compareMetaTotals(atual.totals, anterior.totals),
+        comparison: anterior ? compareMetaTotals(atual.totals, anterior.totals) : null,
         ads: results.flatMap(a => a.ads),
         adsError: results.find(a => a.adsError)?.adsError || null,
         alerts, thresholds,
