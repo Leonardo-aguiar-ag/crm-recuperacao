@@ -343,8 +343,10 @@ function createSiteAdminHandler({
         console.error('site-admin funnel meta (degradado):', error?.message);
       }
       let dailyRows = null, rawRows = null, eventosStale = false;
+      const metricsResetAtPre = metricsResetCutoff(meta);
+      const queryFromDateEfetiva = metricsResetAtPre && metricsResetAtPre.slice(0,10) > queryFromDate ? metricsResetAtPre.slice(0,10) : queryFromDate;
       try {
-        const eventos = await lerEventosDelta(db, queryFromDate, meta);
+        const eventos = await lerEventosDelta(db, queryFromDateEfetiva, meta);
         dailyRows = eventos.dailyRows; rawRows = eventos.rawRows; eventosStale = eventos.stale;
       } catch (error) {
         eventosStale = true;
@@ -461,7 +463,7 @@ function createSiteAdminHandler({
         ler('metaAds:meta', () => db.getDoc('site_meta/events')),
         ler('metaAds:thresholds', () => db.getDoc('site_meta/meta_alerts')),
         ler(`metaAds:raw:${previousRange?.since || 'todos'}:fv${versaoFunil(metaFresh)}`, () => db.query('site_events_raw', {
-          where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: previousRange?.since || '0000-01-01' }, limit: 20000,
+          where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: [previousRange?.since || '0000-01-01', metaFresh?.metricsResetAt?.slice(0,10) || '0000-01-01'].sort().pop() }, limit: 20000,
         }), LEITURA_PESADA_TTL_MS),
         ler(`metaAds:leads:${donoUid}`, () => db.query('leads', { where: { field: 'userId', op: 'EQUAL', value: donoUid }, limit: 5000 }), LEITURA_PESADA_TTL_MS),
       ]);
@@ -489,7 +491,7 @@ function createSiteAdminHandler({
         fromTs: `${previousRange.since}T00:00:00.000Z`,
         toTs: `${previousRange.until}T23:59:59.999Z`, resetAt: metricsResetAt, site,
       }).rows : funnelRowsFromRaw([], { fromTs: '0000-01-01T00:00:00.000Z', toTs: '0000-01-01T00:00:00.000Z' }).rows;
-      const corteCrm = metricsResetAt && (!range.since || metricsResetAt.slice(0, 10) >= range.since) ? metricsResetAt : null;
+      const corteCrm = null; // Zerar métricas é só eventos do site; lead CRM nunca some da contagem.
       const crmAtual = crmCountsByCode(crmLeads, { since: range.since || '0000-01-01', until: range.until, resetAt: corteCrm, site });
       const crmAnterior = previousRange
         ? crmCountsByCode(crmLeads, { ...previousRange, resetAt: corteCrm, site })

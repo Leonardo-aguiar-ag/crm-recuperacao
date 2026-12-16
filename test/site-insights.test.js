@@ -70,3 +70,17 @@ test('métricas extras: cookies agregado sem id, formulário, tempo, retorno, bo
  const ev=validateEvent({type:'cookie_view',code:'LEAD1',page:'/',vid:'123e4567-e89b-12d3-a456-426614174000',city:'X'});
  assert.equal(ev.vid,null); assert.equal(ev.city,null);
 });
+
+test('regressao: metricas extras dentro de renderInsightsSite e painel com timeout', async () => {
+  const fs = await import('node:fs');
+  const modulo = fs.readFileSync(new URL('../modules/crm-site-hapvida.js', import.meta.url), 'utf8');
+  const inicio = modulo.indexOf('function renderInsightsSite');
+  const extras = modulo.indexOf("var extrasEl=el('shMetricasExtras')");
+  const analytics = modulo.indexOf('function nomePais');
+  assert.ok(inicio >= 0 && extras > inicio && extras < analytics);
+  assert.match(modulo, /AbortController/);
+  assert.match(modulo, /25000/);
+  const api = fs.readFileSync(new URL('../api/site-admin.js', import.meta.url), 'utf8');
+  assert.match(api, /const corteCrm = null/);
+  assert.match(api, /queryFromDateEfetiva/);
+});

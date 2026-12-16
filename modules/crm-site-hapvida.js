@@ -253,24 +253,38 @@
   async function apiAdmin(payload, jaTentouAppCheck) {
     var user = await aguardarUsuario();
     if (!user) throw new Error('Faça login para usar o painel do site.');
-    var token = await user.getIdToken();
+    var token = await Promise.race([user.getIdToken(), new Promise(function(_,reject){setTimeout(function(){reject(new Error('Sessão demorou para responder. Recarregue a página.'));},10000);})]);
     var headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token };
     // App Check: o servidor exige o token nas acoes de escrita (publicar,
     // rascunho, restaurar...), alem do login do dono. Na escrita esperamos o
     // token (ate 8s) e, se o servidor recusar por App Check, renovamos o
     // token e repetimos UMA vez antes de mostrar erro. Leitura nao trava.
     var ehEscrita = ACOES_ESCRITA.indexOf(payload && payload.action) >= 0;
-    var appCheck = await tokenAppCheck(!!jaTentouAppCheck);
+    var appCheck = ehEscrita ? await tokenAppCheck(!!jaTentouAppCheck) : null;
     if (appCheck) headers['X-Firebase-AppCheck'] = appCheck;
     else if (ehEscrita && !jaTentouAppCheck) {
       appCheck = await tokenAppCheck(true);
       if (appCheck) headers['X-Firebase-AppCheck'] = appCheck;
     }
-    var r = await fetch('/api/site-admin', {
-      method: 'POST',
-      headers: headers,
-      body: JSON.stringify(payload),
-    });
+    var controlador = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timerFetch = controlador ? setTimeout(function(){ controlador.abort(); }, 25000) : null;
+    var r;
+    try {
+      r = await fetch('/api/site-admin', {
+        method: 'POST', headers: headers, body: JSON.stringify(payload),
+        signal: controlador ? controlador.signal : undefined,
+      });
+    } catch (e) {
+      if (timerFetch) clearTimeout(timerFetch);
+      if (!ehEscrita && !jaTentouAppCheck) {
+        await new Promise(function(resolve){ setTimeout(resolve, 1000); });
+        return apiAdmin(payload, true);
+      }
+      throw new Error(e && e.name === 'AbortError'
+        ? 'O painel demorou mais de 25 segundos para responder. Tente Recarregar; os últimos números foram mantidos.'
+        : 'Falha de conexão com o painel. Tente Recarregar; os últimos números foram mantidos.');
+    }
+    if (timerFetch) clearTimeout(timerFetch);
     var data = await r.json().catch(function () { return {}; });
     if (ehEscrita && data.error === 'app_check_required' && !jaTentouAppCheck) {
       return apiAdmin(payload, true);
@@ -648,9 +662,6 @@
           '</tbody></table></div><p class="small text-muted mb-0">Simulou e clicou WhatsApp na mesma sessão anônima. Sem nome/telefone aqui; lead identificado fica na aba Leads.</p>'
         : '<p class="text-muted small mb-0">Nenhum visitante simulou e clicou WhatsApp na mesma sessão no período.</p>';
     }
-  }
-
-
     var extrasEl=el('shMetricasExtras');
     if(extrasEl){
       var x=f.extraMetrics||{}, c=x.cookie||{}, fm=x.form||{}, t=x.timeToLead||{}, ret=x.returning||{};
@@ -669,6 +680,7 @@
        '<div class="col-md-4"><strong>Automações (desligadas por padrão)</strong><br><label><input type="checkbox" id="shAutoLead"> Alerta de lead novo</label><br><label><input type="checkbox" id="shAutoFollow"> Follow-up configurável</label> <select id="shAutoHours"><option>2</option><option>6</option><option>12</option><option selected>24</option><option>48</option></select>h<br><label><input type="checkbox" id="shAutoDaily"> Resumo diário 9h</label><br><label><input type="checkbox" id="shAutoWeekly"> Relatório semanal seg 9h</label><br><label><input type="checkbox" id="shAutoAB" checked> Teste A/B headline</label><br><button class="btn btn-sm btn-primary mt-1" id="shAutoSave">Salvar automações</button><div class="text-muted" id="shAutoMsg">Salvar não dispara mensagens; envio depende de segredo/infraestrutura.</div></div></div>'+
        '<p class="small text-muted mt-2 mb-0">Clique Meta → visita, lead → conversa/proposta/venda e custo por proposta/venda ficam na aba Campanhas Meta. Novas métricas contam a partir da publicação.</p>';
     }
+  }
 
   // ---------- visão estilo Vercel Analytics ----------
   function nomePais(codigo) {
@@ -1367,7 +1379,7 @@
     try {
       var user = await aguardarUsuario();
       if (!user) throw new Error('Faça login para ver a prévia.');
-      var token = await user.getIdToken();
+      var token = await Promise.race([user.getIdToken(), new Promise(function(_,reject){setTimeout(function(){reject(new Error('Sessão demorou para responder. Recarregue a página.'));},10000);})]);
       var r = await fetch('/api/meta-daily-summary?mode=preview', {
         headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
       });
