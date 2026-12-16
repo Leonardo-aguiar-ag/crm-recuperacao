@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aggregateCities, aggregateHours, fortalezaHour, hotLeads, buildCodeInsights } from '../lib/site-insights.js';
+import { aggregateCities, aggregateHours, fortalezaHour, hotLeads, buildCodeInsights, aggregateExtraMetrics } from '../lib/site-insights.js';
 import { validateEvent } from '../lib/site-config.js';
 
 const docs = [
@@ -53,4 +53,20 @@ test('validateEvent aceita cidade/UF e rejeita PII disfarçada', () => {
   assert.equal(validateEvent({ ...base, city: 'Campinas', uf: 'sp' }).uf, 'SP');
   assert.equal(validateEvent({ ...base, city: 'a@b.com' }).error, 'invalid_event_city');
   assert.equal(validateEvent({ ...base, uf: 'SPX' }).error, 'invalid_event_uf');
+});
+
+test('métricas extras: cookies agregado sem id, formulário, tempo, retorno, botões e lead',()=>{
+ const docs=[
+  {ts:'2026-12-16T12:00:00Z',type:'cookie_view',code:'LEAD1',page:'/simule-em-1-minuto.html'},
+  {ts:'2026-12-16T12:01:00Z',type:'cookie_accept',code:'LEAD1',page:'/simule-em-1-minuto.html'},
+  {ts:'2026-12-16T12:02:00Z',type:'pageview',code:'LEAD1',page:'/simule-em-1-minuto.html',vidHash:'a',returning:true},
+  {ts:'2026-12-16T12:03:00Z',type:'form_start',code:'LEAD1',page:'/simule-em-1-minuto.html'},
+  {ts:'2026-12-16T12:04:00Z',type:'form_submit',code:'LEAD1',page:'/simule-em-1-minuto.html',city:'Campinas',uf:'SP',elapsedSec:120},
+  {ts:'2026-12-16T12:05:00Z',type:'button_click',code:'LEAD1',page:'/simule-em-1-minuto.html',button:'whatsapp'}];
+ const r=aggregateExtraMetrics(docs,{fromTs:'2026-12-16T00:00:00Z',toTs:'2026-12-16T23:59:59Z'});
+ assert.equal(r.cookie.acceptRate,100); assert.equal(r.form.submitRate,100);
+ assert.equal(r.timeToLead.medianSec,120); assert.equal(r.returning.rate,100);
+ assert.equal(r.buttons[0].value,'whatsapp'); assert.equal(r.leadCities[0].value,'Campinas/SP');
+ const ev=validateEvent({type:'cookie_view',code:'LEAD1',page:'/',vid:'123e4567-e89b-12d3-a456-426614174000',city:'X'});
+ assert.equal(ev.vid,null); assert.equal(ev.city,null);
 });

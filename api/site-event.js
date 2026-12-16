@@ -131,7 +131,7 @@ function createSiteEventHandler({
       ts, date, type: event.type, code: event.code, page: event.page,
       referrer: event.referrer, utm: event.utm, device: event.device,
       browser: event.browser, os: event.os, country, city: event.city, uf: event.uf,
-      vidHash: hashId(event.vid), sidHash: hashId(event.sid),
+      vidHash: hashId(event.vid), sidHash: hashId(event.sid), button:event.button||null, elapsedSec:event.elapsedSec??null, returning:event.returning===true, variant:event.variant||null, bucket:event.bucket||null, field:event.field||null, depth:event.depth||null, loadMs:event.loadMs??null,
     };
     const writes = [{ path: `site_events_raw/${crypto.randomUUID()}`, data: raw }];
     // Marcador de versao atomico: painel le 1 doc e sabe na hora que ha

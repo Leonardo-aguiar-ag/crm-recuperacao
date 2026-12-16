@@ -1293,3 +1293,5 @@ body.dark-mode .form-control::placeholder{color:#a7bccf}
   .crm-whatsapp-rank-value strong{font-size:1.25rem}
   .crm-whatsapp-empty,.crm-whatsapp-ranking-empty{align-items:flex-start;flex-wrap:wrap}
 }
+
+@media(max-width:768px){#shMetricasExtras .row>*{flex:0 0 100%;max-width:100%}#shMetricasExtras{font-size:.92rem;overflow-wrap:anywhere}.sh-card-valor{font-size:1.35rem}}

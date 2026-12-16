@@ -203,6 +203,14 @@
     {
       "path": "/api/backup-crm?action=run",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/meta-daily-summary",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/meta-daily-summary?weekly=1",
+      "schedule": "0 12 * * 1"
     }
   ]
 }

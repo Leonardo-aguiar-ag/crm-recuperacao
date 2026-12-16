@@ -604,6 +604,8 @@
 
   // Opções 6-8: cidades, horários e lead quente (dados consentidos).
   function renderInsightsSite(f, leads) {
+    var telefones={}, duplicateLeads=0;
+    (leads||[]).forEach(function(l){var t=String(l.telefone||'').replace(/\D/g,'');if(t){if(telefones[t])duplicateLeads++;telefones[t]=1;}});
     var cidadesEl = el('shCidadesRanking');
     if (cidadesEl) {
       var porCidade = {};
@@ -648,6 +650,25 @@
     }
   }
 
+
+    var extrasEl=el('shMetricasExtras');
+    if(extrasEl){
+      var x=f.extraMetrics||{}, c=x.cookie||{}, fm=x.form||{}, t=x.timeToLead||{}, ret=x.returning||{};
+      var fmtSec=function(v){return v===null||v===undefined?'—':(v<60?v+'s':Math.floor(v/60)+'min '+(v%60)+'s');};
+      var lista=function(rows){return rows&&rows.length?rows.map(function(r){return esc(r.value)+': <strong>'+r.count+'</strong>';}).join(' · '):'sem dados ainda';};
+      extrasEl.innerHTML='<div class="row g-3 small">'+
+       '<div class="col-md-4"><strong>Cookies</strong><br>Viram: '+ (c.view||0)+' · Aceitaram: '+(c.accept||0)+' · Recusaram: '+(c.reject||0)+' · Ignoraram: '+(c.ignore||0)+'<br>Aceite: <strong>'+(c.acceptRate===null||c.acceptRate===undefined?'—':String(c.acceptRate).replace('.',',')+'%')+'</strong><br><span class="text-muted">Contagem agregada, sem identificador antes do aceite.</span></div>'+
+       '<div class="col-md-4"><strong>Formulário</strong><br>Visitas: '+(fm.visits||0)+' → começaram: '+(fm.start||0)+' → enviaram: '+(fm.submit||0)+'<br>Começou: '+(fm.startRate==null?'—':String(fm.startRate).replace('.',',')+'%')+' · Enviou de quem começou: '+(fm.submitRate==null?'—':String(fm.submitRate).replace('.',',')+'%')+'</div>'+
+       '<div class="col-md-4"><strong>Tempo até lead</strong><br>Mediana: '+fmtSec(t.medianSec)+' · Média: '+fmtSec(t.avgSec)+' · Amostras: '+(t.samples||0)+'<br><strong>Visitante que voltou:</strong> '+(ret.returning||0)+' de '+(ret.visitors||0)+' ('+(ret.rate==null?'—':String(ret.rate).replace('.',',')+'%')+')</div>'+
+       '<div class="col-md-6"><strong>Botões mais clicados</strong><br>'+lista(x.buttons)+'</div>'+
+       '<div class="col-md-6"><strong>Lead por origem / página</strong><br>'+lista(x.leadOrigin)+'<br>'+lista(x.leadPages)+'</div>'+
+       '<div class="col-md-6"><strong>Lead por horário (Fortaleza)</strong><br>'+lista(x.leadHours)+'</div>'+
+       '<div class="col-md-6"><strong>Lead por cidade</strong><br>'+lista(x.leadCities)+'</div></div>'+
+       '<div class="row g-2 mt-2"><div class="col-md-8"><strong>Mapa de cliques:</strong> '+lista(x.heatmap)+'<br><strong>Erros formulário:</strong> '+lista(x.formErrors)+' · Abandonos: '+(x.formAbandon||0)+'<br><strong>Rolagem:</strong> '+lista(x.scroll)+' · Prova/benefícios vistos: '+(x.proofViews||0)+'<br><strong>A/B headline:</strong> visitas '+lista(x.ab&&x.ab.views)+' · envios '+lista(x.ab&&x.ab.submits)+'<br><strong>Aparelhos:</strong> '+((x.devices||[]).map(function(d){return d.device+' '+d.submits+'/'+d.visits;}).join(' · '))+'</div>'+
+       '<div class="col-12"><strong>Velocidade média:</strong> '+((x.speed&&x.speed.avgMs)||'—')+' ms ('+((x.speed&&x.speed.samples)||0)+' amostras) · <strong>Origem detalhada lead:</strong> '+lista(x.leadReferrers)+' · UTM: '+lista(x.leadUtm)+'<br><strong>Leads duplicados no período:</strong> '+duplicateLeads+' · <strong>GA4:</strong> coleta só com consentimento (se configurado no site) · <strong>Search Console:</strong> preparado, aguardando credencial/conexão do Google para exibir consultas reais.<br><span class="text-muted">Previsão de gasto, meta de custo e sugestão de verba ficam na aba Campanhas Meta, somente leitura, sem escrever no Meta.</span></div>'+
+       '<div class="col-md-4"><strong>Automações (desligadas por padrão)</strong><br><label><input type="checkbox" id="shAutoLead"> Alerta de lead novo</label><br><label><input type="checkbox" id="shAutoFollow"> Follow-up configurável</label> <select id="shAutoHours"><option>2</option><option>6</option><option>12</option><option selected>24</option><option>48</option></select>h<br><label><input type="checkbox" id="shAutoDaily"> Resumo diário 9h</label><br><label><input type="checkbox" id="shAutoWeekly"> Relatório semanal seg 9h</label><br><label><input type="checkbox" id="shAutoAB" checked> Teste A/B headline</label><br><button class="btn btn-sm btn-primary mt-1" id="shAutoSave">Salvar automações</button><div class="text-muted" id="shAutoMsg">Salvar não dispara mensagens; envio depende de segredo/infraestrutura.</div></div></div>'+
+       '<p class="small text-muted mt-2 mb-0">Clique Meta → visita, lead → conversa/proposta/venda e custo por proposta/venda ficam na aba Campanhas Meta. Novas métricas contam a partir da publicação.</p>';
+    }
 
   // ---------- visão estilo Vercel Analytics ----------
   function nomePais(codigo) {

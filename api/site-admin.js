@@ -16,7 +16,7 @@ import {
   funnelRowsFromRaw, metricsResetConfirmationOk, metricsResetCutoff, normalizeSiteFilter, eventMatchesSite,
   siteAdminErrorMessage, summarizeChanges, validateConfig,
 } from '../lib/site-config.js';
-import { aggregateCities, aggregateHours, hotLeads, buildCodeInsights } from '../lib/site-insights.js';
+import { aggregateCities, aggregateHours, hotLeads, buildCodeInsights, aggregateExtraMetrics } from '../lib/site-insights.js';
 import { budgetSuggestions, leadQualityByCode, firstResponseStats } from '../lib/meta-operations.js';
 import {
   aggregateMetaAds, aggregateMetaInsights, buildFullFunnel, compareMetaTotals,
@@ -394,12 +394,23 @@ function createSiteAdminHandler({
         cities: aggregateCities(rawDocs, { fromTs, toTs, resetAt: metricsResetAt, code, site }),
         hours: aggregateHours(rawDocs, { fromTs, toTs, resetAt: metricsResetAt, code, site }),
         hotLeads: hotLeads(rawDocs, { fromTs, toTs, resetAt: metricsResetAt, code, site }),
+        extraMetrics: aggregateExtraMetrics(rawDocs,{fromTs,toTs,resetAt:metricsResetAt,code,site}),
         visitors: analytics.visitors, pageViews: analytics.pageViews,
         bounceRate: analytics.bounceRate, onlineNow: analytics.onlineNow,
         analytics,
       });
     }
 
+    if (action === 'getAutomation') {
+      const doc = await db.getDoc('site_meta/automation').catch(()=>null);
+      return sendJson(res,200,{ok:true,automation:{leadAlert:false,followup:false,dailySummary:false,weeklyReport:false,abEnabled:true,followupHours:24,...(doc||{})}});
+    }
+    if (action === 'saveAutomation') {
+      const a=payload.automation||{};
+      const automation={leadAlert:a.leadAlert===true,followup:a.followup===true,dailySummary:a.dailySummary===true,weeklyReport:a.weeklyReport===true,abEnabled:a.abEnabled!==false,followupHours:[2,6,12,24,48].includes(a.followupHours)?a.followupHours:24,updatedAt:new Date().toISOString(),updatedBy:actor};
+      await db.setDoc('site_meta/automation',automation);
+      return sendJson(res,200,{ok:true,automation,note:'Configuração salva. Envio WhatsApp continua dependente de segredo/infraestrutura e regra segura; nenhum disparo em massa é feito por esta tela.'});
+    }
     if (action === 'saveMetaAlertThresholds') {
       // Limiares dos alertas automáticos da aba Campanhas Meta. Só o dono
       // (já conferido acima); não toca em campanha, lead, preço ou conteúdo.
