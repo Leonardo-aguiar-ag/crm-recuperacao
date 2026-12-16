@@ -335,7 +335,7 @@ test('atualização automática das métricas: 1 min (quota), pausa oculta, pres
   const { readFileSync } = await import('node:fs');
   const modulo = readFileSync(new URL('../modules/crm-site-hapvida.js', import.meta.url), 'utf8');
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(modulo, /AUTO_INTERVALO_MS = 60 \* 1000/);
+  assert.match(modulo, /AUTO_INTERVALO_MS = 15 \* 1000/);
   assert.match(modulo, /setInterval\(atualizarMetricasAutomatico, AUTO_INTERVALO_MS\)/);
   assert.match(modulo, /document\.hidden/);
   assert.match(modulo, /visibilitychange/);

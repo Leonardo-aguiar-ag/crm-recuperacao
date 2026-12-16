@@ -154,6 +154,49 @@ function createSiteAdminHandler({
   };
   const ler = (chave, buscar, ttlMs = LEITURA_TTL_MS) =>
     leituraCacheada(cacheLeitura, chave, buscar, ttlMs, agora());
+  const versaoEventos = meta => Number(meta?.eventsVersion || 0);
+  const versaoFunil = meta => Number(meta?.funnelVersion || 0);
+  const mesclarPorId = (antigas, novas) => {
+    const mapa = new Map((antigas || []).map(r => [r.id, r]));
+    for (const r of novas || []) mapa.set(r.id, r);
+    return [...mapa.values()];
+  };
+  // Meta fresco (1 leitura) + delta recente: evento novo aparece no
+  // proximo polling (15s), sem reler todo o historico a cada polling.
+  async function lerEventosDelta(db, queryFromDate, meta) {
+    const chave = `funnel:state:${queryFromDate}`;
+    const estado = cacheLeitura.get(chave)?.value || null;
+    const versao = versaoEventos(meta);
+    const agoraMs = agora();
+    if (estado && estado.eventsVersion === versao && agoraMs - estado.fetchedAt < LEITURA_PESADA_TTL_MS) {
+      return { dailyRows: estado.dailyRows, rawRows: estado.rawRows, stale: false };
+    }
+    try {
+      let dailyRows, rawRows;
+      if (estado) {
+        const desdeTs = new Date(estado.fetchedAt - 2 * 60 * 1000).toISOString();
+        const desdeData = desdeTs.slice(0, 10);
+        [dailyRows, rawRows] = await Promise.all([
+          db.query('site_events_daily', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: desdeData }, limit: 100 }),
+          db.query('site_events_raw', { where: { field: 'ts', op: 'GREATER_THAN_OR_EQUAL', value: desdeTs }, limit: 5000 }),
+        ]);
+        dailyRows = mesclarPorId(estado.dailyRows, dailyRows);
+        rawRows = mesclarPorId(estado.rawRows, rawRows);
+      } else {
+        [dailyRows, rawRows] = await Promise.all([
+          db.query('site_events_daily', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: queryFromDate }, limit: 1000 }),
+          db.query('site_events_raw', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: queryFromDate }, limit: 20000 }),
+        ]);
+      }
+      const novoEstado = { dailyRows, rawRows, eventsVersion: versao, fetchedAt: agoraMs };
+      cacheLeitura.set(chave, { value: novoEstado, exp: agoraMs + LEITURA_PESADA_TTL_MS });
+      podarCache(cacheLeitura, agoraMs);
+      return { dailyRows, rawRows, stale: false };
+    } catch (error) {
+      console.error('site-admin funnel delta (degradado):', error?.message); if (estado) return { dailyRows: estado.dailyRows, rawRows: estado.rawRows, stale: true };
+      throw error;
+    }
+  }
 
   return async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -290,17 +333,24 @@ function createSiteAdminHandler({
       // serve o ultimo bom marcado stale. Nos dois casos
       // eventsUnavailable avisa a tela para manter os numeros bons e
       // mostrar indisponivel/quota, nunca zerar por cima.
-      const settled = await Promise.allSettled([
-        ler(`funnel:daily:${queryFromDate}`, () => db.query('site_events_daily', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: queryFromDate }, limit: 1000 }), LEITURA_PESADA_TTL_MS),
-        ler(`funnel:raw:${queryFromDate}`, () => db.query('site_events_raw', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: queryFromDate }, limit: 20000 }), LEITURA_PESADA_TTL_MS),
-        ler('funnel:meta', () => db.getDoc('site_meta/events')),
-      ]);
-      const [dailyRows, rawRows, meta] = settled.map(r => (r.status === 'fulfilled' ? r.value.value : null));
-      const eventsUnavailable = settled.some(r => r.status === 'rejected' || r.value.stale);
-      if (eventsUnavailable) {
-        console.error('site-admin funnel (degradado):',
-          settled.filter(r => r.status === 'rejected').map(r => r.reason?.message).join('; '));
+      let meta = null, metaStale = false;
+      try {
+        meta = await db.getDoc('site_meta/events');
+        cacheLeitura.set('funnel:meta:last', { value: meta, exp: agora() + LEITURA_PESADA_TTL_MS });
+      } catch (error) {
+        meta = cacheLeitura.get('funnel:meta:last')?.value || null;
+        metaStale = true;
+        console.error('site-admin funnel meta (degradado):', error?.message);
       }
+      let dailyRows = null, rawRows = null, eventosStale = false;
+      try {
+        const eventos = await lerEventosDelta(db, queryFromDate, meta);
+        dailyRows = eventos.dailyRows; rawRows = eventos.rawRows; eventosStale = eventos.stale;
+      } catch (error) {
+        eventosStale = true;
+        console.error('site-admin funnel eventos (degradado):', error?.message);
+      }
+      const eventsUnavailable = metaStale || eventosStale;
       const rawDocs = (rawRows || []).map(r => r.data);
       // Zerar métricas = marcador de corte: só contam eventos após ele.
       // Leads não passam por aqui (vêm da coleção leads, intocada).
@@ -339,7 +389,7 @@ function createSiteAdminHandler({
       return sendJson(res, 200, {
         ok: true, periodo: janela.periodo, periodoChave: janela.chave, days, code, site, startDate, endDate, fromTs, toTs,
         previousStartDate: janela.previousStartDate, previousEndDate: janela.previousEndDate,
-        eventsStartedAt: meta?.startedAt || null, metricsResetAt, eventsUnavailable,
+        eventsStartedAt: meta?.startedAt || null, metricsResetAt, eventsUnavailable, eventsVersion: versaoEventos(meta), lastEventAt: meta?.lastEventAt || null,
         ...current, previous, series,
         cities: aggregateCities(rawDocs, { fromTs, toTs, resetAt: metricsResetAt, code, site }),
         hours: aggregateHours(rawDocs, { fromTs, toTs, resetAt: metricsResetAt, code, site }),
@@ -388,7 +438,9 @@ function createSiteAdminHandler({
       // sem token; valor sem token. Resposta degradada (erro de conta ou
       // fonte do site/CRM indisponível/stale) NÃO entra no cache: o
       // próximo ciclo tenta de novo em vez de travar o erro por 5 min.
-      const cacheKey = `${janela.chave}:${site}:${accounts.map(a => `${a.slot}:${a.configured ? a.accountId : 'off'}`).join('|')}`;
+      let metaFresh = null;
+      try { metaFresh = await db.getDoc('site_meta/events'); } catch { metaFresh = null; }
+      const cacheKey = `${janela.chave}:${site}:fv${versaoFunil(metaFresh)}:${metaFresh?.metricsResetAt || ''}:${accounts.map(a => `${a.slot}:${a.configured ? a.accountId : 'off'}`).join('|')}`;
       const metaHit = cacheMeta.get(cacheKey);
       if (metaHit && metaHit.exp > agora()) {
         return sendJson(res, 200, metaHit.value);
@@ -397,7 +449,7 @@ function createSiteAdminHandler({
       const [metaSettled, thresholdsSettled, rawSettled, leadsSettled] = await Promise.allSettled([
         ler('metaAds:meta', () => db.getDoc('site_meta/events')),
         ler('metaAds:thresholds', () => db.getDoc('site_meta/meta_alerts')),
-        ler(`metaAds:raw:${previousRange?.since || 'todos'}`, () => db.query('site_events_raw', {
+        ler(`metaAds:raw:${previousRange?.since || 'todos'}:fv${versaoFunil(metaFresh)}`, () => db.query('site_events_raw', {
           where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: previousRange?.since || '0000-01-01' }, limit: 20000,
         }), LEITURA_PESADA_TTL_MS),
         ler(`metaAds:leads:${donoUid}`, () => db.query('leads', { where: { field: 'userId', op: 'EQUAL', value: donoUid }, limit: 5000 }), LEITURA_PESADA_TTL_MS),

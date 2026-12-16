@@ -2008,12 +2008,12 @@
   };
 
 
-  // ---------- atualização automática das métricas (1 min, quota Firestore) ----------
+  // ---------- atualização automática das métricas (15s, meta+delta, quota Firestore) ----------
   // Atualiza só funil/gráficos/leads (e Meta se a seção estiver aberta),
   // preservando filtros e NUNCA tocando em rascunho de conteúdo/preços,
   // modal aberto ou estado de edição. Pausa com a aba oculta e retoma ao
   // voltar; falha mantém os números exibidos, sem toast repetido.
-  var AUTO_INTERVALO_MS = 60 * 1000;
+  var AUTO_INTERVALO_MS = 15 * 1000;
   function marcarAtualizado() {
     SH.ultimaAtualizacao = new Date();
     var alvo = el('shAoVivo');

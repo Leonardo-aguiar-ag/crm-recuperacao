@@ -28,9 +28,9 @@ const postAdmin = async (admin, payload) => {
   return { status: res.statusCode, body: res.json() };
 };
 
-test('auto-refresh do painel e 1 min; CDN da config publica e 5 min', () => {
+test('auto-refresh do painel e 15s; CDN da config publica e 5 min', () => {
   const modulo = readFileSync(new URL('../modules/crm-site-hapvida.js', import.meta.url), 'utf8');
-  assert.match(modulo, /AUTO_INTERVALO_MS = 60 \* 1000/);
+  assert.match(modulo, /AUTO_INTERVALO_MS = 15 \* 1000/);
   assert.match(SITE_CONFIG_CACHE_CONTROL, /s-maxage=300/);
 });
 
@@ -47,7 +47,7 @@ test('funnel repetido com db NOVO por request usa cache: 1 leitura por fonte', a
     const r = await postAdmin(admin, { action: 'funnel', days: 30, code: 'todos' });
     assert.equal(r.status, 200);
   }
-  assert.equal(leituras, 3); // daily + raw + meta, uma vez só
+  assert.equal(leituras, 7); // daily+raw uma vez; meta fresco (1 doc) por polling
 });
 
 test('cache de modulo compartilhado entre handlers (producao, sem injecao)', async () => {
@@ -64,10 +64,10 @@ test('cache de modulo compartilhado entre handlers (producao, sem injecao)', asy
   await postAdmin(a, { action: 'funnel', days: 90, code: 'todos' });
   await postAdmin(b, { action: 'funnel', days: 90, code: 'todos' });
   await postAdmin(b, { action: 'funnel', days: 90, code: 'SM1' });
-  assert.equal(leituras, 3);
+  assert.equal(leituras, 5); // historico cacheado; meta fresco por polling
 });
 
-test('funnel: TTL pesado >=5min e stale-while-error real em 429', async () => {
+test('funnel: meta fresco, delta apos 5min e stale-while-error real em 429', async () => {
   let agoraMs = Date.parse('2026-12-15T15:00:00Z');
   let falhar = false;
   const consultas = { daily: 0, raw: 0, meta: 0 };
@@ -97,10 +97,11 @@ test('funnel: TTL pesado >=5min e stale-while-error real em 429', async () => {
   assert.equal(bom.body.eventsUnavailable, false);
   assert.deepEqual(consultas, { daily: 1, raw: 1, meta: 1 });
 
-  // Polling de 1 min por 4 min: daily/raw não relêem (TTL 5 min).
+  // Polling sem evento novo: so meta (1 doc); historico nao rele.
   for (let i = 0; i < 4; i++) { agoraMs += 60 * 1000; await funnel(); }
   assert.equal(consultas.daily, 1);
   assert.equal(consultas.raw, 1);
+  assert.equal(consultas.meta, 5);
 
   // Passado o TTL com Firestore em 429: último dado bom, marcado
   // indisponível — nunca zera os números.
@@ -324,4 +325,29 @@ test('menores auditoria: backup cliente com trava/cache e login sem duplicar lea
   const busca = readFileSync(new URL('../modules/crm-global-search.js', import.meta.url), 'utf8');
   assert.match(busca, /buildPrefixQuery/);
   assert.ok(!busca.includes('.limit(500)'));
+});
+
+
+test('funnel: eventsVersion novo entra no proximo polling via delta', async () => {
+  let versao = 1;
+  const hoje = new Date().toISOString().slice(0, 10);
+  const agoraIso = new Date().toISOString();
+  let raw = [{ id: 'e1', data: { ts: agoraIso, date: hoje, type: 'pageview', code: 'LEAD1', page: '/simule-em-1-minuto.html', vidHash: 'a', sidHash: 'a' } }];
+  const createDb = () => ({
+    async getDoc() { return { startedAt: '2026-12-01T00:00:00.000Z', eventsVersion: versao, funnelVersion: versao }; },
+    async query(colecao, opts) {
+      if (colecao === 'site_events_daily') return [];
+      return opts?.where?.field === 'ts' ? raw.slice(1) : raw;
+    },
+    async setDoc() {}, async commit() {},
+  });
+  const admin = adminCom({ createDb, cacheLeitura: new Map(), cacheMeta: new Map() });
+  const funnel = () => postAdmin(admin, { action: 'funnel', days: 30, code: 'todos', site: 'simule1min' });
+  assert.equal((await funnel()).body.totals.pageview, 1);
+  versao = 2;
+  raw = [...raw, { id: 'e2', data: { ts: new Date().toISOString(), date: hoje, type: 'simulation', code: 'LEAD1', page: '/simule-em-1-minuto.html', vidHash: 'a', sidHash: 'a' } }];
+  const depois = await funnel();
+  assert.equal(depois.body.totals.pageview, 1);
+  assert.equal(depois.body.totals.simulation, 1);
+  assert.equal(depois.body.eventsVersion, 2);
 });

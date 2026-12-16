@@ -134,6 +134,16 @@ function createSiteEventHandler({
       vidHash: hashId(event.vid), sidHash: hashId(event.sid),
     };
     const writes = [{ path: `site_events_raw/${crypto.randomUUID()}`, data: raw }];
+    // Marcador de versao atomico: painel le 1 doc e sabe na hora que ha
+    // evento novo, sem esperar TTL de 5 min nem reler historico inteiro.
+    writes.push({
+      path: 'site_meta/events',
+      data: { lastEventAt: ts, ...(event.type !== 'heartbeat' ? { lastFunnelEventAt: ts } : {}) },
+      updateMask: event.type === 'heartbeat' ? ['lastEventAt'] : ['lastEventAt', 'lastFunnelEventAt'],
+      increments: event.type === 'heartbeat'
+        ? { eventsVersion: 1 }
+        : { eventsVersion: 1, funnelVersion: 1 },
+    });
     if (event.type !== 'heartbeat') {
       writes.push({
         path: `site_events_daily/${date}_${event.code}`,
@@ -143,12 +153,14 @@ function createSiteEventHandler({
       });
     }
     try {
-      await db.commit(writes);
       if (!metaKnown) {
-        // Primeira coleta: marca quando a contagem começou (não sobrescreve).
-        await db.createDocIfAbsent('site_meta/events', { startedAt: ts });
+        // Primeira coleta: cria marcador sem sobrescrever startedAt/reset.
+        await db.createDocIfAbsent('site_meta/events', {
+          startedAt: ts, eventsVersion: 0, funnelVersion: 0,
+        });
         metaKnown = true;
       }
+      await db.commit(writes);
       return sendJson(res, 200, { ok: true });
     } catch (error) {
       console.error('site-event:', error.message);

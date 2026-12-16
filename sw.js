@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v73-20261216-seletor-site-pagina';
+const CACHE_NAME = 'crm-recupera-v74-20261216-metricas-tempo-real';
 // Nunca cachear index.html/navegação: HTML velho prende login/App Check velhos.
 const URLS_TO_CACHE = [
   './logo.png',
