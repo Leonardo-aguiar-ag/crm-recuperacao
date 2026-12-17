@@ -30,6 +30,17 @@ test('sem consentimento ou status não-venda não envia', async () => {
   assert.deepEqual({ configured: r.configured, sent: r.sent, reason: r.reason }, { configured: false, sent: false, reason: 'missing_token' });
 });
 
+test('rejeicao do Meta no Purchase vira reason/metaStatus sem PII', async () => {
+  const fetchImpl = async (url, options) => {
+    assert.match(String(url), /graph\.facebook\.com\/v21\.0\/1109561711811511\/events/);
+    assert.ok(!options.body.includes('test_event_code'), 'sem test_event_code fora de teste');
+    assert.ok(!options.body.includes('Maria@Example'));
+    return { ok: false, status: 400, json: async () => ({ error: { code: 100, error_subcode: 1 } }) };
+  };
+  const r = await sendPurchaseToMeta(sale, { env: { META_CAPI_ACCESS_TOKEN: 'token-teste' }, fetchImpl });
+  assert.deepEqual({ sent: r.sent, reason: r.reason, metaStatus: r.metaStatus }, { sent: false, reason: 'meta_rejected', metaStatus: 400 });
+});
+
 test('parseMoney e hooks no index', () => {
   assert.equal(parseMoney('R$ 97,29'), 97.29);
   assert.equal(parseMoney(0), null);

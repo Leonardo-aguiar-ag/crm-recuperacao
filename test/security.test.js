@@ -190,10 +190,12 @@ test('login sem Facebook, Microsoft ou cadastro publico', () => {
   assert.doesNotMatch(index, /FacebookAuthProvider|facebookLogin|microsoftLogin|modalCadastro|createUserWithEmailAndPassword/);
 });
 
-test('regras exigem segundo fator para administradores', () => {
-  assert.match(rules, /hasSecondFactor\(\)/);
-  assert.match(rules, /function isAdmin\(\)[\s\S]*hasSecondFactor/);
-  assert.match(rules, /function isManager\(\)[\s\S]*role\(\) == 'admin' && hasSecondFactor/);
+test('regras nao exigem segundo fator (decisao do dono 17/12/2026)', () => {
+  // MFA virou escolha do dono no Meu Perfil; isAdmin/isManager sao so
+  // papel. Dono-only, perfil pre-existente e cadastro fechado intactos.
+  assert.match(rules, /function isAdmin\(\) \{\s*return signedIn\(\) && role\(\) == 'admin';\s*\}/);
+  assert.match(rules, /function isManager\(\) \{\s*return signedIn\(\)\s*&& role\(\) in \['gerente', 'supervisor', 'admin'\];\s*\}/);
+  assert.doesNotMatch(rules, /role\(\) == 'admin' && hasSecondFactor/);
 });
 
 test('regras isolam dados por organização sem exigir App Check (Brave aceito 15/12/2026)', () => {
