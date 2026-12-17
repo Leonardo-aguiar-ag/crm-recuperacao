@@ -1845,11 +1845,13 @@ function iniciarListenerLeads(){
 async function loadAll(){
   if(isLoading)return;isLoading=true;
   try {
-    let qClients=db.collection('clients'),qTarefas=db.collection('tarefas');
-    if(userRole==='vendedor'){
-      qClients=qClients.where('userId','==',currentUser.uid);
-      qTarefas=qTarefas.where('userId','==',currentUser.uid);
-    }
+    // Token App Check valido ANTES das leituras: enforcement recusa as
+    // cargas com permission-denied quando o token ainda nao existe.
+    await garantirAppCheckComRetry();
+    // Dono-only nas regras: consulta sem filtro userId e recusada inteira
+    // (permission-denied), inclusive para admin/gerente. Filtrar sempre.
+    const qClients=db.collection('clients').where('userId','==',currentUser.uid);
+    const qTarefas=db.collection('tarefas').where('userId','==',currentUser.uid);
     const tasks=[
       ['clients',()=>loadPaged(qClients).then(docs=>clients=docs.map(d=>({id:d.id,...d.data()})))],
       ['tarefas',()=>loadPaged(qTarefas).then(docs=>tarefas=docs.map(d=>({id:d.id,...d.data()})))],
@@ -1857,9 +1859,19 @@ async function loadAll(){
       ['leads',()=>iniciarListenerLeads()], // 1o snapshot do listener: sem reler leads inteiros
       ['leadStatuses',loadLeadStatuses],['pessoas',loadPessoas],['filtrosSalvos',loadFiltrosSalvos]
     ];
-    const fails = [];
-    await Promise.all(tasks.map(async ([n,fn])=>{try{await fn();}catch(e){const detalhe=`${n}: ${descricaoErroFirestore(e)}`;console.warn('Falha '+detalhe,e);fails.push(detalhe);}}));
-    if (fails.length){const resumo=fails.slice(0,4).join(' · ')+(fails.length>4?` · +${fails.length-4} outra(s)`:'' );showToast(`Firestore: ${fails.length} carga(s) falharam. ${resumo}`, 'danger', 15000);}
+    const executar=async ([n,fn])=>{try{await fn();return null;}catch(e){console.warn('Falha '+n,e);return [n,fn,e];}};
+    let resultados=await Promise.all(tasks.map(executar));
+    const recusadas=resultados.filter(r=>r&&r[2]&&r[2].code==='permission-denied');
+    if(recusadas.length){
+      // Token App Check expirado/nao anexado: forca token novo e repete
+      // so as cargas recusadas uma vez, sem martelar o Firestore.
+      await garantirAppCheck(true);
+      const retry=await Promise.all(recusadas.map(([n,fn])=>executar([n,fn])));
+      const nomesOk=new Set(recusadas.filter((_,i)=>!retry[i]).map(([n])=>n));
+      resultados=resultados.filter(r=>r&&!nomesOk.has(r[0])).concat(retry.filter(Boolean));
+    }
+    const fails=resultados.filter(Boolean).map(([n,,e])=>`${n}: ${descricaoErroFirestore(e)}`);
+    if (fails.length){const resumo=fails.slice(0,4).join(' · ')+(fails.length>4?` · +${fails.length-4} outra(s)`:'' );showToast(`Firestore: ${fails.length} carga(s) falharam (App Check: ${appCheckTokenStatus}). ${resumo}`, 'danger', 15000);}
     if(clients.length&&!clientesPaginacao.currentDocs.length){clientesPaginacao.currentDocs=[...clients].sort((a,b)=>String(b.updatedAt||b.data||'').localeCompare(String(a.updatedAt||a.data||''))).slice(0,clientesPorPagina);clientesPaginacao.hasMore=clients.length>clientesPorPagina;clientesPaginacao.semeada=true;}
     popularFiltroPraca();preencherSelectsFicha();popularFiltroCodigo();
     renderTable();updateDashboard();renderTarefasPaginadas();renderCalendarioTarefa();renderDashboardTarefas();renderLeads();renderFiltrosSalvos();carregarVendedoresSelect();carregarNotificacoes();if(notificationTimer)clearInterval(notificationTimer);notificationTimer=setInterval(carregarNotificacoes,60000);

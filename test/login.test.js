@@ -228,3 +228,17 @@ test('account-exists vincula Google ao mesmo UID apos senha, sem abrir cadastro'
   assert.match(login, /vincular o Google a ela/);
   assert.ok(!index.includes('createUserWithEmailAndPassword'));
 });
+
+test('cargas do dashboard filtram dono sempre e garantem App Check antes', async () => {
+  const fs = await import('node:fs');
+  const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  // Admin/gerente sem filtro userId tomava permission-denied nas regras
+  // dono-only e o dashboard zerava (12 cargas falharam em 17/12).
+  assert.match(index, /collection\('clients'\)\.where\('userId','==',currentUser\.uid\)/);
+  assert.match(index, /collection\('tarefas'\)\.where\('userId','==',currentUser\.uid\)/);
+  assert.ok(!index.includes("if(userRole==='vendedor'){\n      qClients"));
+  // Token antes das leituras + retry unico com token forcado.
+  assert.match(index, /await garantirAppCheckComRetry\(\);\n    \/\/ Dono-only/);
+  assert.match(index, /await garantirAppCheck\(true\);/);
+  assert.match(index, /App Check: \$\{appCheckTokenStatus\}/);
+});
