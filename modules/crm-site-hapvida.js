@@ -5,8 +5,8 @@
 // o servidor valida de novo (aqui é só experiência de uso).
 (function () {
   'use strict';
-  var CODIGOS = ['SM1', 'NT1', 'CALC1', 'RMKT1', 'LEAD1', 'SITE1', 'organico'];
-  var ROTULO_CODIGO = { SM1: 'SM1', NT1: 'NT1', CALC1: 'CALC1', RMKT1: 'RMKT1', LEAD1: 'LEAD1', SITE1: 'SITE1', organico: 'Orgânico' };
+  var CODIGOS = ['SM1', 'OF1', 'NT1', 'CALC1', 'RMKT1', 'LEAD1', 'SITE1', 'organico'];
+  var ROTULO_CODIGO = { SM1: 'SM1', OF1: 'OF1', NT1: 'NT1', CALC1: 'CALC1', RMKT1: 'RMKT1', LEAD1: 'LEAD1', SITE1: 'SITE1', organico: 'Orgânico' };
   var PALETA = ['#0057b8', '#f26522', '#00a381', '#ffb81c', '#29a3e8', '#7c4dff', '#e4572e', '#44586e'];
   var PRECO_DEFAULTS_URL = 'https://hapvida-saude-nine.vercel.app/assets/data/price-defaults.json';
 
@@ -803,7 +803,7 @@
     var porCodigo = {};
     leadsAtuais().forEach(function (l) {
       var codigo = String(l.codigoAnuncio || '').trim().toUpperCase();
-      if (['SM1', 'NT1', 'CALC1', 'RMKT1', 'LEAD1', 'SITE1'].indexOf(codigo) < 0) return;
+      if (['SM1', 'OF1', 'NT1', 'CALC1', 'RMKT1', 'LEAD1', 'SITE1'].indexOf(codigo) < 0) return;
       if (!leadDoSiteSelecionado(l)) return;
       var abertura = aberturaIsoLead(l);
       var dia = abertura.slice(0, 10);
@@ -1097,7 +1097,7 @@
     // ---------- funil completo Meta -> site -> CRM ----------
     var funil = dados.fullFunnel;
     if (funil) {
-      var rotuloCodigoFunil = { SM1: 'Meta · SM1', NT1: 'Meta · NT1', CALC1: 'Meta · CALC1', RMKT1: 'Meta · RMKT1', LEAD1: 'Meta · LEAD1', SITE1: 'Site · SITE1 (menu)', organico: 'Site · Orgânico', 'sem-codigo': 'Meta · Sem código', total: 'TOTAL META', 'site-total': 'TOTAL SITE (sem Meta)' };
+      var rotuloCodigoFunil = { SM1: 'Meta · SM1', OF1: 'Meta · OF1', NT1: 'Meta · NT1', CALC1: 'Meta · CALC1', RMKT1: 'Meta · RMKT1', LEAD1: 'Meta · LEAD1', SITE1: 'Site · SITE1 (menu)', organico: 'Site · Orgânico', 'sem-codigo': 'Meta · Sem código', total: 'TOTAL META', 'site-total': 'TOTAL SITE (sem Meta)' };
       var corteMeta = m.metricsResetAt && (!m.startDate || m.metricsResetAt.slice(0, 10) >= m.startDate) ? m.metricsResetAt : null;
       html += '<div class="card card-custom mb-3"><h6 class="fw-bold mb-2"><i class="bi bi-funnel me-2"></i>Funil por origem: Meta separado do site</h6>' +
         '<p class="small text-muted">Linhas <strong>Meta</strong>: gasto/impressões/cliques/conversas da Meta + visita/lead atribuídos pelo código. Linhas <strong>Site</strong> (SITE1/menu e orgânico): só site/CRM, sem gasto Meta e <strong>fora do TOTAL Meta</strong>.' +
@@ -1204,6 +1204,8 @@
       ad._custoImplantadoCodigo = crm && crm.vendas > 0 ? (gastoPorCodigo[ad.code] || 0) / crm.vendas : null;
     });
     anuncios.sort(function (a, b) {
+      if (ordem === 'proposals') return (b._propostasCodigo || 0) - (a._propostasCodigo || 0) || b.conversations - a.conversations;
+      if (ordem === 'sales') return (b._implantadosCodigo || 0) - (a._implantadosCodigo || 0) || b.conversations - a.conversations;
       if (ordem === 'conversations') return b.conversations - a.conversations || b.spend - a.spend;
       if (ordem === 'spend') return b.spend - a.spend;
       if (ordem === 'ctr') return (b.ctr || 0) - (a.ctr || 0) || b.spend - a.spend;
@@ -1223,7 +1225,7 @@
     html += '<div class="card card-custom mb-3"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">' +
       '<h6 class="fw-bold m-0"><i class="bi bi-trophy me-2"></i>Ranking de criativos</h6>' +
       '<select id="shMetaOrdemCriativos" class="form-select form-select-sm" style="width:auto;" onchange="siteHapvidaMetaOrdemCriativos()" aria-label="Ordenar ranking de criativos">' +
-      [['costPerConversation', 'Menor custo por conversa'], ['conversations', 'Mais conversas'],
+      [['conversations', 'Mais conversas'], ['proposals', 'Mais propostas (código)'], ['sales', 'Mais vendas (código)'], ['costPerConversation', 'Menor custo por conversa'],
        ['spend', 'Maior gasto'], ['ctr', 'Maior CTR'], ['implanted', 'Mais implantados (código)'], ['costPerImplanted', 'Menor custo/implantado (código)']].map(function (op) {
         return '<option value="' + op[0] + '"' + (ordem === op[0] ? ' selected' : '') + '>' + op[1] + '</option>';
       }).join('') + '</select></div>' +
@@ -1253,7 +1255,7 @@
     var corteMeta2 = m.metricsResetAt && (!m.startDate || m.metricsResetAt.slice(0, 10) >= m.startDate) ? m.metricsResetAt : null;
     var cruzamento = leadsComCodigoNoPeriodo(m.startDate, m.until, corteMeta2);
     html += '<div class="card card-custom"><h6 class="fw-bold mb-2">Custo por lead / proposta / venda (cruzamento com o CRM)</h6>' +
-      '<p class="small text-muted">Gasto da Meta por código (nome da campanha contendo SM1, NT1, CALC1, RMKT1 ou LEAD1) dividido pelos leads do CRM com o mesmo código abertos no período.' +
+      '<p class="small text-muted">Gasto da Meta por código (nome da campanha contendo SM1, OF1, NT1, CALC1, RMKT1 ou LEAD1) dividido pelos leads do CRM com o mesmo código abertos no período.' +
       (corteMeta2 ? ' Métricas zeradas em <strong>' + dataHora(corteMeta2) + '</strong>: o cruzamento conta só leads abertos <strong>depois do corte</strong> (o gasto da Meta é o do período inteiro).' : '') +
       ' Proposta/venda usam o <strong>status atual</strong> do lead — o CRM não guarda a data da mudança de status, então trate como aproximação.</p>' +
       '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Código</th><th>Gasto Meta</th><th>Conversas</th><th>Leads CRM</th><th>Custo/lead</th><th>Propostas</th><th>Custo/proposta</th><th>Vendas</th><th>Custo/venda</th></tr></thead><tbody>' +

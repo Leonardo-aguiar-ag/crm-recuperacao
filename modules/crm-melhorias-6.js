@@ -128,7 +128,11 @@
     leads.forEach(l => { const o = origemDe(l); (porOrigem[o] ||= { leads: 0, propostas: 0, fechadas: 0, valor: 0 }).leads++; });
     propostas.forEach(c => { const o = origemDe(c); const r = (porOrigem[o] ||= { leads: 0, propostas: 0, fechadas: 0, valor: 0 });
       r.propostas++; if (FECHADO.test(String(c.status || ''))) { r.fechadas++; r.valor += Number(c.valorComDesconto ?? c.valor) || 0; } });
-    const linhas = Object.entries(porOrigem).sort((a, b) => b[1].valor - a[1].valor || b[1].leads - a[1].leads)
+    const ranking = Object.entries(porOrigem).sort((a, b) => b[1].fechadas - a[1].fechadas || b[1].propostas - a[1].propostas || b[1].leads - a[1].leads || b[1].valor - a[1].valor);
+    const semCodigo = x => !String((x.quiz || {}).codigo || x.codigoAnuncio || x.codigoOrigem || '').trim();
+    const semCodLeads = leads.filter(semCodigo).length;
+    const semCodVendas = fechadas.filter(semCodigo).length;
+    const linhas = ranking
       .map(([o, r]) => `<tr><td data-label="Origem/código">${esc(o)}</td><td data-label="Leads">${r.leads}</td><td data-label="Propostas">${r.propostas}</td><td data-label="Fechamentos">${r.fechadas}</td><td data-label="Conversão">${r.leads ? (r.fechadas / r.leads * 100).toFixed(1).replace('.', ',') + '%' : '—'}</td><td data-label="Valor">${money(r.valor)}</td></tr>`).join('');
     card.innerHTML = '<h5 class="fw-bold mb-3"><i class="bi bi-graph-up-arrow me-2"></i>Vendas por origem/código</h5>' +
       '<div class="row g-2 mb-3">' +
@@ -137,7 +141,7 @@
         .map(([k, v]) => `<div class="col-6 col-md"><div class="crm-vendas-kpi"><span>${k}</span><strong>${v}</strong></div></div>`).join('') + '</div>' +
       '<div class="table-responsive"><table class="table crm-tabela-cartoes"><thead><tr><th>Origem/código</th><th>Leads</th><th>Propostas</th><th>Fechamentos</th><th>Conversão</th><th>Valor</th></tr></thead><tbody>' +
       (linhas || '<tr><td colspan="6" class="text-center text-muted py-3">Sem dados no período.</td></tr>') + '</tbody></table></div>' +
-      '<div class="small text-muted">Site e Meta seguem separados nos painéis próprios; aqui é só o funil do CRM no período selecionado.</div>';
+      '<div class="small text-muted mt-2"><strong>Ranking por resultado:</strong> ordenado por vendas, propostas e leads do CRM. Conversas por anúncio/arte ficam no painel Campanhas Meta (Site Hapvida), separadas do site — proposta/venda só é atribuída quando há código (SM1, OF1, LEAD1...). Sem código no período: ' + semCodLeads + ' lead(s) e ' + semCodVendas + ' venda(s) sem atribuição — não entram em nenhum anúncio.</div>';
   }
 
   /* ---------- 3. Barra inferior mobile ---------- */
@@ -217,7 +221,30 @@
     } catch { card.querySelector('#crmBackupInfo').textContent = 'Não foi possível consultar a última cópia agora.'; }
   }
 
+  /* ---------- Atalhos: N lead, T tarefa, P proposta, / buscar ---------- */
+  function digitando(e) {
+    const el = e.target;
+    return !!(el && (el.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(el.tagName || '')));
+  }
+  function ajudaAtalhos() {
+    if (document.getElementById('crmAtalhosAjuda')) return;
+    const el = document.createElement('div'); el.id = 'crmAtalhosAjuda'; el.className = 'crm-atalhos-ajuda';
+    el.setAttribute('aria-label', 'Atalhos de teclado');
+    el.innerHTML = '<kbd>N</kbd> novo lead · <kbd>T</kbd> tarefa · <kbd>P</kbd> proposta · <kbd>/</kbd> buscar · <kbd>Ctrl+K</kbd> busca global';
+    document.body.appendChild(el);
+  }
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || digitando(e)) return;
+    if (document.querySelector('.modal.show')) return;
+    const k = e.key.toLowerCase();
+    if (k === 'n') { e.preventDefault(); window.abrirModalNovoLead?.(); }
+    else if (k === 't') { e.preventDefault(); window.abrirModalTarefa?.(); }
+    else if (k === 'p') { e.preventDefault(); window.switchTab?.('propostasTab'); }
+    else if (e.key === '/') { e.preventDefault(); abrirBusca(); }
+  });
+
   function init() {
+    ajudaAtalhos();
     barraMobile(); controlesTemaDensidade(); renderBackup(); renderDashboardVendas();
     ['periodoFiltro', 'dataInicioIntervalo', 'dataFimIntervalo'].forEach(id =>
       document.getElementById(id)?.addEventListener('change', renderDashboardVendas));
@@ -226,5 +253,5 @@
     if (ph) ph.placeholder = '🔍 Buscar cliente, lead, tarefa... (Ctrl+K)';
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
-  window.crmMelhorias6 = { abrirBusca, renderDashboardVendas, aplicarDensidade, loading, salvou, erroClaro, origemDe };
+  window.crmMelhorias6 = { abrirBusca, digitando, renderDashboardVendas, aplicarDensidade, loading, salvou, erroClaro, origemDe };
 })(window, document);

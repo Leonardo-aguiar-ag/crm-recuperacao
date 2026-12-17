@@ -169,8 +169,8 @@ test('funil agrega por código com zeros e série diária ordenada', () => {
     { date: '2026-12-15', code: 'XX1', pageview: 99 },
   ];
   const { rows, totals } = aggregateFunnel(docs);
-  assert.deepEqual(rows.map(r => r.code), ['SM1', 'NT1', 'CALC1', 'RMKT1', 'LEAD1', 'SITE1', 'organico']);
-  assert.deepEqual(rows[2], { code: 'CALC1', pageview: 15, simulation: 5, whatsapp_click: 3 });
+  assert.deepEqual(rows.map(r => r.code), ['SM1', 'OF1', 'NT1', 'CALC1', 'RMKT1', 'LEAD1', 'SITE1', 'organico']);
+  assert.deepEqual(rows[3], { code: 'CALC1', pageview: 15, simulation: 5, whatsapp_click: 3 });
   assert.deepEqual(rows[0], { code: 'SM1', pageview: 0, simulation: 0, whatsapp_click: 0 });
   assert.deepEqual(totals, { pageview: 18, simulation: 5, whatsapp_click: 3 });
   const series = dailySeries(docs);
