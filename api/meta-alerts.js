@@ -7,7 +7,8 @@
 // alertas novos (dedupe diário persistido), total avaliado e a mensagem
 // curta pronta em português (null quando não há alerta novo).
 // Ver docs/ALERTAS-WHATSAPP.md.
-import { requireFirebaseUser, sendJson } from '../lib/firebase-auth.js';
+import { requireFirebaseUser, requireOwner, sendJson } from '../lib/firebase-auth.js';
+import { sendPurchaseToMeta } from '../lib/meta-sale.js';
 import { createFirestoreClient } from '../lib/firestore-rest.js';
 import { hasValidServerSecret } from '../lib/server-secret.js';
 import {
@@ -82,6 +83,25 @@ function createMetaAlertsHandler({
 } = {}) {
   return async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
+    // /api/meta-sale (rewrite -> ?action=meta-sale): venda fechada -> CAPI
+    // Purchase. Consolidado aqui porque o plano Hobby da Vercel limita 12
+    // funcoes serverless e api/meta-sale.js era a 13a (deploy caia/404).
+    // Somente dono logado; sem token na Vercel nada e enviado.
+    if ((req.query || {}).action === 'meta-sale') {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+      try {
+        await requireOwner(req);
+        let body = req.body;
+        if (typeof body === 'string') { try { body = JSON.parse(body); } catch { return sendJson(res, 400, { ok: false, error: 'invalid_json' }); } }
+        if (!body || typeof body !== 'object') return sendJson(res, 400, { ok: false, error: 'invalid_sale' });
+        const ALLOWED = ['id','recordId','numeroProposta','status','nome','nomeTitular','email','emailTitular','telefone','telefoneTitular','whatsapp','cidade','uf','valor','valorComDesconto','valorSemDesconto','valorProposta','planoEscolhido','produto','codigo','codigoAnuncio','dataImplantacao','dataVenda','updatedAt','consentimentoLgpd','consentimento_lgpd','metaConsentimento','cookie_consent','cookieConsent'];
+        const record = Object.fromEntries(ALLOWED.filter((k) => k in body).map((k) => [k, body[k]]));
+        const result = await sendPurchaseToMeta(record);
+        return sendJson(res, 200, { ok: true, ...result });
+      } catch (error) {
+        return sendJson(res, error.statusCode || 502, { ok: false, error: error.statusCode ? 'unauthorized' : 'meta_sale_failed' });
+      }
+    }
     if (!['GET', 'POST'].includes(req.method)) {
       return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
     }

@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/meta-sale",
+      "destination": "/api/meta-alerts?action=meta-sale"
+    },
+    {
       "source": "/dashboard",
       "destination": "/index.html"
     },

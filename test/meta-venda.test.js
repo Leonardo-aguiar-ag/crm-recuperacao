@@ -37,3 +37,29 @@ test('parseMoney e hooks no index', () => {
   assert.match(html, /crm-meta-venda\.js/);
   assert.equal((html.match(/crmNotificarVendaMeta/g) || []).length, 4);
 });
+
+test('busca CPF/e-mail/telefone igual lista/pipeline/global e ficha mostra CPF', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  // Lista usa o mesmo criterio "meus" do pipeline (userId/responsavelId)
+  assert.match(html, /mm=!meus\|\|l\.vendedorId===currentUser\.uid\|\|l\.criadoPor===currentUser\.uid\|\|l\.userId===currentUser\.uid/);
+  assert.match(html, /l\.searchCpf/);
+  assert.match(html, /for="novoLeadCpf">CPF</);
+  assert.match(html, /_cpfFormatado\(l\.cpf\|\|l\.searchCpf\|\|l\.cpf_cnpj\)/);
+  assert.match(html, /modalConfirmarExcluirLead/);
+  assert.match(html, /confirmarExcluirLead\(\)/);
+  const global = fs.readFileSync(new URL('../modules/crm-global-search.js', import.meta.url), 'utf8');
+  assert.match(global, /item\.cpf, item\.searchCpf/);
+  assert.match(global, /return 'cpf'/);
+  assert.match(global, /mode === 'cpf' \? 'searchCpf'/);
+});
+
+test('meta-sale consolidado em meta-alerts (limite 12 funcoes Hobby)', () => {
+  assert.equal(fs.existsSync(new URL('../api/meta-sale.js', import.meta.url)), false);
+  const api = fs.readdirSync(new URL('../api/', import.meta.url)).filter(f => f.endsWith('.js'));
+  assert.ok(api.length <= 12, `api tem ${api.length} funcoes`);
+  const vercel = JSON.parse(fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  assert.ok(vercel.rewrites.some(r => r.source === '/api/meta-sale' && r.destination.includes('action=meta-sale')));
+  const alerts = fs.readFileSync(new URL('../api/meta-alerts.js', import.meta.url), 'utf8');
+  assert.match(alerts, /action === 'meta-sale'/);
+  assert.match(alerts, /requireOwner\(req\)/);
+});

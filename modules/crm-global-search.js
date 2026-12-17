@@ -112,7 +112,7 @@
         items: window.leadsData || [],
         title: item => item.nome || 'Lead',
         fields: item => textValues([item.nome, item.telefone, item.telefoneNormalizado,
-          item.email, item.cpf_cnpj, item.id, item.status]),
+          item.email, item.searchEmail, item.cpf, item.searchCpf, item.cpf_cnpj, item.id, item.status]),
         subtitle: item => textValues([item.telefone, item.email, item.status]).join(' · '),
         open: item => window.editarLead?.(item.id)
       },
@@ -134,7 +134,8 @@
         const fields = group.fields(item);
         const normalizedFields = fields.map(normalize);
         const allText = normalizedFields.join(' ');
-        if (!terms.every(part => allText.includes(part))) continue;
+        const digitosBusca = digits(term);
+        if (!terms.every(part => allText.includes(part)) && !(digitosBusca.length >= 3 && fields.some(field => digits(field).includes(digitosBusca)))) continue;
         const exact = normalizedFields.some(field => field === normalizedTerm);
         const starts = normalizedFields.some(field => field.startsWith(normalizedTerm));
         const tokenStarts = terms.every(part => normalizedFields.some(field => field.split(/\s+/).some(token => token.startsWith(part))));
@@ -175,12 +176,13 @@
   function remoteSearchMode(term) {
     const value = String(term || '').trim();
     if (value.includes('@')) return 'email';
+    if (/^[\d.\s-]+$/.test(value) && digits(value).length === 11) return 'cpf';
     if (/^\+?[\d\s().-]+$/.test(value) && digits(value).length >= 4) return 'telefone';
     return 'nome';
   }
 
   function normalizedRemoteTerm(term, mode) {
-    if (mode === 'telefone') return digits(term);
+    if (mode === 'telefone' || mode === 'cpf') return digits(term);
     return normalize(term);
   }
 
@@ -200,9 +202,9 @@
 
   function remoteSpecs(term) {
     const mode = remoteSearchMode(term);
-    const field = mode === 'telefone' ? 'searchTelefone' : mode === 'email' ? 'searchEmail' : 'searchNome';
+    const field = mode === 'telefone' ? 'searchTelefone' : mode === 'email' ? 'searchEmail' : mode === 'cpf' ? 'searchCpf' : 'searchNome';
     const specs = [
-      { collection: 'clients', field, mode, type: 'Proposta/Cliente', icon: 'bi-person-badge', color: 'primary', title: data => data.nomeTitular || 'Cliente', subtitle: data => textValues([data.numeroProposta, data.telefoneTitular, data.status]).join(' · '), open: item => window.editarCliente?.(item.id) },
+      { collection: 'clients', field: mode === 'cpf' ? 'cpfTitular' : field, mode, type: 'Proposta/Cliente', icon: 'bi-person-badge', color: 'primary', title: data => data.nomeTitular || 'Cliente', subtitle: data => textValues([data.numeroProposta, data.telefoneTitular, data.status]).join(' · '), open: item => window.editarCliente?.(item.id) },
       { collection: 'leads', field, mode, type: 'Lead', icon: 'bi-funnel', color: 'info', title: data => data.nome || 'Lead', subtitle: data => textValues([data.telefone, data.email, data.status]).join(' · '), open: item => window.editarLead?.(item.id) }
     ];
     if (mode === 'nome') specs.push({ collection: 'tarefas', field: 'searchTitulo', mode, type: 'Tarefa', icon: 'bi-check2-square', color: 'warning', title: data => data.titulo || 'Tarefa', subtitle: data => textValues([data.leadNome, data.data, data.status]).join(' · '), open: item => window.editarTarefa?.(item.id) });
