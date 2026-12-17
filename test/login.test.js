@@ -7,7 +7,7 @@ const { mensagemErroLogin, deveUsarRedirect, navegadorEmbutido, acessoPermitido,
 test('erro de MFA/internal-error nao mostra mensagem tecnica crua, mas mostra o codigo', () => {
   const msg = mensagemErroLogin({ code: 'auth/internal-error', message: 'Firebase: Error (auth/internal-error).' });
   assert.ok(!msg.includes('Firebase') && !msg.includes('MFA'));
-  assert.match(msg, /\(código: auth\/internal-error\)/);
+  assert.match(msg, /código: auth\/internal-error/);
   assert.match(msg, /login Google não concluiu/);
 });
 
@@ -163,4 +163,22 @@ test('headers: iframe de auth same-origin nao e bloqueado (causa internal-error 
   // anti-clickjacking externo continua na pagina principal
   assert.equal(global.headers.find(h => h.key === 'X-Frame-Options').value, 'DENY');
   assert.match(cspGlobal, /frame-ancestors 'none'/);
+});
+
+test('init.json first-party servido (handler busca /__/firebase/init.json)', () => {
+  const v = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  const rw = v.rewrites.find(r => r.source === '/__/firebase/init.json');
+  assert.ok(rw, 'rewrite do init.json precisa existir (404 no authDomain first-party)');
+  assert.equal(rw.destination, '/firebase-init.json');
+  const cfg = JSON.parse(readFileSync(new URL('../firebase-init.json', import.meta.url), 'utf8'));
+  assert.equal(cfg.authDomain, 'crm-recuperacao.vercel.app');
+  assert.equal(cfg.projectId, 'crm-recuperacao');
+  assert.ok(cfg.apiKey && cfg.appId);
+});
+
+test('detalhe do servidor aparece; padrao do SDK vira sem-detalhe', () => {
+  const comServidor = mensagemErroLogin({ code: 'auth/internal-error', message: 'Firebase: Error (auth/internal-error).', customData: { _tokenResponse: { error: { message: 'INVALID_IDP_RESPONSE : Unable to parse Google id_token' } } } });
+  assert.match(comServidor, /detalhe: INVALID_IDP_RESPONSE/);
+  const padrao = mensagemErroLogin({ code: 'auth/internal-error', message: 'Firebase: Error (auth/internal-error).' });
+  assert.match(padrao, /detalhe: sem-detalhe-do-servidor/);
 });

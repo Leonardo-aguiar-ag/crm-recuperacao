@@ -84,11 +84,24 @@
   // Detalhe seguro do erro (e.message) para fechar causa sem expor
   // token, e-mail ou URL: só letras/números/espaço e pontuação curta.
   function detalheSeguroErro(error) {
-    var msg = error && error.message ? String(error.message) : '';
-    msg = msg.replace(/Firebase:\s*Error\s*\([^)]*\)\.?/i, '').trim();
-    if (!msg || msg.length > 120) return '';
-    if (/[@]|https?:|token|bearer/i.test(msg)) return '';
-    return /^[A-Za-z0-9 ,.;:_\/-]+$/.test(msg) ? msg : '';
+    // A mensagem padrao do SDK ("Firebase: Error (auth/internal-error).")
+    // nao diz nada; o detalhe util vem do servidor em
+    // customData._tokenResponse.error.message (ex.: INVALID_IDP_RESPONSE,
+    // MISSING_INITIAL_STATE) ou do nome do erro. Sem isso o teste ao vivo
+    // de 17/12 nao mostrou detalhe nenhum e a causa ficou aberta.
+    var bruto = '';
+    try {
+      var cd = error && error.customData;
+      var tr = cd && cd._tokenResponse;
+      bruto = (tr && tr.error && tr.error.message) || (cd && cd.message) || '';
+    } catch (e) { bruto = ''; }
+    if (!bruto) bruto = error && error.message ? String(error.message) : '';
+    var msg = String(bruto).replace(/Firebase:\s*Error\s*\([^)]*\)\.?/i, '').trim();
+    if (!msg && error && error.name && error.name !== 'Error') msg = String(error.name);
+    if (!msg) return 'sem-detalhe-do-servidor';
+    msg = msg.slice(0, 120);
+    if (/[@]|https?:|bearer|(access_token|refresh_token|id_token)=/i.test(msg)) return 'detalhe-omitido';
+    return /^[A-Za-z0-9 ,.;:_\/()'-]+$/.test(msg) ? msg : 'detalhe-omitido';
   }
   // Código discreto para diagnóstico, sem dado pessoal.
   function codigoDiagnostico(error) {

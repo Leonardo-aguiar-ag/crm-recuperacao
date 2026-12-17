@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/__/firebase/init.json",
+      "destination": "/firebase-init.json"
+    },
+    {
       "source": "/__/auth/:path*",
       "destination": "https://crm-recuperacao.firebaseapp.com/__/auth/:path*"
     },
