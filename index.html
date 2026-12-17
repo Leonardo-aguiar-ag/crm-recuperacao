@@ -35,7 +35,8 @@
 <div class="login-screen" id="loginScreen">
   <div class="login-box">
     <div class="text-center mb-3"><img src="/logo-nd-hv.svg?v=20261215-auditoria" alt="NotreDame Saúde e Hapvida" style="max-height:110px;max-width:240px;width:auto;" /></div>
-    <h3 class="text-center mb-4 fw-bold" style="color:var(--text);">CRM Recupera AI</h3>
+    <h3 class="text-center mb-2 fw-bold" style="color:var(--text);">CRM Recupera AI</h3>
+    <p class="text-center small text-muted mb-3">Escolha como entrar: e-mail e senha ou Google. O código do autenticador só é pedido se você tiver ativado o MFA no Meu Perfil.</p>
     <label for="loginEmail">E-mail</label>
     <input type="email" id="loginEmail" name="email" autocomplete="email" class="form-control mb-3" placeholder="Seu email" />
     <label for="loginPassword">Senha</label>
@@ -44,7 +45,8 @@
       <button class="btn btn-outline-secondary" type="button" id="btnMostrarSenha" aria-label="Mostrar senha" aria-pressed="false" onclick="togglePassword()"><i class="bi bi-eye" aria-hidden="true"></i></button>
     </div>
     <div id="recaptcha-container" class="mb-3 d-flex justify-content-center"></div>
-    <button class="btn btn-primary w-100 mb-2" type="button" id="btnLoginEmail" onclick="login()">Entrar</button>
+    <button class="btn btn-primary w-100 mb-2" type="button" id="btnLoginEmail" onclick="login()">Entrar com e-mail e senha</button>
+    <div class="text-center small text-muted my-2">ou</div>
     <button class="btn btn-danger w-100 mb-2" type="button" id="btnLoginGoogle" onclick="googleLogin()"><i class="bi bi-google"></i> Entrar com Google</button>
     <button class="btn btn-link w-100" onclick="recoverPassword()">Esqueci minha senha</button>
     <div id="loginError" class="text-danger text-center mt-3 small"></div>
@@ -738,7 +740,7 @@
         </div>
         <div class="perfil-section" id="adminMfaSection" style="display:none;">
           <h6>🛡️ MFA do administrador</h6>
-          <p class="small text-muted">Opcional: código TOTP (Google Authenticator, 1Password, Authy ou similar), quando o provedor MFA estiver ativado no Firebase.</p>
+          <p class="small text-muted">Você escolhe: com o código ativado, o login pede o código de 6 dígitos do aplicativo autenticador; desativado, você entra só com Google ou e-mail e senha, sem código.</p>
           <div id="mfaStatus" class="alert alert-secondary py-2">Verificando segundo fator...</div>
           <div id="mfaEnrollment" style="display:none;">
             <button class="btn btn-outline-primary btn-sm" onclick="iniciarMfaAdmin()">Configurar aplicativo autenticador</button>
@@ -748,6 +750,7 @@
               <button class="btn btn-primary" onclick="confirmarMfaAdmin()">Ativar MFA</button>
             </div>
           </div>
+          <div id="mfaDisable" style="display:none;"><button class="btn btn-outline-danger btn-sm" onclick="desativarMfaAdmin()">Desativar código (remover autenticador)</button></div>
           <div id="mfaLogoutHint" class="small text-warning mt-2" style="display:none;">MFA ativado. Saia e entre novamente para validar o segundo fator nesta sessão.</div>
         </div>
         <div class="perfil-section">
@@ -1378,9 +1381,10 @@ function mostrarMfaAdminStatus() {
   if (!section || !currentUser) return;
   section.style.display='block';
   const enabled=isAdminMfaEnabled();
-  status.className=enabled?'alert alert-success py-2':'alert alert-warning py-2';
-  status.textContent=enabled?'MFA TOTP ativo nesta conta.':'MFA ainda não cadastrado nesta conta. Configure o aplicativo autenticador abaixo para ativar o segundo fator.';
-  enrollment.style.display=enabled?'none':'block'; logoutHint.style.display=enabled?'block':'none';
+  status.className=enabled?'alert alert-success py-2':'alert alert-secondary py-2';
+  status.textContent=enabled?'Código do autenticador ATIVADO: o login pede o código de 6 dígitos. Para entrar sem código, desative abaixo.':'Código do autenticador DESATIVADO: você entra só com Google ou e-mail e senha, sem código. Ative abaixo se quiser o segundo fator.';
+  enrollment.style.display=enabled?'none':'block'; logoutHint.style.display='none';
+  const disable=document.getElementById('mfaDisable'); if(disable)disable.style.display=enabled?'block':'none';
 }
 function erroMfa(e) {
   const code=e?.code||'';
@@ -1485,7 +1489,7 @@ async function concluirLoginComMfa(error, repetirPrimeiroFator, viaRedirect) {
   const resolver=m.getMultiFactorResolver(m.auth,erroModular), hint=(resolver.hints||[]).find(h=>h.factorId==='totp')||resolver.hints?.[0];
   if(!hint) throw new Error('Nenhum segundo fator TOTP encontrado nesta conta.');
   const code=window.prompt('Digite o código de 6 dígitos do seu aplicativo autenticador:');
-  if(!code) throw new Error('Código MFA não informado.');
+  if(!code) throw new Error('Código cancelado. Você voltou à tela de login: entre de novo e informe o código, ou, já dentro do CRM, desative o código em Meu Perfil para entrar sem ele.');
   const assertion=m.TotpMultiFactorGenerator.assertionForSignIn(hint.uid,code.trim());
   await resolver.resolveSignIn(assertion);
   // Sessao modular persiste no mesmo armazenamento; recarrega para o compat assumir.
@@ -1516,6 +1520,23 @@ async function confirmarMfaAdmin() {
     pendingMfaEnrollmentSecret=null;
     try{await currentUser.reload();}catch(_){}
     mostrarMfaAdminStatus(); showToast('MFA ativado. Saia e entre novamente para validar.','success',7000);
+  } catch(e) { showToast(erroMfa(e),'danger',9000); }
+}
+async function desativarMfaAdmin() {
+  // Escolha do dono (17/12): codigo e opcional. Remover o autenticador
+  // faz o login voltar a ser so Google ou e-mail/senha, sem codigo.
+  const fatores=currentUser?.multiFactor?.enrolledFactors||[];
+  if(!fatores.length){mostrarMfaAdminStatus();return showToast('O código já está desativado nesta conta.','warning');}
+  if(!window.confirm('Desativar o código do autenticador? Você passará a entrar só com Google ou e-mail e senha, sem código. Dá para ativar de novo quando quiser.'))return;
+  try {
+    if(!(await reautenticarParaMfa()))return;
+    for(const fator of fatores){
+      const idToken=await currentUser.getIdToken(true);
+      await _mfaRest('withdraw',{idToken,mfaEnrollmentId:fator.uid});
+    }
+    try{await currentUser.reload();}catch(_){}
+    mostrarMfaAdminStatus();
+    showToast('Código desativado. Nos próximos logins não será pedido código do autenticador.','success',8000);
   } catch(e) { showToast(erroMfa(e),'danger',9000); }
 }
 auth.onAuthStateChanged(async user=>{ window.currentUser=user||null; await garantirAppCheckComRetry();

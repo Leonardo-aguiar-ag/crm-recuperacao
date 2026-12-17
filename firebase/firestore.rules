@@ -42,14 +42,17 @@ service cloud.firestore {
         : 'vendedor';
     }
 
+    // Decisao de Leonardo (17/12/2026): o codigo do autenticador (MFA)
+    // e escolha dele no Meu Perfil, nao exigencia das regras. Quem
+    // desativou continua entrando e acessando; dono-only, perfil
+    // pre-existente e cadastro fechado seguem valendo.
     function isManager() {
       return signedIn()
-        && (role() in ['gerente', 'supervisor']
-          || (role() == 'admin' && hasSecondFactor()));
+        && role() in ['gerente', 'supervisor', 'admin'];
     }
 
     function isAdmin() {
-      return signedIn() && role() == 'admin' && hasSecondFactor();
+      return signedIn() && role() == 'admin';
     }
 
     // Um documento pertence à organização do usuário quando declara o tenant

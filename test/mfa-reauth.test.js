@@ -6,9 +6,9 @@ import path from 'node:path';
 const html = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8');
 
 test('hint MFA ativado só aparece com segundo fator cadastrado', () => {
-  assert.match(html, /logoutHint\.style\.display=enabled\?'block':'none'/);
   assert.match(html, /enrolledFactors/);
-  assert.match(html, /MFA ainda não cadastrado nesta conta/);
+  assert.match(html, /Código do autenticador ATIVADO/);
+  assert.match(html, /Código do autenticador DESATIVADO/);
 });
 
 test('reautenticação MFA segue o provedor da sessão com fallback Google', () => {
@@ -65,4 +65,23 @@ test('script inline principal tem sintaxe válida (login não morre em silêncio
   // perdia o resultado no retorno, 17/12); compat nao e primeiro fator.
   assert.match(html, /mPronto\.signInWithPopup\(mPronto\.auth,providerDe\(mPronto\)\)/);
   assert.ok(!html.includes('auth.signInWithRedirect'), 'compat nao inicia login Google');
+});
+
+test('dono escolhe a autenticacao e se usa o codigo (17/12)', () => {
+  // Tela de login: Google ou e-mail/senha, sem forcar caminho.
+  assert.match(html, /Escolha como entrar: e-mail e senha ou Google/);
+  assert.match(html, /Entrar com e-mail e senha/);
+  assert.match(html, /Entrar com Google/);
+  assert.match(html, /só é pedido se você tiver ativado o MFA no Meu Perfil/);
+  // Desativar/remove o autenticador com confirmacao + reautenticacao.
+  assert.match(html, /Desativar código \(remover autenticador\)/);
+  assert.match(html, /async function desativarMfaAdmin\(\)/);
+  assert.match(html, /_mfaRest\('withdraw',\{idToken,mfaEnrollmentId:fator\.uid\}\)/);
+  assert.match(html, /Desativar o código do autenticador\?/);
+  // Cancelar o codigo volta ao login sem loop, com saida clara.
+  assert.match(html, /Código cancelado\. Você voltou à tela de login/);
+  // Regras nao exigem segundo fator: MFA e escolha, dono-only intacto.
+  const rules = fs.readFileSync(path.join(process.cwd(), 'firebase/firestore.rules'), 'utf8');
+  assert.doesNotMatch(rules, /role\(\) == 'admin' && hasSecondFactor/);
+  assert.match(rules, /function isAdmin\(\) \{\s*return signedIn\(\) && role\(\) == 'admin';/);
 });
