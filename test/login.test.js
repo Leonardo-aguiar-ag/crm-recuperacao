@@ -216,3 +216,15 @@ test('detalhe do servidor aparece; padrao do SDK vira sem-detalhe', () => {
   const padrao = mensagemErroLogin({ code: 'auth/internal-error', message: 'Firebase: Error (auth/internal-error).' });
   assert.match(padrao, /detalhe: sem-detalhe-do-servidor/);
 });
+
+test('account-exists vincula Google ao mesmo UID apos senha, sem abrir cadastro', async () => {
+  const fs = await import('node:fs');
+  const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const login = fs.readFileSync(new URL('../modules/crm-login.js', import.meta.url), 'utf8');
+  assert.match(index, /_prepararVinculoGoogle/);
+  assert.match(index, /credentialFromError/);
+  assert.match(index, /linkWithCredential\(firebase\.auth\.GoogleAuthProvider\.credential/);
+  assert.match(index, /_concluirVinculoGooglePendente\(\);/);
+  assert.match(login, /vincular o Google a ela/);
+  assert.ok(!index.includes('createUserWithEmailAndPassword'));
+});

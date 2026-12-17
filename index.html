@@ -1592,12 +1592,39 @@ if(aguardarLocal>0){_mostrarAguardarLogin(aguardarLocal);return;}
 const verif=await _apiLoginSeguranca('verificar',e);
 if(verif&&verif.permitido===false&&verif.aguardarSegundos>0){_mostrarAguardarLogin(verif.aguardarSegundos);return;}
 await garantirAppCheckComRetry();
-try{const cred=await auth.signInWithEmailAndPassword(e,p);_salvarEstadoLoginLocal(e,null);try{const token=await cred.user.getIdToken();_apiLoginSeguranca('sucesso',e,null,token);}catch(_){}}
-catch(x){try{if(x.code==='auth/multi-factor-auth-required'){await concluirLoginComMfa(x,async(m)=>{await m.signInWithEmailAndPassword(m.auth,e,p);});_salvarEstadoLoginLocal(e,null);}else throw x;}
+try{const cred=await auth.signInWithEmailAndPassword(e,p);_salvarEstadoLoginLocal(e,null);await _concluirVinculoGooglePendente();try{const token=await cred.user.getIdToken();_apiLoginSeguranca('sucesso',e,null,token);}catch(_){}}
+catch(x){try{if(x.code==='auth/multi-factor-auth-required'){await concluirLoginComMfa(x,async(m)=>{await m.signInWithEmailAndPassword(m.auth,e,p);});_salvarEstadoLoginLocal(e,null);await _concluirVinculoGooglePendente();}else throw x;}
 catch(e2){const estado=window.CRMLogin?CRMLogin.registrarFalhaLocal(_estadoLoginLocal(e),Date.now()):null;_salvarEstadoLoginLocal(e,estado);_apiLoginSeguranca('falha',e,{codigo:e2&&e2.code||''});const aguardar=window.CRMLogin?CRMLogin.aguardarLocalSegundos(estado,Date.now()):0;if(aguardar>0)_mostrarAguardarLogin(aguardar);else mostrarErroLogin(e2);}}}
 function _marcarRedirectGoogle(){try{sessionStorage.removeItem('crmGoogleReload');sessionStorage.setItem('crmGoogleRedirect','1');}catch(e){}}
 function _consumirMarcadorRedirectGoogle(){let iniciou=false;try{iniciou=sessionStorage.getItem('crmGoogleRedirect')==='1';sessionStorage.removeItem('crmGoogleRedirect');}catch(e){}return iniciou;}
 function _liberarBotaoGoogle(){_loginEmAndamento=false;const btn=document.getElementById('btnLoginGoogle');if(btn){btn.disabled=false;btn.innerHTML='<i class="bi bi-google"></i> Entrar com Google';}}
+let _vinculoGooglePendente=null;
+async function _concluirVinculoGooglePendente(){
+  if(!_vinculoGooglePendente||!auth.currentUser)return;
+  const pend=_vinculoGooglePendente;_vinculoGooglePendente=null;
+  if((auth.currentUser.email||'').toLowerCase()!==pend.email)return;
+  try{await auth.currentUser.linkWithCredential(firebase.auth.GoogleAuthProvider.credential(pend.idToken,pend.accessToken||undefined));}
+  catch(e){if(!['auth/credential-already-in-use','auth/provider-already-linked'].includes(e&&e.code))console.warn('vinculo google:',e&&e.code);}
+}
+function _prepararVinculoGoogle(e,m){
+  // Conta senha com o mesmo e-mail (nao verificado): o Firebase recusa
+  // o Google com account-exists-with-different-credential em vez de
+  // criar outro UID. Guarda a credencial Google so em memoria e pede
+  // a senha do CRM uma unica vez; apos o login por senha, vincula o
+  // Google ao MESMO UID dono (perfil previo continua valendo, cadastro
+  // fechado). Nas proximas vezes o Google entra direto.
+  let cred=null;
+  try{cred=m&&m.GoogleAuthProvider.credentialFromError?m.GoogleAuthProvider.credentialFromError(e):null;}catch(_){}
+  if(!cred&&e&&e.credential)cred=e.credential;
+  const email=String((e&&e.customData&&e.customData.email)||'').toLowerCase();
+  if(!cred||!cred.idToken||!email)return false;
+  _vinculoGooglePendente={email:email,idToken:cred.idToken,accessToken:cred.accessToken||null};
+  const campoEmail=document.getElementById('loginEmail');if(campoEmail)campoEmail.value=email;
+  const campoSenha=document.getElementById('loginPassword');if(campoSenha)campoSenha.focus();
+  const el=document.getElementById('loginError');
+  if(el)el.innerText='Sua conta do CRM ja existe com e-mail e senha. Digite sua senha abaixo e toque em Entrar uma unica vez para vincular o Google a ela. (codigo: auth/account-exists-with-different-credential)';
+  return true;
+}
 function googleLogin(){
   // Login Google com signInWithPopup MODULAR sincrono no clique
   // (fallback 17/12/2026): o retorno do redirect modular perdia o
@@ -1625,6 +1652,9 @@ function googleLogin(){
       if(e&&e.code==='auth/multi-factor-auth-required'&&m){
         await concluirLoginComMfa(e,async(mm)=>{await mm.signInWithPopup(mm.auth,providerDe(mm));},false);
         return;
+      }
+      if(e&&e.code==='auth/account-exists-with-different-credential'&&_prepararVinculoGoogle(e,m)){
+        _liberarBotaoGoogle();return;
       }
       if(e&&(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment')){
         // Sem loop e sem redirect automatico: mensagem clara com
@@ -1677,7 +1707,7 @@ async function _assumirSessaoGoogle(m,result){
       await auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(cred.idToken,cred.accessToken||undefined));
       return 'ponte-compat';
     }
-  }catch(e){ if(e&&e.code==='auth/multi-factor-auth-required') throw e; }
+  }catch(e){ if(e&&(e.code==='auth/multi-factor-auth-required'||e.code==='auth/account-exists-with-different-credential')) throw e; }
   // Sem credencial utilizavel: reload unico guardado para o compat
   // ler a sessao persistida; segunda vez sem assumir nao loopa.
   let jaRecarregou=false;try{jaRecarregou=sessionStorage.getItem('crmGoogleReload')==='1';}catch(e){}

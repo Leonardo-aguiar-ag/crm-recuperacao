@@ -20,7 +20,7 @@
     'auth/cancelled-popup-request': 'A janela do Google foi fechada antes de concluir. Toque em "Entrar com Google" e escolha a conta cadastrada.',
     'auth/operation-not-supported-in-this-environment': 'Este navegador não abre a janela do Google. Vou redirecionar para concluir o login…',
     'auth/unauthorized-domain': 'Este endereço não está autorizado para login. Abra o CRM pelo endereço oficial.',
-    'auth/account-exists-with-different-credential': 'Não foi possível concluir o login agora. Confira os dados ou use "Entrar com Google" com a conta cadastrada no CRM.',
+    'auth/account-exists-with-different-credential': 'Sua conta do CRM já existe com e-mail e senha. Digite sua senha abaixo e toque em Entrar uma única vez para vincular o Google a ela.',
     'auth/multi-factor-auth-required': 'Este login exige o segundo fator. Digite o código do aplicativo autenticador.',
     'auth/invalid-verification-code': 'Código do autenticador inválido. Confira e tente de novo.',
     'auth/operation-not-allowed': 'Este método de login não está ativado. Use e-mail/senha ou "Entrar com Google" com a conta cadastrada.',
