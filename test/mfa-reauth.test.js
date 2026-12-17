@@ -52,3 +52,14 @@ test('login com segundo fator resolve pelo SDK modular', () => {
   assert.match(html, /getMultiFactorResolver\(m\.auth/);
   assert.match(html, /assertionForSignIn\(hint\.uid/);
 });
+
+test('script inline principal tem sintaxe válida (login não morre em silêncio)', () => {
+  // Regressão 17/12: parêntese sobrando em erroMfa derrubava o script
+  // inteiro e o clique em "Entrar com Google" não fazia nada.
+  const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+  assert.ok(scripts.length >= 1);
+  for (const code of scripts) assert.doesNotThrow(() => new Function(code));
+  assert.match(html, /onclick="googleLogin\(\)"/);
+  assert.match(html, /async function googleLogin\(\)/);
+  assert.match(html, /auth\.signInWithPopup\(provider\)/);
+});

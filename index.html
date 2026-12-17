@@ -1375,8 +1375,8 @@ function mostrarMfaAdminStatus() {
   enrollment.style.display=enabled?'none':'block'; logoutHint.style.display=enabled?'block':'none';
 }
 function erroMfa(e) {
-  const code=e?.code||'');
-  const diag=code?' (código: '+code+')':'');
+  const code=e?.code||'';
+  const diag=code?' (código: '+code+')':'';
   const msg=(t)=>t+diag;
   if(code==='auth/operation-not-allowed') return msg('O provedor MFA não está ativado no Firebase (Identity Platform). Ative o TOTP no projeto e tente de novo.');
   if(['auth/wrong-password','auth/invalid-credential','auth/invalid-login-credentials'].includes(code)) return msg('Senha incorreta na confirmação do MFA. Confira a senha atual do CRM ou confirme pelo Google, se sua conta também usa Google.');
@@ -1567,9 +1567,9 @@ async function loginWithProvider(provider, providerName) {
   const rotuloOriginal=btn?btn.innerHTML:'';
   document.getElementById('loginError').innerText='';
   if(btn){btn.disabled=true;btn.innerHTML='Verificando segurança…';}
-  await garantirAppCheckComRetry(); // App Check = monitoramento (decisao 15/12/2026, Brave aceito); nao bloqueia o dono
-  if(btn)btn.innerHTML='Abrindo o Google…';
   try {
+    await garantirAppCheckComRetry(); // App Check = monitoramento (decisao 15/12/2026, Brave aceito); nao bloqueia o dono
+    if(btn)btn.innerHTML='Abrindo o Google…';
     // Navegador embutido (WhatsApp/Instagram/Facebook) bloqueia popup:
     // vai direto de redirect, que volta para esta pagina ja logado.
     if(window.CRMLogin&&CRMLogin.navegadorEmbutido(navigator.userAgent)){
