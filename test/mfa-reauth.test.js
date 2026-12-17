@@ -26,3 +26,29 @@ test('erro MFA é específico, sem mensagem genérica de login', () => {
   const erro = html.slice(html.indexOf('function erroMfa'), html.indexOf('async function reautenticarParaMfa'));
   assert.doesNotMatch(erro, /mensagemErroLogin/);
 });
+
+test('cadastro TOTP via REST: compat não expõe TotpMultiFactorGenerator', () => {
+  // Causa 17/12: firebase-auth-compat 10.12.2 não tem TotpMultiFactorGenerator
+  // nem getMultiFactorResolver (TOTP só no SDK modular) -> TypeError sem code.
+  assert.doesNotMatch(html, /firebase\.auth\.TotpMultiFactorGenerator/);
+  assert.doesNotMatch(html, /firebase\.auth\.getMultiFactorResolver/);
+  assert.match(html, /identitytoolkit\.googleapis\.com\/v2\/accounts\/mfaEnrollment:/);
+  assert.match(html, /totpEnrollmentInfo:\{\}/);
+  assert.match(html, /totpVerificationInfo:\{sessionInfo:/);
+  assert.match(html, /sharedSecretKey/);
+  assert.match(html, /otpauth:\/\/totp\//);
+});
+
+test('erro MFA mostra o código Firebase/REST para diagnóstico do dono', () => {
+  assert.match(html, /\(código: '\+code\+'\)/);
+  assert.match(html, /auth\/second-factor-already-in-use/);
+  assert.match(html, /auth\/maximum-second-factor-count-exceeded/);
+  assert.match(html, /UNVERIFIED_EMAIL':'auth\/unverified-email'/);
+  assert.match(html, /OPERATION_NOT_ALLOWED':'auth\/operation-not-allowed'/);
+});
+
+test('login com segundo fator resolve pelo SDK modular', () => {
+  assert.match(html, /firebasejs\/10\.12\.2\/firebase-auth\.js/);
+  assert.match(html, /getMultiFactorResolver\(m\.auth/);
+  assert.match(html, /assertionForSignIn\(hint\.uid/);
+});

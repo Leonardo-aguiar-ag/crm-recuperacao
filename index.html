@@ -1375,17 +1375,23 @@ function mostrarMfaAdminStatus() {
   enrollment.style.display=enabled?'none':'block'; logoutHint.style.display=enabled?'block':'none';
 }
 function erroMfa(e) {
-  const code=e?.code||'';
-  if(code==='auth/operation-not-allowed') return 'O provedor MFA não está ativado no Firebase (Identity Platform). Ative o TOTP no projeto e tente de novo.';
-  if(['auth/wrong-password','auth/invalid-credential','auth/invalid-login-credentials'].includes(code)) return 'Senha incorreta na confirmação do MFA. Confira a senha atual do CRM ou confirme pelo Google, se sua conta também usa Google.';
-  if(code==='auth/user-mismatch') return 'A conta confirmada é diferente da conta logada no CRM. Confirme com a mesma conta e tente de novo.';
-  if(code==='auth/popup-closed-by-user'||code==='auth/cancelled-popup-request') return 'A confirmação pelo Google foi fechada antes de concluir. Clique em configurar de novo para tentar outra vez.';
-  if(code==='auth/popup-blocked') return 'O navegador bloqueou a janela de confirmação do Google. Libere pop-ups para o CRM e tente de novo.';
-  if(code==='auth/requires-recent-login') return 'Por segurança, confirme sua identidade de novo para cadastrar o MFA.';
-  if(['auth/invalid-verification-code','auth/code-expired'].includes(code)) return 'Código do autenticador inválido ou expirado. Digite o código atual de 6 dígitos do aplicativo.';
-  if(code==='auth/unverified-email') return 'O Firebase exige e-mail verificado para ativar MFA. Confirme o link enviado ao seu e-mail e tente de novo.';
-  if(code==='auth/too-many-requests') return 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.';
-  return 'Não foi possível concluir o cadastro do MFA agora. Tente de novo; se repetir, saia e entre no CRM antes de configurar.';
+  const code=e?.code||'');
+  const diag=code?' (código: '+code+')':'');
+  const msg=(t)=>t+diag;
+  if(code==='auth/operation-not-allowed') return msg('O provedor MFA não está ativado no Firebase (Identity Platform). Ative o TOTP no projeto e tente de novo.');
+  if(['auth/wrong-password','auth/invalid-credential','auth/invalid-login-credentials'].includes(code)) return msg('Senha incorreta na confirmação do MFA. Confira a senha atual do CRM ou confirme pelo Google, se sua conta também usa Google.');
+  if(code==='auth/user-mismatch') return msg('A conta confirmada é diferente da conta logada no CRM. Confirme com a mesma conta e tente de novo.');
+  if(code==='auth/popup-closed-by-user'||code==='auth/cancelled-popup-request') return msg('A confirmação pelo Google foi fechada antes de concluir. Clique em configurar de novo para tentar outra vez.');
+  if(code==='auth/popup-blocked') return msg('O navegador bloqueou a janela de confirmação do Google. Libere pop-ups para o CRM e tente de novo.');
+  if(code==='auth/requires-recent-login') return msg('Por segurança, confirme sua identidade de novo para cadastrar o MFA.');
+  if(['auth/invalid-verification-code','auth/code-expired'].includes(code)) return msg('Código do autenticador inválido ou expirado. Digite o código atual de 6 dígitos do aplicativo.');
+  if(code==='auth/unverified-email') return msg('O Firebase exige e-mail verificado para ativar MFA. Confirme o link enviado ao seu e-mail e tente de novo.');
+  if(code==='auth/too-many-requests') return msg('Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.');
+  if(code==='auth/second-factor-already-in-use') return msg('Este autenticador já está cadastrado nesta conta.');
+  if(code==='auth/maximum-second-factor-count-exceeded') return msg('Limite de segundos fatores atingido nesta conta.');
+  if(code==='auth/missing-multi-factor-info'||code==='auth/missing-multi-factor-session') return msg('Sessão de cadastro do MFA expirada. Clique em configurar aplicativo autenticador de novo.');
+  if(code==='auth/app-check-token-is-invalid'||code==='auth/firebase-app-check-token-is-invalid') return msg('A verificação de segurança do navegador (App Check) foi recusada. Recarregue a página e tente de novo.');
+  return msg('Não foi possível concluir o cadastro do MFA agora. Tente de novo; se repetir, saia e entre no CRM antes de configurar.');
 }
 async function reautenticarParaMfa() {
   // Reautentica pelo provedor da sessão atual: conta com senha+Google que
@@ -1408,39 +1414,76 @@ async function reautenticarParaMfa() {
 }
 function mostrarErroLogin(e){const el=document.getElementById('loginError');const btn=document.getElementById('btnTentarNovamenteLogin');if(btn)btn.style.display='none';if(el){el.innerText=window.CRMLogin?CRMLogin.mensagemErroLogin(e):'Não foi possível concluir o login agora.';el.scrollIntoView({block:'nearest'});}}
 function mostrarErroVerificacao(e){const el=document.getElementById('loginError');const btn=document.getElementById('btnTentarNovamenteLogin');const btnCache=document.getElementById('btnLimparCacheLogin');if(el){const codigo=window.CRMLogin?CRMLogin.codigoDiagnostico(e):'app-check';const diag=window.CRMLogin&&CRMLogin.diagnosticoAcesso?CRMLogin.diagnosticoAcesso(undefined,codigo,appCheckTokenStatus).rotulo:'';el.innerText=(window.CRMLogin?CRMLogin.MENSAGEM_VERIFICACAO:'A verificação de segurança do CRM falhou neste navegador.')+' (código: '+codigo+(diag?'; '+diag:'')+')';el.scrollIntoView({block:'nearest'});}if(btn)btn.style.display='block';if(btnCache)btnCache.style.display='block';}
-async function concluirLoginComMfa(error) {
-  const resolver=firebase.auth.getMultiFactorResolver(auth,error), hint=resolver.hints?.[0];
-  if (!hint || !firebase.auth.TotpMultiFactorGenerator) throw new Error('Configure o autenticador TOTP antes de entrar.');
+async function _mfaRest(acao, corpo) {
+  // O SDK compat (firebase-auth-compat) NAO expoe TotpMultiFactorGenerator:
+  // TOTP so existe no SDK modular. Cadastro via REST oficial do Identity
+  // Toolkit com o ID token da sessao atual (sem segredo no cliente alem do
+  // sharedSecretKey devolvido para o QR, mostrado uma unica vez).
+  const headers={'Content-Type':'application/json'};
+  try{ if(appCheck){const t=await appCheck.getToken(false); if(t&&t.token) headers['X-Firebase-AppCheck']=t.token;} }catch(_){}
+  const r=await fetch('https://identitytoolkit.googleapis.com/v2/accounts/mfaEnrollment:'+acao+'?key='+encodeURIComponent(firebaseConfig.apiKey),{method:'POST',headers,body:JSON.stringify(corpo)});
+  const data=await r.json().catch(()=>null);
+  if(!r.ok){
+    const bruto=String(data?.error?.message||'');
+    const mapa={'OPERATION_NOT_ALLOWED':'auth/operation-not-allowed','UNVERIFIED_EMAIL':'auth/unverified-email','SECOND_FACTOR_EXISTS':'auth/second-factor-already-in-use','MAXIMUM_SECOND_FACTOR_COUNT_EXCEEDED':'auth/maximum-second-factor-count-exceeded','INVALID_CODE':'auth/invalid-verification-code','SESSION_EXPIRED':'auth/code-expired','MISSING_MFA_ENROLLMENT_ID':'auth/missing-multi-factor-info','MISSING_MFA_PENDING_CREDENTIAL':'auth/missing-multi-factor-session','CREDENTIAL_TOO_OLD_LOGIN_AGAIN':'auth/requires-recent-login','TOKEN_EXPIRED':'auth/requires-recent-login','INVALID_ID_TOKEN':'auth/requires-recent-login','USER_DISABLED':'auth/user-disabled','TOO_MANY_ATTEMPTS_TRY_LATER':'auth/too-many-requests'};
+    const chave=Object.keys(mapa).find(k=>bruto.includes(k));
+    const err=new Error(bruto||('HTTP '+r.status)); err.code=chave?mapa[chave]:('auth/mfa-rest-'+r.status); throw err;
+  }
+  return data;
+}
+async function _authModularMfa() {
+  // SDK modular (mesma versao) so para resolver o login com segundo fator:
+  // o compat tambem nao expoe getMultiFactorResolver/TotpMultiFactorGenerator.
+  if(window.__crmAuthModular) return window.__crmAuthModular;
+  const [{initializeApp},{getAuth,getMultiFactorResolver,TotpMultiFactorGenerator,signInWithEmailAndPassword,signInWithPopup,GoogleAuthProvider}]=await Promise.all([
+    import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js'),
+    import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js')]);
+  const app=initializeApp(firebaseConfig);
+  window.__crmAuthModular={auth:getAuth(app),getMultiFactorResolver,TotpMultiFactorGenerator,signInWithEmailAndPassword,signInWithPopup,GoogleAuthProvider};
+  return window.__crmAuthModular;
+}
+async function concluirLoginComMfa(error, repetirPrimeiroFator) {
+  // Repete o primeiro fator no SDK modular para obter o resolver TOTP.
+  if(!repetirPrimeiroFator) throw error;
+  const m=await _authModularMfa();
+  let erroModular=null;
+  try{ await repetirPrimeiroFator(m); return; }
+  catch(e){ if(e?.code!=='auth/multi-factor-auth-required') throw e; erroModular=e; }
+  const resolver=m.getMultiFactorResolver(m.auth,erroModular), hint=(resolver.hints||[]).find(h=>h.factorId==='totp')||resolver.hints?.[0];
+  if(!hint) throw new Error('Nenhum segundo fator TOTP encontrado nesta conta.');
   const code=window.prompt('Digite o código de 6 dígitos do seu aplicativo autenticador:');
-  if (!code) throw new Error('Código MFA não informado.');
-  const assertion=firebase.auth.TotpMultiFactorGenerator.assertionForSignIn(hint.uid, code.trim());
+  if(!code) throw new Error('Código MFA não informado.');
+  const assertion=m.TotpMultiFactorGenerator.assertionForSignIn(hint.uid,code.trim());
   await resolver.resolveSignIn(assertion);
+  // Sessao modular persiste no mesmo armazenamento; recarrega para o compat assumir.
+  location.reload();
 }
 async function iniciarMfaAdmin() {
   try {
-    if(!currentUser.emailVerified){await currentUser.sendEmailVerification();showToast('O Firebase exige e-mail verificado para ativar MFA. Enviei o link de verificação para o seu e-mail; confirme e tente de novo.','warning',9000);return;}
-    // Reautenticacao recente antes de cadastrar segundo fator, pelo
-    // provedor da sessão atual (Google ou senha), com fallback claro.
+    if(!currentUser.emailVerified){await currentUser.sendEmailVerification();showToast('O Firebase exige e-mail verificado para ativar MFA. Enviei o link de verificação para o seu e-mail; confirme o link, saia e entre de novo, e tente outra vez. (código: auth/unverified-email)','warning',9000);return;}
     if(!(await reautenticarParaMfa()))return;
-    const session=await currentUser.multiFactor.getSession();
-    pendingMfaEnrollmentSecret=await firebase.auth.TotpMultiFactorGenerator.generateSecret(session);
-    const uri=pendingMfaEnrollmentSecret.generateQrCodeUrl(currentUser.email||'dono','CRM Recupera AI');
-    // QR gerado LOCALMENTE (vendor/qrcode.js): a chave secreta nunca vai
-    // para servico externo. Na tela, so a chave manual (sem a URI inteira).
+    const idToken=await currentUser.getIdToken(true);
+    const data=await _mfaRest('start',{idToken,totpEnrollmentInfo:{}});
+    const info=data?.totpSessionInfo;
+    if(!info?.sharedSecretKey||!info?.sessionInfo) {const err=new Error('Resposta sem segredo TOTP');err.code='auth/missing-multi-factor-info';throw err;}
+    pendingMfaEnrollmentSecret={secretKey:info.sharedSecretKey,sessionInfo:info.sessionInfo};
+    const uri='otpauth://totp/'+encodeURIComponent('CRM Recupera AI:'+(currentUser.email||'dono'))+'?secret='+encodeURIComponent(info.sharedSecretKey)+'&issuer='+encodeURIComponent('CRM Recupera AI')+'&algorithm=SHA1&digits='+(info.verificationCodeLength||6)+'&period='+(info.periodSec||30);
     let qrHtml='';
     try{const qr=window.qrcode(0,'M');qr.addData(uri);qr.make();qrHtml=qr.createSvgTag({cellSize:5,margin:10,scalable:true});}catch(_){}
-    document.getElementById('mfaEnrollmentInstructions').innerHTML='<p>Escaneie o QR Code ou adicione manualmente esta chave no aplicativo autenticador:</p><div style="max-width:220px">'+qrHtml+'</div><p class="font-monospace text-break mt-2">'+pendingMfaEnrollmentSecret.secretKey+'</p><p class="small text-muted">Guarde esta chave em local seguro: ela nao sera mostrada de novo.</p>';
-  } catch(e) { showToast(erroMfa(e),'danger',7000); }
+    document.getElementById('mfaEnrollmentInstructions').innerHTML='<p>Escaneie o QR Code ou adicione manualmente esta chave no aplicativo autenticador:</p><div style="max-width:220px">'+qrHtml+'</div><p class="font-monospace text-break mt-2">'+info.sharedSecretKey+'</p><p class="small text-muted">Guarde esta chave em local seguro: ela nao sera mostrada de novo.</p>';
+  } catch(e) { showToast(erroMfa(e),'danger',9000); }
 }
 async function confirmarMfaAdmin() {
   if (!pendingMfaEnrollmentSecret) return showToast('Clique primeiro em configurar aplicativo autenticador.','warning');
   const code=document.getElementById('mfaEnrollmentCode').value.trim();
   if (!/^\d{6}$/.test(code)) return showToast('Informe o código de 6 dígitos.','warning');
   try {
-    const assertion=firebase.auth.TotpMultiFactorGenerator.assertionForEnrollment(pendingMfaEnrollmentSecret,code);
-    await currentUser.multiFactor.enroll(assertion,'Aplicativo autenticador');
-    pendingMfaEnrollmentSecret=null; mostrarMfaAdminStatus(); showToast('MFA ativado. Saia e entre novamente para validar.','success',7000);
-  } catch(e) { showToast(erroMfa(e),'danger',7000); }
+    const idToken=await currentUser.getIdToken(true);
+    await _mfaRest('finalize',{idToken,displayName:'Aplicativo autenticador',totpVerificationInfo:{sessionInfo:pendingMfaEnrollmentSecret.sessionInfo,verificationCode:code}});
+    pendingMfaEnrollmentSecret=null;
+    try{await currentUser.reload();}catch(_){}
+    mostrarMfaAdminStatus(); showToast('MFA ativado. Saia e entre novamente para validar.','success',7000);
+  } catch(e) { showToast(erroMfa(e),'danger',9000); }
 }
 auth.onAuthStateChanged(async user=>{ window.currentUser=user||null; await garantirAppCheckComRetry();
   if(user){
@@ -1516,7 +1559,7 @@ const verif=await _apiLoginSeguranca('verificar',e);
 if(verif&&verif.permitido===false&&verif.aguardarSegundos>0){_mostrarAguardarLogin(verif.aguardarSegundos);return;}
 await garantirAppCheckComRetry();
 try{const cred=await auth.signInWithEmailAndPassword(e,p);_salvarEstadoLoginLocal(e,null);try{const token=await cred.user.getIdToken();_apiLoginSeguranca('sucesso',e,null,token);}catch(_){}}
-catch(x){try{if(x.code==='auth/multi-factor-auth-required'){await concluirLoginComMfa(x);_salvarEstadoLoginLocal(e,null);}else throw x;}
+catch(x){try{if(x.code==='auth/multi-factor-auth-required'){await concluirLoginComMfa(x,async(m)=>{await m.signInWithEmailAndPassword(m.auth,e,p);});_salvarEstadoLoginLocal(e,null);}else throw x;}
 catch(e2){const estado=window.CRMLogin?CRMLogin.registrarFalhaLocal(_estadoLoginLocal(e),Date.now()):null;_salvarEstadoLoginLocal(e,estado);_apiLoginSeguranca('falha',e,{codigo:e2&&e2.code||''});const aguardar=window.CRMLogin?CRMLogin.aguardarLocalSegundos(estado,Date.now()):0;if(aguardar>0)_mostrarAguardarLogin(aguardar);else mostrarErroLogin(e2);}}}
 async function loginWithProvider(provider, providerName) {
   if(_loginEmAndamento)return;_loginEmAndamento=true;
@@ -1535,7 +1578,7 @@ async function loginWithProvider(provider, providerName) {
     await auth.signInWithPopup(provider);
   } catch(x) {
     try {
-      if(x.code==='auth/multi-factor-auth-required') await concluirLoginComMfa(x);
+      if(x.code==='auth/multi-factor-auth-required') await concluirLoginComMfa(x,async(m)=>{const gp=new m.GoogleAuthProvider();gp.setCustomParameters({prompt:'select_account'});await m.signInWithPopup(m.auth,gp);});
       else if(window.CRMLogin&&CRMLogin.deveUsarRedirect(x)){
         mostrarErroLogin(x);
         await auth.signInWithRedirect(provider);return;
@@ -1551,7 +1594,7 @@ async function googleLogin(){const provider=new firebase.auth.GoogleAuthProvider
 // Volta do redirect do Google: conclui o login ou mostra erro amigavel.
 auth.getRedirectResult().catch(async x=>{
   try{
-    if(x.code==='auth/multi-factor-auth-required') await concluirLoginComMfa(x);
+    if(x.code==='auth/multi-factor-auth-required') await concluirLoginComMfa(x,async(m)=>{const gp=new m.GoogleAuthProvider();gp.setCustomParameters({prompt:'select_account'});await m.signInWithPopup(m.auth,gp);});
     else mostrarErroLogin(x);
   }catch(e){mostrarErroLogin(e);}
 });

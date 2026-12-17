@@ -178,8 +178,9 @@ test('mensagens App Check são amigáveis e o diagnóstico não grava tokens', (
 
 test('administração usa TOTP MFA real do Firebase', () => {
   assert.match(index, /TotpMultiFactorGenerator/);
-  assert.match(index, /multiFactor\.getSession/);
-  assert.match(index, /multiFactor\.enroll/);
+  // Cadastro TOTP via REST: compat nao expoe TotpMultiFactorGenerator.
+  assert.match(index, /mfaEnrollment:/);
+  assert.match(index, /totpVerificationInfo/);
   assert.match(index, /getMultiFactorResolver/);
   assert.match(index, /function isAdminMfaEnabled[\s\S]*multiFactor.*enrolledFactors/);
   assert.doesNotMatch(index, /MFA obrigatório para administradores/);assert.match(index,/auth\/operation-not-allowed/);
