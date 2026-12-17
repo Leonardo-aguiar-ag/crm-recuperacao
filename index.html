@@ -1443,20 +1443,30 @@ async function _authModularMfa() {
   // SDK modular (mesma versao) so para resolver o login com segundo fator:
   // o compat tambem nao expoe getMultiFactorResolver/TotpMultiFactorGenerator.
   if(window.__crmAuthModular) return window.__crmAuthModular;
-  const [{initializeApp},{getAuth,getMultiFactorResolver,TotpMultiFactorGenerator,signInWithEmailAndPassword,signInWithPopup,GoogleAuthProvider}]=await Promise.all([
+  const [{initializeApp},{getAuth,getMultiFactorResolver,TotpMultiFactorGenerator,signInWithEmailAndPassword,signInWithPopup,GoogleAuthProvider,getRedirectResult}]=await Promise.all([
     import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js'),
     import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js')]);
   const app=initializeApp(firebaseConfig);
-  window.__crmAuthModular={auth:getAuth(app),getMultiFactorResolver,TotpMultiFactorGenerator,signInWithEmailAndPassword,signInWithPopup,GoogleAuthProvider};
+  window.__crmAuthModular={auth:getAuth(app),getMultiFactorResolver,TotpMultiFactorGenerator,signInWithEmailAndPassword,signInWithPopup,GoogleAuthProvider,getRedirectResult};
   return window.__crmAuthModular;
 }
-async function concluirLoginComMfa(error, repetirPrimeiroFator) {
-  // Repete o primeiro fator no SDK modular para obter o resolver TOTP.
+async function concluirLoginComMfa(error, repetirPrimeiroFator, viaRedirect) {
+  // Obtem o resolver TOTP no SDK modular. Vindo do redirect do Google,
+  // tenta primeiro o getRedirectResult modular (mesmo armazenamento):
+  // se ele trouxer o erro MFA, resolve sem repetir o primeiro fator e
+  // sem popup. Popup modular so resta como ultimo recurso para repetir
+  // o primeiro fator quando nao ha resolver do retorno.
   if(!repetirPrimeiroFator) throw error;
   const m=await _authModularMfa();
   let erroModular=null;
-  try{ await repetirPrimeiroFator(m); return; }
-  catch(e){ if(e?.code!=='auth/multi-factor-auth-required') throw e; erroModular=e; }
+  if(viaRedirect&&m.getRedirectResult){
+    try{ await m.getRedirectResult(m.auth); }
+    catch(e){ if(e?.code==='auth/multi-factor-auth-required') erroModular=e; }
+  }
+  if(!erroModular){
+    try{ await repetirPrimeiroFator(m); return; }
+    catch(e){ if(e?.code!=='auth/multi-factor-auth-required') throw e; erroModular=e; }
+  }
   const resolver=m.getMultiFactorResolver(m.auth,erroModular), hint=(resolver.hints||[]).find(h=>h.factorId==='totp')||resolver.hints?.[0];
   if(!hint) throw new Error('Nenhum segundo fator TOTP encontrado nesta conta.');
   const code=window.prompt('Digite o código de 6 dígitos do seu aplicativo autenticador:');
@@ -1570,51 +1580,48 @@ try{const cred=await auth.signInWithEmailAndPassword(e,p);_salvarEstadoLoginLoca
 catch(x){try{if(x.code==='auth/multi-factor-auth-required'){await concluirLoginComMfa(x,async(m)=>{await m.signInWithEmailAndPassword(m.auth,e,p);});_salvarEstadoLoginLocal(e,null);}else throw x;}
 catch(e2){const estado=window.CRMLogin?CRMLogin.registrarFalhaLocal(_estadoLoginLocal(e),Date.now()):null;_salvarEstadoLoginLocal(e,estado);_apiLoginSeguranca('falha',e,{codigo:e2&&e2.code||''});const aguardar=window.CRMLogin?CRMLogin.aguardarLocalSegundos(estado,Date.now()):0;if(aguardar>0)_mostrarAguardarLogin(aguardar);else mostrarErroLogin(e2);}}}
 function _marcarRedirectGoogle(){try{sessionStorage.setItem('crmGoogleRedirect','1');}catch(e){}}
+function _consumirMarcadorRedirectGoogle(){let iniciou=false;try{iniciou=sessionStorage.getItem('crmGoogleRedirect')==='1';sessionStorage.removeItem('crmGoogleRedirect');}catch(e){}return iniciou;}
+function _liberarBotaoGoogle(){_loginEmAndamento=false;const btn=document.getElementById('btnLoginGoogle');if(btn){btn.disabled=false;btn.innerHTML='<i class="bi bi-google"></i> Entrar com Google';}}
 function loginWithProvider(provider, providerName) {
   if(_loginEmAndamento)return;_loginEmAndamento=true;
   const btn=document.getElementById('btnLoginGoogle');
-  const rotuloOriginal=btn?btn.innerHTML:'';
   document.getElementById('loginError').innerText='';
-  if(btn){btn.disabled=true;btn.innerHTML='Abrindo o Google…';}
-  const concluir=()=>{_loginEmAndamento=false;if(btn){btn.disabled=false;btn.innerHTML=rotuloOriginal;}};
+  if(btn){btn.disabled=true;btn.innerHTML='Redirecionando para o Google…';}
   // App Check = monitoramento (decisao 15/12/2026, Brave aceito): dispara
-  // SEM aguardar, para o popup abrir no gesto do clique.
+  // SEM aguardar; o redirect nao depende do gesto do clique.
   garantirAppCheckComRetry();
-  // Navegador embutido (WhatsApp/Instagram/Facebook) bloqueia popup:
-  // vai direto de redirect, que volta para esta pagina ja logado.
-  if(window.CRMLogin&&CRMLogin.navegadorEmbutido(navigator.userAgent)){
-    _marcarRedirectGoogle();
-    auth.signInWithRedirect(provider).catch(e=>{mostrarErroLogin(e);concluir();});
-    return;
-  }
-  // Popup SINCRONO no clique: nada de await/async antes desta chamada.
-  auth.signInWithPopup(provider).then(concluir).catch(async x=>{
-    try {
-      if(x.code==='auth/multi-factor-auth-required') await concluirLoginComMfa(x,async(m)=>{const gp=new m.GoogleAuthProvider();gp.setCustomParameters({prompt:'select_account'});await m.signInWithPopup(m.auth,gp);});
-      else if(window.CRMLogin&&CRMLogin.deveUsarRedirect(x)){
-        mostrarErroLogin(x);
-        _marcarRedirectGoogle();
-        await auth.signInWithRedirect(provider);return;
-      }
-      else throw x;
-    } catch(e) { mostrarErroLogin(e); }
-    concluir();
+  // Redirect e o caminho PRINCIPAL do login Google (17/12/2026): o popup
+  // e bloqueado neste ambiente/Brave com auth/internal-error imediato,
+  // mesmo com authDomain first-party e URIs OAuth registrados. O handler
+  // /__/auth/handler roda no proprio dominio do CRM, entao o redirect
+  // volta para esta pagina ja logado, sem janela popup.
+  _marcarRedirectGoogle();
+  auth.signInWithRedirect(provider).catch(e=>{
+    // Falha antes de sair da pagina: limpa o marcador (sem loop) e
+    // devolve o botao funcionando, com o codigo do erro na tela.
+    _consumirMarcadorRedirectGoogle();
+    mostrarErroLogin(e);
+    _liberarBotaoGoogle();
   });
 }
 function googleLogin(){const provider=new firebase.auth.GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});loginWithProvider(provider,'Google');}
 // Volta do redirect do Google: so trata erro se ESTA sessao iniciou um
-// redirect (marcador em sessionStorage). Sem marcador, erro de tentativa
-// anterior nao reaparece na tela de login.
+// redirect (marcador em sessionStorage, consumido uma unica vez). Sem
+// marcador, erro de tentativa anterior nao reaparece nem gera loop:
+// a pagina nao redireciona de novo sozinha, o botao volta a funcionar.
 auth.getRedirectResult().then(result=>{
-  let iniciou=false;try{iniciou=sessionStorage.getItem('crmGoogleRedirect')==='1';sessionStorage.removeItem('crmGoogleRedirect');}catch(e){}
+  _consumirMarcadorRedirectGoogle();
+  _liberarBotaoGoogle();
   if(result&&result.user)document.getElementById('loginError').innerText='';
 }).catch(async x=>{
-  let iniciou=false;try{iniciou=sessionStorage.getItem('crmGoogleRedirect')==='1';sessionStorage.removeItem('crmGoogleRedirect');}catch(e){}
+  const iniciou=_consumirMarcadorRedirectGoogle();
+  _liberarBotaoGoogle();
   if(!iniciou&&x.code!=='auth/multi-factor-auth-required')return;
   try{
-    if(x.code==='auth/multi-factor-auth-required') await concluirLoginComMfa(x,async(m)=>{const gp=new m.GoogleAuthProvider();gp.setCustomParameters({prompt:'select_account'});await m.signInWithPopup(m.auth,gp);});
+    if(x.code==='auth/multi-factor-auth-required') await concluirLoginComMfa(x,async(m)=>{const gp=new m.GoogleAuthProvider();gp.setCustomParameters({prompt:'select_account'});await m.signInWithPopup(m.auth,gp);},true);
     else mostrarErroLogin(x);
   }catch(e){mostrarErroLogin(e);}
+  _liberarBotaoGoogle();
 });
 function recoverPassword(){const e=document.getElementById('loginEmail').value.trim();if(!e){showToast('Digite seu email','warning');return;}const chave=_chaveLoginLocal(e)+'_rec';const ultimo=Number(localStorage.getItem(chave)||0);if(Date.now()-ultimo<60000){showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado. Aguarde 1 minuto para pedir outro.','success');return;}try{localStorage.setItem(chave,String(Date.now()));}catch(_){}auth.sendPasswordResetEmail(e).then(()=>showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado.','success')).catch(()=>showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado.','success'));}
 function togglePassword(){const i=document.getElementById('loginPassword');const mostrar=i.type==='password';i.type=mostrar?'text':'password';const b=document.getElementById('btnMostrarSenha');if(b){b.setAttribute('aria-label',mostrar?'Ocultar senha':'Mostrar senha');b.setAttribute('aria-pressed',String(mostrar));}}

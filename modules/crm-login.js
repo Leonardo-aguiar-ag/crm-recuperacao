@@ -24,7 +24,7 @@
     'auth/multi-factor-auth-required': 'Este login exige o segundo fator. Digite o código do aplicativo autenticador.',
     'auth/invalid-verification-code': 'Código do autenticador inválido. Confira e tente de novo.',
     'auth/operation-not-allowed': 'Este método de login não está ativado. Use e-mail/senha ou "Entrar com Google" com a conta cadastrada.',
-    'auth/internal-error': 'O navegador bloqueou a janela/cookies do Google neste site. Baixe o escudo do Brave para este site (ou permita cookies de terceiros) e toque em "Entrar com Google" de novo, ou entre com e-mail e senha.',
+    'auth/internal-error': 'O navegador bloqueou cookies/armazenamento do login Google neste site. Baixe o escudo do Brave para este site (ou permita cookies) e toque em "Entrar com Google" de novo, ou entre com e-mail e senha.',
     'auth/firebase-app-check-token-is-invalid': 'A verificação de segurança do CRM falhou neste navegador. Feche e abra o CRM pelo endereço oficial e tente de novo.',
     'auth/app-check-token-is-invalid': 'A verificação de segurança do CRM falhou neste navegador. Feche e abra o CRM pelo endereço oficial e tente de novo.',
   };
@@ -44,17 +44,16 @@
     return codigo === 'sem-codigo' ? base : base + ' (código: ' + codigo + ')';
   }
 
-  // Erros de popup que devem cair para redirect (celular, navegador embutido).
+  // Login Google usa signInWithRedirect como caminho principal desde
+  // 17/12/2026 (popup bloqueado no Brave/ambiente com
+  // auth/internal-error, mesmo first-party). deveUsarRedirect fica
+  // apenas como registro dos erros em que popup nunca funciona;
+  // nenhum fluxo atual abre popup para o primeiro fator Google.
   var REDIRECT_CODES = [
     'auth/popup-blocked',
     'auth/operation-not-supported-in-this-environment',
     'auth/web-storage-unsupported',
-    // auth/internal-error NAO cai para redirect: com authDomain
-    // firebaseapp.com != dominio do CRM, o retorno do redirect tambem
-    // falha com internal-error (storage de terceiros bloqueado,
-    // reproduzido 17/12/2026). Redirect so apos registrar
-    // https://crm-recuperacao.vercel.app/__/auth/handler no cliente
-    // OAuth e trocar o authDomain para o dominio do CRM.
+    'auth/internal-error',
   ];
   function deveUsarRedirect(error) {
     return REDIRECT_CODES.indexOf(error && error.code) >= 0;

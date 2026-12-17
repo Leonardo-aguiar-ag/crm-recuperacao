@@ -61,5 +61,5 @@ test('script inline principal tem sintaxe válida (login não morre em silêncio
   for (const code of scripts) assert.doesNotThrow(() => new Function(code));
   assert.match(html, /onclick="googleLogin\(\)"/);
   assert.match(html, /function googleLogin\(\)/);
-  assert.match(html, /auth\.signInWithPopup\(provider\)/);
+  assert.match(html, /auth\.signInWithRedirect\(provider\)/);
 });

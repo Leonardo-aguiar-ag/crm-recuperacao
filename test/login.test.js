@@ -7,7 +7,7 @@ test('erro de MFA/internal-error nao mostra mensagem tecnica crua, mas mostra o 
   const msg = mensagemErroLogin({ code: 'auth/internal-error', message: 'Firebase: Error (auth/internal-error).' });
   assert.ok(!msg.includes('Firebase') && !msg.includes('MFA'));
   assert.match(msg, /\(código: auth\/internal-error\)/);
-  assert.match(msg, /bloqueou a janela\/cookies do Google/);
+  assert.match(msg, /bloqueou cookies\/armazenamento do login Google/);
 });
 
 test('conta/senha errada: mensagem amigavel sem revelar e-mail cadastrado', () => {
@@ -21,7 +21,7 @@ test('conta/senha errada: mensagem amigavel sem revelar e-mail cadastrado', () =
 test('popup bloqueado/ambiente sem suporte cai para redirect; cancelado nao', () => {
   assert.equal(deveUsarRedirect({ code: 'auth/popup-blocked' }), true);
   assert.equal(deveUsarRedirect({ code: 'auth/operation-not-supported-in-this-environment' }), true);
-  assert.equal(deveUsarRedirect({ code: 'auth/internal-error' }), false);
+  assert.equal(deveUsarRedirect({ code: 'auth/internal-error' }), true);
   assert.equal(deveUsarRedirect({ code: 'auth/popup-closed-by-user' }), false);
   assert.equal(deveUsarRedirect({ code: 'auth/invalid-credential' }), false);
   assert.match(mensagemErroLogin({ code: 'auth/popup-closed-by-user' }), /fechada/);
@@ -34,22 +34,30 @@ test('detecta navegador embutido (WhatsApp/Instagram/Facebook)', () => {
 });
 
 
-test('internal-error NAO cai para redirect (retorno tambem falha) e mensagem orienta escudo/senha', () => {
+test('internal-error: redirect e o caminho principal e mensagem orienta escudo/senha', () => {
   const msg = mensagemErroLogin({ code: 'auth/internal-error' });
   assert.match(msg, /escudo do Brave/);
   assert.match(msg, /código: auth\/internal-error/);
   assert.ok(!msg.includes('@'));
-  assert.equal(deveUsarRedirect({ code: 'auth/internal-error' }), false);
+  assert.equal(deveUsarRedirect({ code: 'auth/internal-error' }), true);
 });
 
-test('popup do Google abre no gesto do clique, sem aguardar App Check antes', async () => {
+test('login Google usa redirect como caminho principal, sem popup no primeiro fator', async () => {
   const fs = await import('node:fs');
   const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const trecho = index.slice(index.indexOf('function loginWithProvider'), index.indexOf('function googleLogin'));
-  assert.ok(!trecho.includes('await garantirAppCheckComRetry()'), 'aguardar App Check antes do popup perde o gesto do clique');
+  assert.ok(!trecho.includes('await garantirAppCheckComRetry()'));
   assert.match(trecho, /garantirAppCheckComRetry\(\);/);
-  assert.match(trecho, /signInWithPopup\(provider\)/);
-  assert.match(trecho, /deveUsarRedirect\(x\)[\s\S]*signInWithRedirect\(provider\)/);
+  assert.match(trecho, /_marcarRedirectGoogle\(\);[\s\S]*auth\.signInWithRedirect\(provider\)/);
+  assert.ok(!trecho.includes('signInWithPopup'), 'popup do primeiro fator Google bloqueia no Brave (internal-error)');
+  // Falha do redirect: marcador consumido (sem loop), erro com codigo, botao liberado.
+  assert.match(trecho, /_consumirMarcadorRedirectGoogle\(\);[\s\S]*mostrarErroLogin\(e\);[\s\S]*_liberarBotaoGoogle\(\);/);
+  // Retorno tratado uma vez, inclusive MFA via resolver do redirect.
+  const retorno = index.slice(index.indexOf('auth.getRedirectResult()'), index.indexOf('function recoverPassword'));
+  assert.match(retorno, /_consumirMarcadorRedirectGoogle\(\)/);
+  assert.match(retorno, /multi-factor-auth-required[\s\S]*concluirLoginComMfa\(x,[\s\S]*,true\)/);
+  assert.match(retorno, /_liberarBotaoGoogle\(\)/);
+  assert.ok(!retorno.includes('signInWithRedirect'), 'retorno nao redireciona de novo sozinho (sem loop)');
 });
 
 test('CRM só para o dono: sem perfil cadastrado o acesso é recusado', () => {
