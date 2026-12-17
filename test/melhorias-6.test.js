@@ -1,0 +1,12 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
+const mod=fs.readFileSync(new URL('../modules/crm-melhorias-6.js',import.meta.url),'utf8');
+const css=fs.readFileSync(new URL('../styles.css',import.meta.url),'utf8');
+const api=fs.readFileSync(new URL('../api/backup-crm.js',import.meta.url),'utf8');
+const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
+test('Ctrl+K sem CPF no resultado',()=>{assert.match(mod,/ctrlKey.*metaKey/);assert.doesNotMatch(mod,/cpfTitular|l\.cpf/);});
+test('dashboard vendas origem conversao',()=>{assert.match(mod,/Vendas por origem\/código/);assert.match(mod,/Conversão lead/);assert.match(mod,/periodoFiltro/);});
+test('mobile barra inferior e tabelas cartoes',()=>{assert.match(mod,/Leads.*Tarefas.*Propostas.*Mais/s);assert.match(css,/crm-barra-mobile/);assert.match(css,/crm-tabela-cartoes/);assert.match(css,/min-height:44px/);});
+test('tema densidade barra 275 mantida',()=>{assert.match(mod,/crmDensidade/);assert.match(css,/--sidebar-width:275px/);});
+test('confianca loading timeout salvou erro',()=>{assert.match(mod,/20000/);assert.match(mod,/Salvo com sucesso/);assert.match(mod,/mensagemErroAmigavel/);});
+test('backup visivel dry-run sem gravar',()=>{assert.match(mod,/test-restore/);assert.match(api,/dryRun: true/);assert.match(mod,/Última cópia/);});
+test('modulo carregado e 12 funcoes',()=>{assert.match(html,/crm-melhorias-6\.js/);assert.equal(fs.readdirSync(new URL('../api/',import.meta.url)).filter(f=>f.endsWith('.js')).length,12);});

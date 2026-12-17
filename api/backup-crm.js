@@ -11,7 +11,7 @@ import { put, list, del } from '@vercel/blob';
 import { requireFirebaseUser, sendJson } from '../lib/firebase-auth.js';
 import { createFirestoreClient } from '../lib/firestore-rest.js';
 import { hasValidServerSecret } from '../lib/server-secret.js';
-import { collectBackup, readBackupStatus, runBackup } from '../lib/backup-crm.js';
+import { collectBackup, readBackupStatus, runBackup, restoreBackupData } from '../lib/backup-crm.js';
 import { backupExportPayload } from '../lib/backup-export.js';
 
 function createBackupHandler({
@@ -49,6 +49,12 @@ function createBackupHandler({
       if (action === 'export') {
         const backup = await collectBackup(db, ownerUid, { now: now() });
         return sendJson(res, 200, { ok: true, ...backupExportPayload(backup, now()) });
+      }
+      if (action === 'test-restore') {
+        // Dry-run: coleta e simula a restauração sem gravar nada.
+        const { backup } = await collectBackup(db, ownerUid, { now: now() });
+        const result = await restoreBackupData(backup, { db, ownerUid, dryRun: true });
+        return sendJson(res, 200, { ok: true, dryRun: true, totalWrites: result.totalWrites, counts: result.counts });
       }
       if (action === 'run') {
         const result = await runBackup({ db, blob, ownerUid, now: now() });
