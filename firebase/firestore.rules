@@ -148,6 +148,16 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Log/limite de tentativas de login: escrito só pelo servidor
+    // (service account via api/login-seguranca), sem senha/e-mail/IP crus
+    // (hashes). Leitura só do dono (ownerUid gravado pelo servidor);
+    // cliente nunca escreve nem apaga.
+    match /login_tentativas/{id} {
+      allow read: if signedIn() && hasProfile(uid())
+        && resource.data.ownerUid == uid();
+      allow create, update, delete: if false;
+    }
+
     match /audit_events/{eventId} {
       allow create: if safeAudit();
       allow read: if signedIn() && resource.data.userId == uid();

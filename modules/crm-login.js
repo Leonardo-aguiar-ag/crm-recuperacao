@@ -12,7 +12,7 @@
     'auth/wrong-password': 'E-mail ou senha não conferem. Confira os dados ou use "Entrar com Google" com a conta cadastrada no CRM.',
     'auth/user-not-found': 'E-mail ou senha não conferem. Confira os dados ou use "Entrar com Google" com a conta cadastrada no CRM.',
     'auth/invalid-email': 'Digite um e-mail válido.',
-    'auth/user-disabled': 'Este acesso está desativado. Fale com o administrador do CRM.',
+    'auth/user-disabled': 'E-mail ou senha não conferem. Confira os dados ou use "Entrar com Google" com a conta cadastrada no CRM.',
     'auth/too-many-requests': 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.',
     'auth/network-request-failed': 'Sem conexão com o servidor de login. Confira sua internet e tente de novo.',
     'auth/popup-blocked': 'O navegador bloqueou a janela do Google. Vou tentar de outro jeito…',
@@ -20,7 +20,7 @@
     'auth/cancelled-popup-request': 'A janela do Google foi fechada antes de concluir. Toque em "Entrar com Google" e escolha a conta cadastrada.',
     'auth/operation-not-supported-in-this-environment': 'Este navegador não abre a janela do Google. Vou redirecionar para concluir o login…',
     'auth/unauthorized-domain': 'Este endereço não está autorizado para login. Abra o CRM pelo endereço oficial.',
-    'auth/account-exists-with-different-credential': 'Esta conta já entra por outro método. Use o método original de cadastro.',
+    'auth/account-exists-with-different-credential': 'Não foi possível concluir o login agora. Confira os dados ou use "Entrar com Google" com a conta cadastrada no CRM.',
     'auth/multi-factor-auth-required': 'Este login exige o segundo fator. Digite o código do aplicativo autenticador.',
     'auth/invalid-verification-code': 'Código do autenticador inválido. Confira e tente de novo.',
     'auth/operation-not-allowed': 'Este método de login não está ativado. Use e-mail/senha ou "Entrar com Google" com a conta cadastrada.',
@@ -82,5 +82,34 @@
     return { tipo: 'sem-perfil', rotulo: 'token ' + token + ', perfil não encontrado' };
   }
 
-  return { mensagemErroLogin: mensagemErroLogin, deveUsarRedirect: deveUsarRedirect, navegadorEmbutido: navegadorEmbutido, acessoPermitido: acessoPermitido, MENSAGEM_SEM_ACESSO: MENSAGEM_SEM_ACESSO, MENSAGEM_VERIFICACAO: MENSAGEM_VERIFICACAO, classificarAcesso: classificarAcesso, codigoDiagnostico: codigoDiagnostico, diagnosticoAcesso: diagnosticoAcesso };
+
+  // Atraso local progressivo por conta neste navegador (complemento do
+  // limite conta+IP do servidor e do auth/too-many-requests do Firebase).
+  // Teto de 10 min e janela de 15 min: nunca trava ninguém em definitivo.
+  var ATRASOS_SEG = [0, 0, 30, 60, 120, 300, 600];
+  function atrasoLocalSegundos(falhas) {
+    var n = Math.max(0, Math.floor(Number(falhas) || 0));
+    if (n <= 0) return 0;
+    return ATRASOS_SEG[Math.min(n - 1, ATRASOS_SEG.length - 1)];
+  }
+  // estado: {falhas, ultimaFalhaMs, bloqueadoAteMs} | null
+  function registrarFalhaLocal(estado, agoraMs) {
+    var anterior = estado && (agoraMs - (Number(estado.ultimaFalhaMs) || 0) <= 15 * 60 * 1000)
+      ? Math.floor(Number(estado.falhas) || 0) : 0;
+    var falhas = anterior + 1;
+    var atraso = atrasoLocalSegundos(falhas);
+    return { falhas: falhas, ultimaFalhaMs: agoraMs, bloqueadoAteMs: atraso > 0 ? agoraMs + atraso * 1000 : 0 };
+  }
+  function aguardarLocalSegundos(estado, agoraMs) {
+    if (!estado) return 0;
+    return Math.max(0, Math.ceil(((Number(estado.bloqueadoAteMs) || 0) - agoraMs) / 1000));
+  }
+  function mensagemAguardar(segundos) {
+    var s = Math.max(1, Math.ceil(Number(segundos) || 0));
+    if (s < 60) return 'Muitas tentativas seguidas. Aguarde ' + s + ' segundo' + (s > 1 ? 's' : '') + ' e tente de novo.';
+    var m = Math.ceil(s / 60);
+    return 'Muitas tentativas seguidas. Aguarde ' + m + ' minuto' + (m > 1 ? 's' : '') + ' e tente de novo.';
+  }
+
+  return { atrasoLocalSegundos: atrasoLocalSegundos, registrarFalhaLocal: registrarFalhaLocal, aguardarLocalSegundos: aguardarLocalSegundos, mensagemAguardar: mensagemAguardar, mensagemErroLogin: mensagemErroLogin, deveUsarRedirect: deveUsarRedirect, navegadorEmbutido: navegadorEmbutido, acessoPermitido: acessoPermitido, MENSAGEM_SEM_ACESSO: MENSAGEM_SEM_ACESSO, MENSAGEM_VERIFICACAO: MENSAGEM_VERIFICACAO, classificarAcesso: classificarAcesso, codigoDiagnostico: codigoDiagnostico, diagnosticoAcesso: diagnosticoAcesso };
 });
