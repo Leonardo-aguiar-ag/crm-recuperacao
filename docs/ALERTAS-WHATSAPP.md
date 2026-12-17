@@ -96,3 +96,17 @@ CRM pelo status atual, alertas e sugestão de verba. A resposta traz
 `?mode=preview` não grava dedupe e é usado pelo botão de prévia do
 painel. Nada é enviado automaticamente por este endpoint: o envio no
 WhatsApp depende do segredo configurado e do agendamento das 9h ativado.
+
+## Alerta de lead novo (17/12/2026)
+
+`GET /api/meta-alerts?action=lead-alerts` com o mesmo `x-crm-secret`
+(ou dono logado). Retorna `newLeads` (nome, origem/codigo, cidade/UF,
+progresso, horario — **sem CPF, e-mail ou telefone**) e `message` pronta
+para o agente entregar no WhatsApp do Leonardo; `message: null` = nao
+enviar nada. Dedupe por id do lead + marca d'agua em
+`site_meta/lead_alerts_whatsapp`; a primeira execucao so marca a posicao
+(nao despeja historico). Para o alerta chegar sozinho, o agente agendado
+precisa chamar esse endpoint a cada poucos minutos — depende de
+`CRM_ALERTS_SECRET` criado na Vercel (Production) pelo Leonardo e guardado
+no cofre do agente; sem a variavel, o endpoint responde 401 (fail-closed).
+Nao ha envio WhatsApp automatico pelo servidor.

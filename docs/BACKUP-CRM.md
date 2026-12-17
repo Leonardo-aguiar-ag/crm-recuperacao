@@ -79,3 +79,15 @@ A restauração é testada com fakes em `test/alertas-backup.test.js`
 | `CRM_LEAD_OWNER_UID` | Dono cujos dados entram no backup (já existe) |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | Ler o Firestore no servidor (já existe) |
 | `BLOB_READ_WRITE_TOKEN` | Blob privado dos anexos/backups (já existe, criado pela integração Vercel Blob) |
+
+## Exportacao para o Google Drive (17/12/2026)
+
+`GET /api/backup-crm?action=export` com `CRON_SECRET`/`CRM_BACKUP_SECRET`
+(x-crm-secret) ou dono logado retorna `{fileName: "crm-backup.json",
+exportedAt, backup}` com o mesmo conteudo do backup automatico e qualquer
+campo que pareca segredo removido. O agente agendado salva esse JSON no
+Google Drive privado do dono atualizando **sempre o mesmo arquivo**
+(sem duplicar) e avisa so em falha. Depende de `CRON_SECRET` ou
+`CRM_BACKUP_SECRET` na Vercel (Production), criado pelo Leonardo e
+guardado no cofre do agente — nunca no chat. O backup diario no Blob
+privado (cron 03:00 Fortaleza) continua existindo em paralelo.

@@ -11,7 +11,8 @@ import { put, list, del } from '@vercel/blob';
 import { requireFirebaseUser, sendJson } from '../lib/firebase-auth.js';
 import { createFirestoreClient } from '../lib/firestore-rest.js';
 import { hasValidServerSecret } from '../lib/server-secret.js';
-import { readBackupStatus, runBackup } from '../lib/backup-crm.js';
+import { collectBackup, readBackupStatus, runBackup } from '../lib/backup-crm.js';
+import { backupExportPayload } from '../lib/backup-export.js';
 
 function createBackupHandler({
   env = process.env,
@@ -42,6 +43,12 @@ function createBackupHandler({
     try {
       if (action === 'status') {
         return sendJson(res, 200, { ok: true, status: await readBackupStatus(db) });
+      }
+      // ?action=export: JSON completo (sem segredos) p/ o agente salvar no
+      // Google Drive privado do dono, atualizando sempre o mesmo arquivo.
+      if (action === 'export') {
+        const backup = await collectBackup(db, ownerUid, { now: now() });
+        return sendJson(res, 200, { ok: true, ...backupExportPayload(backup, now()) });
       }
       if (action === 'run') {
         const result = await runBackup({ db, blob, ownerUid, now: now() });

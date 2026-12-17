@@ -17,6 +17,7 @@ import {
   validateAlertThresholds, DEFAULT_ALERT_THRESHOLDS,
 } from '../lib/meta-ads.js';
 import { diaFortaleza, filterNewAlerts, whatsappAlertsMessage } from '../lib/meta-alerts-whatsapp.js';
+import { selectNewLeadAlerts, leadAlertsMessage } from '../lib/lead-alerts.js';
 import { resolverPeriodo } from '../lib/periodos.js';
 
 const STATE_DOC = 'site_meta/meta_alerts_whatsapp';
@@ -112,6 +113,31 @@ function createMetaAlertsHandler({
       const ownerUid = env.CRM_LEAD_OWNER_UID || '';
       if (!user || !ownerUid || user.uid !== ownerUid) {
         return sendJson(res, 401, { ok: false, error: 'unauthorized' });
+      }
+    }
+
+    // ?action=lead-alerts: leads novos desde a ultima verificacao, mensagem
+    // pronta p/ o agente entregar no WhatsApp. Sem CPF/e-mail/telefone.
+    // Dedupe por id + marca d'agua em site_meta/lead_alerts_whatsapp.
+    if ((req.query || {}).action === 'lead-alerts') {
+      const ownerUid = env.CRM_LEAD_OWNER_UID || '';
+      if (!ownerUid) return sendJson(res, 503, { ok: false, error: 'not_configured' });
+      const db = createDb();
+      if (!db) return sendJson(res, 503, { ok: false, error: 'not_configured' });
+      try {
+        const [rows, state] = await Promise.all([
+          db.query('leads', { where: { field: 'userId', op: 'EQUAL', value: ownerUid }, limit: 500 }),
+          db.getDoc('site_meta/lead_alerts_whatsapp').catch(() => null),
+        ]);
+        const { alerts, firstRun, state: nextState } = selectNewLeadAlerts(rows, state, now());
+        await db.setDoc('site_meta/lead_alerts_whatsapp', nextState);
+        return sendJson(res, 200, {
+          ok: true, firstRun, totalNew: alerts.length, newLeads: alerts,
+          message: leadAlertsMessage(alerts),
+        });
+      } catch (error) {
+        console.error('lead-alerts:', error.message);
+        return sendJson(res, 502, { ok: false, error: 'lead_alerts_failed' });
       }
     }
 
