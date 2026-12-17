@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/__/auth/:path*",
+      "destination": "https://crm-recuperacao.firebaseapp.com/__/auth/:path*"
+    },
+    {
       "source": "/api/meta-sale",
       "destination": "/api/meta-alerts?action=meta-sale"
     },

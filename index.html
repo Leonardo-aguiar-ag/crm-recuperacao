@@ -1566,10 +1566,12 @@ async function loginWithProvider(provider, providerName) {
   const btn=document.getElementById('btnLoginGoogle');
   const rotuloOriginal=btn?btn.innerHTML:'';
   document.getElementById('loginError').innerText='';
-  if(btn){btn.disabled=true;btn.innerHTML='Verificando segurança…';}
+  if(btn){btn.disabled=true;btn.innerHTML='Abrindo o Google…';}
   try {
-    await garantirAppCheckComRetry(); // App Check = monitoramento (decisao 15/12/2026, Brave aceito); nao bloqueia o dono
-    if(btn)btn.innerHTML='Abrindo o Google…';
+    // App Check = monitoramento (decisao 15/12/2026, Brave aceito): dispara
+    // SEM aguardar. Aguardar antes do popup perdia o gesto do clique e o
+    // navegador bloqueava a janela do Google (auth/internal-error, 17/12).
+    garantirAppCheckComRetry();
     // Navegador embutido (WhatsApp/Instagram/Facebook) bloqueia popup:
     // vai direto de redirect, que volta para esta pagina ja logado.
     if(window.CRMLogin&&CRMLogin.navegadorEmbutido(navigator.userAgent)){

@@ -24,15 +24,24 @@
     'auth/multi-factor-auth-required': 'Este login exige o segundo fator. Digite o código do aplicativo autenticador.',
     'auth/invalid-verification-code': 'Código do autenticador inválido. Confira e tente de novo.',
     'auth/operation-not-allowed': 'Este método de login não está ativado. Use e-mail/senha ou "Entrar com Google" com a conta cadastrada.',
-    'auth/internal-error': 'O Google não concluiu o login. Se você escolheu outra conta (por exemplo, a conta da empresa), toque em "Entrar com Google" e escolha a sua conta pessoal cadastrada no CRM. Se já era ela, feche e abra o CRM e tente de novo.',
+    'auth/internal-error': 'O navegador bloqueou a janela do Google. Vou tentar de outro jeito…',
     'auth/firebase-app-check-token-is-invalid': 'A verificação de segurança do CRM falhou neste navegador. Feche e abra o CRM pelo endereço oficial e tente de novo.',
     'auth/app-check-token-is-invalid': 'A verificação de segurança do CRM falhou neste navegador. Feche e abra o CRM pelo endereço oficial e tente de novo.',
   };
 
   function mensagemErroLogin(error) {
     var code = error && error.code;
-    return MENSAGENS[code] ||
+    var base = MENSAGENS[code] ||
       'Não foi possível concluir o login agora. Confira os dados ou use "Entrar com Google" com a conta cadastrada no CRM.';
+    // Código discreto para diagnóstico (sem dado pessoal): sem ele, todo
+    // erro do Google virava a mesma mensagem genérica e não dava para
+    // distinguir popup bloqueado, domínio ou conta errada.
+    // Exceção: erros de credencial ficam idênticos entre si (não revelar
+    // se o e-mail existe); neles o código não aparece.
+    var SEM_CODIGO = ['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found', 'auth/user-disabled'];
+    if (SEM_CODIGO.indexOf(code) >= 0) return base;
+    var codigo = codigoDiagnostico(error);
+    return codigo === 'sem-codigo' ? base : base + ' (código: ' + codigo + ')';
   }
 
   // Erros de popup que devem cair para redirect (celular, navegador embutido).
@@ -40,6 +49,9 @@
     'auth/popup-blocked',
     'auth/operation-not-supported-in-this-environment',
     'auth/web-storage-unsupported',
+    // Brave/escudos e bloqueio de cookies de terceiros derrubam o popup
+    // do Google com internal-error (17/12/2026): redirect conclui sem popup.
+    'auth/internal-error',
   ];
   function deveUsarRedirect(error) {
     return REDIRECT_CODES.indexOf(error && error.code) >= 0;
