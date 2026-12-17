@@ -81,7 +81,7 @@ test('helper do navegador resolve igual e contém datas', () => {
   vm.runInNewContext(codigo, sandbox);
   const api = sandbox.window.crmPeriodos;
   assert.equal(JSON.stringify(api.OPCOES.map(o => [o.value, o.label])), JSON.stringify(ESPERADAS));
-  const hoje = new Date(2026, 11, 16, 12);
+  const hoje = AGORA; // instante fixo (meio-dia em America/Fortaleza): nao depende do fuso do runner
   assert.equal(api.resolver({ periodo: '30' }, hoje).startDate, '2026-11-17');
   assert.equal(api.resolver({ periodo: 'mes' }, hoje).startDate, '2026-12-01');
   assert.equal(api.contem(api.resolver({ periodo: 'todos' }, hoje), ''), true);
@@ -97,7 +97,7 @@ test('funil local aceita todos/mês/intervalo e rejeita intervalo inválido', ()
   const api = sandbox.crmFunilMetaAniv;
   const leads = [{ abertura: '2020-01-01' }, { abertura: '2026-12-02' }];
   const clients = [{ data: '2020-01-01', status: 'Implantado' }, { data: '2026-12-03', status: 'Em Análise' }];
-  const hoje = new Date(2026, 11, 16, 12);
+  const hoje = AGORA; // instante fixo (meio-dia em America/Fortaleza): nao depende do fuso do runner
   assert.equal(api.funilVendas(leads, clients, 'todos', hoje).etapas[0].valor, 2);
   assert.equal(api.funilVendas(leads, clients, 'mes', hoje).etapas[0].valor, 1);
   assert.equal(api.funilVendas(leads, clients, 'intervalo', hoje, '2026-12-01', '2026-12-31').etapas[1].valor, 1);
