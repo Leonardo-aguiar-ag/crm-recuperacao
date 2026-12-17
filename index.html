@@ -1473,6 +1473,11 @@ async function concluirLoginComMfa(error, repetirPrimeiroFator, viaRedirect) {
     try{ await m.getRedirectResult(m.auth); }
     catch(e){ if(e?.code==='auth/multi-factor-auth-required') erroModular=e; }
   }
+  if(!erroModular&&error?.code==='auth/multi-factor-auth-required'){
+    // Erro vindo do proprio SDK modular (popup Google): o resolver sai
+    // direto dele, sem repetir o primeiro fator nem abrir outro popup.
+    try{ if(m.getMultiFactorResolver(m.auth,error)?.hints?.length) erroModular=error; }catch(_){}
+  }
   if(!erroModular){
     try{ await repetirPrimeiroFator(m); return; }
     catch(e){ if(e?.code!=='auth/multi-factor-auth-required') throw e; erroModular=e; }
@@ -1593,29 +1598,63 @@ catch(e2){const estado=window.CRMLogin?CRMLogin.registrarFalhaLocal(_estadoLogin
 function _marcarRedirectGoogle(){try{sessionStorage.removeItem('crmGoogleReload');sessionStorage.setItem('crmGoogleRedirect','1');}catch(e){}}
 function _consumirMarcadorRedirectGoogle(){let iniciou=false;try{iniciou=sessionStorage.getItem('crmGoogleRedirect')==='1';sessionStorage.removeItem('crmGoogleRedirect');}catch(e){}return iniciou;}
 function _liberarBotaoGoogle(){_loginEmAndamento=false;const btn=document.getElementById('btnLoginGoogle');if(btn){btn.disabled=false;btn.innerHTML='<i class="bi bi-google"></i> Entrar com Google';}}
-async function googleLogin(){
-  // Login Google pelo SDK MODULAR (17/12/2026): o compat 10.12.2
-  // retornava auth/internal-error no retorno do redirect mesmo com
-  // authDomain first-party e init.json ok. Modular com mesma config,
-  // persistencia local explicita e redirect; sessao persiste no mesmo
-  // IndexedDB e a pagina recarrega no sucesso para o compat assumir.
+function googleLogin(){
+  // Login Google com signInWithPopup MODULAR sincrono no clique
+  // (fallback 17/12/2026): o retorno do redirect modular perdia o
+  // resultado (resultado-nulo-sem-usuario) mesmo first-party, com
+  // headers/init.json corrigidos. Popup aberto no gesto do clique
+  // (SDK modular pre-carregado na tela de login, sem await antes do
+  // signInWithPopup), ponte credentialFromResult -> compat
+  // signInWithCredential; dono-only continua no onAuthStateChanged
+  // do compat (perfil previo obrigatorio, cadastro fechado).
   if(_loginEmAndamento)return;_loginEmAndamento=true;
   const btn=document.getElementById('btnLoginGoogle');
   document.getElementById('loginError').innerText='';
-  if(btn){btn.disabled=true;btn.innerHTML='Redirecionando para o Google…';}
+  if(btn){btn.disabled=true;btn.innerHTML='Abrindo janela do Google…';}
   garantirAppCheckComRetry();
-  try{
-    const m=await _authModularMfa();
-    const provider=new m.GoogleAuthProvider();
-    provider.setCustomParameters({prompt:'select_account'});
-    _marcarRedirectGoogle();
-    await m.signInWithRedirect(m.auth,provider);
-  }catch(e){
-    _consumirMarcadorRedirectGoogle();
-    mostrarErroLogin(e);
+  const providerDe=m=>{const provider=new m.GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});return provider;};
+  const concluir=async(m,result)=>{
+    const como=await _assumirSessaoGoogle(m,result);
+    if(como==='reload')return;
+    if(como==='ponte-compat'){document.getElementById('loginError').innerText='';_liberarBotaoGoogle();return;}
+    _estadoRetornoGoogle('popup-usuario-sem-compat');
     _liberarBotaoGoogle();
+  };
+  const falhar=async(e,m)=>{
+    try{
+      if(e&&e.code==='auth/multi-factor-auth-required'&&m){
+        await concluirLoginComMfa(e,async(mm)=>{await mm.signInWithPopup(mm.auth,providerDe(mm));},false);
+        return;
+      }
+      if(e&&(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment')){
+        // Sem loop e sem redirect automatico: mensagem clara com
+        // codigo e a opcao de entrar com e-mail e senha.
+        const el=document.getElementById('loginError');
+        if(el)el.innerText='O navegador bloqueou a janela do Google. Permita popups para este site e toque em "Entrar com Google" de novo, ou entre com e-mail e senha. (código: '+e.code+')';
+      }else mostrarErroLogin(e);
+    }catch(e2){mostrarErroLogin(e2);}
+    _liberarBotaoGoogle();
+  };
+  const mPronto=window.__crmAuthModular;
+  if(mPronto){
+    // Chamada sincrona dentro do clique: e isso que o navegador
+    // exige para nao bloquear a janela do Google.
+    let promessa;
+    try{ promessa=mPronto.signInWithPopup(mPronto.auth,providerDe(mPronto)); }
+    catch(e){ falhar(e,mPronto); return; }
+    promessa.then(result=>concluir(mPronto,result)).catch(e=>falhar(e,mPronto));
+    return;
   }
+  // SDK ainda carregando (clique muito rapido): carrega e tenta o
+  // popup; se o navegador bloquear por falta do gesto, a mensagem
+  // acima orienta sem loop. O pre-carregamento abaixo evita isto.
+  _authModularMfa()
+    .then(m=>m.signInWithPopup(m.auth,providerDe(m)).then(result=>concluir(m,result)).catch(e=>falhar(e,m)))
+    .catch(e=>falhar(e,null));
 }
+// Pre-carrega o SDK modular na tela de login para o popup do Google
+// abrir sincrono no clique (sem await antes do signInWithPopup).
+try{ _authModularMfa().catch(()=>{}); }catch(_){}
 // Volta do redirect do Google pelo SDK modular (mesmo que iniciou):
 // so trata se ESTA sessao iniciou um redirect. O marcador so e
 // consumido DEPOIS do resultado; retorno silencioso sem login (17/12,

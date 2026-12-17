@@ -44,14 +44,21 @@ test('internal-error: mensagem sem culpar escudo, com codigo e detalhe seguro', 
   assert.equal(deveUsarRedirect({ code: 'auth/internal-error' }), true);
 });
 
-test('login Google usa SDK modular com redirect, sem compat no primeiro fator', async () => {
+test('login Google usa popup modular sincrono no clique, sem redirect como caminho principal', async () => {
   const fs = await import('node:fs');
   const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const trecho = index.slice(index.indexOf('async function googleLogin'), index.indexOf('// Volta do redirect'));
-  assert.match(trecho, /_authModularMfa\(\)/);
-  assert.match(trecho, /m\.signInWithRedirect\(m\.auth,provider\)/);
-  assert.ok(!trecho.includes('auth.signInWithRedirect'), 'compat retornava internal-error no retorno');
-  assert.ok(!trecho.includes('signInWithPopup'), 'popup do primeiro fator Google bloqueia no Brave');
+  const trecho = index.slice(index.indexOf('function googleLogin'), index.indexOf('// Volta do redirect'));
+  // Popup modular sincrono no gesto do clique, com SDK pre-carregado.
+  assert.match(trecho, /mPronto\.signInWithPopup\(mPronto\.auth,providerDe\(mPronto\)\)/);
+  assert.ok(!trecho.includes('signInWithRedirect'), 'redirect perdia o resultado no retorno (resultado-nulo)');
+  assert.ok(!trecho.includes('auth.signInWithPopup'), 'primeiro fator e modular, nao compat');
+  assert.match(index, /_authModularMfa\(\)\.catch/, 'pre-carregamento do SDK modular na tela de login');
+  // Popup bloqueado: mensagem clara com codigo e opcao senha, sem loop.
+  assert.match(trecho, /auth\/popup-blocked/);
+  assert.match(trecho, /Permita popups para este site/);
+  assert.match(trecho, /entre com e-mail e senha/);
+  // MFA: resolver modular direto do erro do popup, sem repetir fator.
+  assert.match(index, /getMultiFactorResolver\(m\.auth,error\)/);
   assert.match(index, /setPersistence\(authModular,browserLocalPersistence\)/);
   const retorno = index.slice(index.indexOf('// Volta do redirect'), index.indexOf('function recoverPassword'));
   assert.match(retorno, /m\.getRedirectResult\(m\.auth\)/);
@@ -168,8 +175,8 @@ test('authDomain first-party ligado apos registro OAuth; retorno sem marcador na
   assert.match(index, /const AUTH_DOMAIN_FIRST_PARTY=true;/);
   assert.match(index, /crm-recuperacao\.vercel\.app\/__\/auth\/handler/);
   assert.match(index, /crmGoogleRedirect/);
-  assert.match(index, /async function googleLogin\(\)\{/);
-  assert.match(index, /m\.signInWithRedirect\(m\.auth,provider\)/, 'redirect modular nao depende do gesto do clique');
+  assert.match(index, /function googleLogin\(\)\{/);
+  assert.match(index, /signInWithPopup/, 'popup modular sincrono no clique');
 });
 
 test('headers: iframe de auth same-origin nao e bloqueado (causa internal-error 17/12)', () => {
