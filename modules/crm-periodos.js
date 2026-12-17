@@ -17,7 +17,7 @@
     { value: 'intervalo', label: 'Intervalo personalizado' }
   ];
   function dois(n) { return String(n).padStart(2, '0'); }
-  function formatar(d) { return d.getFullYear() + '-' + dois(d.getMonth() + 1) + '-' + dois(d.getDate()); }
+  function formatar(d) { return d.getFullYear() + '-' + dois(d.getMonth() + 1) + '-' + dois(d.getDate()); } function dataNegocio(d) { /* dia do negocio: America/Fortaleza, igual ao Node */ var partes = {}; new Intl.DateTimeFormat('en-US', { timeZone: 'America/Fortaleza', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d).forEach(function (p) { partes[p.type] = p.value; }); return partes.year + '-' + partes.month + '-' + partes.day; }
   function dataValida(valor) {
     if (typeof valor !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(valor)) return false;
     var p = valor.split('-').map(Number);
@@ -36,8 +36,8 @@
   // anterior equivalente, ou { error, mensagem } se intervalo inválido.
   function resolver(entrada, hoje) {
     entrada = entrada || {};
-    var h = hoje instanceof Date ? hoje : new Date();
-    var hojeStr = formatar(h);
+    var h = hoje && typeof hoje.getTime === 'function' && !isNaN(hoje.getTime()) ? hoje : new Date(); /* duck-type: instanceof falha p/ Date de outro realm (node:vm) */
+    var hojeStr = dataNegocio(h);
     var periodo = entrada.periodo == null ? 'todos' : String(entrada.periodo);
     if (periodo === '') periodo = 'todos';
     if (periodo === 'custom') periodo = 'intervalo';
