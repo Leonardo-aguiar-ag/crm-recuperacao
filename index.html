@@ -1204,13 +1204,13 @@
 <script>
 // === FIREBASE INIT ===
 // authDomain first-party (crm-recuperacao.vercel.app, handler ja com
-// rewrite /__/auth/* no vercel.json) so pode ligar DEPOIS de registrar
-// https://crm-recuperacao.vercel.app/__/auth/handler nos URIs de
-// redirecionamento autorizados do cliente OAuth Web do projeto
-// crm-recuperacao no Google Cloud. Sem o registro o Google responde
-// redirect_uri_mismatch (confirmado 17/12/2026) e o login Google quebra
-// de vez. Com o registro feito, trocar a constante para true.
-const AUTH_DOMAIN_FIRST_PARTY=false;
+// rewrite /__/auth/* no vercel.json). URIs registrados e salvos no
+// Google Cloud em 17/12/2026 (origem https://crm-recuperacao.vercel.app
+// e redirect https://crm-recuperacao.vercel.app/__/auth/handler,
+// confirmados reabrindo o cliente OAuth Web). Propagacao do Google pode
+// levar de 5 minutos a algumas horas; ate la o Google pode responder
+// redirect_uri_mismatch no login Google (senha nao e afetada).
+const AUTH_DOMAIN_FIRST_PARTY=true;
 const firebaseConfig = {apiKey:"AIzaSyBif04HjzzagJFkaOQGtrsodkMEpEwPBbs",authDomain:(AUTH_DOMAIN_FIRST_PARTY&&location.hostname==="crm-recuperacao.vercel.app"?"crm-recuperacao.vercel.app":"crm-recuperacao.firebaseapp.com"),projectId:"crm-recuperacao",storageBucket:"crm-recuperacao.firebasestorage.app",messagingSenderId:"347011763386",appId:"1:347011763386:web:158c1ca6f512a1cde1c683"};
 firebase.initializeApp(firebaseConfig);
 // App Check usa uma chave pública reCAPTCHA v3 configurada no meta tag acima.

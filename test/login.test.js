@@ -131,10 +131,10 @@ test('regra de update aceita perfil legado do dono sem autoatribuicao', async ()
   assert.ok(!rules.includes("role == 'admin'") || rules.includes('hasSecondFactor'));
 });
 
-test('authDomain first-party preparado mas desligado ate registro OAuth; retorno sem marcador nao mostra erro velho', async () => {
+test('authDomain first-party ligado apos registro OAuth; retorno sem marcador nao mostra erro velho', async () => {
   const fs = await import('node:fs');
   const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(index, /const AUTH_DOMAIN_FIRST_PARTY=false;/);
+  assert.match(index, /const AUTH_DOMAIN_FIRST_PARTY=true;/);
   assert.match(index, /crm-recuperacao\.vercel\.app\/__\/auth\/handler/);
   assert.match(index, /crmGoogleRedirect/);
   assert.match(index, /function googleLogin\(\)\{[^\n]*loginWithProvider\(provider,'Google'\);\}/);
