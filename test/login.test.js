@@ -44,21 +44,20 @@ test('internal-error: mensagem sem culpar escudo, com codigo e detalhe seguro', 
   assert.equal(deveUsarRedirect({ code: 'auth/internal-error' }), true);
 });
 
-test('login Google usa redirect como caminho principal, sem popup no primeiro fator', async () => {
+test('login Google usa SDK modular com redirect, sem compat no primeiro fator', async () => {
   const fs = await import('node:fs');
   const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const trecho = index.slice(index.indexOf('function loginWithProvider'), index.indexOf('function googleLogin'));
-  assert.ok(!trecho.includes('await garantirAppCheckComRetry()'));
-  assert.match(trecho, /garantirAppCheckComRetry\(\);/);
-  assert.match(trecho, /_marcarRedirectGoogle\(\);[\s\S]*auth\.signInWithRedirect\(provider\)/);
-  assert.ok(!trecho.includes('signInWithPopup'), 'popup do primeiro fator Google bloqueia no Brave (internal-error)');
-  // Falha do redirect: marcador consumido (sem loop), erro com codigo, botao liberado.
-  assert.match(trecho, /_consumirMarcadorRedirectGoogle\(\);[\s\S]*mostrarErroLogin\(e\);[\s\S]*_liberarBotaoGoogle\(\);/);
-  // Retorno tratado uma vez, inclusive MFA via resolver do redirect.
-  const retorno = index.slice(index.indexOf('auth.getRedirectResult()'), index.indexOf('function recoverPassword'));
-  assert.match(retorno, /_consumirMarcadorRedirectGoogle\(\)/);
+  const trecho = index.slice(index.indexOf('async function googleLogin'), index.indexOf('// Volta do redirect'));
+  assert.match(trecho, /_authModularMfa\(\)/);
+  assert.match(trecho, /m\.signInWithRedirect\(m\.auth,provider\)/);
+  assert.ok(!trecho.includes('auth.signInWithRedirect'), 'compat retornava internal-error no retorno');
+  assert.ok(!trecho.includes('signInWithPopup'), 'popup do primeiro fator Google bloqueia no Brave');
+  assert.match(index, /setPersistence\(authModular,browserLocalPersistence\)/);
+  const retorno = index.slice(index.indexOf('// Volta do redirect'), index.indexOf('function recoverPassword'));
+  assert.match(retorno, /m\.getRedirectResult\(m\.auth\)/);
+  assert.ok(!retorno.includes('auth.getRedirectResult'), 'retorno tambem e modular');
   assert.match(retorno, /multi-factor-auth-required[\s\S]*concluirLoginComMfa\(x,[\s\S]*,true\)/);
-  assert.match(retorno, /_liberarBotaoGoogle\(\)/);
+  assert.match(retorno, /location\.reload\(\)/, 'sucesso recarrega para o compat assumir a sessao');
   assert.ok(!retorno.includes('signInWithRedirect'), 'retorno nao redireciona de novo sozinho (sem loop)');
 });
 
@@ -147,8 +146,8 @@ test('authDomain first-party ligado apos registro OAuth; retorno sem marcador na
   assert.match(index, /const AUTH_DOMAIN_FIRST_PARTY=true;/);
   assert.match(index, /crm-recuperacao\.vercel\.app\/__\/auth\/handler/);
   assert.match(index, /crmGoogleRedirect/);
-  assert.match(index, /function googleLogin\(\)\{[^\n]*loginWithProvider\(provider,'Google'\);\}/);
-  assert.ok(!index.includes('async function googleLogin'), 'googleLogin async perde o gesto do clique');
+  assert.match(index, /async function googleLogin\(\)\{/);
+  assert.match(index, /m\.signInWithRedirect\(m\.auth,provider\)/, 'redirect modular nao depende do gesto do clique');
 });
 
 test('headers: iframe de auth same-origin nao e bloqueado (causa internal-error 17/12)', () => {
