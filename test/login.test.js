@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 await import('../modules/crm-login.js');
 const { mensagemErroLogin, deveUsarRedirect, navegadorEmbutido, acessoPermitido, MENSAGEM_SEM_ACESSO, MENSAGEM_VERIFICACAO, classificarAcesso, codigoDiagnostico, diagnosticoAcesso } = globalThis.CRMLogin;
 
@@ -7,7 +8,7 @@ test('erro de MFA/internal-error nao mostra mensagem tecnica crua, mas mostra o 
   const msg = mensagemErroLogin({ code: 'auth/internal-error', message: 'Firebase: Error (auth/internal-error).' });
   assert.ok(!msg.includes('Firebase') && !msg.includes('MFA'));
   assert.match(msg, /\(código: auth\/internal-error\)/);
-  assert.match(msg, /bloqueou cookies\/armazenamento do login Google/);
+  assert.match(msg, /login Google não concluiu/);
 });
 
 test('conta/senha errada: mensagem amigavel sem revelar e-mail cadastrado', () => {
@@ -34,9 +35,10 @@ test('detecta navegador embutido (WhatsApp/Instagram/Facebook)', () => {
 });
 
 
-test('internal-error: redirect e o caminho principal e mensagem orienta escudo/senha', () => {
-  const msg = mensagemErroLogin({ code: 'auth/internal-error' });
-  assert.match(msg, /escudo do Brave/);
+test('internal-error: mensagem sem culpar escudo, com codigo e detalhe seguro', () => {
+  const msg = mensagemErroLogin({ code: 'auth/internal-error', message: 'Unable to establish a connection with the popup' });
+  assert.ok(!msg.includes('escudo'));
+  assert.match(msg, /detalhe: Unable to establish/);
   assert.match(msg, /código: auth\/internal-error/);
   assert.ok(!msg.includes('@'));
   assert.equal(deveUsarRedirect({ code: 'auth/internal-error' }), true);
@@ -147,4 +149,18 @@ test('authDomain first-party ligado apos registro OAuth; retorno sem marcador na
   assert.match(index, /crmGoogleRedirect/);
   assert.match(index, /function googleLogin\(\)\{[^\n]*loginWithProvider\(provider,'Google'\);\}/);
   assert.ok(!index.includes('async function googleLogin'), 'googleLogin async perde o gesto do clique');
+});
+
+test('headers: iframe de auth same-origin nao e bloqueado (causa internal-error 17/12)', () => {
+  const vercel = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
+  const global = vercel.headers.find(h => h.source === '/(.*)');
+  const cspGlobal = global.headers.find(h => h.key === 'Content-Security-Policy').value;
+  assert.match(cspGlobal, /frame-src 'self'/, 'frame-src precisa de self para o iframe /__/auth/iframe');
+  const auth = vercel.headers.find(h => h.source === '/__/auth/(.*)');
+  assert.ok(auth, 'entrada de headers para /__/auth/* existe');
+  assert.equal(auth.headers.find(h => h.key === 'X-Frame-Options').value, 'SAMEORIGIN');
+  assert.match(auth.headers.find(h => h.key === 'Content-Security-Policy').value, /frame-ancestors 'self'/);
+  // anti-clickjacking externo continua na pagina principal
+  assert.equal(global.headers.find(h => h.key === 'X-Frame-Options').value, 'DENY');
+  assert.match(cspGlobal, /frame-ancestors 'none'/);
 });

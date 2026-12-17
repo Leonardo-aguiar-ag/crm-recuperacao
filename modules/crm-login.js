@@ -24,7 +24,7 @@
     'auth/multi-factor-auth-required': 'Este login exige o segundo fator. Digite o código do aplicativo autenticador.',
     'auth/invalid-verification-code': 'Código do autenticador inválido. Confira e tente de novo.',
     'auth/operation-not-allowed': 'Este método de login não está ativado. Use e-mail/senha ou "Entrar com Google" com a conta cadastrada.',
-    'auth/internal-error': 'O navegador bloqueou cookies/armazenamento do login Google neste site. Baixe o escudo do Brave para este site (ou permita cookies) e toque em "Entrar com Google" de novo, ou entre com e-mail e senha.',
+    'auth/internal-error': 'O login Google não concluiu neste navegador. Toque em "Entrar com Google" de novo ou entre com e-mail e senha.',
     'auth/firebase-app-check-token-is-invalid': 'A verificação de segurança do CRM falhou neste navegador. Feche e abra o CRM pelo endereço oficial e tente de novo.',
     'auth/app-check-token-is-invalid': 'A verificação de segurança do CRM falhou neste navegador. Feche e abra o CRM pelo endereço oficial e tente de novo.',
   };
@@ -41,7 +41,9 @@
     var SEM_CODIGO = ['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found', 'auth/user-disabled'];
     if (SEM_CODIGO.indexOf(code) >= 0) return base;
     var codigo = codigoDiagnostico(error);
-    return codigo === 'sem-codigo' ? base : base + ' (código: ' + codigo + ')';
+    if (codigo === 'sem-codigo') return base;
+    var detalhe = detalheSeguroErro(error);
+    return base + ' (código: ' + codigo + (detalhe ? '; detalhe: ' + detalhe : '') + ')';
   }
 
   // Login Google usa signInWithRedirect como caminho principal desde
@@ -78,6 +80,15 @@
   function classificarAcesso(perfilExiste, erroCode) {
     if (erroCode) return 'verificacao';
     return perfilExiste === true ? 'permitido' : 'sem-acesso';
+  }
+  // Detalhe seguro do erro (e.message) para fechar causa sem expor
+  // token, e-mail ou URL: só letras/números/espaço e pontuação curta.
+  function detalheSeguroErro(error) {
+    var msg = error && error.message ? String(error.message) : '';
+    msg = msg.replace(/Firebase:\s*Error\s*\([^)]*\)\.?/i, '').trim();
+    if (!msg || msg.length > 120) return '';
+    if (/[@]|https?:|token|bearer/i.test(msg)) return '';
+    return /^[A-Za-z0-9 ,.;:_\/-]+$/.test(msg) ? msg : '';
   }
   // Código discreto para diagnóstico, sem dado pessoal.
   function codigoDiagnostico(error) {
@@ -125,5 +136,5 @@
     return 'Muitas tentativas seguidas. Aguarde ' + m + ' minuto' + (m > 1 ? 's' : '') + ' e tente de novo.';
   }
 
-  return { atrasoLocalSegundos: atrasoLocalSegundos, registrarFalhaLocal: registrarFalhaLocal, aguardarLocalSegundos: aguardarLocalSegundos, mensagemAguardar: mensagemAguardar, mensagemErroLogin: mensagemErroLogin, deveUsarRedirect: deveUsarRedirect, navegadorEmbutido: navegadorEmbutido, acessoPermitido: acessoPermitido, MENSAGEM_SEM_ACESSO: MENSAGEM_SEM_ACESSO, MENSAGEM_VERIFICACAO: MENSAGEM_VERIFICACAO, classificarAcesso: classificarAcesso, codigoDiagnostico: codigoDiagnostico, diagnosticoAcesso: diagnosticoAcesso };
+  return { atrasoLocalSegundos: atrasoLocalSegundos, registrarFalhaLocal: registrarFalhaLocal, aguardarLocalSegundos: aguardarLocalSegundos, mensagemAguardar: mensagemAguardar, mensagemErroLogin: mensagemErroLogin, deveUsarRedirect: deveUsarRedirect, navegadorEmbutido: navegadorEmbutido, acessoPermitido: acessoPermitido, MENSAGEM_SEM_ACESSO: MENSAGEM_SEM_ACESSO, MENSAGEM_VERIFICACAO: MENSAGEM_VERIFICACAO, classificarAcesso: classificarAcesso, codigoDiagnostico: codigoDiagnostico, detalheSeguroErro: detalheSeguroErro, diagnosticoAcesso: diagnosticoAcesso };
 });
