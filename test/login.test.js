@@ -57,8 +57,30 @@ test('login Google usa SDK modular com redirect, sem compat no primeiro fator', 
   assert.match(retorno, /m\.getRedirectResult\(m\.auth\)/);
   assert.ok(!retorno.includes('auth.getRedirectResult'), 'retorno tambem e modular');
   assert.match(retorno, /multi-factor-auth-required[\s\S]*concluirLoginComMfa\(x,[\s\S]*,true\)/);
-  assert.match(retorno, /location\.reload\(\)/, 'sucesso recarrega para o compat assumir a sessao');
+  assert.match(retorno, /location\.reload\(\)/, 'reload guardado como fallback de assuncao');
   assert.ok(!retorno.includes('signInWithRedirect'), 'retorno nao redireciona de novo sozinho (sem loop)');
+});
+
+test('retorno Google: ponte de credencial para o compat e estado seguro sem silencio', async () => {
+  const fs = await import('node:fs');
+  const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const retorno = index.slice(index.indexOf('// Volta do redirect'), index.indexOf('function recoverPassword'));
+  // Ponte direta modular -> compat, sem depender de reload/IndexedDB.
+  assert.match(retorno, /credentialFromResult\(result\)/);
+  assert.match(retorno, /auth\.signInWithCredential\(firebase\.auth\.GoogleAuthProvider\.credential\(cred\.idToken/);
+  // Retorno nao troca persistencia com resultado pendente.
+  assert.match(retorno, /_authModularMfa\(\{persistir:false\}\)/);
+  // Resultado nulo espera estado modular e nunca volta silencioso.
+  assert.match(retorno, /onAuthStateChanged\(m\.auth/);
+  assert.match(retorno, /resultado-nulo-sem-usuario/);
+  assert.match(retorno, /resultado-nulo-usuario-modular/);
+  assert.match(retorno, /usuario-modular-sem-compat/);
+  // Reload unico guardado (sem loop) e marcador consumido apos resultado.
+  assert.match(retorno, /crmGoogleReload/);
+  assert.ok(retorno.indexOf('getRedirectResult') < retorno.indexOf('_consumirMarcadorRedirectGoogle()'),
+    'marcador so consumido depois do resultado');
+  // Compat assumindo limpa marcadores.
+  assert.match(index, /sessionStorage\.removeItem\('crmGoogleReload'\)/);
 });
 
 test('CRM só para o dono: sem perfil cadastrado o acesso é recusado', () => {
