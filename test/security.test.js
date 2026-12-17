@@ -243,11 +243,11 @@ test('layout mobile reduz overflow de topbar, notificações, tarefas e pipeline
 test('paginação Firestore usa cursor, tenant e ordenação determinística', () => {
   assert.match(index, /async function loadPage\(query,pageSize=25,cursor=null\)/);
   assert.match(index, /q\.startAfter\(cursor\)/);
-  assert.match(index, /function queryClientesOrganizacional\(\{ordered=true\}=\{\}\)[\s\S]*where\('organizationId','==',_organizationId\(\)\)/);
+  assert.match(index, /function queryClientesOrganizacional\(\{ordered=true\}=\{\}\)[\s\S]*where\('userId','==',currentUser\.uid\)/); // dono-only provavel; where organizationId era recusado
   assert.match(index, /orderBy\('updatedAt','desc'\)\.orderBy\(firebase\.firestore\.FieldPath\.documentId\(\)\)/);
   const config = JSON.parse(indexes);
   assert.ok(config.indexes.some((item) => item.collectionGroup === 'clients'
-    && item.fields.some((field) => field.fieldPath === 'organizationId')
+    && item.fields.some((field) => field.fieldPath === 'userId')
     && item.fields.some((field) => field.fieldPath === 'updatedAt')));
 });
 

@@ -71,11 +71,18 @@ service cloud.firestore {
         && profile(data.userId).organizationId == organizationId();
     }
 
+    // Leitura dono-only provavel pela consulta: listagem com
+    // where('userId','==',uid) precisa que a regra dependa so de userId.
+    // Exigir tambem organizationId igual negava a consulta inteira
+    // (regras nao sao filtro: o Firestore nao prova o campo nao
+    // filtrado), mesmo com todos os documentos sendo do dono -- foi a
+    // causa das cargas falhando (clients/tarefas/statuses/pracas...).
+    // userId == uid + perfil pre-existente ja isola o dono; gerente/
+    // admin nao leem registro de outro uid.
     function belongsToUser(data) {
       return signedIn()
         && data.keys().hasAny(['userId'])
-        && data.userId == uid()
-        && (!data.keys().hasAny(['organizationId']) || data.organizationId == organizationId());
+        && data.userId == uid();
     }
 
     // CRM bloqueado só para o dono: além de App Check e de o registro ser
@@ -98,11 +105,10 @@ service cloud.firestore {
     function preservesTenant(existing, incoming) {
       return (existing.keys().hasAny(['organizationId'])
         && incoming.keys().hasAny(['organizationId'])
-        && incoming.organizationId == existing.organizationId
-        && incoming.organizationId == organizationId())
+        && incoming.organizationId == existing.organizationId)
         || (!existing.keys().hasAny(['organizationId'])
-          && !incoming.keys().hasAny(['organizationId'])
-          && legacyOwnedBySameOrganization(existing));
+          && (!incoming.keys().hasAny(['organizationId'])
+            || incoming.organizationId == organizationId()));
     }
 
     function preservesOwner(existing, incoming) {
@@ -173,10 +179,31 @@ service cloud.firestore {
       allow create: if canCreate(request.resource.data);
     }
 
+    // import_jobs: registros novos levam userId; os antigos so tinham
+    // user_id (snake_case) e ficavam ilegiveis. Dono le os dois formatos.
     match /import_jobs/{id} {
-      allow read: if canRead(resource.data);
+      allow read: if canRead(resource.data)
+        || (signedIn() && hasProfile(uid())
+          && resource.data.keys().hasAny(['user_id'])
+          && resource.data.user_id == uid());
+      allow create: if canCreate(request.resource.data);
+      allow update: if canUpdate(resource.data, request.resource.data)
+        || (signedIn() && hasProfile(uid())
+          && resource.data.keys().hasAny(['user_id'])
+          && resource.data.user_id == uid()
+          && request.resource.data.user_id == resource.data.user_id);
+    }
+
+    // configuracoes/{uid}_metas|_etiquetas|_whatsapps_atendimento: o
+    // get de documento ainda inexistente precisa responder "nao existe"
+    // (primeiro uso), nao permission-denied. So o prefixo do proprio uid.
+    match /configuracoes/{id} {
+      allow get: if canRead(resource.data)
+        || (signedIn() && hasProfile(uid()) && id.matches(uid() + '_.*'));
+      allow list: if canRead(resource.data);
       allow create: if canCreate(request.resource.data);
       allow update: if canUpdate(resource.data, request.resource.data);
+      allow delete: if canRead(resource.data);
     }
 
     // Propostas com link: somente servidor (service account). Cliente
@@ -188,6 +215,31 @@ service cloud.firestore {
       allow read, write: if false;
     }
     match /propostas_migracao/{id} {
+      allow read, write: if false;
+    }
+
+    // Colecoes so do servidor (service account via /api/*): sem userId,
+    // nunca lidas/escritas pelo cliente, nem pelo dono logado. O painel
+    // acessa pelos endpoints owner-only (site-admin/site-config/backup).
+    match /site_config/{id} {
+      allow read, write: if false;
+    }
+    match /site_meta/{id} {
+      allow read, write: if false;
+    }
+    match /site_events_raw/{id} {
+      allow read, write: if false;
+    }
+    match /site_events_daily/{id} {
+      allow read, write: if false;
+    }
+    match /site_config_history/{id} {
+      allow read, write: if false;
+    }
+    match /config/{id} {
+      allow read, write: if false;
+    }
+    match /globalTags/{id} {
       allow read, write: if false;
     }
 

@@ -2,7 +2,7 @@ import test, { before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, setDoc, updateDoc, getDoc } from 'firebase/firestore';
+import { doc, setDoc, updateDoc, getDoc, collection, query, where, getDocs } from 'firebase/firestore';
 
 const projectId = process.env.GCLOUD_PROJECT || 'demo-crm-recuperacao';
 let testEnv;
@@ -43,6 +43,15 @@ async function seed() {
     await setDoc(doc(db, 'clients/client-b'), {
       organizationId: 'org-b', userId: 'user-b', nomeTitular: 'Cliente B', updatedAt: '2026-11-19T00:00:00.000Z'
     });
+    // Documento do dono sem organizationId e outro com organizationId
+    // divergente do perfil: a listagem where userId tem que le-los.
+    await setDoc(doc(db, 'statuses/status-a'), { userId: 'user-a', name: 'Novo' });
+    await setDoc(doc(db, 'clients/client-legado'), {
+      organizationId: 'org-antiga', userId: 'user-a', nomeTitular: 'Legado'
+    });
+    await setDoc(doc(db, 'import_jobs/job-legado'), { user_id: 'user-a', status: 'COMPLETED' });
+    await setDoc(doc(db, 'site_config/published'), { titulo: 'painel' });
+    await setDoc(doc(db, 'propostas_publicas/pub-1'), { tokenHash: 'x' });
     await setDoc(doc(db, 'audit_events/audit-1'), {
       userId: 'user-a', organizationId: 'org-a', acao: 'LOGIN', detalhes: {}, timestamp: '2026-11-19T00:00:00.000Z'
     });
@@ -106,4 +115,36 @@ test('conta sem perfil prévio não cria perfil nem lê/escreve dados', async ()
   await assertFails(setDoc(doc(stranger, 'clients/meu'), {
     organizationId: 'estranho', userId: 'estranho', nomeTitular: 'Novo'
   }));
+});
+
+test('listagem where userId le os proprios docs (com/sem organizationId divergente)', async () => {
+  const db = testEnv.authenticatedContext('user-a').firestore();
+  const clients = await assertSucceeds(getDocs(query(collection(db, 'clients'), where('userId', '==', 'user-a'))));
+  assert.equal(clients.size, 2);
+  const statuses = await assertSucceeds(getDocs(query(collection(db, 'statuses'), where('userId', '==', 'user-a'))));
+  assert.equal(statuses.size, 1);
+  // Sem filtro do dono, ou filtrando so organizationId: recusado inteiro.
+  await assertFails(getDocs(collection(db, 'clients')));
+  await assertFails(getDocs(query(collection(db, 'clients'), where('organizationId', '==', 'org-a'))));
+  await assertFails(getDocs(query(collection(db, 'clients'), where('userId', '==', 'user-b'))));
+  // Admin/gerente nao listam registros de outro uid.
+  const admin = testEnv.authenticatedContext('admin-a').firestore();
+  await assertFails(getDocs(query(collection(admin, 'clients'), where('userId', '==', 'user-a'))));
+});
+
+test('configuracoes proprio prefixo: get inexistente ok, prefixo alheio nao', async () => {
+  const db = testEnv.authenticatedContext('user-a').firestore();
+  const snap = await assertSucceeds(getDoc(doc(db, 'configuracoes/user-a_metas')));
+  assert.equal(snap.exists(), false);
+  await assertFails(getDoc(doc(db, 'configuracoes/user-b_metas')));
+});
+
+test('import_jobs legado (user_id) legivel so pelo dono; servidor-only negado', async () => {
+  const db = testEnv.authenticatedContext('user-a').firestore();
+  await assertSucceeds(getDoc(doc(db, 'import_jobs/job-legado')));
+  const other = testEnv.authenticatedContext('user-b').firestore();
+  await assertFails(getDoc(doc(other, 'import_jobs/job-legado')));
+  await assertFails(getDoc(doc(db, 'site_config/published')));
+  await assertFails(getDoc(doc(db, 'propostas_publicas/pub-1')));
+  await assertFails(getDocs(collection(db, 'usuarios')));
 });
