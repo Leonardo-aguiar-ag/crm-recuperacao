@@ -87,8 +87,6 @@
     <input type="file" id="uploadFotoInput" accept="image/*" onchange="uploadFotoPerfil(event)" />
   </div>
   <div class="sidebar-footer">
-    <div class="sidebar-size-control"><i class="bi bi-arrows-expand" style="font-size:0.8rem;color:var(--text-secondary);"></i><input type="range" id="sidebarSizeRange" min="180" max="320" value="220" step="5" /><span id="sidebarSizeLabel">220px</span></div>
-    <button class="collapse-toggle" type="button" aria-label="Recolher ou expandir menu lateral" onclick="toggleSidebar()"><i class="bi bi-chevron-left"></i></button>
     <button class="btn btn-danger btn-sm" onclick="logout()"><i class="bi bi-box-arrow-right"></i> Sair</button>
   </div>
 </div>
@@ -1789,7 +1787,6 @@ async function _assumirSessaoGoogle(m,result){
 function recoverPassword(){const e=document.getElementById('loginEmail').value.trim();if(!e){showToast('Digite seu email','warning');return;}const chave=_chaveLoginLocal(e)+'_rec';const ultimo=Number(localStorage.getItem(chave)||0);if(Date.now()-ultimo<60000){showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado. Aguarde 1 minuto para pedir outro.','success');return;}try{localStorage.setItem(chave,String(Date.now()));}catch(_){}auth.sendPasswordResetEmail(e).then(()=>showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado.','success')).catch(()=>showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado.','success'));}
 function togglePassword(){const i=document.getElementById('loginPassword');const mostrar=i.type==='password';i.type=mostrar?'text':'password';const b=document.getElementById('btnMostrarSenha');if(b){b.setAttribute('aria-label',mostrar?'Ocultar senha':'Mostrar senha');b.setAttribute('aria-pressed',String(mostrar));}}
 function logout(){if(_leadsUnsub){_leadsUnsub();_leadsUnsub=null;_leadsListenerUid=null;}auth.signOut();}
-function toggleSidebar(){document.getElementById('sidebar').classList.toggle('collapsed');document.getElementById('mainContent').classList.toggle('expanded');}
 function toggleMobileSidebar(){document.getElementById('sidebar').classList.toggle('mobile-open');}
 function toggleTheme(){setTheme(document.body.classList.contains('dark-mode')?'light':'dark');}
 function toggleModoApresentacao(){document.body.classList.toggle('modo-apresentacao');const ativo=document.body.classList.contains('modo-apresentacao');showToast(ativo?'Modo apresentação ATIVO (ESC para sair)':'Desativado','info',3000);localStorage.setItem('modoApresentacao',ativo?'1':'0');}
@@ -2631,10 +2628,6 @@ document.addEventListener('DOMContentLoaded',function(){
   document.getElementById('btnSalvarTarefa')?.addEventListener('click',salvarTarefa);
   document.getElementById('btnExcluirTarefa')?.addEventListener('click',function(){const id=document.getElementById('tarefaId').value;if(id)excluirTarefa(id);});
   document.getElementById('tarefaLeadBusca')?.addEventListener('input',function(){buscarLeadsParaTarefa(this.value);});
-  document.getElementById('sidebarSizeRange')?.addEventListener('input', function() {
-      document.documentElement.style.setProperty('--sidebar-width', this.value + 'px');
-      document.getElementById('sidebarSizeLabel').innerText = this.value + 'px';
-  });
   document.addEventListener('click',function(e){
     const c=document.getElementById('tarefaLeadResultados');if(c&&!e.target.closest('#tarefaLeadBusca')&&!e.target.closest('#tarefaLeadResultados'))c.style.display='none';
     const n=document.getElementById('notifDropdown'),bn=document.getElementById('btnNotificacoes');
