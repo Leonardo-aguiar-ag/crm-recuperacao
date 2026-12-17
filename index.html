@@ -1371,10 +1371,41 @@ function mostrarMfaAdminStatus() {
   section.style.display='block';
   const enabled=isAdminMfaEnabled();
   status.className=enabled?'alert alert-success py-2':'alert alert-warning py-2';
-  status.textContent=enabled?'MFA TOTP ativo nesta conta.':'MFA opcional: se o provedor MFA não estiver ativado no Firebase (Identity Platform), seu acesso continua liberado sem ele.';
-  enrollment.style.display=enabled?'none':'block'; logoutHint.style.display=enabled?'none':'block';
+  status.textContent=enabled?'MFA TOTP ativo nesta conta.':'MFA ainda não cadastrado nesta conta. Configure o aplicativo autenticador abaixo para ativar o segundo fator.';
+  enrollment.style.display=enabled?'none':'block'; logoutHint.style.display=enabled?'block':'none';
 }
-function erroMfa(e) { return e?.code==='auth/operation-not-allowed'?'MFA não está ativado no Firebase (provedor desabilitado). Você pode continuar usando o CRM normalmente.':window.CRMLogin?CRMLogin.mensagemErroLogin(e):'Não foi possível concluir o login agora.'; }
+function erroMfa(e) {
+  const code=e?.code||'';
+  if(code==='auth/operation-not-allowed') return 'O provedor MFA não está ativado no Firebase (Identity Platform). Ative o TOTP no projeto e tente de novo.';
+  if(['auth/wrong-password','auth/invalid-credential','auth/invalid-login-credentials'].includes(code)) return 'Senha incorreta na confirmação do MFA. Confira a senha atual do CRM ou confirme pelo Google, se sua conta também usa Google.';
+  if(code==='auth/user-mismatch') return 'A conta confirmada é diferente da conta logada no CRM. Confirme com a mesma conta e tente de novo.';
+  if(code==='auth/popup-closed-by-user'||code==='auth/cancelled-popup-request') return 'A confirmação pelo Google foi fechada antes de concluir. Clique em configurar de novo para tentar outra vez.';
+  if(code==='auth/popup-blocked') return 'O navegador bloqueou a janela de confirmação do Google. Libere pop-ups para o CRM e tente de novo.';
+  if(code==='auth/requires-recent-login') return 'Por segurança, confirme sua identidade de novo para cadastrar o MFA.';
+  if(['auth/invalid-verification-code','auth/code-expired'].includes(code)) return 'Código do autenticador inválido ou expirado. Digite o código atual de 6 dígitos do aplicativo.';
+  if(code==='auth/unverified-email') return 'O Firebase exige e-mail verificado para ativar MFA. Confirme o link enviado ao seu e-mail e tente de novo.';
+  if(code==='auth/too-many-requests') return 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.';
+  return 'Não foi possível concluir o cadastro do MFA agora. Tente de novo; se repetir, saia e entre no CRM antes de configurar.';
+}
+async function reautenticarParaMfa() {
+  // Reautentica pelo provedor da sessão atual: conta com senha+Google que
+  // entrou pelo Google confirma pelo Google, sem exigir senha antiga.
+  const provedores=(currentUser.providerData||[]).map(p=>p.providerId);
+  let provedorSessao='';
+  try{const token=await currentUser.getIdTokenResult();provedorSessao=token?.signInProvider||token?.claims?.firebase?.sign_in_provider||'';}catch(_){}
+  const viaGoogle=async()=>{const provider=new firebase.auth.GoogleAuthProvider();if(currentUser.email)provider.setCustomParameters({login_hint:currentUser.email});await currentUser.reauthenticateWithPopup(provider);};
+  const viaSenha=async()=>{const senha=window.prompt('Confirme sua senha atual para ativar o MFA:');if(!senha)return false;await currentUser.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(currentUser.email,senha));return true;};
+  if(provedorSessao==='google.com'&&provedores.includes('google.com')){await viaGoogle();return true;}
+  if(provedores.includes('password')){
+    try{return await viaSenha();}
+    catch(e){
+      if(provedores.includes('google.com')&&['auth/wrong-password','auth/invalid-credential','auth/invalid-login-credentials'].includes(e?.code||'')&&window.confirm('A senha não conferiu. Quer confirmar pelo Google com a mesma conta?')){await viaGoogle();return true;}
+      throw e;
+    }
+  }
+  if(provedores.includes('google.com')){await viaGoogle();return true;}
+  throw new Error('Nenhum provedor de confirmação disponível nesta conta.');
+}
 function mostrarErroLogin(e){const el=document.getElementById('loginError');const btn=document.getElementById('btnTentarNovamenteLogin');if(btn)btn.style.display='none';if(el){el.innerText=window.CRMLogin?CRMLogin.mensagemErroLogin(e):'Não foi possível concluir o login agora.';el.scrollIntoView({block:'nearest'});}}
 function mostrarErroVerificacao(e){const el=document.getElementById('loginError');const btn=document.getElementById('btnTentarNovamenteLogin');const btnCache=document.getElementById('btnLimparCacheLogin');if(el){const codigo=window.CRMLogin?CRMLogin.codigoDiagnostico(e):'app-check';const diag=window.CRMLogin&&CRMLogin.diagnosticoAcesso?CRMLogin.diagnosticoAcesso(undefined,codigo,appCheckTokenStatus).rotulo:'';el.innerText=(window.CRMLogin?CRMLogin.MENSAGEM_VERIFICACAO:'A verificação de segurança do CRM falhou neste navegador.')+' (código: '+codigo+(diag?'; '+diag:'')+')';el.scrollIntoView({block:'nearest'});}if(btn)btn.style.display='block';if(btnCache)btnCache.style.display='block';}
 async function concluirLoginComMfa(error) {
@@ -1388,10 +1419,9 @@ async function concluirLoginComMfa(error) {
 async function iniciarMfaAdmin() {
   try {
     if(!currentUser.emailVerified){await currentUser.sendEmailVerification();showToast('O Firebase exige e-mail verificado para ativar MFA. Enviei o link de verificação para o seu e-mail; confirme e tente de novo.','warning',9000);return;}
-    // Reautenticacao recente antes de cadastrar segundo fator.
-    const provedores=(currentUser.providerData||[]).map(p=>p.providerId);
-    if(provedores.includes('password')){const senha=window.prompt('Confirme sua senha atual para ativar o MFA:');if(!senha)return;await currentUser.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(currentUser.email,senha));}
-    else{await currentUser.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());}
+    // Reautenticacao recente antes de cadastrar segundo fator, pelo
+    // provedor da sessão atual (Google ou senha), com fallback claro.
+    if(!(await reautenticarParaMfa()))return;
     const session=await currentUser.multiFactor.getSession();
     pendingMfaEnrollmentSecret=await firebase.auth.TotpMultiFactorGenerator.generateSecret(session);
     const uri=pendingMfaEnrollmentSecret.generateQrCodeUrl(currentUser.email||'dono','CRM Recupera AI');
