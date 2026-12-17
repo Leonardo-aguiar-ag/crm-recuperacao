@@ -1,7 +1,7 @@
 :root{--bg:#f4f6fc;--card:#fff;--border:#e2e8f0;--text:#1a202c;--text-secondary:#4a5568;--primary:#6c5ce7;--primary-dark:#5a4bd1;--primary-light:#ede9fe;--success:#00b894;--success-dark:#00a381;--warning:#fdcb6e;--warning-dark:#f9a825;--danger:#e17055;--danger-dark:#d63031;--info:#0984e3;--info-dark:#0770c4;--purple:#a29bfe;--pink:#fd79a8;--radius:20px;--radius-sm:12px;--shadow:0 12px 40px rgba(108,92,231,0.10);--shadow-hover:0 20px 50px rgba(108,92,231,0.18);--transition:0.25s cubic-bezier(0.4,0,0.2,1);--sidebar-width:275px;--font-size-base:0.9rem;--filter-brightness:100%;--filter-contrast:100%;--filter-sepia:0%;--filter-grayscale:0%;--app-filter:brightness(var(--filter-brightness)) contrast(var(--filter-contrast)) sepia(var(--filter-sepia)) grayscale(var(--filter-grayscale))}
 html{filter:var(--app-filter);background-color:var(--bg);transition:background 0.3s}
 body.dark-mode{--bg:#0d1117;--card:#161b22;--border:#30363d;--text:#e6edf3;--text-secondary:#8b949e;--primary-light:#1c1a3a;--primary-dark:#a29bfe;--shadow:0 12px 40px rgba(0,0,0,0.6);--shadow-hover:0 20px 50px rgba(0,0,0,0.8)}
-body.dark-mode.oled{--bg:#000;--card:#0a0a0a;--border:#222}
+body.dark-mode.oled{--bg:#101c26;--card:#1a2a38;--border:#354d62}
 body.dark-mode .sidebar .logo img{background:#fff;padding:4px;border-radius:6px}
 body.dark-mode .dashboard-card.bg-warning{color:#1a202c}
 body.fonte-menor{--font-size-base:0.75rem}body.fonte-padrao{--font-size-base:0.9rem}body.fonte-maior{--font-size-base:1.05rem}body.fonte-extra{--font-size-base:1.2rem}
@@ -311,7 +311,7 @@ body.dark-mode{
   --shadow:0 4px 18px rgba(0,0,0,.35);--shadow-hover:0 10px 28px rgba(0,0,0,.45);
   --bs-link-color:#8fc0ec;--bs-link-hover-color:#b3d4f2;
 }
-body.dark-mode.oled{--bg:#05080c;--card:#0d141c;--border:#22303f}
+body.dark-mode.oled{--bg:#101c26;--card:#1a2a38;--border:#354d62}
 /* Filtro de tela (brilho/contraste dos sliders) so quando fora do padrao:
    filtro permanente no html forca repaint e quebra posicao fixa/sticky. */
 html{filter:none}
@@ -1320,3 +1320,46 @@ body.crm-densidade-confortavel .table td,body.crm-densidade-confortavel .table t
 .crm-atalhos-ajuda{position:fixed;right:12px;bottom:12px;z-index:1040;background:rgba(10,47,84,.92);color:#fff;border-radius:999px;padding:6px 12px;font-size:12px;box-shadow:0 4px 16px rgba(0,0,0,.25)}
 .crm-atalhos-ajuda kbd{background:#fff;color:#0a2f54;border-radius:4px;padding:0 5px;font-weight:700}
 @media(max-width:768px){.crm-atalhos-ajuda{display:none}}
+
+/* Tema escuro confortavel 17/12/2026: sem preto puro, superficies separadas */
+body.dark-mode{
+  --bg:#17242f;--card:#213140;--border:#40576c;
+  --text:#e9f1f7;--text-secondary:#bdcfde;
+  --primary:#5da3dc;--primary-dark:#a8cdf0;--primary-light:#2d4963;
+  --accent:#eda06c;--success:#45c4a3;--danger:#f09a82;--info:#7cc0e6;
+  --shadow:0 6px 22px rgba(5,15,25,.32);--shadow-hover:0 12px 32px rgba(5,15,25,.42);
+  --bs-body-bg:var(--bg);--bs-body-color:var(--text);--bs-card-bg:var(--card);--bs-card-color:var(--text);
+  --bs-modal-bg:var(--card);--bs-dropdown-bg:var(--card);--bs-list-group-bg:var(--card);
+  --bs-border-color:var(--border);--bs-secondary-color:var(--text-secondary);
+  --bs-link-color:#a8cdf0;--bs-link-hover-color:#c9e0f4;
+  background:linear-gradient(180deg,#1b2c3a 0,#17242f 300px);
+}
+body.dark-mode.oled{--bg:#101c26;--card:#1a2a38;--border:#354d62;background:#101c26}
+body.dark-mode .card,body.dark-mode .card-custom,body.dark-mode .topbar,body.dark-mode .modal-content,
+body.dark-mode .dropdown-menu,body.dark-mode .list-group-item,body.dark-mode .popover,body.dark-mode .toast{
+  background:var(--card);color:var(--text);border:1px solid var(--border)}
+body.dark-mode .form-control,body.dark-mode .form-select,body.dark-mode textarea{
+  background:#263a4c;color:var(--text);border:1.5px solid #4a647c}
+body.dark-mode .form-control:focus,body.dark-mode .form-select:focus{
+  background:#2a4054;color:var(--text);border-color:#7db8f0;box-shadow:0 0 0 3px rgba(125,184,240,.25)}
+body.dark-mode .form-control::placeholder{color:#a9bfd2}
+body.dark-mode .text-muted,body.dark-mode .text-secondary,body.dark-mode small,body.dark-mode .small{color:#bdcfde!important}
+body.dark-mode .sidebar{background:linear-gradient(180deg,#1a4266,#21537f);box-shadow:4px 0 22px rgba(5,20,35,.35)}
+body.dark-mode .sidebar .nav-items .nav-link{color:#e2eef8}
+body.dark-mode .sidebar .nav-items .nav-link:hover{background:rgba(255,255,255,.14);color:#fff}
+body.dark-mode .sidebar .nav-items .nav-link.active{background:linear-gradient(90deg,#b84a10,#c75a1e);color:#fff;box-shadow:0 6px 16px rgba(184,74,16,.38)}
+body.dark-mode .sidebar .nav-group-title{color:#b9d2e8}
+body.dark-mode .table thead th{background:#24507c;color:#fff;border-color:#35648f}
+body.dark-mode .table tbody td{background:#213140;color:var(--text);border-color:#354d62}
+body.dark-mode .table tbody tr:hover td{background:#2d4963}
+body.dark-mode .btn-primary{background:#1668b4;color:#fff;border-color:#2f83c9}
+body.dark-mode .btn-primary:hover,body.dark-mode .btn-primary:focus{background:#1d76c4;color:#fff}
+body.dark-mode .btn-light,body.dark-mode .btn-outline-secondary{background:#263a4c;color:#dcebf7;border-color:#4a647c}
+body.dark-mode .btn-outline-primary{color:#a8cdf0;border-color:#6ea8d8}
+body.dark-mode .btn-outline-primary:hover{background:#1668b4;color:#fff}
+body.dark-mode .modal-header{background:#21537f}
+body.dark-mode .modal-footer{background:#1b2c3a}
+body.dark-mode .pipeline-column,body.dark-mode #pipelineContainer .lead-col{background:#1b2c3a;border-color:var(--border)}
+body.dark-mode .crm-vendas-kpi,body.dark-mode .status-item,body.dark-mode .interacao-item,body.dark-mode .tarefa-card{background:#1b2c3a}
+body.dark-mode .crm-barra-mobile{background:#213140;border-top-color:#40576c}
+body.dark-mode ::-webkit-scrollbar-thumb{background:#4a647c}

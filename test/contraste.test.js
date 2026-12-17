@@ -24,10 +24,10 @@ test('brilho/contraste equilibrados: pares principais em AA e sem branco/preto p
     ['#ffffff', '#0b5cad'], // botao primario
     ['#ffffff', '#b84a10'], // item ativo do menu (laranja)
     ['#2b3a4a', '#f2b33d'], // botao aviso amarelo
-    ['#dde8f1', '#182635'], // texto principal escuro
-    ['#a7bccf', '#182635'], // texto secundario escuro
-    ['#8fa9bf', '#182635'], // placeholder escuro
-    ['#9cc8f2', '#182635'], // valor painel Site Hapvida escuro
+    ['#e9f1f7', '#213140'], // texto principal escuro
+    ['#bdcfde', '#213140'], // texto secundario escuro
+    ['#a9bfd2', '#263a4c'], // placeholder escuro
+    ['#a8cdf0', '#213140'], // link/valor escuro
     ['#ffffff', '#17507e'], // nome do usuario no rodape da barra lateral (claro)
     ['#cfe2f3', '#17507e'], // e-mail do usuario na barra lateral (claro)
     ['#ffffff', '#007a5e'], // numero grande card verde do dashboard
@@ -41,7 +41,7 @@ test('brilho/contraste equilibrados: pares principais em AA e sem branco/preto p
     assert.ok(contraste(fg, bg) >= 4.5, `contraste abaixo de AA: ${fg} sobre ${bg} = ${contraste(fg, bg).toFixed(2)}`);
   }
   assert.ok(css.includes('--card:#fbfcfd'));
-  assert.ok(css.includes('body.dark-mode.oled{--bg:#05080c'));
+  assert.ok(css.includes('body.dark-mode.oled{--bg:#101c26')); assert.ok(!css.includes('--bg:#000'));
 });
 
 test('filtro de tela so fora do padrao e valores salvos limitados', () => {
@@ -49,7 +49,7 @@ test('filtro de tela so fora do padrao e valores salvos limitados', () => {
   assert.ok(css.includes('html.tela-filtro-ativo{filter:var(--app-filter)}'));
   assert.ok(html.includes("classList.toggle('tela-filtro-ativo'"));
   assert.ok(html.includes('clamp(savedFilters.b,50,150,100)'));
-  assert.ok(html.includes('/styles.css?v=20261215-auditoria'));
+  assert.ok(html.includes('/styles.css?v=20261217-escuro-confortavel'));
 });
 
 test('mobile 360/390: sem rolagem horizontal, alvos 44px, tabelas legiveis', () => {
@@ -65,4 +65,14 @@ test('rodape da barra lateral e cards coloridos com texto claro forcado', () => 
   assert.ok(css.includes('.sidebar .user-profile .info .email{color:#cfe2f3}'));
   assert.ok(css.includes('.dashboard-card h2,.dashboard-card h6,.dashboard-card .sub{color:#ffffff}'));
   assert.ok(css.includes('.ranking-card .rank-item .val small'));
+});
+
+test('tema escuro confortavel sem preto puro e barra 275px', () => {
+  assert.ok(css.includes('--bg:#17242f;--card:#213140;--border:#40576c'));
+  assert.ok(css.includes('body.dark-mode .form-control'));
+  assert.ok(css.includes('body.dark-mode .table thead th{background:#24507c'));
+  assert.ok(css.includes('body.dark-mode .sidebar .nav-items .nav-link.active'));
+  assert.ok(css.includes('--sidebar-width:275px'));
+  assert.ok(html.includes('Escuro profundo'));
+  assert.ok(!html.includes('True Black'));
 });
