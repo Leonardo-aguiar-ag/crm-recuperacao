@@ -184,6 +184,12 @@ test('headers: iframe de auth same-origin nao e bloqueado (causa internal-error 
   const global = vercel.headers.find(h => h.source === '/(.*)');
   const cspGlobal = global.headers.find(h => h.key === 'Content-Security-Policy').value;
   assert.match(cspGlobal, /frame-src 'self'/, 'frame-src precisa de self para o iframe /__/auth/iframe');
+  // Firebase Auth carrega https://apis.google.com/js/api.js (_loadJS);
+  // sem liberar na CSP o script e bloqueado e o popup/redirect Google
+  // falha com auth/internal-error (causa provada 17/12/2026).
+  assert.match(cspGlobal, /script-src[^;]*https:\/\/apis\.google\.com/, 'script-src precisa de apis.google.com (gapi do Firebase Auth)');
+  assert.match(cspGlobal, /frame-src[^;]*https:\/\/apis\.google\.com/, 'frame-src precisa de apis.google.com (iframe gapi)');
+  assert.match(cspGlobal, /connect-src[^;]*https:\/\/apis\.google\.com/, 'connect-src precisa de apis.google.com');
   const auth = vercel.headers.find(h => h.source === '/__/auth/(.*)');
   assert.ok(auth, 'entrada de headers para /__/auth/* existe');
   assert.equal(auth.headers.find(h => h.key === 'X-Frame-Options').value, 'SAMEORIGIN');
