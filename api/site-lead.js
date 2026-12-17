@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { buildLeadDocument, toFirestoreFields } from '../lib/site-lead.js';
+import { buildLeadDocument, toFirestoreFields, buildUpdateFields } from '../lib/site-lead.js';
 const sendJson=(res,status,body)=>res.status(status).setHeader('Content-Type','application/json; charset=utf-8').send(JSON.stringify(body));
 const b64url = v => Buffer.from(v).toString('base64url');
 function secretOk(req){
@@ -44,8 +44,7 @@ export default async function handler(req,res){
     let r=await fetch(url,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({fields:toFirestoreFields(built.doc,built.iso)})});
     if(r.status===409){
       // Mesmo request_id: atualiza o mesmo lead (parcial -> completo), sem duplicar.
-      const fields=toFirestoreFields(built.doc,built.iso);
-      delete fields.abertura; delete fields.createdAtTs; delete fields.historicoStatus; delete fields.status;
+      const fields=buildUpdateFields(built.doc,built.iso);
       const mask=Object.keys(fields).map(k=>`updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&');
       r=await fetch(`${base}/${encodeURIComponent(built.id)}?${mask}`,{method:'PATCH',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({fields})});
       if(r.ok) return sendJson(res,200,{ok:true,duplicate:true,updated:true,leadId:built.id});
