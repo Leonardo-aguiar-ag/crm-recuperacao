@@ -94,3 +94,10 @@ test('backup do servidor: colecoes do dono + painel, restore com dry-run', () =>
   assert.match(backup, /if \(!dryRun\)/);
   assert.match(backup, /const \{ id, role, organizationId, \.\.\.data \} = backup\.dados\.usuario;/);
 });
+
+test('retry de cargas renova ID token e nao duplica contagem de falhas', () => {
+  assert.match(index, /await currentUser\.getIdToken\(true\)/);
+  assert.match(index, /retryPorNome/);
+  assert.doesNotMatch(index, /concat\(retry\.filter\(Boolean\)\)/);
+  assert.doesNotMatch(rules, /sign_in_second_factor|hasSecondFactor/);
+});

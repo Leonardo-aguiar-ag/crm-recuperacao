@@ -1838,7 +1838,7 @@ window.crmPagination={loadPage,queryClientesOrganizacional,carregarPaginaCliente
 function ehErroAppCheck(e){const code=String(e?.code||'').toLowerCase(),message=String(e?.message||'').toLowerCase();return code.includes('app-check')||code.includes('appcheck')||message.includes('app check')||message.includes('appcheck');}
 function registrarFalhaAppCheck(e,area){if(!ehErroAppCheck(e))return false;const monitor=window.__CRM_APP_CHECK_MONITORING__||(window.__CRM_APP_CHECK_MONITORING__={rejeicoes:0});monitor.rejeicoes++;monitor.ultimaFalhaEm=new Date().toISOString();monitor.area=String(area||'firebase').slice(0,40);console.warn('Falha explícita de App Check detectada.',{code:String(e?.code||'unknown'),area:monitor.area,rejeicoes:monitor.rejeicoes});return true;}
 function mensagemErroAppCheck(){return 'A verificação de segurança do Firebase não foi concluída. Atualize a página; se o problema continuar, confirme a chave reCAPTCHA v3 e se este domínio está autorizado no Firebase App Check.';}
-function descricaoErroFirestore(e){const c=e?.code||'unknown';if(registrarFalhaAppCheck(e,'firestore'))return mensagemErroAppCheck();if(c==='permission-denied')return 'Acesso recusado pelo Firebase. Atualize a página; se o App Check foi ativado recentemente, confirme a chave reCAPTCHA v3 e o domínio autorizado.';if(c==='failed-precondition')return 'índice/configuração pendente';if(c==='unavailable')return 'Firebase indisponível ou sem conexão';if(c==='not-found')return 'banco ou documento não encontrado';if(c==='unauthenticated')return 'sessão não autenticada';return mensagemErroAmigavel(e);}
+function descricaoErroFirestore(e){const c=e?.code||'unknown';if(registrarFalhaAppCheck(e,'firestore'))return mensagemErroAppCheck();if(c==='permission-denied')return 'Acesso recusado pelo Firebase (permission-denied). Saia e entre de novo; se continuar, avise com este texto.';if(c==='failed-precondition')return 'índice/configuração pendente';if(c==='unavailable')return 'Firebase indisponível ou sem conexão';if(c==='not-found')return 'banco ou documento não encontrado';if(c==='unauthenticated')return 'sessão não autenticada';return mensagemErroAmigavel(e);}
 let _leadsUnsub=null,_leadsListenerUid=null,_leadsPrimeiraPromise=null,_leadsRetryMs=15000;
 function iniciarListenerLeads(){
   if(!currentUser)return Promise.resolve();
@@ -1884,12 +1884,18 @@ async function loadAll(){
     let resultados=await Promise.all(tasks.map(executar));
     const recusadas=resultados.filter(r=>r&&r[2]&&r[2].code==='permission-denied');
     if(recusadas.length){
-      // Token App Check expirado/nao anexado: forca token novo e repete
-      // so as cargas recusadas uma vez, sem martelar o Firestore.
+      // Sessao/token anterior a publicacao de regras novas (ou App Check
+      // expirado): renova o ID token, forca App Check novo, espera a
+      // propagacao e repete so as recusadas uma vez. Sem isso a pagina
+      // aberta antes da regra nova continua recusada ate recarregar.
+      try{await currentUser.getIdToken(true);}catch(_){}
       await garantirAppCheck(true);
+      await new Promise(r=>setTimeout(r,1500));
       const retry=await Promise.all(recusadas.map(([n,fn])=>executar([n,fn])));
-      const nomesOk=new Set(recusadas.filter((_,i)=>!retry[i]).map(([n])=>n));
-      resultados=resultados.filter(r=>r&&!nomesOk.has(r[0])).concat(retry.filter(Boolean));
+      const retryPorNome=new Map(recusadas.map(([n],i)=>[n,retry[i]]));
+      // So o resultado do retry conta: nao duplicar falha inicial+retry
+      // (12 cargas recusadas 2x apareciam como 24).
+      resultados=resultados.map(r=>r&&retryPorNome.has(r[0])?retryPorNome.get(r[0]):r);
     }
     const fails=resultados.filter(Boolean).map(([n,,e])=>`${n}: ${descricaoErroFirestore(e)}`);
     if (fails.length){const resumo=fails.slice(0,4).join(' · ')+(fails.length>4?` · +${fails.length-4} outra(s)`:'' );showToast(`Firestore: ${fails.length} carga(s) falharam (App Check: ${appCheckTokenStatus}). ${resumo}`, 'danger', 15000);}

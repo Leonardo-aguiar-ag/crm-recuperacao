@@ -30,11 +30,6 @@ service cloud.firestore {
         : uid();
     }
 
-    function hasSecondFactor() {
-      return signedIn()
-        && request.auth.token.firebase.keys().hasAny(['sign_in_second_factor']);
-    }
-
     function role() {
       return signedIn() && hasProfile(uid())
         && profile(uid()).keys().hasAny(['role'])
