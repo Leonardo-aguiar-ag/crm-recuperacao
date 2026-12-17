@@ -61,5 +61,8 @@ test('script inline principal tem sintaxe válida (login não morre em silêncio
   for (const code of scripts) assert.doesNotThrow(() => new Function(code));
   assert.match(html, /onclick="googleLogin\(\)"/);
   assert.match(html, /function googleLogin\(\)/);
-  assert.match(html, /auth\.signInWithRedirect\(provider\)/);
+  // Login Google atual: popup modular sincrono no clique (redirect
+  // perdia o resultado no retorno, 17/12); compat nao e primeiro fator.
+  assert.match(html, /mPronto\.signInWithPopup\(mPronto\.auth,providerDe\(mPronto\)\)/);
+  assert.ok(!html.includes('auth.signInWithRedirect'), 'compat nao inicia login Google');
 });
