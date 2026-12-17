@@ -7,7 +7,7 @@ test('erro de MFA/internal-error nao mostra mensagem tecnica crua, mas mostra o 
   const msg = mensagemErroLogin({ code: 'auth/internal-error', message: 'Firebase: Error (auth/internal-error).' });
   assert.ok(!msg.includes('Firebase') && !msg.includes('MFA'));
   assert.match(msg, /\(código: auth\/internal-error\)/);
-  assert.match(msg, /bloqueou a janela do Google/);
+  assert.match(msg, /bloqueou a janela\/cookies do Google/);
 });
 
 test('conta/senha errada: mensagem amigavel sem revelar e-mail cadastrado', () => {
@@ -21,7 +21,7 @@ test('conta/senha errada: mensagem amigavel sem revelar e-mail cadastrado', () =
 test('popup bloqueado/ambiente sem suporte cai para redirect; cancelado nao', () => {
   assert.equal(deveUsarRedirect({ code: 'auth/popup-blocked' }), true);
   assert.equal(deveUsarRedirect({ code: 'auth/operation-not-supported-in-this-environment' }), true);
-  assert.equal(deveUsarRedirect({ code: 'auth/internal-error' }), true);
+  assert.equal(deveUsarRedirect({ code: 'auth/internal-error' }), false);
   assert.equal(deveUsarRedirect({ code: 'auth/popup-closed-by-user' }), false);
   assert.equal(deveUsarRedirect({ code: 'auth/invalid-credential' }), false);
   assert.match(mensagemErroLogin({ code: 'auth/popup-closed-by-user' }), /fechada/);
@@ -34,18 +34,18 @@ test('detecta navegador embutido (WhatsApp/Instagram/Facebook)', () => {
 });
 
 
-test('internal-error cai para redirect e mensagem traz o codigo sem dado pessoal', () => {
+test('internal-error NAO cai para redirect (retorno tambem falha) e mensagem orienta escudo/senha', () => {
   const msg = mensagemErroLogin({ code: 'auth/internal-error' });
-  assert.match(msg, /outro jeito/);
+  assert.match(msg, /escudo do Brave/);
   assert.match(msg, /código: auth\/internal-error/);
   assert.ok(!msg.includes('@'));
-  assert.equal(deveUsarRedirect({ code: 'auth/internal-error' }), true);
+  assert.equal(deveUsarRedirect({ code: 'auth/internal-error' }), false);
 });
 
 test('popup do Google abre no gesto do clique, sem aguardar App Check antes', async () => {
   const fs = await import('node:fs');
   const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const trecho = index.slice(index.indexOf('async function loginWithProvider'), index.indexOf('async function googleLogin'));
+  const trecho = index.slice(index.indexOf('function loginWithProvider'), index.indexOf('function googleLogin'));
   assert.ok(!trecho.includes('await garantirAppCheckComRetry()'), 'aguardar App Check antes do popup perde o gesto do clique');
   assert.match(trecho, /garantirAppCheckComRetry\(\);/);
   assert.match(trecho, /signInWithPopup\(provider\)/);
@@ -129,4 +129,14 @@ test('regra de update aceita perfil legado do dono sem autoatribuicao', async ()
   assert.match(rules, /request\.resource\.data\.organizationId == uid\(\)/);
   assert.match(rules, /request\.resource\.data\.role == 'vendedor'/);
   assert.ok(!rules.includes("role == 'admin'") || rules.includes('hasSecondFactor'));
+});
+
+test('authDomain first-party preparado mas desligado ate registro OAuth; retorno sem marcador nao mostra erro velho', async () => {
+  const fs = await import('node:fs');
+  const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(index, /const AUTH_DOMAIN_FIRST_PARTY=false;/);
+  assert.match(index, /crm-recuperacao\.vercel\.app\/__\/auth\/handler/);
+  assert.match(index, /crmGoogleRedirect/);
+  assert.match(index, /function googleLogin\(\)\{[^\n]*loginWithProvider\(provider,'Google'\);\}/);
+  assert.ok(!index.includes('async function googleLogin'), 'googleLogin async perde o gesto do clique');
 });
