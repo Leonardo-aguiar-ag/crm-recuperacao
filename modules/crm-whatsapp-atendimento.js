@@ -512,6 +512,86 @@
     }
   }
 
+
+  // Seletor de abertura (18/12/2026): escolher por qual WhatsApp de
+  // atendimento falar antes de abrir a conversa. O WhatsApp Web usa a
+  // conta logada no perfil/janela do navegador; por isso cada número
+  // abre numa janela nomeada própria e o seletor avisa para conferir o
+  // perfil antes de enviar. Padrões: 2666 (clientes) e 6740 (CNPJ);
+  // qualquer outro número, inclusive o pessoal, só aparece se estiver
+  // cadastrado em Meu Perfil.
+  var PADROES_ABERTURA = [
+    { id: 'padrao-clientes', nome: 'Clientes · tráfego pago e indicações', numero: '5511934152666' },
+    { id: 'padrao-cnpj', nome: 'Disparos CNPJ', numero: '5511942876740' }
+  ];
+
+  function opcoesAbertura(cadastrados) {
+    var vistos = new Set();
+    var lista = [];
+    (cadastrados || []).map(normalizarItem).filter(Boolean).forEach(function (item) {
+      if (vistos.has(item.numero)) return;
+      vistos.add(item.numero);
+      lista.push(item);
+    });
+    PADROES_ABERTURA.forEach(function (padrao) {
+      if (vistos.has(padrao.numero)) return;
+      vistos.add(padrao.numero);
+      lista.push(normalizarItem(padrao));
+    });
+    return lista;
+  }
+
+  // Saudação sem inventar nome: vazio, 'Sem nome' e variantes viram
+  // só 'Olá, tudo bem?' (bug 'Olá Sem, tudo bem?' de 18/12/2026).
+  function saudacao(nome) {
+    var limpo = String(nome || '').trim();
+    var semAcento = limpo.normalize ? limpo.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : limpo;
+    if (!limpo || /^sem\s+nome$/i.test(semAcento) || /^sem$/i.test(semAcento)) return 'Olá, tudo bem?';
+    return 'Olá ' + limpo.split(/\s+/)[0] + ', tudo bem?';
+  }
+
+  function linkConversa(destino, mensagem) {
+    var numero = normalizarNumero(destino);
+    if (!validarNumero(numero).ok) return '';
+    return 'https://web.whatsapp.com/send?phone=' + numero
+      + (mensagem ? '&text=' + encodeURIComponent(mensagem) : '');
+  }
+
+  function nomeJanela(remetente) {
+    return 'crm-whatsapp-' + normalizarNumero(remetente && remetente.numero || remetente || '');
+  }
+
+  // Fluxo confirmado (18/12/2026): CRM -> Painel Multi-sessão.
+  // O link abre o painel já com número/mensagem do lead; lá dentro o
+  // Leonardo escolhe qual WhatsApp/sessão usar e a conversa abre direto
+  // na sessão escolhida. Sem api.whatsapp.com/"Abrir app".
+  function linkPainel(dados) {
+    dados = dados || {};
+    var telefone = normalizarNumero(dados.telefone || '');
+    if (!validarNumero(telefone).ok) return '';
+    var mensagem = dados.mensagem != null && String(dados.mensagem).trim()
+      ? String(dados.mensagem) : saudacao(dados.nome);
+    var link = 'painel-multisessao://conversa?phone=' + encodeURIComponent(telefone)
+      + '&text=' + encodeURIComponent(mensagem);
+    if (dados.nome && saudacao(dados.nome) !== 'Olá, tudo bem?') {
+      link += '&nome=' + encodeURIComponent(String(dados.nome).trim());
+    }
+    return link;
+  }
+
+  function abrirSeletor(dados) {
+    var link = linkPainel(dados);
+    if (!link) {
+      if (global.showToast) global.showToast('Telefone inválido para WhatsApp.', 'warning');
+      return false;
+    }
+    if (global.showToast) {
+      global.showToast('Abrindo o Painel Multi-sessão: escolha qual WhatsApp usar para falar com essa pessoa. Se o painel não abrir, instale/atualize o Painel Multi-sessão (v0.22.30+).', 'info', 7000);
+    }
+    if (global.location) global.location.href = link;
+    return true;
+  }
+
   function matchesFilter(cliente, valor) {
     if (!valor || valor === 'ALL') return true;
     var vinculo = vinculoDoCliente(cliente);
@@ -609,6 +689,8 @@
     renderSelects(null);
   };
   global.crmWhatsAppBadge = badge;
+  global.crmAbrirSeletorWhatsApp = abrirSeletor;
+  global.crmSaudacaoWhatsApp = saudacao;
   global.crmMatchesWhatsAppAtendimento = matchesFilter;
   global.crmWhatsAppSnapshotInteracao = function () {
     var d = doc();
@@ -627,6 +709,12 @@
     vinculoDoCliente: vinculoDoCliente,
     badge: badge,
     matchesFilter: matchesFilter,
+    opcoesAbertura: opcoesAbertura,
+    saudacao: saudacao,
+    linkConversa: linkConversa,
+    nomeJanela: nomeJanela,
+    abrirSeletor: abrirSeletor,
+    linkPainel: linkPainel,
     get items() { return state.items; }
   };
 
