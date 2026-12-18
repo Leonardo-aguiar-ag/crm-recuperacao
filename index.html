@@ -1896,7 +1896,39 @@ async function loadAll(){
       // (12 cargas recusadas 2x apareciam como 24).
       resultados=resultados.map(r=>r&&retryPorNome.has(r[0])?retryPorNome.get(r[0]):r);
     }
-    const fails=resultados.filter(Boolean).map(([n,,e])=>`${n}: ${descricaoErroFirestore(e)}`);
+    let fails=resultados.filter(Boolean).map(([n,,e])=>`${n}: ${descricaoErroFirestore(e)}`);
+    // Fallback dono-only pelo servidor: se o Firestore direto recusar
+    // (sessao/App Check/regras divergentes no navegador), le os dados
+    // pelo endpoint autenticado com o ID token do proprio dono. Nao
+    // afrouxa regra nenhuma; gravacoes diretas podem continuar
+    // recusadas ate Ctrl+Shift+R ou sair/entrar.
+    if(fails.length&&resultados.some(r=>r&&r[2]&&r[2].code==='permission-denied')){
+      try{
+        const token=await currentUser.getIdToken();
+        const resp=await fetch('/api/backup-crm?action=export',{headers:{Authorization:'Bearer '+token}});
+        const payload=resp.ok?await resp.json():null;
+        const dados=payload&&payload.backup&&payload.backup.backup&&payload.backup.backup.dados;
+        const metaUid=payload&&payload.backup&&payload.backup.backup&&payload.backup.backup.meta&&payload.backup.backup.meta.uid;
+        if(dados&&metaUid===currentUser.uid){
+          const lista=n=>Array.isArray(dados[n])?dados[n]:[];
+          if(!clients.length)clients=lista('clients');
+          if(!tarefas.length)tarefas=lista('tarefas');
+          if(!leadsData.length)leadsData=lista('leads');
+          if(!pessoas.length)pessoas=lista('pessoas');
+          if(!statuses.length)statuses=lista('statuses').map(d=>({id:d.id,name:d.name||'Status'}));
+          if(!leadStatuses.length)leadStatuses=lista('leadStatuses').map(d=>({id:d.id,name:d.name||'Status'}));
+          if(!pracas.length)pracas=lista('pracas').map(d=>({id:d.id,name:d.name||'Praça'}));
+          if(!administradoras.length)administradoras=lista('administradoras').map(d=>({id:d.id,name:d.name||'Admin'}));
+          if(!acomodacoes.length)acomodacoes=lista('acomodacoes').map(d=>({id:d.id,name:d.name||'Acomodação'}));
+          if(!coparticipacoes.length)coparticipacoes=lista('coparticipacoes').map(d=>({id:d.id,name:d.name||'Coop'}));
+          if(!modalidades.length)modalidades=lista('modalidades').map(d=>({id:d.id,name:d.name||'Modalidade'}));
+          if(!fontesVenda.length)fontesVenda=lista('fontesVenda').map(d=>({id:d.id,name:d.name||'Fonte'}));
+          if(!filtrosSalvos.length)filtrosSalvos=lista('filtrosSalvos');
+          showToast('Dados carregados pelo servidor: o Firestore direto recusou neste navegador. Faça Ctrl+Shift+R; se continuar, saia e entre de novo. Gravações podem falhar até normalizar.','warning',15000);
+          fails=[];
+        }
+      }catch(e){console.warn('fallback servidor:',e);}
+    }
     if (fails.length){const resumo=fails.slice(0,4).join(' · ')+(fails.length>4?` · +${fails.length-4} outra(s)`:'' );showToast(`Firestore: ${fails.length} carga(s) falharam (App Check: ${appCheckTokenStatus}). ${resumo}`, 'danger', 15000);}
     if(clients.length&&!clientesPaginacao.currentDocs.length){clientesPaginacao.currentDocs=[...clients].sort((a,b)=>String(b.updatedAt||b.data||'').localeCompare(String(a.updatedAt||a.data||''))).slice(0,clientesPorPagina);clientesPaginacao.hasMore=clients.length>clientesPorPagina;clientesPaginacao.semeada=true;}
     popularFiltroPraca();preencherSelectsFicha();popularFiltroCodigo();

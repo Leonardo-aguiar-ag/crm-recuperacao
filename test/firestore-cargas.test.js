@@ -101,3 +101,10 @@ test('retry de cargas renova ID token e nao duplica contagem de falhas', () => {
   assert.doesNotMatch(index, /concat\(retry\.filter\(Boolean\)\)/);
   assert.doesNotMatch(rules, /sign_in_second_factor|hasSecondFactor/);
 });
+
+test('fallback pelo servidor e dono-only com ID token, sem segredo', () => {
+  assert.match(index, /\/api\/backup-crm\?action=export/);
+  assert.match(index, /Authorization:'Bearer '\+token/);
+  assert.match(index, /metaUid===currentUser\.uid/);
+  assert.doesNotMatch(index, /CRM_BACKUP_SECRET|PAINEL_SYNC_SECRET/);
+});
