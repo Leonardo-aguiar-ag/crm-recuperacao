@@ -105,7 +105,7 @@
     if (global.crmIntegracoes && global.crmIntegracoes.waLink) return global.crmIntegracoes.waLink(tel, mensagem);
     var d = String(tel || '').replace(/\D/g, '');
     if (d.length === 10 || d.length === 11) d = '55' + d;
-    return d.length >= 12 ? 'https://wa.me/' + d + '?text=' + encodeURIComponent(mensagem || '') : '';
+    return d.length >= 12 ? 'painel-multisessao://conversa?phone=' + d + '&text=' + encodeURIComponent(mensagem || '') : '';
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function moeda(v) { return typeof global.formatarMoeda === 'function' ? global.formatarMoeda(v) : 'R$ ' + Number(v || 0).toFixed(2).replace('.', ','); }
@@ -178,7 +178,7 @@
       var link = waLink(a.telefone, msg);
       return '<div class="border-bottom py-2"><div class="d-flex justify-content-between gap-2"><strong>' + esc(a.nome) + '</strong><span class="small">' + quando + ' · faz ' + a.idade + ' anos</span></div>' +
         '<div class="input-group input-group-sm mt-1"><input type="text" class="form-control" id="anivMsg' + i + '" value="' + esc(msg) + '" aria-label="Mensagem de aniversário editável">' +
-        (link ? '<a class="btn btn-success" target="_blank" rel="noopener" href="' + esc(link) + '" onclick="this.href=crmFunilMetaAniv.waLink(\'' + esc(a.telefone) + '\',document.getElementById(\'anivMsg' + i + '\').value)"><i class="bi bi-whatsapp"></i> Abrir</a>' : '<span class="input-group-text">sem telefone</span>') +
+        (link ? '<a class="btn btn-success" href="' + esc(link) + '" onclick="this.href=crmFunilMetaAniv.waLink(\'' + esc(a.telefone) + '\',document.getElementById(\'anivMsg' + i + '\').value)"><i class="bi bi-whatsapp"></i> Abrir</a>' : '<span class="input-group-text">sem telefone</span>') +
         '</div></div>';
     }).join('') + '<div class="small text-muted mt-2">Mensagem editável; nada é enviado automaticamente.</div>';
   }

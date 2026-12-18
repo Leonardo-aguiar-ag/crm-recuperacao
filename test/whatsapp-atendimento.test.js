@@ -169,7 +169,7 @@ test('saudação sem nome não vira Olá Sem', () => {
 test('link abre WhatsApp Web direto e janela é nomeada por remetente', () => {
   assert.equal(
     api.linkConversa('(11) 96477-8885', api.saudacao('Sem nome')),
-    'https://web.whatsapp.com/send?phone=5511964778885&text=Ol%C3%A1%2C%20tudo%20bem%3F',
+    'painel-multisessao://conversa?phone=5511964778885&text=Ol%C3%A1%2C%20tudo%20bem%3F',
   );
   assert.equal(api.linkConversa('123', 'oi'), '');
   assert.equal(api.nomeJanela({ numero: '5511934152666' }), 'crm-whatsapp-5511934152666');

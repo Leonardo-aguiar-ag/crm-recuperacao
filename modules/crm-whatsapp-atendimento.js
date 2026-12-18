@@ -553,7 +553,7 @@
   function linkConversa(destino, mensagem) {
     var numero = normalizarNumero(destino);
     if (!validarNumero(numero).ok) return '';
-    return 'https://web.whatsapp.com/send?phone=' + numero
+    return 'painel-multisessao://conversa?phone=' + numero
       + (mensagem ? '&text=' + encodeURIComponent(mensagem) : '');
   }
 

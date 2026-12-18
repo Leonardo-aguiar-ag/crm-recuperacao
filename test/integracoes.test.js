@@ -11,7 +11,7 @@ const mod = fs.readFileSync(new URL('../modules/crm-integracoes.js', import.meta
 test('whatsapp normaliza +55 e monta WhatsApp Web sem divulgar numero interno', () => {
   assert.equal(api.normalizarTelefoneWhats('(11) 93415-2666'), '5511934152666');
   assert.equal(api.normalizarTelefoneWhats('+55 11 93415-2666'), '5511934152666');
-  assert.equal(api.waLink('11934152666', 'Olá!'), 'https://web.whatsapp.com/send?phone=5511934152666&text=Ol%C3%A1!');
+  assert.equal(api.waLink('11934152666', 'Olá!'), 'painel-multisessao://conversa?phone=5511934152666&text=Ol%C3%A1!');
   assert.equal(api.waLink('123'), '');
   assert.ok(!mod.includes('94287'));
 });

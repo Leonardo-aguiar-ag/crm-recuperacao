@@ -11,7 +11,7 @@
   function waLink(tel, mensagem) {
     var n = normalizarTelefoneWhats(tel);
     if (!n) return '';
-    return 'https://web.whatsapp.com/send?phone=' + n + (mensagem ? '&text=' + encodeURIComponent(mensagem) : '');
+    return 'painel-multisessao://conversa?phone=' + n + (mensagem ? '&text=' + encodeURIComponent(mensagem) : '');
   }
   function fmtDataHoraGoogle(data, hora) {
     var d = String(data || '').replace(/-/g, '');
@@ -69,7 +69,7 @@
         mensagem: val('waMensagemFicha')
       });
     }
-    global.open(waLink(telefone, val('waMensagemFicha')), '_blank', 'noopener');
+    global.location.href = waLink(telefone, val('waMensagemFicha'));
   };
   global.registrarAtendimentoWhats = async function () {
     var desc = val('waMensagemFicha') || 'Atendimento WhatsApp';

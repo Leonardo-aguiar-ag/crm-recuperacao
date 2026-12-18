@@ -51,7 +51,7 @@ test('aniversarios hoje e 30 dias com mensagem wa editavel', () => {
   assert.deepEqual(lista.map(a => a.nome), ['Ana Silva', 'Bruno']);
   assert.equal(lista[0].emDias, 0); assert.equal(lista[0].idade, 36);
   assert.ok(api.mensagemAniversario('Ana Silva').includes('Ana'));
-  assert.ok(api.waLink('(11) 99999-0000', 'Parabéns!').startsWith('https://wa.me/5511999990000?text='));
+  assert.ok(api.waLink('(11) 99999-0000', 'Parabéns!').startsWith('painel-multisessao://conversa?phone=5511999990000&text='));
 });
 
 test('tela ligada sem polling nem leitura extra', () => {
