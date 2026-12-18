@@ -52,6 +52,39 @@
       state.moreButton.hidden = true;
       state.moreButton.addEventListener('click', loadMore);
       container.appendChild(state.moreButton);
+      // Ctrl+K: ações diretas do lead ativo (WhatsApp pelo painel, mudar
+      // status, abrir ficha/proposta) sem sair da busca.
+      state.actions = document.createElement('div');
+      state.actions.id = 'crmGlobalSearchAcoesLead';
+      state.actions.className = 'p-2 border-top';
+      state.actions.hidden = true;
+      container.appendChild(state.actions);
+      state.actions.addEventListener('click', event => {
+        const button = event.target.closest('[data-acao-lead]');
+        if (!button) return;
+        const leadId = button.dataset.leadId;
+        const acao = button.dataset.acaoLead;
+        close();
+        if (acao === 'whatsapp') {
+          if (window.crmPainelConectado?.abrirWhatsAppLead) window.crmPainelConectado.abrirWhatsAppLead(leadId);
+          else window.contatarWhatsApp?.(leadId);
+        } else if (acao === 'status') {
+          if (window.crmPainelConectado?.mudarStatusLead) window.crmPainelConectado.mudarStatusLead(leadId, button.dataset.status);
+          else window.moverLeadColuna?.(leadId, button.dataset.status);
+        } else if (acao === 'ficha') {
+          window.editarLead?.(leadId);
+        }
+      });
+      document.addEventListener('keydown', event => {
+        if ((event.ctrlKey || event.metaKey) && String(event.key || '').toLowerCase() === 'k') {
+          event.preventDefault();
+          const elements = getElements();
+          if (!elements) return;
+          elements.input.focus();
+          elements.input.select();
+          if (elements.input.value.trim().length >= 2) resetResults(elements.input.value.trim());
+        }
+      });
       container.setAttribute('role', 'region');
       container.setAttribute('aria-label', 'Resultados da busca global');
       input.setAttribute('role', 'combobox');
@@ -114,7 +147,8 @@
         fields: item => textValues([item.nome, item.telefone, item.telefoneNormalizado,
           item.email, item.searchEmail, item.cpf, item.searchCpf, item.cpf_cnpj, item.id, item.status]),
         subtitle: item => textValues([item.telefone, item.email, item.status]).join(' · '),
-        open: item => window.editarLead?.(item.id)
+        open: item => window.editarLead?.(item.id),
+        leadId: item => item.id
       },
       {
         type: 'Tarefa', icon: 'bi-check2-square', color: 'warning',
@@ -150,6 +184,7 @@
           title: group.title(item),
           subtitle: group.subtitle(item),
           score,
+          leadId: group.leadId ? group.leadId(item) : null,
           open: () => group.open(item)
         });
       }
@@ -252,6 +287,7 @@
           key, type: spec.type, icon: spec.icon, color: spec.color,
           title: spec.title(data), subtitle: spec.subtitle(data),
           score: exact ? 100 : 82,
+          leadId: spec.collection === 'leads' ? doc.id : null,
           open: () => spec.open({ id: doc.id, ...data })
         };
         const existing = state.results.findIndex(result => result.key === key);
@@ -283,6 +319,22 @@
     state.moreButton.hidden = !(moreLocal || moreRemote || state.loading);
     state.moreButton.disabled = state.loading;
     state.moreButton.textContent = state.loading ? 'Buscando…' : 'Carregar mais resultados';
+    if (state.actions) {
+      const ativo = state.activeIndex >= 0 ? visible[state.activeIndex] : visible.find(r => r.leadId);
+      if (ativo?.leadId) {
+        const statusBotoes = ['Em Atendimento', 'Em Negociação', 'Perfil Inválido', 'Convertido']
+          .map(status => `<button type="button" class="btn btn-outline-secondary btn-sm" data-acao-lead="status" data-lead-id="${escapeHtml(ativo.leadId)}" data-status="${escapeHtml(status)}">${escapeHtml(status)}</button>`).join('');
+        state.actions.innerHTML = `<div class="small fw-bold mb-1">Ações rápidas — ${escapeHtml(ativo.title)}</div>`
+          + `<div class="d-flex flex-wrap gap-1">`
+          + `<button type="button" class="btn btn-success btn-sm" data-acao-lead="whatsapp" data-lead-id="${escapeHtml(ativo.leadId)}"><i class="bi bi-whatsapp"></i> WhatsApp (painel)</button>`
+          + `<button type="button" class="btn btn-outline-primary btn-sm" data-acao-lead="ficha" data-lead-id="${escapeHtml(ativo.leadId)}">Ver ficha/proposta</button>`
+          + statusBotoes + `</div>`;
+        state.actions.hidden = false;
+      } else {
+        state.actions.hidden = true;
+        state.actions.innerHTML = '';
+      }
+    }
     if (state.loading) state.status.textContent = `Buscando resultados para ${state.term}.`;
     else if (state.remoteFailed) state.status.textContent = `${visible.length} resultado(s) carregado(s). A busca remota não respondeu; confira a conexão e as regras do Firebase.`;
     else if (!state.results.length) state.status.textContent = state.term ? 'Nenhum resultado encontrado.' : '';
@@ -396,7 +448,7 @@
   window.crmGlobalSearch = {
     search,
     close,
-    getResults: () => state.results.map(({ key, type, title, subtitle, score }) => ({ key, type, title, subtitle, score })),
+    getResults: () => state.results.map(({ key, type, title, subtitle, score, leadId }) => ({ key, type, title, subtitle, score, leadId: leadId || null })),
     loadMore,
     classifyRemoteTerm: remoteSearchMode,
     normalizeRemoteTerm: normalizedRemoteTerm,

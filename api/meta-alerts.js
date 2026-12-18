@@ -10,7 +10,8 @@
 import { requireFirebaseUser, requireOwner, sendJson } from '../lib/firebase-auth.js';
 import { sendPurchaseToMeta } from '../lib/meta-sale.js';
 import { createFirestoreClient } from '../lib/firestore-rest.js';
-import { hasValidServerSecret } from '../lib/server-secret.js';
+import { hasValidServerSecret, hasValidPainelSecret } from '../lib/server-secret.js';
+import { validarEvento, montarUpsertLead, acharLeadPorTelefone } from '../lib/painel-sync.js';
 import {
   aggregateMetaInsights, evaluateMetaAlerts, metaAccountsFromEnv,
   metaErrorMessage, metaInsightsUrl, metaAccountUrl,
@@ -101,6 +102,52 @@ function createMetaAlertsHandler({
         return sendJson(res, 200, { ok: true, ...result });
       } catch (error) {
         return sendJson(res, error.statusCode || 502, { ok: false, error: error.statusCode ? 'unauthorized' : 'meta_sale_failed' });
+      }
+    }
+    // /api/painel-sync (rewrite -> ?action=painel-sync): Painel
+    // Multi-sessão -> CRM. Consolidado aqui pelo limite de 12 funções.
+    // Autenticação só pelo header x-painel-secret == PAINEL_SYNC_SECRET
+    // (tempo constante, fail-closed sem a variável). Upsert do lead por
+    // telefone na conta do dono; nenhum envio a cliente, nenhum log de
+    // segredo ou de preview de mensagem.
+    if ((req.query || {}).action === 'painel-sync') {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+      if (!hasValidPainelSecret(req, env)) {
+        return sendJson(res, 401, { ok: false, error: 'unauthorized' });
+      }
+      let body = req.body;
+      if (typeof body === 'string') {
+        if (body.length > 16384) return sendJson(res, 413, { ok: false, error: 'payload_too_large' });
+        try { body = JSON.parse(body); } catch { return sendJson(res, 400, { ok: false, error: 'invalid_json' }); }
+      }
+      if (body && typeof body === 'object' && JSON.stringify(body).length > 16384) {
+        return sendJson(res, 413, { ok: false, error: 'payload_too_large' });
+      }
+      const validado = validarEvento(body, now());
+      if (!validado.ok) return sendJson(res, 400, { ok: false, error: validado.error });
+      const ownerUid = env.CRM_LEAD_OWNER_UID || '';
+      if (!ownerUid) return sendJson(res, 503, { ok: false, error: 'not_configured' });
+      const db = createDb();
+      if (!db) return sendJson(res, 503, { ok: false, error: 'not_configured' });
+      try {
+        const evento = validado.evento;
+        const rows = await db.query('leads', {
+          where: { field: 'userId', op: 'EQUAL', value: ownerUid }, limit: 500,
+        });
+        const existente = acharLeadPorTelefone(rows, evento.phone);
+        const { criar, campos } = montarUpsertLead(
+          existente ? existente.data : null, evento, ownerUid, now());
+        // ID determinístico na criação: reenvio do mesmo evento não duplica.
+        const leadId = existente ? existente.id : `painel_${evento.phone}`;
+        await db.commit([{
+          path: `leads/${leadId}`,
+          data: campos,
+          ...(criar ? {} : { updateMask: Object.keys(campos) }),
+        }]);
+        return sendJson(res, 200, { ok: true, leadId, created: criar, status: campos.status });
+      } catch (error) {
+        console.error('painel-sync:', error.message);
+        return sendJson(res, 502, { ok: false, error: 'painel_sync_failed' });
       }
     }
     if (!['GET', 'POST'].includes(req.method)) {

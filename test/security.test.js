@@ -73,7 +73,7 @@ test('busca global oferece teclado e semântica ARIA de combobox/listbox', () =>
   assert.match(globalSearch, /event\.key === 'ArrowDown'/);
   assert.match(globalSearch, /event\.key === 'ArrowUp'/);
   assert.match(globalSearch, /event\.key === 'Escape'/);
-  assert.match(index, /Atalho: \/\)/);
+  assert.match(index, /Atalho: \/ ou Ctrl\+K\)/);
 });
 
 test('projeção comercial exibe cenários, probabilidades, vidas, média mensal e metas', () => {

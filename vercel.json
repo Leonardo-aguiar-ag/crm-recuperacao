@@ -13,6 +13,10 @@
       "destination": "/api/meta-alerts?action=meta-sale"
     },
     {
+      "source": "/api/painel-sync",
+      "destination": "/api/meta-alerts?action=painel-sync"
+    },
+    {
       "source": "/dashboard",
       "destination": "/index.html"
     },

@@ -576,6 +576,12 @@
     if (dados.nome && saudacao(dados.nome) !== 'Olá, tudo bem?') {
       link += '&nome=' + encodeURIComponent(String(dados.nome).trim());
     }
+    // Último WhatsApp de atendimento usado com esse lead: o seletor do
+    // painel pré-escolhe essa sessão (só entra se for número válido).
+    var prefer = normalizarNumero(dados.prefer || '');
+    if (prefer && validarNumero(prefer).ok) {
+      link += '&prefer=' + encodeURIComponent(prefer);
+    }
     return link;
   }
 
