@@ -11,7 +11,7 @@
   function waLink(tel, mensagem) {
     var n = normalizarTelefoneWhats(tel);
     if (!n) return '';
-    return 'https://wa.me/' + n + (mensagem ? '?text=' + encodeURIComponent(mensagem) : '');
+    return 'https://web.whatsapp.com/send?phone=' + n + (mensagem ? '&text=' + encodeURIComponent(mensagem) : '');
   }
   function fmtDataHoraGoogle(data, hora) {
     var d = String(data || '').replace(/-/g, '');
@@ -60,9 +60,16 @@
 
   /* ---------- WhatsApp na ficha ---------- */
   global.abrirWhatsAppFicha = function () {
-    var link = waLink(val('cTelefoneTitular'), val('waMensagemFicha'));
-    if (!link) return toast('Preencha um telefone válido na ficha.', 'warning');
-    global.open(link, '_blank', 'noopener');
+    var telefone = val('cTelefoneTitular');
+    if (!normalizarTelefoneWhats(telefone)) return toast('Preencha um telefone válido na ficha.', 'warning');
+    if (typeof global.crmAbrirSeletorWhatsApp === 'function') {
+      return global.crmAbrirSeletorWhatsApp({
+        telefone: telefone,
+        nome: val('cNomeTitular'),
+        mensagem: val('waMensagemFicha')
+      });
+    }
+    global.open(waLink(telefone, val('waMensagemFicha')), '_blank', 'noopener');
   };
   global.registrarAtendimentoWhats = async function () {
     var desc = val('waMensagemFicha') || 'Atendimento WhatsApp';

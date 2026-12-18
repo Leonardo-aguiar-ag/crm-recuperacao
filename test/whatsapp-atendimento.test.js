@@ -130,7 +130,7 @@ test('HTML liga perfil, ficha, interações, lista, filtro e dashboard', () => {
   assert.match(html, /crmResetWhatsAppAtendimento/);
   assert.match(html, /crmWhatsAppBadge/);
   assert.match(html, /crmMatchesWhatsAppAtendimento/);
-  assert.match(html, /crm-whatsapp-atendimento\.js\?v=20261216-whatsapps/);
+  assert.match(html, /crm-whatsapp-atendimento\.js\?v=20261218-seletor/);
 });
 
 test('persistência é owner-only, uma leitura cacheada e sem polling', () => {
@@ -144,4 +144,52 @@ test('persistência é owner-only, uma leitura cacheada e sem polling', () => {
   const rules = fs.readFileSync(new URL('../firebase/firestore.rules', import.meta.url), 'utf8');
   assert.match(rules, /match \/\{collection\}\/\{id\}[\s\S]*allow read: if canRead\(resource\.data\)/);
   assert.match(rules, /function canRead\(data\)[\s\S]*hasProfile\(uid\(\)\) && belongsToUser\(data\)/);
+});
+
+
+test('seletor de abertura: cadastrados primeiro, padrões 2666/6740 sem duplicar, pessoal só se cadastrado', () => {
+  const semCadastro = api.opcoesAbertura([]);
+  assert.deepEqual(JSON.parse(JSON.stringify(semCadastro.map(x => x.numero))), ['5511934152666', '5511942876740']);
+  const comPessoal = api.opcoesAbertura([
+    { id: 'pessoal', nome: 'Pessoal', numero: '558591833692' },
+    { id: 'principal', nome: 'Principal', numero: '5511934152666' },
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(comPessoal.map(x => x.numero))), ['558591833692', '5511934152666', '5511942876740']);
+  assert.equal(comPessoal.filter(x => x.numero === '5511934152666').length, 1);
+  assert.equal(comPessoal[1].nome, 'Principal');
+});
+
+test('saudação sem nome não vira Olá Sem', () => {
+  for (const nome of ['', ' ', 'Sem nome', 'sem nome', 'Sem Nome', 'Sem', null, undefined]) {
+    assert.equal(api.saudacao(nome), 'Olá, tudo bem?', String(nome));
+  }
+  assert.equal(api.saudacao('Maria Silva'), 'Olá Maria, tudo bem?');
+});
+
+test('link abre WhatsApp Web direto e janela é nomeada por remetente', () => {
+  assert.equal(
+    api.linkConversa('(11) 96477-8885', api.saudacao('Sem nome')),
+    'https://web.whatsapp.com/send?phone=5511964778885&text=Ol%C3%A1%2C%20tudo%20bem%3F',
+  );
+  assert.equal(api.linkConversa('123', 'oi'), '');
+  assert.equal(api.nomeJanela({ numero: '5511934152666' }), 'crm-whatsapp-5511934152666');
+  assert.notEqual(api.nomeJanela({ numero: '5511934152666' }), api.nomeJanela({ numero: '5511942876740' }));
+});
+
+test('link do CRM abre o Painel Multi-sessão com phone/text/nome', () => {
+  assert.equal(
+    api.linkPainel({ telefone: '+55 11 96477-8885', nome: 'Sem nome' }),
+    'painel-multisessao://conversa?phone=5511964778885&text=Ol%C3%A1%2C%20tudo%20bem%3F',
+  );
+  assert.match(api.linkPainel({ telefone: '11964778885', nome: 'Maria Silva' }), /nome=Maria%20Silva/);
+  assert.equal(api.linkPainel({ telefone: '123' }), '');
+});
+
+test('HTML e ficha abrem o painel em vez de api.whatsapp/wa.me', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const integracoes = fs.readFileSync(new URL('../modules/crm-integracoes.js', import.meta.url), 'utf8');
+  assert.match(html, /crmAbrirSeletorWhatsApp\(\{telefone:l\.telefone,nome:l\.nome/);
+  assert.match(integracoes, /crmAbrirSeletorWhatsApp/);
+  assert.doesNotMatch(html, /api\.whatsapp\.com|https:\/\/wa\.me/);
+  assert.doesNotMatch(integracoes, /api\.whatsapp\.com|https:\/\/wa\.me/);
 });
