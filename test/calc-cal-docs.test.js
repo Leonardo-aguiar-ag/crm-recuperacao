@@ -100,7 +100,7 @@ test('cotador 4 etapas escuro laranja Dados Vidas Produtos Resultado', () => {
 
 test('NotreDame somente Advance Premium Infinity Metais; Smart e Hapvida', () => {
   const nd = JSON.parse(readFileSync(new URL('../assets/data/notredame-prices.json', import.meta.url), 'utf8'));
-  assert.equal(Object.keys(nd.prices).length, 7200);
+  assert.equal(Object.keys(nd.prices).length, 7202);
   assert.equal(M.operadoraDoPlano('smart-up'), 'hapvida');
   assert.equal(M.operadoraDoPlano('nosso-medico'), 'hapvida');
   assert.equal(M.operadoraDoPlano('nd-advance-600'), 'notredame');
@@ -112,6 +112,15 @@ test('NotreDame somente Advance Premium Infinity Metais; Smart e Hapvida', () =>
   assert.equal(s.operadora, 'notredame');
   assert.equal(s.desconto75, false);
   assert.ok(s.mensalParcial > 0 && s.mensalTotal > 0);
+  // Super Simples 1 vida SP: somente valores verificados no NotreOne
+  // em 18/12/2026 (Prata faixa 00-18, coparticipacao total).
+  const s1enf = M.simular(nd.prices, { modalidade: 'pj', regiao: 'sp', plano: 'nd-prata', acomodacao: 'enfermaria', idades: [10] });
+  assert.equal(s1enf.mensalTotal, 212.08); assert.equal(s1enf.mensalParcial, 0);
+  const s1apto = M.simular(nd.prices, { modalidade: 'pj', regiao: 'sp', plano: 'nd-prata', acomodacao: 'apartamento', idades: [10] });
+  assert.equal(s1apto.mensalTotal, 235.41); assert.equal(s1apto.mensalParcial, 0);
+  // Outras faixas/pracas 1 vida sem preco presumido.
+  assert.ok(M.simular(nd.prices, { modalidade: 'pj', regiao: 'sp', plano: 'nd-prata', acomodacao: 'enfermaria', idades: [30] }).erro);
+  assert.ok(M.simular(nd.prices, { modalidade: 'pj', regiao: 'rj', plano: 'nd-prata', acomodacao: 'enfermaria', idades: [10] }).erro);
   const s30 = M.simular(nd.prices, { modalidade: 'pj', regiao: 'rj', plano: 'nd-infinity-1000', acomodacao: 'apartamento', idades: Array(30).fill(40) });
   assert.ok(!s30.erro && s30.mensalParcial > 0);
   assert.match(M.textoProposta(s, { nome: 'Empresa' }, M.rotuloPlano(s.plano), 'dezembro/2026'), /Proposta NotreDame/);
@@ -125,7 +134,7 @@ test('NotreDame somente Advance Premium Infinity Metais; Smart e Hapvida', () =>
     const a = M.ajustarParaOperadora(estado, 'notredame');
     assert.equal(a.tipo, 'empresa'); assert.equal(a.modalidade, 'pj');
     assert.equal(a.operadora, 'notredame'); assert.equal(a.acom, 'ambas');
-    assert.match(a.aviso, /Demais empresas a partir de 2 vidas/);
+    assert.match(a.aviso, /Demais empresas a partir de 2 vidas.*1 vida Super Simples só coparticipação total/);
     const planos = M.planosDisponiveis(nd.prices, a.modalidade, 'sp', a.operadora);
     assert.ok(planos['nd-advance-600'] && planos['nd-premium-900'] && planos['nd-infinity-1000'] && planos['nd-prata']);
   }

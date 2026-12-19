@@ -83,7 +83,9 @@
     if (PRACAS_NOTREDAME[regiao]) return 'Linha Smart e Nosso Médico';
     return 'Planos da tabela local';
   }
-  // NotreDame na tabela dez/2026: somente Demais empresas (pj), 2+ vidas.
+  // NotreDame na tabela dez/2026: Demais empresas (pj) 2+ vidas; em SP,
+  // Super Simples 1 vida somente coparticipacao total e somente onde ha
+  // preco verificado no NotreOne (Prata faixa 00-18 em 18/12/2026).
   // Ao selecionar NotreDame, ajusta tipo/modalidade/acomodacao em vez de
   // desabilitar o botao em silencio (planos "nao apareciam" em MEI/PF).
   function ajustarParaOperadora(estado, op) {
@@ -94,7 +96,7 @@
       e.aviso = 'Nesta praça só cota Hapvida — NotreDame (Metais/Tradicional) é só SP/RJ.';
     } else if (op === 'notredame') {
       if (e.tipo !== 'empresa' || e.modalidade !== 'pj') {
-        e.aviso = 'NotreDame nesta tabela é Demais empresas a partir de 2 vidas (sem PF, MEI ou 1 vida) — ajustei para Empresa · Demais empresas para os planos aparecerem.';
+        e.aviso = 'NotreDame nesta tabela é Demais empresas a partir de 2 vidas (sem PF ou MEI; em SP, 1 vida Super Simples só coparticipação total na faixa verificada) — ajustei para Empresa · Demais empresas para os planos aparecerem.';
       }
       e.tipo = 'empresa'; e.modalidade = 'pj'; e.operadora = 'notredame';
       if (e.acom === 'ambulatorial') e.acom = 'ambas';
@@ -1556,7 +1558,7 @@
       fetchJsonOk('https://hapvida-saude-nine.vercel.app/assets/data/price-defaults.json'),
       fetchJsonOk('/api/site-config'),
       fetchJsonOk('assets/data/praca-prices.json'),
-      fetchJsonOk('assets/data/notredame-prices.json'),
+      fetchJsonOk('assets/data/notredame-prices.json?v=20261218-nd1vida'),
       fetchJsonOk('assets/data/fortaleza-prices.json'),
       fetchJsonOk('assets/data/goiania-prices.json'),
       fetchJsonOk('assets/data/filiais-prices.json'),
@@ -1892,7 +1894,7 @@
     var btnND = document.getElementById('cotOpNotre');
     btnND.hidden = !operadoraDisponivelNaPraca(regiaoAtual, 'notredame');
     btnND.disabled = false;
-    btnND.title = 'NotreDame nesta tabela: Demais empresas, a partir de 2 vidas';
+    btnND.title = 'NotreDame nesta tabela: Demais empresas 2+ vidas; SP 1 vida Super Simples só total na faixa verificada';
     document.getElementById('cotOpHapvida').classList.toggle('ativo', cot.operadora === 'hapvida');
     btnND.classList.toggle('ativo', cot.operadora === 'notredame');
     var subHap = document.getElementById('cotOpHapvidaSub');
@@ -1963,10 +1965,10 @@
     document.querySelectorAll('[data-cot-cop]').forEach(function (el) { el.classList.toggle('ativo', el.getAttribute('data-cot-cop') === cot.cop); });
     var area = document.getElementById('cotProdutos');
     if (!cotVidas()) { area.innerHTML = '<p class="cot-ajuda">Informe as vidas na etapa 2 para ver os produtos com preço.</p>'; cotResumo(); return; }
-    if (cot.operadora === 'notredame' && cotVidas() < 2) {
-      area.innerHTML = '<p class="cot-ajuda">NotreDame nesta tabela é Demais empresas a partir de 2 vidas. Para 1 vida, cote Hapvida ou confirme no NotreOne.</p>'; cotResumo(); return;
-    }
     var regProdutos = document.getElementById('calcRegiao').value;
+    if (cot.operadora === 'notredame' && cotVidas() < 2 && regProdutos !== 'sp') {
+      area.innerHTML = '<p class="cot-ajuda">NotreDame 1 vida (Super Simples) neste cotador só tem preço verificado em São Paulo/SP, coparticipação total, faixa 00–18. Nesta praça, cote Hapvida ou confirme no NotreOne, sem preço presumido.</p>'; cotResumo(); return;
+    }
     if (regProdutos === 'leme') {
       area.innerHTML = '<p class="cot-ajuda">Leme/SP sem venda Hapvida/NotreDame no NotreOne (15/12/2026): não cota PF nem PJ, sem preço presumido. A rede própria existe, mas não há tabela de venda — confirmar alternativa antes de propor.</p>'; cotResumo(); return;
     }
@@ -1982,7 +1984,9 @@
     var avisoAmb = mapaProd && /somente ambulatorial/.test(mapaProd.nota || '')
       ? '<p class="cot-alerta">⚠️ ' + esc(dadosCliente().cidade) + ' é área somente ambulatorial — produtos filtrados só para ambulatorial elegível; confirmar no NotreOne antes de fechar.</p>' : '';
     var combos = cotCombinacoes();
-    if (!combos.length) { area.innerHTML = avisoAmb + '<p class="cot-ajuda">Sem produto nesta combinação de tipo, praça e operadora na tabela de dezembro — confirmar no NotreOne, sem preço presumido.</p>'; cotResumo(); return; }
+    if (!combos.length) { area.innerHTML = avisoAmb + '<p class="cot-ajuda">' + (cot.operadora === 'notredame' && cotVidas() < 2
+      ? 'NotreDame 1 vida (Super Simples) neste cotador só tem preço verificado no NotreOne em 18/12/2026 para Prata SP, faixa 00–18, coparticipação total (enfermaria R$ 212,08 · apartamento R$ 235,41). Outras faixas/planos: confirmar no NotreOne, sem preço presumido.'
+      : 'Sem produto nesta combinação de tipo, praça e operadora na tabela de dezembro — confirmar no NotreOne, sem preço presumido.') + '</p>'; cotResumo(); return; }
     var porPlano = {};
     combos.forEach(function (c) { (porPlano[c.plano] = porPlano[c.plano] || []).push(c); });
     var marcadas = cot.selecionadas.length;
@@ -2145,7 +2149,7 @@
     cot.aviso = '';
     if (cot.operadora === 'notredame' && (cot.tipo !== 'empresa' || cot.modalidade !== 'pj')) {
       cot.operadora = 'hapvida';
-      cot.aviso = 'NotreDame nesta tabela é Demais empresas a partir de 2 vidas (sem PF, MEI ou 1 vida) — voltei para Hapvida nesta combinação.';
+      cot.aviso = 'NotreDame nesta tabela é Demais empresas a partir de 2 vidas (sem PF ou MEI; SP 1 vida só total na faixa verificada) — voltei para Hapvida nesta combinação.';
     }
     cot.selecionadas = []; invalidarSimulacao();
     cotRenderDados();
@@ -2154,7 +2158,7 @@
     cot.modalidade = modalidadeEfetiva(mod, document.getElementById('calcRegiao').value); cot.aviso = '';
     if (cot.operadora === 'notredame' && mod !== 'pj') {
       cot.operadora = 'hapvida';
-      cot.aviso = 'NotreDame nesta tabela é Demais empresas a partir de 2 vidas (sem PF, MEI ou 1 vida) — voltei para Hapvida nesta combinação.';
+      cot.aviso = 'NotreDame nesta tabela é Demais empresas a partir de 2 vidas (sem PF ou MEI; SP 1 vida só total na faixa verificada) — voltei para Hapvida nesta combinação.';
     }
     cot.selecionadas = []; invalidarSimulacao(); cotRenderDados();
   };
@@ -2311,14 +2315,15 @@
   global.crmCotCompararOperadoras = function () {
     var el = document.getElementById('cotCompararOperadoras'); if (!el || !precosCache) return;
     if (!operadoraDisponivelNaPraca(document.getElementById('calcRegiao').value, 'notredame')) { el.innerHTML = ''; return; }
-    if (cot.modalidade !== 'pj' || cotVidas() < 2) {
-      el.innerHTML = '<p class="cot-alerta">⚠️ Hapvida x NotreDame: nesta tabela a NotreDame cota Demais empresas a partir de 2 vidas. ' +
-        'Para PF, MEI ou 1 vida, cote Hapvida ou confirme NotreDame no NotreOne — sem preço presumido.</p>';
+    if (cot.modalidade !== 'pj') {
+      el.innerHTML = '<p class="cot-alerta">⚠️ Hapvida x NotreDame: nesta tabela a NotreDame cota Demais empresas a partir de 2 vidas ' +
+        '(em SP, 1 vida Super Simples só coparticipação total na faixa verificada). Para PF ou MEI, cote Hapvida ou confirme NotreDame no NotreOne — sem preço presumido.</p>';
       return;
     }
     var ref = cot.resultados[0] || {};
     var hap = menorDaOperadora('hapvida', ref.acomodacao, ref.copart || 'parcial');
-    var nd = menorDaOperadora('notredame', ref.acomodacao, ref.copart || 'parcial');
+    // NotreDame 1 vida e somente coparticipacao total.
+    var nd = menorDaOperadora('notredame', ref.acomodacao, cotVidas() < 2 ? 'total' : (ref.copart || 'parcial'));
     function cel(x) {
       return x ? '<strong>' + esc(rotuloPlano(x.plano)) + '</strong><br>' + rotuloAcomodacao(x.acomodacao) + ' · copart. ' + x.copart +
         '<br><strong>' + moeda(x.valor) + '/mês</strong>' +
