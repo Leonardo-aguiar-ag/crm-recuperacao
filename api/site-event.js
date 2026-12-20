@@ -17,6 +17,7 @@
 import crypto from 'node:crypto';
 import { createFirestoreClient } from '../lib/firestore-rest.js';
 import { applySiteCors, validateEvent } from '../lib/site-config.js';
+import { corpoMuitoGrande, objetoSimples, logSeguranca } from '../lib/http-security.js';
 
 const sendJson = (res, status, body) =>
   res.status(status).setHeader('Content-Type', 'application/json; charset=utf-8').send(JSON.stringify(body));
@@ -102,16 +103,25 @@ function createSiteEventHandler({
     res.setHeader('Cache-Control', 'no-store');
     if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
 
+    if (corpoMuitoGrande(req.body, 16 * 1024)) {
+      logSeguranca({ evento: 'payload_rejeitado', endpoint: 'site-event', status: 413, motivo: 'corpo_grande' });
+      return sendJson(res, 413, { ok: false, error: 'payload_too_large' });
+    }
     let payload = req.body;
     if (typeof payload === 'string') {
       try { payload = JSON.parse(payload); } catch { return sendJson(res, 400, { ok: false, error: 'invalid_json' }); }
     }
-    const event = validateEvent(payload || {});
-    if (event.error) return sendJson(res, 400, { ok: false, error: event.error });
+    if (!objetoSimples(payload)) return sendJson(res, 400, { ok: false, error: 'invalid_payload' });
+    const event = validateEvent(payload);
+    if (event.error) {
+      logSeguranca({ evento: 'payload_rejeitado', endpoint: 'site-event', status: 400, motivo: event.error });
+      return sendJson(res, 400, { ok: false, error: event.error });
+    }
 
     const limite = consumirRateLimit(buckets, req, event, agora());
     if (limite === 'amostrado') return sendJson(res, 200, { ok: true, sampled: true });
     if (limite === 'limitado') {
+      logSeguranca({ evento: 'rate_limit', endpoint: 'site-event', status: 429, motivo: 'ip_vid' });
       res.setHeader('Retry-After', '60');
       return sendJson(res, 429, {
         ok: false, error: 'rate_limited',

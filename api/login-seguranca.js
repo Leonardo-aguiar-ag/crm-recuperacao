@@ -16,6 +16,7 @@ import {
   normalizarEmail, chaveTentativas, estadoTentativas,
   registrarFalha, registrarSucesso, categoriaFalha,
 } from '../lib/login-seguranca.js';
+import { corpoMuitoGrande, logSeguranca } from '../lib/http-security.js';
 
 const COLECAO = 'login_tentativas';
 // Teto por IP em memória para o endpoint público não queimar quota.
@@ -57,13 +58,20 @@ function origemPermitida(req) {
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return sendJson(res, 405, { erro: 'metodo' });
-  if (!origemPermitida(req)) return sendJson(res, 403, { erro: 'origem' });
+  if (!origemPermitida(req)) {
+    logSeguranca({ evento: 'payload_rejeitado', endpoint: 'login-seguranca', status: 403, motivo: 'origem' });
+    return sendJson(res, 403, { erro: 'origem' });
+  }
+  if (corpoMuitoGrande(req.body, 4096)) return sendJson(res, 413, { erro: 'payload' });
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = null; } }
   if (!body || typeof body !== 'object') return sendJson(res, 400, { erro: 'payload' });
   // Senha nunca trafega para cá — se veio, é bug/abuso: recusa sem logar.
   if ('senha' in body || 'password' in body || 'pass' in body) {
+    return sendJson(res, 400, { erro: 'payload' });
+  }
+  if (['acao', 'email', 'metodo', 'codigo'].some(c => body[c] !== undefined && typeof body[c] !== 'string')) {
     return sendJson(res, 400, { erro: 'payload' });
   }
   const acao = String(body.acao || '');
@@ -74,7 +82,11 @@ export default async function handler(req, res) {
   const metodo = ['email', 'google', 'recuperacao'].includes(body.metodo) ? body.metodo : 'email';
   const agoraMs = Date.now();
   const ip = ipDoRequest(req);
-  if (limitado(ip, agoraMs)) return sendJson(res, 429, { permitido: false, aguardarSegundos: 60 });
+  if (limitado(ip, agoraMs)) {
+    res.setHeader('Retry-After', '60');
+    logSeguranca({ evento: 'rate_limit', endpoint: 'login-seguranca', status: 429, motivo: 'ip' });
+    return sendJson(res, 429, { permitido: false, aguardarSegundos: 60 });
+  }
 
   const segredo = process.env.CRM_LOGIN_HASH_SECRET || process.env.PROPOSTAS_CPF_HMAC_SECRET || '';
   const { contaHash, ipHash, docId } = chaveTentativas(email, ip, segredo);

@@ -1,6 +1,15 @@
 import { get } from '@vercel/blob';
 import { requireOwner, sendJson } from '../lib/firebase-auth.js';
 import { requireHuman } from '../lib/botid.js';
+import { headersDownload } from '../lib/upload-security.js';
+
+// Download autenticado (só dono) do Vercel Blob PRIVADO.
+// O Content-Type servido é redetectado dos bytes (nunca o gravado, que
+// em arquivo legado pode ter vindo forjado do cliente): SVG/HTML legado
+// sai como application/octet-stream attachment, nunca executável na
+// origem do CRM. Inline só para imagem raster; o resto é attachment,
+// com nosniff, CSP sandbox e cache privado sem armazenamento.
+const MAX_DOWNLOAD_BYTES = 16 * 1024 * 1024;
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return sendJson(res, 405, { error: 'Método não permitido.' });
@@ -23,15 +32,28 @@ export default async function handler(req, res) {
     if (!result || result.statusCode === 404 || !result.stream || !result.blob) {
       return sendJson(res, 404, { error: 'Arquivo não encontrado.' });
     }
+    if (result.blob.size > MAX_DOWNLOAD_BYTES) {
+      return sendJson(res, 413, { error: 'Arquivo grande demais para abrir pelo CRM.' });
+    }
+
+    const chunks = [];
+    let total = 0;
+    for await (const chunk of result.stream) {
+      total += chunk.length;
+      if (total > MAX_DOWNLOAD_BYTES) {
+        return sendJson(res, 413, { error: 'Arquivo grande demais para abrir pelo CRM.' });
+      }
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    const buffer = Buffer.concat(chunks);
 
     res.statusCode = 200;
-    res.setHeader('Cache-Control', 'private, no-cache');
-    res.setHeader('Content-Type', result.blob.contentType || 'application/octet-stream');
-    res.setHeader('Content-Disposition', 'inline');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    return result.stream.pipe(res);
+    for (const [nome, valor] of Object.entries(headersDownload(buffer, pathname))) {
+      res.setHeader(nome, valor);
+    }
+    return res.end(buffer);
   } catch (error) {
-    console.error('blob-download:', error);
+    console.error('blob-download:', error.message);
     return sendJson(res, error.statusCode || 500, { error: error.message || 'Falha ao abrir o arquivo.' });
   }
 };

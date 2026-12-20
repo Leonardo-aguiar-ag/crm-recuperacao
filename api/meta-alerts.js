@@ -20,6 +20,17 @@ import {
 import { diaFortaleza, filterNewAlerts, whatsappAlertsMessage } from '../lib/meta-alerts-whatsapp.js';
 import { selectNewLeadAlerts, leadAlertsMessage } from '../lib/lead-alerts.js';
 import { resolverPeriodo } from '../lib/periodos.js';
+import { chaveIp, criarLimitador, responderSeLimitado, logSeguranca } from '../lib/http-security.js';
+// Painel é um cliente só (IP do Leonardo): teto geral folgado; balde
+// apertado só para falha de segredo/token, que o uso legítimo não gera.
+const limitePainelGeral = criarLimitador({ limite: 300 });
+const limiteFalhaAuth = criarLimitador({ limite: 30 });
+function falhaAuth(req, res, endpoint) {
+  logSeguranca({ evento: 'auth_falha', endpoint, status: 401, motivo: 'credencial_invalida' });
+  if (responderSeLimitado(res, limiteFalhaAuth.consumir(chaveIp(req, 'meta-alerts-auth')), sendJson)) return true;
+  sendJson(res, 401, { ok: false, error: 'unauthorized' });
+  return true;
+}
 
 const STATE_DOC = 'site_meta/meta_alerts_whatsapp';
 
@@ -101,6 +112,10 @@ function createMetaAlertsHandler({
         const result = await sendPurchaseToMeta(record);
         return sendJson(res, 200, { ok: true, ...result });
       } catch (error) {
+        if (error.statusCode) {
+          logSeguranca({ evento: 'auth_falha', endpoint: 'meta-sale', status: error.statusCode, motivo: 'token_invalido' });
+          if (responderSeLimitado(res, limiteFalhaAuth.consumir(chaveIp(req, 'meta-alerts-auth')), sendJson)) return;
+        }
         return sendJson(res, error.statusCode || 502, { ok: false, error: error.statusCode ? 'unauthorized' : 'meta_sale_failed' });
       }
     }
@@ -112,9 +127,11 @@ function createMetaAlertsHandler({
     // segredo ou de preview de mensagem.
     if ((req.query || {}).action === 'painel-sync') {
       if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
-      if (!hasValidPainelSecret(req, env)) {
-        return sendJson(res, 401, { ok: false, error: 'unauthorized' });
+      if (responderSeLimitado(res, limitePainelGeral.consumir(chaveIp(req, 'painel-sync')), sendJson)) {
+        logSeguranca({ evento: 'rate_limit', endpoint: 'painel-sync', status: 429, motivo: 'geral' });
+        return;
       }
+      if (!hasValidPainelSecret(req, env)) return falhaAuth(req, res, 'painel-sync');
       let body = req.body;
       if (typeof body === 'string') {
         if (body.length > 16384) return sendJson(res, 413, { ok: false, error: 'payload_too_large' });
@@ -124,7 +141,10 @@ function createMetaAlertsHandler({
         return sendJson(res, 413, { ok: false, error: 'payload_too_large' });
       }
       const validado = validarEvento(body, now());
-      if (!validado.ok) return sendJson(res, 400, { ok: false, error: validado.error });
+      if (!validado.ok) {
+        logSeguranca({ evento: 'payload_rejeitado', endpoint: 'painel-sync', status: 400, motivo: validado.error });
+        return sendJson(res, 400, { ok: false, error: validado.error });
+      }
       const ownerUid = env.CRM_LEAD_OWNER_UID || '';
       if (!ownerUid) return sendJson(res, 503, { ok: false, error: 'not_configured' });
       const db = createDb();
@@ -159,7 +179,7 @@ function createMetaAlertsHandler({
       try { user = await requireUser(req); } catch { /* cai no 401 abaixo */ }
       const ownerUid = env.CRM_LEAD_OWNER_UID || '';
       if (!user || !ownerUid || user.uid !== ownerUid) {
-        return sendJson(res, 401, { ok: false, error: 'unauthorized' });
+        return falhaAuth(req, res, 'meta-alerts');
       }
     }
 

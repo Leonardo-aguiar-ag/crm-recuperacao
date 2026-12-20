@@ -1,42 +1,47 @@
 import { put } from '@vercel/blob';
 import { requireOwner, sendJson } from '../lib/firebase-auth.js';
 import { requireHuman } from '../lib/botid.js';
+import { KINDS, validarUpload, nomeSeguroComExt } from '../lib/upload-security.js';
 
-const MAX_FILE_SIZE = 4.5 * 1024 * 1024;
-const KINDS = {
-  anexo: {
-    prefix: uid => `clientes/${uid}/`,
-    types: new Set([
-      'application/pdf',
-      'image/jpeg',
-      'image/png',
-      'image/webp',
-      'application/msword',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'application/vnd.ms-excel',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    ]),
-  },
-  foto: {
-    prefix: uid => `usuarios/${uid}/perfil/`,
-    types: new Set(['image/jpeg', 'image/png', 'image/webp']),
-  },
-  backup: {
-    prefix: uid => `backups/${uid}/`,
-    types: new Set(['application/json']),
-  },
-  teste: {
-    prefix: uid => `usuarios/${uid}/testes/`,
-    types: new Set(['text/plain']),
-  },
-};
+// Upload autenticado (só dono) para o Vercel Blob PRIVADO.
+// Segurança (20/12/2026, lib/upload-security.js): o tipo real vem dos
+// magic bytes — Content-Type/extensão do cliente são ignorados (SVG
+// declarado ou nos bytes é sempre recusado; imagem SVG só entra
+// convertida para PNG pelo canvas do cliente). Teto de tamanho é
+// conferido no Content-Length ANTES de ler e durante a leitura, com
+// timeout; dimensões/pixels, dado anexado (poliglota) e contêiner
+// DOCX/XLSX são validados antes de gravar. O Content-Type gravado e a
+// extensão do pathname são definidos pelo servidor.
+const TIMEOUT_LEITURA_MS = 30_000;
 
-function safeName(value) {
-  return String(value || 'arquivo')
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9._-]/g, '_')
-    .slice(-120) || 'arquivo';
+async function lerCorpoComLimite(req, maxBytes) {
+  const chunks = [];
+  let total = 0;
+  const leitura = (async () => {
+    for await (const chunk of req) {
+      total += chunk.length;
+      if (total > maxBytes) {
+        const e = new Error('O arquivo excede o limite de tamanho do upload.');
+        e.statusCode = 413;
+        throw e;
+      }
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks);
+  })();
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const e = new Error('O envio demorou demais e foi interrompido. Tente de novo.');
+      e.statusCode = 408;
+      reject(e);
+    }, TIMEOUT_LEITURA_MS);
+  });
+  try {
+    return await Promise.race([leitura, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export default async function handler(req, res) {
@@ -45,44 +50,43 @@ export default async function handler(req, res) {
   try {
     if (!(await requireHuman(req, res, sendJson))) return;
     const user = await requireOwner(req); // só o dono do CRM
-    const kind = KINDS[String(req.query.kind || 'anexo')];
+    const kindNome = String(req.query.kind || 'anexo');
+    const kind = KINDS[kindNome];
     if (!kind) return sendJson(res, 400, { error: 'Tipo de envio inválido.' });
-    const filename = safeName(req.query.filename);
-    const contentType = String(req.headers['content-type'] || 'application/octet-stream').split(';')[0];
-    const contentLength = Number(req.headers['content-length'] || 0);
 
-    if (!kind.types.has(contentType)) {
-      return sendJson(res, 415, { error: 'Tipo de arquivo não permitido.' });
+    // Teto antes de ler qualquer byte (Content-Length declarado).
+    const contentLength = Number(req.headers['content-length'] || 0);
+    if (!Number.isFinite(contentLength) || contentLength < 0) {
+      return sendJson(res, 400, { error: 'Tamanho do arquivo inválido.' });
     }
-    if (contentLength > MAX_FILE_SIZE) {
+    if (contentLength > kind.maxBytes) {
       return sendJson(res, 413, { error: 'O arquivo excede o limite de 4,5 MB do upload da Vercel.' });
     }
 
-    const chunks = [];
-    let total = 0;
-    for await (const chunk of req) {
-      total += chunk.length;
-      if (total > MAX_FILE_SIZE) return sendJson(res, 413, { error: 'O arquivo excede o limite de 4,5 MB do upload da Vercel.' });
-      chunks.push(chunk);
+    const buffer = await lerCorpoComLimite(req, kind.maxBytes);
+    if (!buffer.length) return sendJson(res, 400, { error: 'Arquivo vazio.' });
+    if (contentLength && buffer.length !== contentLength) {
+      return sendJson(res, 400, { error: 'Arquivo truncado no envio. Tente de novo.' });
     }
-    if (!total) return sendJson(res, 400, { error: 'Arquivo vazio.' });
 
-    const pathname = `${kind.prefix(user.uid)}${Date.now()}-${safeName(filename)}`;
-    const blob = await put(pathname, Buffer.concat(chunks), {
+    const validado = validarUpload(kindNome, buffer, req.headers['content-type']);
+    const filename = nomeSeguroComExt(req.query.filename, validado.ext);
+    const pathname = `${kind.prefix(user.uid)}${Date.now()}-${filename}`;
+    const blob = await put(pathname, buffer, {
       access: 'private',
-      contentType,
+      contentType: validado.contentType,
       addRandomSuffix: true,
     });
 
     return sendJson(res, 200, {
       url: blob.url,
       pathname: blob.pathname,
-      contentType,
-      size: total,
+      contentType: validado.contentType,
+      size: buffer.length,
       nome: filename,
     });
   } catch (error) {
-    console.error('blob-upload:', error);
+    console.error('blob-upload:', error.message);
     return sendJson(res, error.statusCode || 500, { error: error.message || 'Falha no upload.' });
   }
 };

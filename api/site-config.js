@@ -7,6 +7,8 @@ import { createFirestoreClient } from '../lib/firestore-rest.js';
 import {
   SITE_CONFIG_CACHE_CONTROL, applySiteCors, defaultConfig, validateConfig,
 } from '../lib/site-config.js';
+import { chaveIp, criarLimitador, responderSeLimitado, logSeguranca } from '../lib/http-security.js';
+const limiteSiteConfig = criarLimitador({ limite: 600 });
 
 const sendJson = (res, status, body) =>
   res.status(status).setHeader('Content-Type', 'application/json; charset=utf-8').send(JSON.stringify(body));
@@ -50,6 +52,10 @@ function createSiteConfigHandler({
 } = {}) {
   return async function handler(req, res) {
     if (applySiteCors(req, res)) return res.status(204).send('');
+    if (responderSeLimitado(res, limiteSiteConfig.consumir(chaveIp(req, 'site-config')), sendJson)) {
+      logSeguranca({ evento: 'rate_limit', endpoint: 'site-config', status: 429, motivo: 'ip' });
+      return;
+    }
     if (req.method !== 'GET') {
       res.setHeader('Cache-Control', FALLBACK_CACHE_CONTROL);
       return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });

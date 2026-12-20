@@ -1,5 +1,11 @@
 import crypto from 'node:crypto';
 import { buildLeadDocument, toFirestoreFields, buildUpdateFields } from '../lib/site-lead.js';
+import { chaveIp, criarLimitador, responderSeLimitado, corpoMuitoGrande, objetoSimples, logSeguranca } from '../lib/http-security.js';
+// Servidor do site manda todos os leads de um IP só: teto geral folgado
+// (600/min) e balde apertado só para falha de segredo (30/min por IP).
+const limiteGeral = criarLimitador({ limite: 600 });
+const limiteFalhaAuth = criarLimitador({ limite: 30 });
+const MAX_CORPO_BYTES = 32 * 1024;
 const sendJson=(res,status,body)=>res.status(status).setHeader('Content-Type','application/json; charset=utf-8').send(JSON.stringify(body));
 const b64url = v => Buffer.from(v).toString('base64url');
 function secretOk(req){
@@ -28,14 +34,30 @@ async function googleToken(sa){
 export default async function handler(req,res){
   res.setHeader('Cache-Control','no-store');
   if(req.method!=='POST') return sendJson(res,405,{ok:false,error:'method_not_allowed'});
-  if(!secretOk(req)) return sendJson(res,401,{ok:false,error:'unauthorized'});
+  if(responderSeLimitado(res, limiteGeral.consumir(chaveIp(req,'site-lead')), sendJson)){
+    logSeguranca({evento:'rate_limit',endpoint:'site-lead',status:429,motivo:'geral'});
+    return;
+  }
+  if(!secretOk(req)){
+    logSeguranca({evento:'auth_falha',endpoint:'site-lead',status:401,motivo:'segredo_invalido'});
+    if(responderSeLimitado(res, limiteFalhaAuth.consumir(chaveIp(req,'site-lead-auth')), sendJson)) return;
+    return sendJson(res,401,{ok:false,error:'unauthorized'});
+  }
   const ownerUid=process.env.CRM_LEAD_OWNER_UID||'';
   const sa=serviceAccount();
   if(!ownerUid||!sa?.client_email||!sa?.private_key) return sendJson(res,503,{ok:false,error:'crm_lead_ingest_not_configured'});
+  if(corpoMuitoGrande(req.body, MAX_CORPO_BYTES)){
+    logSeguranca({evento:'payload_rejeitado',endpoint:'site-lead',status:413,motivo:'corpo_grande'});
+    return sendJson(res,413,{ok:false,error:'payload_too_large'});
+  }
   let payload=req.body;
   if(typeof payload==='string'){ try{payload=JSON.parse(payload);}catch{return sendJson(res,400,{ok:false,error:'invalid_json'});} }
+  if(!objetoSimples(payload)) return sendJson(res,400,{ok:false,error:'invalid_payload'});
   const built=buildLeadDocument(payload||{},{ownerUid,organizationId:process.env.CRM_LEAD_ORGANIZATION_ID||ownerUid});
-  if(built.error) return sendJson(res,400,{ok:false,error:built.error});
+  if(built.error){
+    logSeguranca({evento:'payload_rejeitado',endpoint:'site-lead',status:400,motivo:built.error});
+    return sendJson(res,400,{ok:false,error:built.error});
+  }
   try{
     const project=sa.project_id||process.env.FIREBASE_PROJECT_ID||'crm-recuperacao';
     const token=await googleToken(sa);

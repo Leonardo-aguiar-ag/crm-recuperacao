@@ -219,7 +219,7 @@ test('renders dinâmicos críticos escapam texto e uploads propagam o tenant', (
   assert.match(index, /function _esc\(s\)/);
   assert.match(index, /_esc\(p\.nome\)/);
   assert.match(index, /_esc\(n\)/);
-  assert.match(index, /enviarArquivoBlob\(file,nomeSeguroAnexo\(file\),'anexo',tipoMimeAnexo\(file\)\)/);
+  assert.match(index, /enviarArquivoBlob\(arquivoEnvio,nomeSeguroAnexo\(arquivoEnvio\),'anexo',tipoMimeAnexo\(arquivoEnvio\)\)/);
   assert.match(index, /app-check-required/);
 });
 
@@ -296,7 +296,7 @@ test('CSS principal fica separado do HTML', () => {
 test('anexos, foto, backup e diagnostico usam Vercel Blob restrito ao usuario', () => {
   assert.doesNotMatch(index, /firebase-storage-compat|firebase\.storage\(\)|storage\.ref\(/);
   assert.doesNotMatch(tagsModule, /window\.storage|getDownloadURL/);
-  assert.match(index, /'foto',file\.type/);
+  assert.match(index, /'foto',convertida\.type/); // foto recriada via canvas antes do envio
   assert.match(index, /'backup','application\/json'/);
   assert.match(tagsModule, /kind=teste/);
   for (const api of [uploadApi, downloadApi, deleteApi]) {

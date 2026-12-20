@@ -18,6 +18,7 @@ import {
   slugCliente, validadeDiasValida, validadeDiasEstrita, aceiteSeguro, validarAceite, validarLeitura,
   etiquetasAutomaticas, linkQueroContratar, sanitizarHtmlProposta,
 } from '../lib/propostas.js';
+import { corpoMuitoGrande, logSeguranca } from '../lib/http-security.js';
 
 // Rate-limit em memoria (por instancia): janela fixa de 1 min.
 const LIMITES_PUBLICOS = {
@@ -54,6 +55,7 @@ function limitarPublico(res, req, tipo, token, limites, agoraMs) {
   const okIp = dentroDoLimite(`${tipo}:ip:${ip}`, limites[`${tipo}Ip`], agoraMs);
   const okToken = !token || dentroDoLimite(`${tipo}:token:${token}`, limites[`${tipo}Token`], agoraMs);
   if (okIp && okToken) return false;
+  logSeguranca({ evento: 'rate_limit', endpoint: 'propostas-publico', status: 429, motivo: tipo });
   res.setHeader('Retry-After', '60');
   sendJson(res, 429, { ok: false, error: 'muitas_requisicoes', message: 'Muitas requisições em pouco tempo. Aguarde um minuto e tente de novo.' });
   return true;
@@ -157,6 +159,10 @@ function createPropostasHandler({
       // (formato/sessao/CPF), depois metodo unico validar+registrar
       // com 1 leitura de meta reusada no registro.
       if (req.method === 'POST' && (action === 'leitura' || action === 'aceite')) {
+        if (corpoMuitoGrande(bodyReq, 8 * 1024)) {
+          logSeguranca({ evento: 'payload_rejeitado', endpoint: 'propostas-publico', status: 413, motivo: 'corpo_grande' });
+          return sendJson(res, 413, { ok: false, error: 'payload_too_large', message: 'Dados enviados grandes demais.' });
+        }
         const token = typeof bodyReq.token === 'string' ? bodyReq.token : '';
         if (limitarPublico(res, req, action, tokenValido(token) ? token : '', limitesPublicos, relogio())) return;
         if (!tokenValido(token) || tokenInexistenteConhecido(token, relogio())) {
