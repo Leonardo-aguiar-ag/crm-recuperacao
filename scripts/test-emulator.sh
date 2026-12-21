@@ -19,4 +19,10 @@ fi
 export JAVA_HOME="$JH"
 export PATH="$JAVA_HOME/bin:$PATH"
 java -version
-exec firebase emulators:exec --project demo-crm-recuperacao --only firestore,storage "node --test test/emulator-security.test.js"
+firebase emulators:exec --project demo-crm-recuperacao --only firestore,storage "node --test test/emulator-security.test.js" > /tmp/emulator-ci.log 2>&1
+code=$?
+cat /tmp/emulator-ci.log
+if [ "$code" -ne 0 ]; then
+  grep -E "✖|Error|error|fail" /tmp/emulator-ci.log | head -20 | while IFS= read -r line; do echo "::error::$line"; done
+fi
+exit $code
