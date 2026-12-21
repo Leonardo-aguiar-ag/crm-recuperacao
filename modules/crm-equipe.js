@@ -228,6 +228,115 @@
     });
     return filtrados.slice(0, 100);
   }
+
+  /* ---------- seletor de responsavel (popover largo, sem corte) ----------
+     Substitui o <select> nativo dentro do card/fila: o dropdown nativo
+     era cortado pela coluna do pipeline. Popover fixo no body, nome
+     completo + papel, abre p/ cima perto do fim da tela/coluna, fecha
+     com clique fora/Esc, setas/Home/End/Enter no teclado. */
+  var popAberto = null;
+  function fecharPopoverResponsavel(devolverFoco) {
+    if (!popAberto) return;
+    var pop = popAberto;
+    popAberto = null;
+    document.removeEventListener('mousedown', pop.fora, true);
+    document.removeEventListener('keydown', pop.tecla, true);
+    window.removeEventListener('resize', pop.fechar);
+    window.removeEventListener('scroll', pop.fechar, true);
+    if (pop.el.parentNode) pop.el.parentNode.removeChild(pop.el);
+    if (pop.btn) pop.btn.setAttribute('aria-expanded', 'false');
+    if (devolverFoco && pop.btn && pop.btn.focus) pop.btn.focus();
+  }
+  function rotuloResponsavel(uid) {
+    if (!uid) return { nome: 'Sem responsável', papel: '' };
+    var m = membrosAtribuiveis().find(function (u) { return u.uid === uid; });
+    if (m) return { nome: m.nome || m.email || uid, papel: rotuloPapel(m.role) };
+    return { nome: nomeMembro(uid), papel: '' };
+  }
+  function htmlBotaoResponsavel(leadId, atual, aria) {
+    var r = rotuloResponsavel(atual);
+    return '<button type="button" class="equipe-assign-btn" data-equipe-assign-btn="' + esc(leadId)
+      + '" data-responsavel-atual="' + esc(atual || '') + '" aria-haspopup="listbox" aria-expanded="false" aria-label="'
+      + esc(aria || 'Responsável pelo lead') + '"><span class="equipe-assign-nome">' + esc(r.nome) + '</span>'
+      + (r.papel ? '<span class="equipe-assign-papel">' + esc(r.papel) + '</span>' : '')
+      + '<span aria-hidden="true">▾</span></button>';
+  }
+  function abrirPopoverResponsavel(btn, leadId) {
+    if (popAberto && popAberto.btn === btn) { fecharPopoverResponsavel(true); return; }
+    fecharPopoverResponsavel(false);
+    var atual = btn.getAttribute('data-responsavel-atual') || '';
+    var opcoes = [{ uid: '', nome: 'Sem responsável', papel: '' }].concat(
+      membrosAtribuiveis().map(function (u) {
+        return { uid: u.uid, nome: u.nome || u.email || u.uid, papel: rotuloPapel(u.role) };
+      }));
+    var el = document.createElement('div');
+    el.className = 'equipe-assign-pop';
+    el.setAttribute('role', 'listbox');
+    el.setAttribute('aria-label', 'Atribuir responsável');
+    el.innerHTML = '<div class="equipe-assign-pop-titulo">Atribuir para</div>' + opcoes.map(function (o) {
+      return '<button type="button" class="equipe-assign-opcao" role="option" data-uid="' + esc(o.uid)
+        + '" aria-selected="' + (o.uid === atual ? 'true' : 'false') + '"><span>' + esc(o.nome)
+        + (o.uid === atual ? ' ✓' : '') + '</span>'
+        + (o.papel ? '<span class="equipe-assign-papel">' + esc(o.papel) + '</span>' : '') + '</button>';
+    }).join('');
+    document.body.appendChild(el);
+    // Posicionamento inteligente: largura legivel, preso as bordas da
+    // janela, abre p/ cima quando nao cabe abaixo (fim da coluna).
+    var rect = btn.getBoundingClientRect();
+    var largura = Math.min(340, window.innerWidth - 16);
+    var esquerda = Math.max(8, Math.min(rect.left, window.innerWidth - largura - 8));
+    el.style.width = largura + 'px';
+    el.style.left = esquerda + 'px';
+    var altura = el.offsetHeight;
+    var abaixo = window.innerHeight - rect.bottom - 8;
+    el.style.top = (altura <= abaixo ? rect.bottom + 6 : Math.max(8, rect.top - altura - 6)) + 'px';
+    btn.setAttribute('aria-expanded', 'true');
+    var itens = Array.prototype.slice.call(el.querySelectorAll('.equipe-assign-opcao'));
+    var ativo = Math.max(0, opcoes.findIndex(function (o) { return o.uid === atual; }));
+    var marcar = function () {
+      itens.forEach(function (b, i) { b.classList.toggle('ativa', i === ativo); });
+      if (itens[ativo]) itens[ativo].focus();
+    };
+    var pop = { el: el, btn: btn };
+    pop.fora = function (e) { if (!el.contains(e.target) && e.target !== btn && !btn.contains(e.target)) fecharPopoverResponsavel(false); };
+    pop.fechar = function () { fecharPopoverResponsavel(false); };
+    pop.tecla = function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); fecharPopoverResponsavel(true); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); ativo = Math.min(itens.length - 1, ativo + 1); marcar(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); ativo = Math.max(0, ativo - 1); marcar(); }
+      else if (e.key === 'Home') { e.preventDefault(); ativo = 0; marcar(); }
+      else if (e.key === 'End') { e.preventDefault(); ativo = itens.length - 1; marcar(); }
+      else if (e.key === 'Tab') { fecharPopoverResponsavel(false); }
+    };
+    popAberto = pop;
+    document.addEventListener('mousedown', pop.fora, true);
+    document.addEventListener('keydown', pop.tecla, true);
+    window.addEventListener('resize', pop.fechar);
+    window.addEventListener('scroll', pop.fechar, true);
+    itens.forEach(function (b, i) {
+      b.addEventListener('mouseenter', function () { ativo = i; itens.forEach(function (x, j) { x.classList.toggle('ativa', j === ativo); }); });
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var uid = b.getAttribute('data-uid') || '';
+        fecharPopoverResponsavel(false);
+        if (uid !== atual) assign('leads', leadId, uid || null).catch(function () {});
+      });
+    });
+    marcar();
+  }
+  function ligarBotoesResponsavel(raiz) {
+    (raiz || document).querySelectorAll('[data-equipe-assign-btn]').forEach(function (btn) {
+      if (btn.getAttribute('data-ligado') === '1') return;
+      btn.setAttribute('data-ligado', '1');
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation(); e.preventDefault();
+        abrirPopoverResponsavel(btn, btn.getAttribute('data-equipe-assign-btn'));
+      });
+      btn.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+      btn.addEventListener('dragstart', function (e) { e.preventDefault(); e.stopPropagation(); });
+    });
+  }
+
   function opcoesResponsavel(atual) {
     var opts = '<option value="">Sem responsável</option>';
     membrosAtribuiveis().forEach(function (u) {
@@ -246,9 +355,8 @@
         + '<div class="small text-muted">' + esc([l.cidade, l.uf].filter(Boolean).join('/') || 'Cidade não informada')
         + (l.telefone ? ' · ' + esc(l.telefone) : '') + '</div>'
         + '<div class="small">Responsável atual: <strong>' + esc(nomeMembro(l.responsavelId)) + '</strong></div></div>'
-        + '<label class="equipe-fila-acao"><span class="small text-muted">Atribuir para</span>'
-        + '<select class="form-select form-select-sm" data-equipe-assign="' + esc(l.id) + '" aria-label="Atribuir lead ' + esc(l.nome || '') + '">'
-        + opcoesResponsavel(l.responsavelId || '') + '</select></label>'
+        + '<div class="equipe-fila-acao"><span class="small text-muted">Atribuir para</span>'
+        + htmlBotaoResponsavel(l.id, l.responsavelId || '', 'Atribuir lead ' + (l.nome || '')) + '</div>'
         + '</div>';
     }).join('') + '</div>'
       + '<p class="small text-muted mt-2 mb-0">Mostrando até 100 leads (sem responsável primeiro). Use a busca para encontrar outros.</p>';
@@ -418,6 +526,7 @@
       estado.carregado = true;
       if (!estado.members.length) {
         estado.members = estado.users.filter(function (u) { return String(u.status || '').toLowerCase() === 'ativo'; });
+        estado.membersUid = window.currentUser && window.currentUser.uid;
       }
     }).catch(function (e) {
       estado.erro = 'Não foi possível carregar a equipe: ' + (e.message || e);
@@ -464,7 +573,7 @@
   }
 
   function travarSelectsAtribuicao(id, travar) {
-    document.querySelectorAll('[data-equipe-assign="' + id + '"], .lead-card[data-lead-id="' + id + '"] .equipe-assign-select')
+    document.querySelectorAll('[data-equipe-assign="' + id + '"], [data-equipe-assign-btn="' + id + '"], .lead-card[data-lead-id="' + id + '"] .equipe-assign-select')
       .forEach(function (sel) {
         if (travar) { sel.setAttribute('data-atribuindo', '1'); sel.disabled = true; }
         else { sel.removeAttribute('data-atribuindo'); sel.disabled = false; }
@@ -601,66 +710,63 @@
     }
     ligarSelectsFila(cont);
   }
-  function ligarSelectsFila(cont) {
-    cont.querySelectorAll('[data-equipe-assign]').forEach(function (sel) {
-      sel.addEventListener('change', function () {
-        assign('leads', sel.getAttribute('data-equipe-assign'), sel.value || null).catch(function () {});
-      });
-    });
-  }
+  function ligarSelectsFila(cont) { ligarBotoesResponsavel(cont); }
 
   /* ---------- membros + select nos cards (gerente/supervisor) ---------- */
+  var membrosEmVoo = null;
   function carregarMembros() {
     if (!ehGerente() && !ehSupervisor()) return Promise.resolve([]);
     var uid = window.currentUser && window.currentUser.uid;
-    if (estado.membersUid === uid && estado.members.length) return Promise.resolve(estado.members);
-    return api({ action: 'members' }).then(function (dados) {
+    if (estado.membersUid === uid) return Promise.resolve(estado.members);
+    if (membrosEmVoo) return membrosEmVoo;
+    membrosEmVoo = api({ action: 'members' }).then(function (dados) {
       estado.members = Array.isArray(dados.members) ? dados.members : [];
       estado.membersUid = uid;
+      membrosEmVoo = null;
       injetarSelectsCards();
       if (typeof window.renderLeads === 'function') window.renderLeads();
       if (typeof window.renderPipeline === 'function') window.renderPipeline();
       return estado.members;
     }).catch(function (e) {
-      console.warn('equipe members:', e && e.message);
+      membrosEmVoo = null;
+      estado.membersUid = uid; // nao repete em loop; init/troca de conta recarrega
+      toast('Não consegui carregar a equipe para atribuir responsáveis: ' + (e.message || e), 'danger');
       return estado.members;
     });
+    return membrosEmVoo;
   }
 
   function injetarSelectsCards(forcar) {
     if (!ehGerente() && !ehSupervisor()) return;
-    if (!estado.members.length) { carregarMembros(); return; }
+    if (estado.membersUid !== (window.currentUser && window.currentUser.uid)) { carregarMembros(); return; }
     var leads = Array.isArray(window.leadsData) ? window.leadsData : [];
-    document.querySelectorAll('.lead-card[data-lead-id]').forEach(function (card) {
+    var alvos = [];
+    document.querySelectorAll('.lead-card[data-lead-id]').forEach(function (card) { alvos.push(card); });
+    document.querySelectorAll('#leadsBody tr[data-lead-id] .lead-assign-cell').forEach(function (cel) {
+      cel.setAttribute('data-lead-id', cel.closest('tr').getAttribute('data-lead-id'));
+      alvos.push(cel);
+    });
+    alvos.forEach(function (card) {
       var leadId = card.getAttribute('data-lead-id');
       var lead = leads.find(function (l) { return l.id === leadId; });
       var atual = lead ? (lead.responsavelId || '') : '';
       var existente = card.querySelector('.equipe-assign-wrap');
       if (existente && !forcar) {
-        var selAtual = existente.querySelector('select');
-        if (selAtual && document.activeElement !== selAtual && selAtual.getAttribute('data-atribuindo') !== '1') selAtual.value = atual;
-        return;
-      }
-      if (existente) existente.remove();
+        var btnAtual = existente.querySelector('[data-equipe-assign-btn]');
+        if (btnAtual && btnAtual.getAttribute('data-responsavel-atual') === atual) return;
+        existente.remove();
+      } else if (existente) existente.remove();
       var wrap = document.createElement('div');
       wrap.className = 'equipe-assign-wrap';
-      var rotulo = document.createElement('span');
-      rotulo.className = 'equipe-assign-rotulo';
-      rotulo.textContent = 'Responsável';
-      var sel = document.createElement('select');
-      sel.className = 'form-select form-select-sm equipe-assign-select';
-      sel.setAttribute('aria-label', 'Responsável pelo lead');
-      sel.innerHTML = opcoesResponsavel(atual);
-      sel.value = atual;
-      sel.addEventListener('click', function (e) { e.stopPropagation(); });
-      sel.addEventListener('mousedown', function (e) { e.stopPropagation(); });
-      sel.addEventListener('dragstart', function (e) { e.preventDefault(); e.stopPropagation(); });
-      sel.addEventListener('change', function () {
-        assign('leads', leadId, sel.value || null).catch(function () {});
-      });
-      wrap.appendChild(rotulo);
-      wrap.appendChild(sel);
+      if (!card.classList.contains('lead-assign-cell')) {
+        var rotulo = document.createElement('span');
+        rotulo.className = 'equipe-assign-rotulo';
+        rotulo.textContent = 'Responsável';
+        wrap.appendChild(rotulo);
+      }
+      wrap.innerHTML += htmlBotaoResponsavel(leadId, atual);
       card.appendChild(wrap);
+      ligarBotoesResponsavel(wrap);
     });
   }
 
@@ -688,6 +794,7 @@
       estado.membersUid = null;
       estado.users = [];
       estado.invites = [];
+      fecharPopoverResponsavel(false);
     }
     if (!uid || !perfil()) return;
     var nav = document.getElementById('navEquipe');

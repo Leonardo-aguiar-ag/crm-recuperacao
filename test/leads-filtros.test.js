@@ -16,7 +16,7 @@ vm.runInContext(html.slice(inicio, fim) + `
 ;this.api={_leadCampanha,_leadResponsavelId,_leadClienteVinculado,_leadValor,_leadModalidade,_leadTipo,_leadPraca,_leadEtiquetas,_leadWhatsApp,_leadDesconto,_leadFiltroMatch};`, ctx);
 const api = ctx.api;
 
-const base = { busca:'', codigo:'', status:'', modalidade:'', praca:'', admin:'', tipo:'', valorMin:'', valorMax:'', dataIni:'', dataFim:'', mes:'', fonte:'', ultimoContatoDias:'', desconto:'', etiqueta:'', whatsapp:'', meus:false };
+const base = { busca:'', codigo:'', status:'', modalidade:'', praca:'', admin:'', dataIni:'', dataFim:'', ultimoContatoDias:'', etiqueta:'', meus:false };
 const lead = {
   id:'l1', nome:'Maria Silva', telefone:'+55 11 99999-1234', email:'maria@exemplo.com', cpf:'12345678901',
   cidade:'São Paulo', uf:'SP', status:'Em Negociação', abertura:'2026-12-10T12:00:00Z', ultimoContato:'2026-12-10T12:00:00Z',
@@ -28,11 +28,15 @@ const contexto = { cliente, origem:{categoria:'outro',texto:'manual sm1'}, colun
 const match = (f, l=lead, c=contexto) => api._leadFiltroMatch(l, { ...base, ...f }, c);
 
 test('layout do print: painel, linhas de campos, presets e Lista/Pipeline', () => {
-  for (const id of ['searchLead','filterCodigoLead','filterStatusLead','filterModalidadeLead','filterPracaLead','filterAdminLead','filterTipoLead','filterValorMinLead','filterValorMaxLead','filterDataIniLead','filterDataFimLead','filterMesLead','filterOrigemLead','filterUltimoContatoLead','filterDescontoLead','filterEtiquetaLead','filterWhatsAppLead','filtrosLeadSalvosList','viewListBtn','viewPipelineBtn']) {
+  for (const id of ['searchLead','filterCodigoLead','filterStatusLead','filterModalidadeLead','filterPracaLead','filterAdminLead','filterDataIniLead','filterDataFimLead','filterUltimoContatoLead','filterEtiquetaLead','filtrosLeadSalvosList','filtroMeusLeads','viewListBtn','viewPipelineBtn']) {
     assert.match(html, new RegExp(`id="${id}"`), id);
   }
-  for (const rotulo of ['Busca Geral','Código','Status','Modalidade','Praça','Admin.','Tipo','Valor min','Valor max','Data início','Data fim','Mês/Ano','Fonte','Último contato há mais de','Possui Desconto?','Etiqueta','WhatsApp atendimento','Salvar Filtro','Limpar']) {
+  for (const rotulo of ['Busca Geral','Código','Status','Modalidade','Praça','Responsável','Data início','Data fim','Último contato há mais de','Etiqueta','Salvar Filtro','Limpar','Só meus','Relatório','Exportar CSV','Novo Lead']) {
     assert.ok(html.includes(rotulo), rotulo);
+  }
+  const secaoLeads = html.slice(html.indexOf('id="leadsTab"'), html.indexOf('id="leadViewContainer"'));
+  for (const fora of ['filterTipoLead','filterValorMinLead','filterValorMaxLead','filterMesLead','filterOrigemLead','filterDescontoLead','filterWhatsAppLead','>🏢 Admin.</label>']) {
+    assert.ok(!secaoLeads.includes(fora), 'removido: ' + fora);
   }
   assert.match(html, /placeholder="Nome, CPF, proposta\.\.\."/);
   assert.match(css, /\.lead-filtros-grid\{display:grid;grid-template-columns:repeat\(12/);
@@ -45,27 +49,24 @@ test('busca geral acha nome, CPF, telefone, e-mail e proposta vinculada', () => 
   assert.equal(match({ busca:'999991234' }), true);
   assert.equal(match({ busca:'PROP-77' }), true);
   assert.equal(match({ busca:'joao' }), false);
+  assert.equal(match({ busca:'silva maria' }), true); // fora de ordem
+  assert.equal(match({ busca:'MARIA SILVA' }), true); // caixa + nome do meio
+  assert.equal(match({ busca:'maria@exemplo' }), true);
 });
 
-test('código de campanha, sem código, status e fonte', () => {
+test('código de campanha, sem código e status', () => {
   assert.equal(api._leadCampanha(lead), 'SM1');
   assert.equal(match({ codigo:'SM1' }), true);
   assert.equal(match({ codigo:'OF1' }), false);
   assert.equal(match({ codigo:'sem_codigo' }, { ...lead, obs:'', quiz:{} }), true);
   assert.equal(match({ status:'Em Negociação' }), true);
-  assert.equal(match({ fonte:'outro' }), true);
-  assert.equal(match({ fonte:'site' }), false);
 });
 
-test('modalidade, praça, tipo, valor, datas e mês', () => {
+test('modalidade, praça e datas', () => {
   assert.equal(match({ modalidade:'PJ' }), true);
   assert.equal(match({ praca:'São Paulo · SP' }), true);
-  assert.equal(match({ tipo:'PJ' }), true);
-  assert.equal(match({ tipo:'PF' }), false);
-  assert.equal(match({ valorMin:'300', valorMax:'400' }), true);
-  assert.equal(match({ valorMin:'400' }), false);
-  assert.equal(match({ dataIni:'2026-12-01', dataFim:'2026-12-31', mes:'2026-12' }), true);
-  assert.equal(match({ mes:'2026-11' }), false);
+  assert.equal(match({ dataIni:'2026-12-01', dataFim:'2026-12-31' }), true);
+  assert.equal(match({ dataIni:'2026-12-11' }), false);
   const mei = { ...lead, quiz:{ modalidade:'MEI' } };
   assert.equal(api._leadTipo(mei, null), 'MEI');
 });
@@ -81,16 +82,11 @@ test('admin/responsável, só meus e sem responsável (escopo)', () => {
   assert.match(equipe, /window\.crmEquipeMembrosAtribuiveis/);
 });
 
-test('último contato, desconto, etiqueta e WhatsApp atendimento', () => {
+test('último contato e etiqueta', () => {
   assert.equal(match({ ultimoContatoDias:'7' }), true); // 11 dias
   assert.equal(match({ ultimoContatoDias:'11' }), false); // há MAIS de 11: não
-  assert.equal(match({ desconto:'sim' }), true);
-  assert.equal(match({ desconto:'nao' }), false);
   assert.equal(match({ etiqueta:'retorno' }), true);
   assert.equal(match({ etiqueta:'família' }), true);
-  assert.equal(match({ whatsapp:'5511934152666' }), true);
-  assert.equal(match({ whatsapp:'sem_registro' }), false);
-  assert.equal(match({ whatsapp:'sem_registro' }, { ...lead, whatsappAtendimentoNome:'', whatsappAtendimentoNumero:'' }, { ...contexto, cliente:null }), true);
 });
 
 test('Lista e Pipeline usam o mesmo filtro; limpar e presets por uid', () => {

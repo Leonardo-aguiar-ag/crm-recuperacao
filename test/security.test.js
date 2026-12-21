@@ -295,15 +295,15 @@ test('CSS principal fica separado do HTML', () => {
   assert.match(styles, /\.login-screen\{/);
 });
 
-test('anexos, foto, backup e diagnostico usam Vercel Blob restrito ao usuario', () => {
+test('anexos, foto, backup e diagnostico usam Vercel Blob restrito a equipe ativa', () => {
   assert.doesNotMatch(index, /firebase-storage-compat|firebase\.storage\(\)|storage\.ref\(/);
   assert.doesNotMatch(tagsModule, /window\.storage|getDownloadURL/);
   assert.match(index, /'foto',convertida\.type/); // foto recriada via canvas antes do envio
   assert.match(index, /'backup','application\/json'/);
   assert.match(tagsModule, /kind=teste/);
   for (const api of [uploadApi, downloadApi, deleteApi]) {
-    assert.match(api, /requireOwner/); // só o dono do CRM
-    assert.match(api, /user\.uid/);
+    assert.match(api, /requireActiveMember/); // dono ou membro ativo; pendente 403
+    assert.match(api, /user\.(uid|ownerUid)/);
   }
   assert.match(uploadApi, /access: 'private'/);
   assert.match(downloadApi, /allowedPrefixes/);

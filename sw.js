@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v91-20261221-filtros-leads';
+const CACHE_NAME = 'crm-recupera-v92-20261221-botoes-busca';
 // Nunca cachear index.html/navegação: HTML velho prende login/App Check velhos.
 const URLS_TO_CACHE = [
   './logo.png',

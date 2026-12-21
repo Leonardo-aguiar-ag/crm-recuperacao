@@ -1,9 +1,9 @@
 import { put } from '@vercel/blob';
-import { requireOwner, sendJson } from '../lib/firebase-auth.js';
+import { requireActiveMember, sendJson } from '../lib/firebase-auth.js';
 import { requireHuman } from '../lib/botid.js';
 import { KINDS, validarUpload, nomeSeguroComExt } from '../lib/upload-security.js';
 
-// Upload autenticado (só dono) para o Vercel Blob PRIVADO.
+// Upload autenticado (dono ou membro ativo da equipe) para o Vercel Blob PRIVADO.
 // Segurança (20/12/2026, lib/upload-security.js): o tipo real vem dos
 // magic bytes — Content-Type/extensão do cliente são ignorados (SVG
 // declarado ou nos bytes é sempre recusado; imagem SVG só entra
@@ -49,7 +49,7 @@ export default async function handler(req, res) {
 
   try {
     if (!(await requireHuman(req, res, sendJson))) return;
-    const user = await requireOwner(req); // só o dono do CRM
+    const user = await requireActiveMember(req); // dono ou membro ativo
     const kindNome = String(req.query.kind || 'anexo');
     const kind = KINDS[kindNome];
     if (!kind) return sendJson(res, 400, { error: 'Tipo de envio inválido.' });
@@ -71,7 +71,11 @@ export default async function handler(req, res) {
 
     const validado = validarUpload(kindNome, buffer, req.headers['content-type']);
     const filename = nomeSeguroComExt(req.query.filename, validado.ext);
-    const pathname = `${kind.prefix(user.uid)}${Date.now()}-${filename}`;
+    if (kindNome === 'backup' && !user.isOwner) return sendJson(res, 403, { error: 'Backup é só do dono do CRM.' });
+    // Anexo nasce na pasta da organizacao p/ a equipe escopada abrir;
+    // foto/teste/backup na pasta do proprio usuario.
+    const donoPasta = kindNome === 'anexo' ? user.ownerUid : user.uid;
+    const pathname = `${kind.prefix(donoPasta)}${Date.now()}-${filename}`;
     const blob = await put(pathname, buffer, {
       access: 'private',
       contentType: validado.contentType,

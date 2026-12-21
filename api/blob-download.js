@@ -1,9 +1,9 @@
 import { get } from '@vercel/blob';
-import { requireOwner, sendJson } from '../lib/firebase-auth.js';
+import { requireActiveMember, sendJson } from '../lib/firebase-auth.js';
 import { requireHuman } from '../lib/botid.js';
 import { headersDownload } from '../lib/upload-security.js';
 
-// Download autenticado (só dono) do Vercel Blob PRIVADO.
+// Download autenticado (dono ou membro ativo da equipe) do Vercel Blob PRIVADO.
 // O Content-Type servido é redetectado dos bytes (nunca o gravado, que
 // em arquivo legado pode ter vindo forjado do cliente): SVG/HTML legado
 // sai como application/octet-stream attachment, nunca executável na
@@ -16,10 +16,10 @@ export default async function handler(req, res) {
 
   try {
     if (!(await requireHuman(req, res, sendJson))) return;
-    const user = await requireOwner(req); // só o dono do CRM
+    const user = await requireActiveMember(req); // dono ou membro ativo
     const pathname = String(req.query.pathname || '');
     const allowedPrefixes = [
-      `clientes/${user.uid}/`,
+      `clientes/${user.ownerUid}/`,
       `usuarios/${user.uid}/perfil/`,
       `usuarios/${user.uid}/testes/`,
       `backups/${user.uid}/`,

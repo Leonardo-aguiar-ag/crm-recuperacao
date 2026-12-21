@@ -1,5 +1,5 @@
 import { del } from '@vercel/blob';
-import { requireOwner, sendJson } from '../lib/firebase-auth.js';
+import { requireActiveMember, sendJson } from '../lib/firebase-auth.js';
 import { requireHuman } from '../lib/botid.js';
 
 export default async function handler(req, res) {
@@ -7,10 +7,10 @@ export default async function handler(req, res) {
 
   try {
     if (!(await requireHuman(req, res, sendJson))) return;
-    const user = await requireOwner(req); // só o dono do CRM
+    const user = await requireActiveMember(req); // dono ou membro ativo
     const pathname = String(req.query.pathname || '');
     const allowedPrefixes = [
-      `clientes/${user.uid}/`,
+      `clientes/${user.ownerUid}/`,
       `usuarios/${user.uid}/perfil/`,
       `usuarios/${user.uid}/testes/`,
       `backups/${user.uid}/`,

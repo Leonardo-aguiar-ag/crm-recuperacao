@@ -248,6 +248,12 @@
 
   async function loadRemotePage(term, sequence) {
     if (!window.currentUser?.uid || !window.db) return;
+    // Nao-dono: registros tem userId=organizacao e as regras atuais
+    // recusam leitura direta; a busca local ja usa a base escopada
+    // carregada pelo servidor (vendedor so ve o que e dele).
+    const perfil = window.currentProfile || {};
+    const ehDono = perfil.isOwner === true || (perfil.organizationId && perfil.organizationId === window.currentUser.uid);
+    if (!ehDono) { state.loading = false; state.remoteFailed = false; sortResults(); render(); return; }
     state.loading = true;
     state.remoteFailed = false;
     render();

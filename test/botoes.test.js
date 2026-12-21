@@ -44,7 +44,7 @@ test('nenhum botao estatico sem acao (onclick, submit, modal ou listener)', () =
 });
 
 test('ids unicos e alvos de modal existentes', () => {
-  const ids = [...html.matchAll(/id="([^"]+)"/g)].map(m => m[1]);
+  const ids = [...html.matchAll(/(?<![-\w])id="([^"]+)"/g)].map(m => m[1]);
   const duplicados = ids.filter((id, i) => ids.indexOf(id) !== i);
   assert.deepEqual([...new Set(duplicados)], []);
   const alvos = [...html.matchAll(/data-bs-target="#([^"]+)"/g)].map(m => m[1]);

@@ -902,3 +902,70 @@ test('metas-analises: vendedor/supervisor/gerente/dono leem e salvam as proprias
     assert.equal(res.body.metas, undefined);
   }
 });
+
+
+// ---------- registro: escrita escopada (botões nao-dono) ----------
+function baseRegistro() {
+  return fakeDb({
+    [`usuarios/${DONO}`]: perfil({ role: 'gerente', email: 'dono@teste.com' }),
+    'usuarios/uid-vend-a': perfil({ supervisorId: 'uid-sup' }),
+    'usuarios/uid-vend-b': perfil({}),
+    'usuarios/uid-sup': perfil({ role: 'supervisor' }),
+    'usuarios/uid-pend': perfil({ status: 'pendente' }),
+    'leads/lead-a': { nome: 'Lead A', status: 'Em Atendimento', userId: DONO, organizationId: DONO, responsavelId: 'uid-vend-a', vendedorId: 'uid-vend-a', supervisorId: 'uid-sup' },
+    'leads/lead-b': { nome: 'Lead B', status: 'Em Atendimento', userId: DONO, organizationId: DONO, responsavelId: 'uid-vend-b', vendedorId: 'uid-vend-b', supervisorId: null },
+  });
+}
+
+test('registro: vendedor move/edita lead dele, nao o de outro; novo nasce dele', async () => {
+  const db = baseRegistro(); const h = handlerCom(db);
+  const ok = await chamar(h, 'uid-vend-a', { action: 'registro', colecao: 'leads', op: 'update', id: 'lead-a', data: { status: 'Em Negociação', responsavelId: 'uid-vend-b', userId: 'uid-vend-b' } });
+  assert.equal(ok.statusCode, 200);
+  assert.equal(db.store.get('leads/lead-a').status, 'Em Negociação');
+  assert.equal(db.store.get('leads/lead-a').responsavelId, 'uid-vend-a'); // nao reatribui
+  assert.equal(db.store.get('leads/lead-a').userId, DONO);
+  const fora = await chamar(h, 'uid-vend-a', { action: 'registro', colecao: 'leads', op: 'update', id: 'lead-b', data: { status: 'Convertido' } });
+  assert.equal(fora.statusCode, 403);
+  assert.equal(db.store.get('leads/lead-b').status, 'Em Atendimento');
+  const novo = await chamar(h, 'uid-vend-a', { action: 'registro', colecao: 'leads', op: 'add', data: { nome: 'Novo', responsavelId: 'uid-vend-b' } });
+  assert.equal(novo.statusCode, 200);
+  assert.equal(db.store.get(`leads/${novo.body.id}`).responsavelId, 'uid-vend-a');
+  assert.equal(db.store.get(`leads/${novo.body.id}`).supervisorId, 'uid-sup');
+  const pend = await chamar(h, 'uid-pend', { action: 'registro', colecao: 'leads', op: 'add', data: { nome: 'X' } });
+  assert.equal(pend.statusCode, 403);
+});
+
+test('registro: config so gerente (org forcada), tarefa e filtro proprios, perfil sem papel', async () => {
+  const db = baseRegistro(); const h = handlerCom(db);
+  assert.equal((await chamar(h, 'uid-vend-a', { action: 'registro', colecao: 'statuses', op: 'add', data: { name: 'X' } })).statusCode, 403);
+  const cfg = await chamar(h, DONO, { action: 'registro', colecao: 'statuses', op: 'add', data: { name: 'Novo', userId: 'outro' } });
+  assert.equal(db.store.get(`statuses/${cfg.body.id}`).userId, DONO);
+  const tarefa = await chamar(h, 'uid-vend-a', { action: 'registro', colecao: 'tarefas', op: 'add', data: { titulo: 'Ligar', leadId: 'lead-a' } });
+  assert.equal(db.store.get(`tarefas/${tarefa.body.id}`).responsavelId, 'uid-vend-a');
+  const filtro = await chamar(h, 'uid-vend-a', { action: 'registro', colecao: 'filtrosSalvos', op: 'add', data: { nome: 'Meu', userId: 'uid-vend-b' } });
+  assert.equal(db.store.get(`filtrosSalvos/${filtro.body.id}`).userId, 'uid-vend-a');
+  await chamar(h, 'uid-vend-a', { action: 'registro', colecao: 'usuarios', op: 'set', id: 'uid-vend-a', merge: true, data: { nome: 'Vend A', role: 'gerente', status: 'ativo', organizationId: 'outra' } });
+  assert.equal(db.store.get('usuarios/uid-vend-a').nome, 'Vend A');
+  assert.equal(db.store.get('usuarios/uid-vend-a').role, 'vendedor');
+  assert.equal((await chamar(h, 'uid-vend-a', { action: 'registro', colecao: 'usuarios', op: 'set', id: 'uid-vend-b', data: { nome: 'Hack' } })).statusCode, 403);
+  assert.equal((await chamar(h, 'uid-vend-a', { action: 'registro', colecao: 'equipe_convites', op: 'add', data: {} })).statusCode, 400);
+});
+
+test('registro lixeira: mover atomico, gerente ve org, restaurar preserva responsavel', async () => {
+  const db = baseRegistro(); const h = handlerCom(db);
+  assert.equal((await chamar(h, 'uid-vend-a', { action: 'registro', op: 'lixeira-mover', colecao: 'leads', id: 'lead-b' })).statusCode, 403);
+  const mov = await chamar(h, 'uid-vend-a', { action: 'registro', op: 'lixeira-mover', colecao: 'leads', id: 'lead-a' });
+  assert.equal(mov.statusCode, 200);
+  assert.equal(db.store.has('leads/lead-a'), false);
+  assert.equal(db.store.get('lixeira/lead-lead-a').payload.responsavelId, 'uid-vend-a');
+  const listaDono = await chamar(h, DONO, { action: 'registro', op: 'lixeira-list' });
+  assert.equal(listaDono.body.rows.length, 1);
+  const listaOutro = await chamar(h, 'uid-vend-b', { action: 'registro', op: 'lixeira-list' });
+  assert.equal(listaOutro.body.rows.length, 0);
+  assert.equal((await chamar(h, 'uid-vend-b', { action: 'registro', op: 'lixeira-restaurar', id: 'lead-lead-a' })).statusCode, 403);
+  const rest = await chamar(h, DONO, { action: 'registro', op: 'lixeira-restaurar', id: 'lead-lead-a' });
+  assert.equal(rest.statusCode, 200);
+  assert.equal(db.store.get('leads/lead-a').responsavelId, 'uid-vend-a');
+  assert.equal(db.store.get('leads/lead-a').userId, DONO);
+  assert.equal(db.store.has('lixeira/lead-lead-a'), false);
+});

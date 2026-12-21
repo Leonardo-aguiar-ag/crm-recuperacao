@@ -1541,7 +1541,7 @@
     var valores = { Nome: cliente.nome, Telefone: cliente.telefone, Cidade: cliente.cidade, Empresa: cliente.empresa, Cnpj: cliente.cnpj };
     CAMPOS_CLIENTE.forEach(function (campo) {
       ['', '2'].forEach(function (sufixo) {
-        var el = document.getElementById('calcCliente' + campo + sufijo);
+        var el = document.getElementById('calcCliente' + campo + sufixo);
         if (el) el.value = valores[campo] || '';
       });
     });
@@ -3169,7 +3169,7 @@
   global.crmRedePdf = function () {
     if (!redeConsultaUltima) { global.crmRedeBuscar(); return; }
     var win = window.open('', '_blank');
-    if (!win) return;
+    if (!win) { toastCalc('Permita pop-ups para gerar o PDF da rede.', 'warning'); return; }
     win.document.write(htmlRedePdf(redeConsultaUltima, redeConsultaUltima.filtros || {}));
     win.document.close();
     win.onload = function () { setTimeout(function () { win.print(); }, 250); };
