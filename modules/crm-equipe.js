@@ -269,10 +269,10 @@
       }
       if (status === 'ativo' && !souEu) {
         acoes += '<button type="button" class="btn btn-outline-primary btn-sm" data-equipe-acao="set-role" data-uid="' + esc(u.uid) + '">Salvar papel</button>'
-          + '<button type="button" class="btn btn-outline-danger btn-sm" data-equipe-acao="block" data-uid="' + esc(u.uid) + '">Bloquear</button>';
+          + '<button type="button" class="btn btn-outline-danger btn-sm" data-equipe-acao="block" data-uid="' + esc(u.uid) + '">Revogar acesso</button>';
       }
       if (status === 'bloqueado' && !souEu) {
-        acoes += '<button type="button" class="btn btn-outline-success btn-sm" data-equipe-acao="unblock" data-uid="' + esc(u.uid) + '">Desbloquear</button>';
+        acoes += '<button type="button" class="btn btn-outline-success btn-sm" data-equipe-acao="unblock" data-uid="' + esc(u.uid) + '">Reativar acesso</button>';
       }
       return '<tr data-equipe-user="' + esc(u.uid) + '">'
         + '<td><strong>' + esc(u.nome || 'Sem nome') + '</strong>' + (souEu ? ' <span class="badge bg-primary">você</span>' : '')
@@ -298,8 +298,8 @@
         + '<span><strong>' + esc(i.email || 'Convite por link (qualquer e-mail)') + '</strong>'
         + ' <span class="badge bg-light text-dark border">' + esc(rotuloPapel(i.role)) + '</span>'
         + (i.supervisorId ? ' <span class="small text-muted">supervisor: ' + esc(nomeMembro(i.supervisorId)) + '</span>' : '')
-        + '<div class="small text-muted">Expira em ' + esc(formatarData(i.expiresAt)) + '</div></span>'
-        + '<button type="button" class="btn btn-outline-danger btn-sm" data-equipe-acao="invite-revoke" data-invite="' + esc(i.id) + '">Revogar</button>'
+        + '<div class="small text-muted">' + (i.expiresAt ? 'Expira em ' + esc(formatarData(i.expiresAt)) : 'Sem validade (não expira)') + '</div></span>'
+        + '<button type="button" class="btn btn-outline-danger btn-sm" data-equipe-acao="invite-revoke" data-invite="' + esc(i.id) + '">Revogar convite</button>'
         + '</li>';
     }).join('') + '</ul>';
   }
@@ -379,8 +379,11 @@
       + '<select class="form-select" id="equipeConvitePapel">' + opcoesPapel('vendedor') + '</select></div>'
       + '<div class="col-md-4"><label class="form-label small" for="equipeConviteSupervisor">Supervisor</label>'
       + '<select class="form-select" id="equipeConviteSupervisor">' + opcoesSupervisor('') + '</select></div>'
-      + '<div class="col-md-4"><label class="form-label small" for="equipeConviteValidade">Validade (dias)</label>'
-      + '<input type="number" class="form-control" id="equipeConviteValidade" value="7" min="1" max="30"></div>'
+      + '<div class="col-md-4"><label class="form-label small" for="equipeConviteValidade">Validade</label>'
+      + '<select class="form-select" id="equipeConviteValidade">'
+      + '<option value="" selected>Sem validade (indefinida)</option>'
+      + '<option value="7">7 dias</option><option value="15">15 dias</option><option value="30">30 dias</option>'
+      + '</select></div>'
       + '</div>'
       + '<button type="button" class="btn btn-primary btn-sm mt-3" data-equipe-acao="invite-create"' + (semDados ? ' disabled aria-disabled="true"' : '') + '>Criar convite</button>'
       + (estado.linkConvite
@@ -495,9 +498,9 @@
         } else if (acao === 'reject' && uid) {
           if (window.confirm('Recusar a solicitação de acesso desta pessoa?')) executar({ action: 'reject', uid: uid }, 'Solicitação recusada.');
         } else if (acao === 'block' && uid) {
-          if (window.confirm('Bloquear o acesso desta pessoa ao CRM?')) executar({ action: 'block', uid: uid, blocked: true }, 'Acesso bloqueado.');
+          if (window.confirm('Revogar o acesso desta pessoa ao CRM? Os leads e o histórico dela continuam salvos e você pode reativar depois.')) executar({ action: 'block', uid: uid, blocked: true }, 'Acesso revogado.');
         } else if (acao === 'unblock' && uid) {
-          executar({ action: 'block', uid: uid, blocked: false }, 'Acesso desbloqueado.');
+          executar({ action: 'block', uid: uid, blocked: false }, 'Acesso reativado.');
         } else if (acao === 'set-role' && uid) {
           var ps2 = papelSupervisorDaLinha(uid);
           executar({ action: 'set-role', uid: uid, role: ps2.role, supervisorId: ps2.supervisorId }, 'Papel atualizado.');
@@ -505,7 +508,8 @@
           var email = (document.getElementById('equipeConviteEmail') || {}).value || '';
           var role = (document.getElementById('equipeConvitePapel') || {}).value || 'vendedor';
           var supervisorId = (document.getElementById('equipeConviteSupervisor') || {}).value || null;
-          var expiresDays = parseInt((document.getElementById('equipeConviteValidade') || {}).value, 10) || 7;
+          var validadeValor = (document.getElementById('equipeConviteValidade') || {}).value;
+          var expiresDays = validadeValor === '' || validadeValor == null ? null : parseInt(validadeValor, 10);
           estado.aviso = ''; estado.erro = '';
           api({ action: 'invite-create', email: email.trim() || null, role: role, supervisorId: supervisorId || null, expiresDays: expiresDays })
             .then(function (dados) {

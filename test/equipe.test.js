@@ -495,3 +495,96 @@ test('buildUpdateFields preserva atribuição/organização já gravadas', () =>
   }
   assert.equal(fields.nome.stringValue, 'Maria Teste');
 });
+
+test('convite sem validade: não expira, uso único, revogado é recusado', async () => {
+  const db = fakeDb({
+    [`usuarios/${DONO}`]: perfil({ role: 'gerente' }),
+    'leads/lead-da-pessoa': {
+      nome: 'Lead', organizationId: DONO, responsavelId: 'uid-vend',
+      historicoAtribuicao: [{ de: DONO, para: 'uid-vend', em: ISO, por: DONO, via: 'manual' }],
+    },
+    'usuarios/uid-vend': perfil(),
+    'usuarios/uid-ger2': perfil({ role: 'gerente', nome: 'Gerente 2' }),
+  });
+  const h = handlerCom(db);
+  const criado = await chamar(h, DONO, {
+    action: 'invite-create', role: 'vendedor', email: 'semvalidade@teste.com', expiresDays: null,
+  });
+  assert.equal(criado.statusCode, 200);
+  assert.equal(criado.body.invite.expiresAt, '');
+  assert.equal(criado.body.invite.semValidade, true);
+  const token = decodeURIComponent(criado.body.linkPath.replace('/?convite=', ''));
+  const docConvite = db.store.get(`equipe_convites/${criado.body.invite.id}`);
+  assert.equal(docConvite.expiresAt, '');
+  assert.equal(JSON.stringify(docConvite).includes(token), false); // só hash
+
+  // Lista mostra pendente sem validade (não "expirado").
+  const lista = await chamar(h, DONO, { action: 'list' });
+  const naLista = lista.body.invites.find(i => i.id === criado.body.invite.id);
+  assert.equal(naLista.status, 'pendente');
+  assert.equal(naLista.semValidade, true);
+
+  // Muito depois de qualquer prazo, continua aceitável (uso único).
+  const { inviteError } = await import('../lib/equipe.js');
+  assert.equal(inviteError(docConvite, {
+    organizationId: DONO, email: 'semvalidade@teste.com',
+    nowMs: Date.parse('2036-12-21T12:00:00.000Z'),
+  }), null);
+  const ativado = await chamar(h, 'uid-novo-sem-validade', {
+    action: 'session', intent: 'convite', inviteToken: token,
+  }, 'semvalidade@teste.com');
+  assert.equal(ativado.statusCode, 200);
+  assert.equal(ativado.body.access, 'ativo');
+  const reuso = await chamar(h, 'uid-outro-sem-validade', {
+    action: 'session', intent: 'convite', inviteToken: token,
+  }, 'semvalidade@teste.com');
+  assert.equal(reuso.body.error, 'convite_utilizado');
+
+  // Outro convite sem validade, revogado antes do uso: recusado.
+  const criado2 = await chamar(h, DONO, {
+    action: 'invite-create', role: 'supervisor', expiresDays: 'indefinida',
+  });
+  assert.equal(criado2.statusCode, 200);
+  const token2 = decodeURIComponent(criado2.body.linkPath.replace('/?convite=', ''));
+  const revogado = await chamar(h, DONO, {
+    action: 'invite-revoke', inviteId: criado2.body.invite.id,
+  });
+  assert.equal(revogado.statusCode, 200);
+  assert.equal(revogado.body.invite.status, 'revogado');
+  const usoRevogado = await chamar(h, 'uid-revogado', {
+    action: 'session', intent: 'convite', inviteToken: token2,
+  }, 'revogado@teste.com');
+  assert.equal(usoRevogado.statusCode, 403);
+  assert.equal(usoRevogado.body.error, 'convite_revogado');
+  assert.equal(db.store.has('usuarios/uid-revogado'), false);
+
+  // Validades inválidas continuam recusadas no backend.
+  for (const expiresDays of [31, -1, 1.5, true, 'abc']) {
+    const invalido = await chamar(h, DONO, {
+      action: 'invite-create', role: 'vendedor', expiresDays,
+    });
+    assert.equal(invalido.body.error, 'invalid_expires_days', String(expiresDays));
+  }
+
+  // Revogar acesso não apaga leads/histórico; reativar volta a ativo.
+  const leadAntes = structuredClone(db.store.get('leads/lead-da-pessoa'));
+  const revogou = await chamar(h, DONO, { action: 'block', uid: 'uid-vend', blocked: true });
+  assert.equal(revogou.body.profile.status, 'bloqueado');
+  assert.deepEqual(db.store.get('leads/lead-da-pessoa'), leadAntes);
+  const sessaoBloqueada = await chamar(h, 'uid-vend', { action: 'session', intent: 'login' });
+  assert.equal(sessaoBloqueada.body.access, 'bloqueado');
+  const reativou = await chamar(h, DONO, { action: 'block', uid: 'uid-vend', blocked: false });
+  assert.equal(reativou.body.profile.status, 'ativo');
+  assert.deepEqual(db.store.get('leads/lead-da-pessoa'), leadAntes);
+
+  // Ninguém revoga a si mesmo; dono (Leonardo) protegido; gerente
+  // continua existindo mesmo com outro gerente na equipe.
+  const autoRevogacao = await chamar(h, 'uid-ger2', {
+    action: 'block', uid: 'uid-ger2', blocked: true,
+  });
+  assert.equal(autoRevogacao.statusCode, 403);
+  assert.equal(autoRevogacao.body.error, 'auto_revogacao');
+  assert.equal(db.store.get('usuarios/uid-ger2').status, 'ativo');
+  const dono = await chamar(h, 'uid-ger2', { action: 'block', uid: DONO, blocked: true });
+  assert.equal(dono.body.error, 'owner_protegido');
+});

@@ -285,3 +285,16 @@ test('Equipe com auth pendente carrega quando a sessão autentica', async () => 
   assert.match(container.innerHTML, /<span>Ativos<\/span><strong>1<\/strong>/);
   assert.doesNotMatch(container.innerHTML, /Sessão não autenticada/);
 });
+
+test('convite sem validade e revogações com rótulos claros', () => {
+  assert.match(modulo, /<option value="" selected>Sem validade \(indefinida\)<\/option>/);
+  assert.match(modulo, /<option value="7">7 dias<\/option>/);
+  assert.match(modulo, /expiresDays = validadeValor === '' \|\| validadeValor == null \? null/);
+  assert.match(modulo, /Sem validade \(não expira\)/);
+  assert.match(modulo, />Revogar convite<\/button>/);
+  assert.match(modulo, /Revogar este convite\? O link deixa de funcionar\./);
+  assert.match(modulo, />Revogar acesso<\/button>/);
+  assert.match(modulo, />Reativar acesso<\/button>/);
+  assert.match(modulo, /Os leads e o histórico dela continuam salvos/);
+  assert.match(html, /crm-equipe\.js\?v=20261221-convite-sem-validade/);
+});
