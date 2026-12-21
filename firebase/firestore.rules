@@ -23,6 +23,30 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/usuarios/$(userId));
     }
 
+    // Perfil lido UMA vez por avaliacao (let ctx): get()/exists()
+    // repetidos estouram o limite de acessos das regras e viram
+    // evaluation error (negacao) em create/update de leads/clients.
+    function ctx() {
+      return signedIn() && hasProfile(uid()) ? profile(uid()) : {};
+    }
+    function orgOf(c) {
+      return 'organizationId' in c ? c.organizationId : uid();
+    }
+    function roleOf(c) {
+      return 'role' in c ? c.role : 'vendedor';
+    }
+    function activeOf(c) {
+      return signedIn() && c.size() > 0
+        && ((('status' in c) && c.status == 'ativo')
+            || (!('status' in c)
+              && (!('organizationId' in c) || c.organizationId == uid())));
+    }
+    function gerenteOf(c) {
+      return activeOf(c)
+        && (roleOf(c) in ['gerente', 'admin']
+          || (!('role' in c) && orgOf(c) == uid()));
+    }
+
     // Modelo de equipe (21/12/2026): organizationId = uid do Leonardo
     // (owner/gerente). usuarios/{uid} tem role
     // gerente|supervisor|vendedor|admin (admin legado = gerente),
@@ -30,19 +54,9 @@ service cloud.firestore {
     // supervisorId. Perfil legado do dono pode nao ter status (vale
     // ativo, para nao tranca-lo fora), role nem organizationId (vale
     // organizationId = proprio uid e papel de gerente/owner).
-    function organizationId() {
-      return signedIn() && hasProfile(uid())
-        && profile(uid()).keys().hasAny(['organizationId'])
-        ? profile(uid()).organizationId
-        : uid();
-    }
+    function organizationId() { return orgOf(ctx()); }
 
-    function role() {
-      return signedIn() && hasProfile(uid())
-        && profile(uid()).keys().hasAny(['role'])
-        ? profile(uid()).role
-        : 'vendedor';
-    }
+    function role() { return roleOf(ctx()); }
 
     // So membro ativo acessa dados. Pendente/bloqueado/recusado e conta
     // sem perfil nao leem nem escrevem nada alem do proprio perfil.
@@ -50,24 +64,11 @@ service cloud.firestore {
     // organizationId, organizationId == proprio uid, ou role
     // gerente/admin legado); perfil de membro criado pelo servidor
     // sempre tem status, entao membro sem status nao entra.
-    function isActiveMember() {
-      return signedIn() && hasProfile(uid())
-        && ((('status' in profile(uid()))
-              && profile(uid()).status == 'ativo')
-            || (!('status' in profile(uid()))
-              && (!('organizationId' in profile(uid()))
-                || profile(uid()).organizationId == uid())));
-    }
+    function isActiveMember() { return activeOf(ctx()); }
 
-    function isGerente() {
-      return isActiveMember()
-        && (role() in ['gerente', 'admin']
-          || (!('role' in profile(uid())) && organizationId() == uid()));
-    }
+    function isGerente() { return gerenteOf(ctx()); }
 
-    function isSupervisor() {
-      return isActiveMember() && role() == 'supervisor';
-    }
+    function isSupervisor() { let c = ctx(); return activeOf(c) && roleOf(c) == 'supervisor'; }
 
     // Mantido para compatibilidade com testes estaticos; as regras de
     // equipe usam isGerente()/isSupervisor() (membro ativo).
@@ -96,11 +97,19 @@ service cloud.firestore {
     // userId == org (legado do Leonardo pode nao ter organizationId ou
     // ter um divergente, mas userId e o uid dele = org).
     function gerenteOrgRecord(data) {
-      return isGerente()
+      let c = ctx();
+      return gerenteOf(c)
         && ((data.keys().hasAny(['organizationId'])
-              && data.organizationId == organizationId())
+              && data.organizationId == orgOf(c))
             || (data.keys().hasAny(['userId'])
-              && data.userId == organizationId()));
+              && data.userId == orgOf(c)));
+    }
+    function gerenteOrgRecordC(data, c) {
+      return gerenteOf(c)
+        && ((data.keys().hasAny(['organizationId'])
+              && data.organizationId == orgOf(c))
+            || (data.keys().hasAny(['userId'])
+              && data.userId == orgOf(c)));
     }
 
     // leads/clients/tarefas de equipe: userId = organizationId (uid do
@@ -119,10 +128,11 @@ service cloud.firestore {
     // vaza. Gerente le a org dele (userId == org ou organizationId
     // == org). Tarefa pessoal: userId == uid dentro da org.
     function canReadTeamRecord(data) {
-      return gerenteOrgRecord(data)
-        || (isActiveMember()
+      let c = ctx();
+      return gerenteOrgRecordC(data, c)
+        || (activeOf(c)
           && data.keys().hasAny(['organizationId'])
-          && data.organizationId == organizationId()
+          && data.organizationId == orgOf(c)
           && ((data.keys().hasAny(['userId']) && data.userId == uid())
             || (data.keys().hasAny(['responsavelId'])
                 && data.responsavelId == uid())
@@ -135,51 +145,56 @@ service cloud.firestore {
     // supervisorId gravado por nao-gerente nao pode apontar para fora
     // da equipe (senao concederia leitura a terceiro): so ausente, o
     // proprio uid ou o supervisorId do proprio perfil.
-    function supervisorIdOk(data) {
-      return isGerente()
+    function supervisorIdOkC(data, c) {
+      return gerenteOf(c)
         || !data.keys().hasAny(['supervisorId'])
         || data.supervisorId == uid()
-        || (profile(uid()).keys().hasAny(['supervisorId'])
-            && data.supervisorId == profile(uid()).supervisorId);
+        || (c.keys().hasAny(['supervisorId'])
+            && data.supervisorId == c.supervisorId);
     }
 
     function canCreateTeamRecord(data) {
-      return isActiveMember()
+      let c = ctx();
+      return activeOf(c)
         && data.keys().hasAny(['organizationId'])
-        && data.organizationId == organizationId()
+        && data.organizationId == orgOf(c)
         && data.keys().hasAny(['userId'])
-        && data.userId == organizationId()
-        && (isGerente()
+        && data.userId == orgOf(c)
+        && (gerenteOf(c)
           || (data.keys().hasAny(['responsavelId'])
               && data.responsavelId == uid())
           || (data.keys().hasAny(['vendedorId'])
               && data.vendedorId == uid()))
-        && supervisorIdOk(data);
+        && supervisorIdOkC(data, c);
     }
 
     // Tarefa pessoal do membro: userId = proprio uid, dentro da org.
     function canCreatePersonalTask(data) {
-      return isActiveMember()
+      let c = ctx();
+      return activeOf(c)
         && data.keys().hasAny(['organizationId'])
-        && data.organizationId == organizationId()
+        && data.organizationId == orgOf(c)
         && data.keys().hasAny(['userId'])
         && data.userId == uid()
-        && supervisorIdOk(data);
+        && supervisorIdOkC(data, c);
     }
 
     // Update preserva userId e organizationId (legado sem
     // organizationId pode completa-lo com a propria org). Quem nao e
     // gerente nao muda responsavelId/vendedorId/supervisorId (nem
     // adiciona/remove); gerente pode reatribuir.
-    function preservesTenant(existing, incoming) {
+    function preservesTenantC(existing, incoming, c) {
       return (existing.keys().hasAny(['organizationId'])
         && incoming.keys().hasAny(['organizationId'])
         && incoming.organizationId == existing.organizationId)
         || (!existing.keys().hasAny(['organizationId'])
           && (!incoming.keys().hasAny(['organizationId'])
-            || incoming.organizationId == organizationId()));
+            || incoming.organizationId == orgOf(c)));
     }
 
+    function preservesTenant(existing, incoming) {
+      return preservesTenantC(existing, incoming, ctx());
+    }
     function preservesOwner(existing, incoming) {
       return incoming.keys().hasAny(['userId'])
         && existing.keys().hasAny(['userId'])
@@ -189,10 +204,21 @@ service cloud.firestore {
     }
 
     function canUpdateTeamRecord(existing, incoming) {
-      return canReadTeamRecord(existing)
-        && preservesTenant(existing, incoming)
+      let c = ctx();
+      return (gerenteOrgRecordC(existing, c)
+          || (activeOf(c)
+            && existing.keys().hasAny(['organizationId'])
+            && existing.organizationId == orgOf(c)
+            && ((existing.keys().hasAny(['userId']) && existing.userId == uid())
+              || (existing.keys().hasAny(['responsavelId'])
+                  && existing.responsavelId == uid())
+              || (existing.keys().hasAny(['vendedorId'])
+                  && existing.vendedorId == uid())
+              || (existing.keys().hasAny(['supervisorId'])
+                  && existing.supervisorId == uid()))))
+        && preservesTenantC(existing, incoming, c)
         && preservesOwner(existing, incoming)
-        && (isGerente()
+        && (gerenteOf(c)
           || !incoming.diff(existing).affectedKeys().hasAny([
               'responsavelId', 'vendedorId', 'supervisorId'
             ]));
