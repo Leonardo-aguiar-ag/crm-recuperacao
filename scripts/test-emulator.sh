@@ -23,6 +23,6 @@ firebase emulators:exec --project demo-crm-recuperacao --only firestore,storage 
 code=$?
 cat /tmp/emulator-ci.log
 if [ "$code" -ne 0 ]; then
-  echo "code=$code JH=$JH"; grep -a -m 3 -A 12 "not ok" /tmp/emulator-ci.log; tail -15 /tmp/emulator-ci.log | while IFS= read -r line; do echo "::error::$line"; done
+  { echo "code=$code JH=$JH"; grep -a -m 3 -A 12 "not ok" /tmp/emulator-ci.log; } | while IFS= read -r line; do echo "::error::$line"; done
 fi
 exit $code
