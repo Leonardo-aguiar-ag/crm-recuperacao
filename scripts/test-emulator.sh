@@ -23,6 +23,6 @@ firebase emulators:exec --project demo-crm-recuperacao --only firestore,storage 
 code=$?
 cat /tmp/emulator-ci.log
 if [ "$code" -ne 0 ]; then
-  grep -E "✖|AssertionError|actual:|expected:" /tmp/emulator-ci.log | head -60 | while IFS= read -r line; do echo "::error::$line"; done
+  sed -n "/failing tests/,$p" /tmp/emulator-ci.log | head -40 | while IFS= read -r line; do echo "::error::$line"; done
 fi
 exit $code
