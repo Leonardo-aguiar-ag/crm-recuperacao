@@ -2,7 +2,7 @@
 # firebase-tools 15 exige Java 21+ p/ emuladores Firestore/Storage.
 # Runner GitHub: JDK 21 em JAVA_HOME_21_X64; senao procura /usr/lib/jvm/*21*;
 # ultimo recurso baixa Temurin JRE 21 p/ /tmp (CI efemero).
-set -e
+set +e
 java_major() { "$1/bin/java" -version 2>&1 | sed -n 's/.*version "\([0-9]*\).*/\1/p' | head -1; }
 pick() { [ -n "$1" ] && [ -x "$1/bin/java" ] && [ "$(java_major "$1")" -ge 21 ] 2>/dev/null && echo "$1"; }
 JH=$(pick "$JAVA_HOME_21_X64" || pick "$JAVA_HOME_25_X64" || pick "$JAVA_HOME" || true)
