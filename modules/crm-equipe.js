@@ -175,6 +175,7 @@
     });
     return opts;
   }
+  window.crmEquipeMembrosAtribuiveis = function () { return membrosAtribuiveis(); };
   function membrosAtribuiveis() {
     var base = estado.members.length ? estado.members : estado.users;
     return base.filter(function (u) {
@@ -617,6 +618,8 @@
       estado.members = Array.isArray(dados.members) ? dados.members : [];
       estado.membersUid = uid;
       injetarSelectsCards();
+      if (typeof window.renderLeads === 'function') window.renderLeads();
+      if (typeof window.renderPipeline === 'function') window.renderPipeline();
       return estado.members;
     }).catch(function (e) {
       console.warn('equipe members:', e && e.message);
