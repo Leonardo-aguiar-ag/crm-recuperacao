@@ -1310,7 +1310,7 @@ const AUTOSAVE_KEY='rascunhoFichaCliente';let autosaveInterval=null;
    antiga (loadAll limpa a colecao recusada). */
 let _geracaoSessao=0;
 let _acessoEquipeAtual='verificando';
-let _authEmissaoSeq=0,_uidSessaoAtiva='',_dadosUidCarregado='',_loadAllPendente=false,_ultimaTentativaLoadAll=0,_dadosServidorUid='',_refreshDadosTimer=null;
+let _authEmissaoSeq=0,_uidSessaoAtiva='',_dadosUidCarregado='',_loadAllPendente=false,_ultimaTentativaLoadAll=0,_dadosServidorUid='',_refreshDadosTimer=null,_ultimoDadosServidorEm=0;
 function _acessoEquipeAtivo(){return _acessoEquipeAtual==='ativo'&&!!currentUser&&!!currentProfile&&String(currentProfile.status||'').toLowerCase()==='ativo';}
 const _CHAVES_LOCAIS_SENSIVEIS=['rascunhoFichaCliente','notifRead','crmMetaMesConfig','crm_site_hapvida_funil_bom','crmPainelUltimoWhatsApp','crmCotacoesSalvasV1','crmPropostasUltimaLista','crmPropostasApagarFila','crmPropFiltros','lastBackupTime','lastBackupAutoMs','backupAutoLockMs'];
 function _limparEstadoConta(){
@@ -2161,7 +2161,7 @@ function switchTab(id,opts={}){
     document.getElementById('sidebar').classList.remove('mobile-open');
     if(!opts.fromRoute)crmApplyRoute(id,!!opts.replaceRoute);else{document.title=(CRM_PAGES[id]?.title||'Dashboard')+' | CRM Recupera AI';}
     if(id==='dashboardTab') setTimeout(()=>{try{updateDashboard()}catch(e){console.error('updateDashboard:',e)}},20);
-    if(id==='leadsTab')renderLeads();
+    if(id==='leadsTab'){renderLeads();renderPipeline();if(!_ehDonoEquipe()&&!isLoading&&Date.now()-_ultimoDadosServidorEm>15000)loadAll().catch(e=>console.warn('refresh leads:',e));}
     if(id==='tarefasTab'){renderTarefasPaginadas();renderCalendarioTarefa();renderDashboardTarefas();}
     if(id==='pesquisaTab'){renderTable();renderFiltrosSalvos();}
     if(id==='clientesTab'){switchInternalTab('dadosPrincipais');carregarVendedoresSelect();setTimeout(restaurarRascunho,300);}
@@ -2284,7 +2284,10 @@ function iniciarListenerLeads(){
   return _leadsPrimeiraPromise;
 }
 function _aplicarDadosServidor(resp,uidCarga){
-  if(!resp||resp.uid!==uidCarga||resp.organizationId!==_organizationId()||!resp.dados)return false;
+  if(!resp||resp.uid!==uidCarga||!resp.organizationId||!resp.dados)return false;
+  // Servidor e autoritativo p/ organizationId: perfil local sem org
+  // (ou org velha) nao pode descartar os dados escopados entregues.
+  if(currentProfile&&currentProfile.organizationId!==resp.organizationId)currentProfile.organizationId=resp.organizationId;
   const d=resp.dados,lista=n=>Array.isArray(d[n])?d[n]:[];
   const idsAntes=_dadosServidorUid===uidCarga?new Set(leadsData.map(l=>l.id)):null;
   clients=lista('clients');tarefas=lista('tarefas');leadsData=lista('leads');window.leadsData=leadsData;
@@ -2297,20 +2300,25 @@ function _aplicarDadosServidor(resp,uidCarga){
   coparticipacoes=lista('coparticipacoes').map(x=>({id:x.id,name:x.name||'Coop'}));
   modalidades=lista('modalidades').map(x=>({id:x.id,name:x.name||'Modalidade'}));
   fontesVenda=lista('fontesVenda').map(x=>({id:x.id,name:x.name||'Fonte'}));
-  _dadosServidorUid=uidCarga;
+  _dadosServidorUid=uidCarga;_ultimoDadosServidorEm=Date.now();
   if(idsAntes){const novos=leadsData.filter(l=>!idsAntes.has(l.id));if(novos.length)showToast(`Lead novo para você: ${novos[0].nome||'sem nome'}${novos[0].cidade?' · '+novos[0].cidade:''}`,'success',8000);}
   return true;
 }
 function _renderizarDadosCarregados(){
   if(clients.length&&!clientesPaginacao.currentDocs.length){clientesPaginacao.currentDocs=[...clients].sort((a,b)=>String(b.updatedAt||b.data||'').localeCompare(String(a.updatedAt||a.data||''))).slice(0,clientesPorPagina);clientesPaginacao.hasMore=clients.length>clientesPorPagina;clientesPaginacao.semeada=true;}
   popularFiltroPraca();preencherSelectsFicha();popularFiltroCodigo();
-  renderTable();updateDashboard();renderTarefasPaginadas();renderCalendarioTarefa();renderDashboardTarefas();renderLeads();renderFiltrosSalvos();carregarVendedoresSelect();carregarNotificacoes();if(notificationTimer)clearInterval(notificationTimer);notificationTimer=setInterval(carregarNotificacoes,60000);
+  renderTable();updateDashboard();renderTarefasPaginadas();renderCalendarioTarefa();renderDashboardTarefas();renderLeads();renderPipeline();renderFiltrosSalvos();carregarVendedoresSelect();carregarNotificacoes();if(notificationTimer)clearInterval(notificationTimer);notificationTimer=setInterval(carregarNotificacoes,60000);
   setTimeout(()=>{try{updateDashboard()}catch(e){console.warn(e)}},400);
 }
-function _agendarRefreshDadosServidor(){
+function _agendarRefreshDadosServidor(ms){
   if(_refreshDadosTimer)clearTimeout(_refreshDadosTimer);
-  _refreshDadosTimer=setTimeout(()=>{_refreshDadosTimer=null;if(_acessoEquipeAtivo()&&currentUser&&!_ehDonoEquipe()&&!isLoading)loadAll().catch(e=>console.warn('refresh dados:',e));},30000);
+  _refreshDadosTimer=setTimeout(()=>{_refreshDadosTimer=null;if(_acessoEquipeAtivo()&&currentUser&&!_ehDonoEquipe()&&!isLoading)loadAll().catch(e=>console.warn('refresh dados:',e));},ms||30000);
 }
+function _refreshDadosSeVelho(){
+  if(_acessoEquipeAtivo()&&currentUser&&!_ehDonoEquipe()&&!isLoading&&Date.now()-_ultimoDadosServidorEm>15000)loadAll().catch(e=>console.warn('refresh dados:',e));
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')_refreshDadosSeVelho();});
+window.addEventListener('focus',_refreshDadosSeVelho);
 async function loadAll(){
   if(!_acessoEquipeAtivo()){_loadAllPendente=true;return;}
   if(isLoading){_loadAllPendente=true;return;}isLoading=true;_loadAllPendente=false;_ultimaTentativaLoadAll=Date.now();
@@ -2332,7 +2340,7 @@ async function loadAll(){
         console.warn('dados servidor escopado:',e);
         const acessoNegado=e?.dados?.access;
         if(sessaoVale()&&acessoNegado&&acessoNegado!=='ativo'){_mostrarAcessoEquipe(acessoNegado,_MSG_ACESSO_EQUIPE[acessoNegado],e.dados.profile||currentProfile);return;}
-        if(sessaoVale()){showToast('Não foi possível carregar seus dados agora. Tentando de novo em instantes.','danger',12000);_agendarRefreshDadosServidor();}
+        if(sessaoVale()){showToast('Não foi possível carregar seus dados agora. Tentando de novo em instantes.','danger',12000);_agendarRefreshDadosServidor(5000);}
         return;
       }
     }
@@ -3119,7 +3127,7 @@ function voltarImport(){irParaPassoImport(1);}
 function cancelarImport(){importState={file:null,rawText:'',delimiter:',',encoding:'utf-8',hasHeader:true,headers:[],rows:[],parsedRows:[],mapping:{},validatedRows:[],currentStep:1,jobRef:null};const fi=document.getElementById('importFileInput');if(fi)fi.value='';const inf=document.getElementById('importFileInfo');if(inf)inf.innerHTML='';const e=document.getElementById('importUploadError');if(e)e.innerText='';const r=document.getElementById('importResultContent');if(r)r.innerHTML='<p class="text-muted">Nenhuma importação.</p>';irParaPassoImport(1);}
 
 function _hookSubstituicoes(){window.renderTarefas=renderTarefasPaginadas;}
-if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js',{scope:'/'}).then(r=>console.log('SW:',r.scope)).catch(e=>console.warn('SW:',e));}
+if('serviceWorker' in navigator){const _swControladorAntes=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!_swControladorAntes)return;try{if(sessionStorage.getItem('crmSwRecarregou'))return;sessionStorage.setItem('crmSwRecarregou','1');}catch(e){}location.reload();});navigator.serviceWorker.register('/sw.js',{scope:'/'}).then(r=>{console.log('SW:',r.scope);r.update&&r.update().catch(()=>{});}).catch(e=>console.warn('SW:',e));}
 
 let lastKey = '';
 document.addEventListener('keydown',(e)=>{
@@ -3190,6 +3198,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="/modules/crm-calc-cal-docs.js?v=20261221-permissoes-abas"></script>
 <script src="/modules/crm-meta-venda.js?v=20261216-meta-venda"></script>
 <script src="/modules/crm-melhorias-6.js?v=20261217-ranking-atalhos"></script>
-<script src="/modules/crm-equipe.js?v=20261221-transferencia-lead"></script>
+<script src="/modules/crm-equipe.js?v=20261221-transferencia-pipeline"></script>
 </body>
 </html>

@@ -111,7 +111,7 @@ test('fallback pelo servidor escopado por papel, sem segredo', () => {
   // Isolamento: fallback nao e mais export da base inteira do dono;
   // e a leitura escopada action=dados, conferindo uid/org da resposta.
   assert.match(index, /_apiEquipe\(\{action:'dados'\}\)/);
-  assert.match(index, /resp\.uid!==uidCarga||resp\.organizationId!==_organizationId\(\)/);
+  assert.match(index, /resp\.uid!==uidCarga\|\|!resp\.organizationId/);
   assert.doesNotMatch(index, /backup-crm\?action=export/);
   assert.doesNotMatch(index, /CRM_BACKUP_SECRET|PAINEL_SYNC_SECRET/);
 });

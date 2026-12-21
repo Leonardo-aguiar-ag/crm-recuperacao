@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v89-20261221-transferencia-lead';
+const CACHE_NAME = 'crm-recupera-v90-20261221-transferencia-pipeline';
 // Nunca cachear index.html/navegação: HTML velho prende login/App Check velhos.
 const URLS_TO_CACHE = [
   './logo.png',

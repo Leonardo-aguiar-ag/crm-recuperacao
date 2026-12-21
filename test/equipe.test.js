@@ -359,6 +359,7 @@ test('assign: gerente atribui qualquer; histórico limitado e campos atualizados
   });
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.assignment.supervisorId, 'uid-sup');
+  assert.equal(res.body.assignment.verified, true);
   const lead = db.store.get('leads/lead-1');
   assert.equal(lead.responsavelId, 'uid-v1');
   assert.equal(lead.vendedorId, 'uid-v1');

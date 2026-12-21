@@ -462,7 +462,15 @@
     });
   }
 
+  function travarSelectsAtribuicao(id, travar) {
+    document.querySelectorAll('[data-equipe-assign="' + id + '"], .lead-card[data-lead-id="' + id + '"] .equipe-assign-select')
+      .forEach(function (sel) {
+        if (travar) { sel.setAttribute('data-atribuindo', '1'); sel.disabled = true; }
+        else { sel.removeAttribute('data-atribuindo'); sel.disabled = false; }
+      });
+  }
   function assign(collection, id, responsavelId) {
+    travarSelectsAtribuicao(id, true);
     return api({ action: 'assign', collection: collection, id: id, responsavelId: responsavelId || null })
       .then(function (resp) {
         var atribuicao = (resp && resp.assignment) || {};
@@ -475,7 +483,8 @@
           item.organizationId = atribuicao.organizationId || item.organizationId || null;
           item.supervisorId = atribuicao.supervisorId || (membro ? (membro.supervisorId || null) : null);
         }
-        toast(responsavelId ? ('Atribuído para ' + nomeMembro(responsavelId) + '.') : 'Responsável removido.', 'success');
+        travarSelectsAtribuicao(id, false);
+        toast(responsavelId ? ('Lead transferido para ' + nomeMembro(responsavelId) + '. Já aparece para ele.') : 'Responsável removido.', 'success');
         if (typeof window.renderLeads === 'function') window.renderLeads();
         if (typeof window.renderPipeline === 'function') window.renderPipeline();
         var pane = document.getElementById('equipeTab');
@@ -483,7 +492,8 @@
         injetarSelectsCards();
       })
       .catch(function (e) {
-        toast('Não foi possível atribuir: ' + (e.message || e), 'danger');
+        travarSelectsAtribuicao(id, false);
+        toast('Não foi possível transferir: ' + (e.message || e), 'danger');
         var pane = document.getElementById('equipeTab');
         if (pane && pane.classList.contains('active')) pintar();
         injetarSelectsCards(true);
@@ -625,7 +635,7 @@
       var existente = card.querySelector('.equipe-assign-wrap');
       if (existente && !forcar) {
         var selAtual = existente.querySelector('select');
-        if (selAtual && document.activeElement !== selAtual) selAtual.value = atual;
+        if (selAtual && document.activeElement !== selAtual && selAtual.getAttribute('data-atribuindo') !== '1') selAtual.value = atual;
         return;
       }
       if (existente) existente.remove();
