@@ -142,8 +142,8 @@ test('persistência é owner-only, uma leitura cacheada e sem polling', () => {
   assert.doesNotMatch(modulo, /setInterval|onSnapshot/);
   assert.match(modulo, /NÃO serão apagados nem alterados/);
   const rules = fs.readFileSync(new URL('../firebase/firestore.rules', import.meta.url), 'utf8');
-  assert.match(rules, /match \/\{collection\}\/\{id\}[\s\S]*allow read: if canRead\(resource\.data\)/);
-  assert.match(rules, /function canRead\(data\)[\s\S]*hasProfile\(uid\(\)\) && belongsToUser\(data\)/);
+  assert.match(rules, /match \/\{collection\}\/\{id\}[\s\S]*allow read: if genericCollection\(collection\)\s*&& canReadGeneric\(resource\.data\)/);
+  assert.match(rules, /function canReadGeneric\(data\) \{\s*return isActiveMember\(\)/);
 });
 
 

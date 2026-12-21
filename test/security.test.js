@@ -186,8 +186,10 @@ test('administração usa TOTP MFA real do Firebase', () => {
   assert.doesNotMatch(index, /MFA obrigatório para administradores/);assert.match(index,/auth\/operation-not-allowed/);
 });
 
-test('login sem Facebook, Microsoft ou cadastro publico', () => {
-  assert.doesNotMatch(index, /FacebookAuthProvider|facebookLogin|microsoftLogin|modalCadastro|createUserWithEmailAndPassword/);
+test('login sem Facebook/Microsoft; cadastro fica pendente ate o gerente aprovar', () => {
+  assert.doesNotMatch(index, /FacebookAuthProvider|facebookLogin|microsoftLogin|modalCadastro/);
+  assert.match(index, /Solicitar acesso/);
+  assert.match(index, /aguardando|pendente/i);
 });
 
 test('regras nao exigem segundo fator (decisao do dono 17/12/2026)', () => {
@@ -309,16 +311,13 @@ test('anexos, foto, backup e diagnostico usam Vercel Blob restrito ao usuario', 
 });
 
 
-test('CRM bloqueado só para o dono: sem perfil prévio não entra nem lê/escreve', () => {
-  // Tela: sem usuarios/{uid} a conta é recusada e deslogada, sem esconder o login.
-  assert.match(index, /CRMLogin\.acessoPermitido\(perfilDoc\.exists\)/);
-  assert.match(index, /MENSAGEM_SEM_ACESSO/);
-  assert.doesNotMatch(index, /createUserWithEmailAndPassword/);
-  // Regras: perfil não pode ser criado pelo cliente; leitura/escrita exigem perfil.
+test('equipe: pendente/sem perfil nao ve dados; perfil so nasce no servidor', () => {
+  assert.match(index, /\/api\/equipe/);
+  assert.match(index, /Solicitar acesso/);
   assert.match(rules, /match \/usuarios\/\{userId\} \{[\s\S]*?allow create: if false;/);
   assert.match(rules, /allow delete: if false;/);
-  assert.match(rules, /function canRead\(data\) \{\s*return hasProfile\(uid\(\)\) && belongsToUser\(data\);/);
-  assert.match(rules, /function canCreate\(data\) \{\s*return signedIn\(\) && hasProfile\(uid\(\)\)/);
-  // Ninguém (nem admin) cria registro para outro usuário nem muda papel alheio.
-  assert.doesNotMatch(rules, /isAdmin\(\) \|\| \(data\.keys\(\)\.hasAny\(\['userId'\]\)/);
+  assert.match(rules, /function isActiveMember\(\)/);
+  assert.match(rules, /function canReadTeamRecord\(data\) \{\s*return isActiveMember\(\)/);
+  assert.match(rules, /match \/equipe_convites\/\{id\} \{[\s\S]*?allow read, write: if false;/);
+  assert.match(rules, /match \/equipe_config\/\{id\} \{[\s\S]*?allow read, write: if false;/);
 });

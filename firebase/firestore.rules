@@ -8,8 +8,8 @@ service cloud.firestore {
 
     // Decisao de Leonardo (15/12/2026): App Check vira monitoramento,
     // nao exigencia das regras. O Brave reprova o token e trancava o
-    // dono fora. Bloqueio so-dono intacto: login + perfil pre-existente
-    // + uid igual + cadastro fechado.
+    // dono fora. Decisao de 17/12/2026: MFA (autenticador) e escolha
+    // do usuario no Meu Perfil, nao exigencia das regras.
 
     function uid() {
       return request.auth.uid;
@@ -23,6 +23,13 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/usuarios/$(userId));
     }
 
+    // Modelo de equipe (21/12/2026): organizationId = uid do Leonardo
+    // (owner/gerente). usuarios/{uid} tem role
+    // gerente|supervisor|vendedor|admin (admin legado = gerente),
+    // status ativo|pendente|bloqueado|recusado, organizationId e
+    // supervisorId. Perfil legado do dono pode nao ter status (vale
+    // ativo, para nao tranca-lo fora), role nem organizationId (vale
+    // organizationId = proprio uid e papel de gerente/owner).
     function organizationId() {
       return signedIn() && hasProfile(uid())
         && profile(uid()).keys().hasAny(['organizationId'])
@@ -37,10 +44,34 @@ service cloud.firestore {
         : 'vendedor';
     }
 
-    // Decisao de Leonardo (17/12/2026): o codigo do autenticador (MFA)
-    // e escolha dele no Meu Perfil, nao exigencia das regras. Quem
-    // desativou continua entrando e acessando; dono-only, perfil
-    // pre-existente e cadastro fechado seguem valendo.
+    // So membro ativo acessa dados. Pendente/bloqueado/recusado e conta
+    // sem perfil nao leem nem escrevem nada alem do proprio perfil.
+    // Status ausente so vale ativo no perfil legado do dono (sem
+    // organizationId, organizationId == proprio uid, ou role
+    // gerente/admin legado); perfil de membro criado pelo servidor
+    // sempre tem status, entao membro sem status nao entra.
+    function isActiveMember() {
+      return signedIn() && hasProfile(uid())
+        && (('status' in profile(uid()))
+              && profile(uid()).status == 'ativo')
+            || (!('status' in profile(uid()))
+              && (!('organizationId' in profile(uid()))
+                || profile(uid()).organizationId == uid()
+                || role() in ['gerente', 'admin'])));
+    }
+
+    function isGerente() {
+      return isActiveMember()
+        && (role() in ['gerente', 'admin']
+          || (!('role' in profile(uid())) && organizationId() == uid()));
+    }
+
+    function isSupervisor() {
+      return isActiveMember() && role() == 'supervisor';
+    }
+
+    // Mantido para compatibilidade com testes estaticos; as regras de
+    // equipe usam isGerente()/isSupervisor() (membro ativo).
     function isManager() {
       return signedIn()
         && role() in ['gerente', 'supervisor', 'admin'];
@@ -50,53 +81,90 @@ service cloud.firestore {
       return signedIn() && role() == 'admin';
     }
 
-    // Um documento pertence à organização do usuário quando declara o tenant
-    // explicitamente ou quando é um registro legado cujo dono pertence ao tenant.
-    function sameOrganization(data) {
-      return signedIn()
-        && data.keys().hasAny(['organizationId'])
-        && data.organizationId == organizationId();
-    }
-
-    function legacyOwnedBySameOrganization(data) {
-      return signedIn()
-        && data.keys().hasAny(['userId'])
-        && hasProfile(data.userId)
-        && profile(data.userId).keys().hasAny(['organizationId'])
-        && profile(data.userId).organizationId == organizationId();
-    }
-
-    // Leitura dono-only provavel pela consulta: listagem com
-    // where('userId','==',uid) precisa que a regra dependa so de userId.
-    // Exigir tambem organizationId igual negava a consulta inteira
-    // (regras nao sao filtro: o Firestore nao prova o campo nao
-    // filtrado), mesmo com todos os documentos sendo do dono -- foi a
-    // causa das cargas falhando (clients/tarefas/statuses/pracas...).
-    // userId == uid + perfil pre-existente ja isola o dono; gerente/
-    // admin nao leem registro de outro uid.
+    // Regras nao sao filtro: cada consulta do cliente precisa ser
+    // provavel a partir do where usado. Por isso as clausulas de
+    // leitura dependem de um campo literal por vez (userId,
+    // responsavelId, vendedorId, supervisorId, organizationId), com
+    // guarda de existencia no mesmo padrao ja provado em producao
+    // (where('userId','==',uid)).
     function belongsToUser(data) {
       return signedIn()
         && data.keys().hasAny(['userId'])
         && data.userId == uid();
     }
 
-    // CRM bloqueado só para o dono: além de App Check e de o registro ser
-    // do próprio uid, é preciso já ter perfil cadastrado (usuarios/{uid}).
-    // Conta Google/e-mail sem perfil prévio não lê nem escreve nada, e
-    // gerente/supervisor/admin não acessam registros de outro usuário.
-    function canRead(data) {
-      return hasProfile(uid()) && belongsToUser(data);
-    }
-
-    function canCreate(data) {
-      return signedIn() && hasProfile(uid())
+    // Registro da organizacao para o gerente: organizationId == org ou
+    // userId == org (legado do Leonardo pode nao ter organizationId ou
+    // ter um divergente, mas userId e o uid dele = org).
+    function gerenteOrgRecord(data) {
+      return isGerente()
         && ((data.keys().hasAny(['organizationId'])
-          && data.organizationId == organizationId())
-          || (!data.keys().hasAny(['organizationId'])
-            && data.keys().hasAny(['userId']) && data.userId == uid()))
-        && data.keys().hasAny(['userId']) && data.userId == uid();
+              && data.organizationId == organizationId())
+            || (data.keys().hasAny(['userId'])
+              && data.userId == organizationId()));
     }
 
+    // leads/clients/tarefas de equipe: userId = organizationId (uid do
+    // gerente) mesmo quando o vendedor cria; responsavelId/vendedorId =
+    // membro atribuido; supervisorId = supervisor do responsavel.
+    // Consultas provaveis:
+    //   gerente:    where userId == org (== uid dele)
+    //   vendedor:   where responsavelId == uid (tarefas pessoais:
+    //               where userId == uid)
+    //   supervisor: where supervisorId == uid e where responsavelId == uid
+    // Vendedor listando where userId == org NAO prova (responsavel nao
+    // filtrado) e e recusado inteiro, como deve ser.
+    function canReadTeamRecord(data) {
+      return isActiveMember()
+        && ((data.keys().hasAny(['userId']) && data.userId == uid())
+          || (data.keys().hasAny(['responsavelId'])
+              && data.responsavelId == uid())
+          || (data.keys().hasAny(['vendedorId'])
+              && data.vendedorId == uid())
+          || (data.keys().hasAny(['supervisorId'])
+              && data.supervisorId == uid())
+          || gerenteOrgRecord(data));
+    }
+
+    // supervisorId gravado por nao-gerente nao pode apontar para fora
+    // da equipe (senao concederia leitura a terceiro): so ausente, o
+    // proprio uid ou o supervisorId do proprio perfil.
+    function supervisorIdOk(data) {
+      return isGerente()
+        || !data.keys().hasAny(['supervisorId'])
+        || data.supervisorId == uid()
+        || (profile(uid()).keys().hasAny(['supervisorId'])
+            && data.supervisorId == profile(uid()).supervisorId);
+    }
+
+    function canCreateTeamRecord(data) {
+      return isActiveMember()
+        && data.keys().hasAny(['organizationId'])
+        && data.organizationId == organizationId()
+        && data.keys().hasAny(['userId'])
+        && data.userId == organizationId()
+        && (isGerente()
+          || (data.keys().hasAny(['responsavelId'])
+              && data.responsavelId == uid())
+          || (data.keys().hasAny(['vendedorId'])
+              && data.vendedorId == uid()))
+        && supervisorIdOk(data);
+    }
+
+    // Tarefa pessoal do membro: userId = proprio uid, dentro da org.
+    function canCreatePersonalTask(data) {
+      return isActiveMember()
+        && data.keys().hasAny(['organizationId'])
+        && data.organizationId == organizationId()
+        && data.keys().hasAny(['userId'])
+        && data.userId == uid()
+        && supervisorIdOk(data);
+    }
+
+    // Update preserva userId e organizationId (legado sem
+    // organizationId pode completa-lo com a propria org). Quem nao e
+    // gerente nao muda responsavelId/vendedorId/supervisorId (nem
+    // adiciona/remove); gerente pode reatribuir.
     function preservesTenant(existing, incoming) {
       return (existing.keys().hasAny(['organizationId'])
         && incoming.keys().hasAny(['organizationId'])
@@ -114,14 +182,100 @@ service cloud.firestore {
           || (incoming.keys().hasAny(['createdBy']) && incoming.createdBy == existing.createdBy));
     }
 
-    function canUpdate(existing, incoming) {
-      return canRead(existing)
+    function canUpdateTeamRecord(existing, incoming) {
+      return canReadTeamRecord(existing)
         && preservesTenant(existing, incoming)
-        && belongsToUser(existing) && preservesOwner(existing, incoming);
+        && preservesOwner(existing, incoming)
+        && (isGerente()
+          || !incoming.diff(existing).affectedKeys().hasAny([
+              'responsavelId', 'vendedorId', 'supervisorId'
+            ]));
+    }
+
+    // Delete de registro de equipe: gerente (da org) ou responsavel
+    // atual (responsavelId/vendedorId == uid; tarefa pessoal,
+    // userId == uid). Supervisor nao apaga registro da equipe dele.
+    function canDeleteTeamRecord(data) {
+      return isActiveMember()
+        && (gerenteOrgRecord(data)
+          || (data.keys().hasAny(['userId']) && data.userId == uid())
+          || (data.keys().hasAny(['responsavelId'])
+              && data.responsavelId == uid())
+          || (data.keys().hasAny(['vendedorId'])
+              && data.vendedorId == uid()));
+    }
+
+    // Colecoes genericas (lixeira, csv_mappings etc.): proprio
+    // (userId == uid) ou gerente da org (organizationId == org ou
+    // userId == org). Lixeira do vendedor: userId = uid dele,
+    // organizationId = org.
+    function canReadGeneric(data) {
+      return isActiveMember()
+        && ((data.keys().hasAny(['userId']) && data.userId == uid())
+          || gerenteOrgRecord(data));
+    }
+
+    function canCreateGeneric(data) {
+      return isActiveMember()
+        && data.keys().hasAny(['userId'])
+        && (data.userId == uid()
+          || (isGerente() && data.userId == organizationId()))
+        && (!data.keys().hasAny(['organizationId'])
+          || data.organizationId == organizationId());
+    }
+
+    function canUpdateGeneric(existing, incoming) {
+      return canReadGeneric(existing)
+        && preservesTenant(existing, incoming)
+        && preservesOwner(existing, incoming);
+    }
+
+    // Config compartilhada da org (statuses, leadStatuses, pracas,
+    // administradoras, acomodacoes, coparticipacoes, modalidades,
+    // fontesVenda): documentos com userId == org; leitura de qualquer
+    // membro ativo da org (consulta where userId == org), escrita so
+    // do gerente.
+    function canReadSharedConfig(data) {
+      return isActiveMember()
+        && data.keys().hasAny(['userId'])
+        && data.userId == organizationId();
+    }
+
+    function canWriteSharedConfig(data) {
+      return isGerente()
+        && data.keys().hasAny(['userId'])
+        && data.userId == organizationId()
+        && (!data.keys().hasAny(['organizationId'])
+          || data.organizationId == organizationId());
+    }
+
+    // pessoas (vendedores/metas): leitura so gerente e supervisor,
+    // escrita so gerente. Sempre userId == org.
+    function canReadPessoas(data) {
+      return (isGerente() || isSupervisor())
+        && data.keys().hasAny(['userId'])
+        && data.userId == organizationId();
+    }
+
+    // Colecoes com regra propria ficam fora do match generico.
+    function genericCollection(name) {
+      return !(name in [
+          'usuarios', 'login_tentativas', 'audit_events',
+          'notificacoes', 'import_jobs', 'configuracoes', 'config',
+          'globalTags', 'equipe_convites', 'equipe_config',
+          'leads', 'clients', 'tarefas', 'statuses', 'leadStatuses',
+          'pracas', 'administradoras', 'acomodacoes', 'coparticipacoes',
+          'modalidades', 'fontesVenda', 'pessoas', 'filtrosSalvos',
+          'propostas', 'propostas_publicas', 'propostas_migracao',
+          'site_config', 'site_meta', 'site_events_raw',
+          'site_events_daily', 'site_config_history'
+        ])
+        && !name.matches('site_.*')
+        && !name.matches('propostas.*');
     }
 
     function safeAudit() {
-      return signedIn() && hasProfile(uid())
+      return isActiveMember()
         && request.resource.data.keys().hasOnly([
           'userId', 'userEmail', 'acao', 'detalhes', 'timestamp',
           'userAgent', 'organizationId', 'createdAt'
@@ -131,74 +285,248 @@ service cloud.firestore {
     }
 
     match /usuarios/{userId} {
-      // Só o dono: perfil novo NÃO pode ser criado pelo cliente (cadastro
-      // fechado de verdade). Só entra quem já tem perfil cadastrado;
-      // ninguém se autoatribui papel nem cria acesso para si.
-      allow read: if signedIn() && uid() == userId;
+      // Proprio perfil: qualquer status (pendente/bloqueado/recusado
+      // so enxergam isto). Gerente le/lista os membros da org dele
+      // (consulta where organizationId == org). Cadastro pelo cliente
+      // continua proibido: convite/aprovacao e so pelo servidor, com
+      // liberacao do Leonardo.
+      allow read: if (signedIn() && uid() == userId)
+        || (isGerente()
+          && resource.data.keys().hasAny(['organizationId'])
+          && resource.data.organizationId == organizationId());
       allow create: if false;
-      // Update do próprio perfil: organizationId/role não mudam. Perfil
-      // legado do dono sem esses campos pode completá-los só com
-      // organizationId == próprio uid e role ausente ou 'vendedor'
-      // (nunca autoatribuição de gerente/admin).
+      // Update so do proprio perfil e sem mudar/adicionar/remover
+      // role, status, organizationId ou supervisorId (ninguem se
+      // autoaprova nem se promove). Nome, telefone, cidade, instagram,
+      // servico, foto, e-mail, updatedAt etc. podem mudar.
       allow update: if signedIn() && uid() == userId
-        && ((!('organizationId' in resource.data)
-              && (!('organizationId' in request.resource.data)
-                  || request.resource.data.organizationId == uid()))
-            || request.resource.data.organizationId == resource.data.organizationId)
-        && ((!('role' in resource.data)
-              && (!('role' in request.resource.data)
-                  || request.resource.data.role == 'vendedor'))
-            || request.resource.data.role == resource.data.role);
+        && !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(['role', 'status', 'organizationId', 'supervisorId']);
       allow delete: if false;
     }
 
-    // Log/limite de tentativas de login: escrito só pelo servidor
+    // Convites e configuracao da equipe: so servidor (service
+    // account). Cliente nenhum le ou escreve, nem o gerente.
+    match /equipe_convites/{id} {
+      allow read, write: if false;
+    }
+    match /equipe_config/{id} {
+      allow read, write: if false;
+    }
+
+    // Log/limite de tentativas de login: escrito so pelo servidor
     // (service account via api/login-seguranca), sem senha/e-mail/IP crus
-    // (hashes). Leitura só do dono (ownerUid gravado pelo servidor);
-    // cliente nunca escreve nem apaga.
+    // (hashes). Leitura so do dono ativo (ownerUid gravado pelo
+    // servidor); cliente nunca escreve nem apaga.
     match /login_tentativas/{id} {
-      allow read: if signedIn() && hasProfile(uid())
+      allow read: if isActiveMember()
+        && resource.data.keys().hasAny(['ownerUid'])
         && resource.data.ownerUid == uid();
       allow create, update, delete: if false;
     }
 
     match /audit_events/{eventId} {
       allow create: if safeAudit();
-      allow read: if signedIn() && resource.data.userId == uid();
-      // Eventos de auditoria são append-only; nem administradores podem alterá-los.
+      // Proprio (where userId == uid) ou gerente da org
+      // (where organizationId == org).
+      allow read: if isActiveMember()
+        && ((resource.data.keys().hasAny(['userId'])
+              && resource.data.userId == uid())
+            || (isGerente()
+              && resource.data.keys().hasAny(['organizationId'])
+              && resource.data.organizationId == organizationId()));
+      // Eventos de auditoria são append-only; nem o gerente pode alterá-los.
       allow update, delete: if false;
     }
 
+    match /leads/{id} {
+      allow read: if canReadTeamRecord(resource.data);
+      allow create: if canCreateTeamRecord(request.resource.data);
+      allow update: if canUpdateTeamRecord(resource.data, request.resource.data);
+      allow delete: if canDeleteTeamRecord(resource.data);
+    }
+
+    match /clients/{id} {
+      allow read: if canReadTeamRecord(resource.data);
+      allow create: if canCreateTeamRecord(request.resource.data);
+      allow update: if canUpdateTeamRecord(resource.data, request.resource.data);
+      allow delete: if canDeleteTeamRecord(resource.data);
+    }
+
+    match /tarefas/{id} {
+      allow read: if canReadTeamRecord(resource.data);
+      // Registro de equipe (userId == org, atribuido) ou tarefa
+      // pessoal do membro (userId == uid, organizationId == org).
+      allow create: if canCreateTeamRecord(request.resource.data)
+        || canCreatePersonalTask(request.resource.data);
+      allow update: if canUpdateTeamRecord(resource.data, request.resource.data);
+      allow delete: if canDeleteTeamRecord(resource.data);
+    }
+
+    // Config compartilhada: leitura membro ativo da org, escrita so
+    // gerente. Documentos sempre com userId == org.
+    match /statuses/{id} {
+      allow read: if canReadSharedConfig(resource.data);
+      allow create: if canWriteSharedConfig(request.resource.data);
+      allow update: if canWriteSharedConfig(resource.data)
+        && canWriteSharedConfig(request.resource.data)
+        && preservesTenant(resource.data, request.resource.data);
+      allow delete: if canWriteSharedConfig(resource.data);
+    }
+    match /leadStatuses/{id} {
+      allow read: if canReadSharedConfig(resource.data);
+      allow create: if canWriteSharedConfig(request.resource.data);
+      allow update: if canWriteSharedConfig(resource.data)
+        && canWriteSharedConfig(request.resource.data)
+        && preservesTenant(resource.data, request.resource.data);
+      allow delete: if canWriteSharedConfig(resource.data);
+    }
+    match /pracas/{id} {
+      allow read: if canReadSharedConfig(resource.data);
+      allow create: if canWriteSharedConfig(request.resource.data);
+      allow update: if canWriteSharedConfig(resource.data)
+        && canWriteSharedConfig(request.resource.data)
+        && preservesTenant(resource.data, request.resource.data);
+      allow delete: if canWriteSharedConfig(resource.data);
+    }
+    match /administradoras/{id} {
+      allow read: if canReadSharedConfig(resource.data);
+      allow create: if canWriteSharedConfig(request.resource.data);
+      allow update: if canWriteSharedConfig(resource.data)
+        && canWriteSharedConfig(request.resource.data)
+        && preservesTenant(resource.data, request.resource.data);
+      allow delete: if canWriteSharedConfig(resource.data);
+    }
+    match /acomodacoes/{id} {
+      allow read: if canReadSharedConfig(resource.data);
+      allow create: if canWriteSharedConfig(request.resource.data);
+      allow update: if canWriteSharedConfig(resource.data)
+        && canWriteSharedConfig(request.resource.data)
+        && preservesTenant(resource.data, request.resource.data);
+      allow delete: if canWriteSharedConfig(resource.data);
+    }
+    match /coparticipacoes/{id} {
+      allow read: if canReadSharedConfig(resource.data);
+      allow create: if canWriteSharedConfig(request.resource.data);
+      allow update: if canWriteSharedConfig(resource.data)
+        && canWriteSharedConfig(request.resource.data)
+        && preservesTenant(resource.data, request.resource.data);
+      allow delete: if canWriteSharedConfig(resource.data);
+    }
+    match /modalidades/{id} {
+      allow read: if canReadSharedConfig(resource.data);
+      allow create: if canWriteSharedConfig(request.resource.data);
+      allow update: if canWriteSharedConfig(resource.data)
+        && canWriteSharedConfig(request.resource.data)
+        && preservesTenant(resource.data, request.resource.data);
+      allow delete: if canWriteSharedConfig(resource.data);
+    }
+    match /fontesVenda/{id} {
+      allow read: if canReadSharedConfig(resource.data);
+      allow create: if canWriteSharedConfig(request.resource.data);
+      allow update: if canWriteSharedConfig(resource.data)
+        && canWriteSharedConfig(request.resource.data)
+        && preservesTenant(resource.data, request.resource.data);
+      allow delete: if canWriteSharedConfig(resource.data);
+    }
+    match /pessoas/{id} {
+      allow read: if canReadPessoas(resource.data);
+      allow create: if canWriteSharedConfig(request.resource.data);
+      allow update: if canWriteSharedConfig(resource.data)
+        && canWriteSharedConfig(request.resource.data)
+        && preservesTenant(resource.data, request.resource.data);
+      allow delete: if canWriteSharedConfig(resource.data);
+    }
+
+    // Proprios de cada membro (userId == uid): filtros salvos e
+    // notificacoes nao sao compartilhados com a equipe nem com o
+    // gerente pelo cliente (notificacao para outro membro e do
+    // servidor).
+    match /filtrosSalvos/{id} {
+      allow read: if isActiveMember() && belongsToUser(resource.data);
+      allow create: if isActiveMember()
+        && request.resource.data.keys().hasAny(['userId'])
+        && request.resource.data.userId == uid()
+        && (!request.resource.data.keys().hasAny(['organizationId'])
+          || request.resource.data.organizationId == organizationId());
+      allow update: if isActiveMember() && belongsToUser(resource.data)
+        && preservesTenant(resource.data, request.resource.data)
+        && preservesOwner(resource.data, request.resource.data);
+      allow delete: if isActiveMember() && belongsToUser(resource.data);
+    }
+
     match /notificacoes/{id} {
-      allow read, update, delete: if canRead(resource.data);
-      allow create: if canCreate(request.resource.data);
+      allow read: if isActiveMember() && belongsToUser(resource.data);
+      allow create: if isActiveMember()
+        && request.resource.data.keys().hasAny(['userId'])
+        && request.resource.data.userId == uid()
+        && (!request.resource.data.keys().hasAny(['organizationId'])
+          || request.resource.data.organizationId == organizationId());
+      allow update: if isActiveMember() && belongsToUser(resource.data)
+        && preservesTenant(resource.data, request.resource.data)
+        && preservesOwner(resource.data, request.resource.data);
+      allow delete: if isActiveMember() && belongsToUser(resource.data);
     }
 
     // import_jobs: registros novos levam userId; os antigos so tinham
-    // user_id (snake_case) e ficavam ilegiveis. Dono le os dois formatos.
+    // user_id (snake_case). Proprio le os dois formatos; gerente le os
+    // da org. Create ativo proprio, organizationId da org quando
+    // presente.
     match /import_jobs/{id} {
-      allow read: if canRead(resource.data)
-        || (signedIn() && hasProfile(uid())
-          && resource.data.keys().hasAny(['user_id'])
-          && resource.data.user_id == uid());
-      allow create: if canCreate(request.resource.data);
-      allow update: if canUpdate(resource.data, request.resource.data)
-        || (signedIn() && hasProfile(uid())
-          && resource.data.keys().hasAny(['user_id'])
-          && resource.data.user_id == uid()
-          && request.resource.data.user_id == resource.data.user_id);
+      allow read: if isActiveMember()
+        && ((resource.data.keys().hasAny(['userId'])
+              && resource.data.userId == uid())
+            || (resource.data.keys().hasAny(['user_id'])
+              && resource.data.user_id == uid())
+            || gerenteOrgRecord(resource.data));
+      allow create: if isActiveMember()
+        && ((request.resource.data.keys().hasAny(['userId'])
+              && request.resource.data.userId == uid())
+            || (request.resource.data.keys().hasAny(['user_id'])
+              && request.resource.data.user_id == uid()))
+        && (!request.resource.data.keys().hasAny(['organizationId'])
+          || request.resource.data.organizationId == organizationId());
+      allow update: if isActiveMember()
+        && ((resource.data.keys().hasAny(['userId'])
+              && resource.data.userId == uid())
+            || (resource.data.keys().hasAny(['user_id'])
+              && resource.data.user_id == uid())
+            || gerenteOrgRecord(resource.data))
+        && preservesTenant(resource.data, request.resource.data)
+        && (!resource.data.keys().hasAny(['userId'])
+          || (request.resource.data.keys().hasAny(['userId'])
+            && request.resource.data.userId == resource.data.userId))
+        && (!resource.data.keys().hasAny(['user_id'])
+          || (request.resource.data.keys().hasAny(['user_id'])
+            && request.resource.data.user_id == resource.data.user_id));
+      allow delete: if isActiveMember()
+        && ((resource.data.keys().hasAny(['userId'])
+              && resource.data.userId == uid())
+            || (resource.data.keys().hasAny(['user_id'])
+              && resource.data.user_id == uid())
+            || gerenteOrgRecord(resource.data));
     }
 
     // configuracoes/{uid}_metas|_etiquetas|_whatsapps_atendimento: o
     // get de documento ainda inexistente precisa responder "nao existe"
-    // (primeiro uso), nao permission-denied. So o prefixo do proprio uid.
+    // (primeiro uso), nao permission-denied. So o prefixo do proprio
+    // uid, e so para membro ativo. Documento existente so o dono
+    // (userId == uid) le; create so no proprio prefixo.
     match /configuracoes/{id} {
-      allow get: if canRead(resource.data)
-        || (signedIn() && hasProfile(uid()) && id.matches(uid() + '_.*'));
-      allow list: if canRead(resource.data);
-      allow create: if canCreate(request.resource.data);
-      allow update: if canUpdate(resource.data, request.resource.data);
-      allow delete: if canRead(resource.data);
+      allow get: if isActiveMember()
+        && ((resource == null && id.matches(uid() + '_.*'))
+          || (resource != null && belongsToUser(resource.data)));
+      allow list: if isActiveMember() && belongsToUser(resource.data);
+      allow create: if isActiveMember()
+        && id.matches(uid() + '_.*')
+        && request.resource.data.keys().hasAny(['userId'])
+        && request.resource.data.userId == uid()
+        && (!request.resource.data.keys().hasAny(['organizationId'])
+          || request.resource.data.organizationId == organizationId());
+      allow update: if isActiveMember() && belongsToUser(resource.data)
+        && preservesTenant(resource.data, request.resource.data)
+        && preservesOwner(resource.data, request.resource.data);
+      allow delete: if isActiveMember() && belongsToUser(resource.data);
     }
 
     // Propostas com link: somente servidor (service account). Cliente
@@ -213,8 +541,8 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Colecoes so do servidor (service account via /api/*): sem userId,
-    // nunca lidas/escritas pelo cliente, nem pelo dono logado. O painel
+    // Colecoes so do servidor (service account via /api/*): nunca
+    // lidas/escritas pelo cliente, nem pelo gerente logado. O painel
     // acessa pelos endpoints owner-only (site-admin/site-config/backup).
     match /site_config/{id} {
       allow read, write: if false;
@@ -238,11 +566,19 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Genericas: proprio ou gerente da org. Colecoes com regra
+    // propria acima ficam FORA daqui (senao o match generico
+    // concederia o que a regra especifica nega, ex.: propostas,
+    // equipe_convites, config compartilhada, audit_events).
     match /{collection}/{id} {
-      allow read: if canRead(resource.data);
-      allow create: if canCreate(request.resource.data);
-      allow update: if canUpdate(resource.data, request.resource.data);
-      allow delete: if canRead(resource.data);
+      allow read: if genericCollection(collection)
+        && canReadGeneric(resource.data);
+      allow create: if genericCollection(collection)
+        && canCreateGeneric(request.resource.data);
+      allow update: if genericCollection(collection)
+        && canUpdateGeneric(resource.data, request.resource.data);
+      allow delete: if genericCollection(collection)
+        && canReadGeneric(resource.data);
     }
   }
 }

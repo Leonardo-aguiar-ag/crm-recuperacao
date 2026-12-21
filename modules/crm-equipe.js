@@ -1,0 +1,577 @@
+/* CRM Recupera AI — Equipe (frontend)
+   Gerente/admin: aba Equipe completa (usuários, convites, rodízio,
+   painel por vendedor e fila de distribuição).
+   Supervisor/gerente: select de atribuição injetado nos cards de lead.
+   Contrato: POST /api/equipe (Bearer ID token) {action,...}. */
+(function () {
+  'use strict';
+
+  var estado = {
+    carregado: false,
+    carregando: false,
+    users: [],
+    invites: [],
+    config: { autoAssignEnabled: false, memberUids: [] },
+    members: [],
+    membersUid: null,
+    authUnavailable: false,
+    erro: '',
+    aviso: '',
+    linkConvite: '',
+    buscaFila: '',
+    uidAtual: null
+  };
+
+  function esc(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function perfil() { return window.currentProfile || null; }
+  function papel() { return String((perfil() && perfil().role) || window.userRole || '').toLowerCase(); }
+  function ehGerente() { return papel() === 'gerente' || papel() === 'admin'; }
+  function ehSupervisor() { return papel() === 'supervisor'; }
+  function toast(msg, tipo) { if (typeof window.showToast === 'function') window.showToast(msg, tipo || 'info', 6000); }
+
+  function api(payload) {
+    if (typeof window.crmEquipeApi === 'function') return window.crmEquipeApi(payload);
+    var user = window.auth && window.auth.currentUser;
+    if (!user) return Promise.reject(new Error('Sessão não autenticada.'));
+    return user.getIdToken().then(function (token) {
+      return fetch('/api/equipe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify(payload)
+      });
+    }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (dados) {
+        if (!r.ok || !dados || dados.ok === false) {
+          var e = new Error((dados && (dados.message || dados.error)) || ('Erro ' + r.status + ' ao falar com o servidor da equipe.'));
+          e.dados = dados; throw e;
+        }
+        return dados;
+      });
+    });
+  }
+
+  var ROTULO_PAPEL = { gerente: 'Gerente', admin: 'Gerente', supervisor: 'Supervisor', vendedor: 'Vendedor' };
+  var ROTULO_STATUS = { ativo: 'Ativo', pendente: 'Pendente', bloqueado: 'Bloqueado', recusado: 'Recusado', sem_acesso: 'Sem acesso' };
+  function rotuloPapel(r) { return ROTULO_PAPEL[String(r || '').toLowerCase()] || (r || '—'); }
+  function rotuloStatus(s) { return ROTULO_STATUS[String(s || '').toLowerCase()] || (s || '—'); }
+  function classeStatus(s) {
+    s = String(s || '').toLowerCase();
+    if (s === 'ativo') return 'bg-success';
+    if (s === 'pendente') return 'bg-warning text-dark';
+    if (s === 'bloqueado' || s === 'recusado') return 'bg-danger';
+    return 'bg-secondary';
+  }
+  function formatarData(v) {
+    if (!v) return '—';
+    var d = null;
+    if (typeof v === 'number') d = new Date(v);
+    else if (typeof v === 'string') d = new Date(v);
+    else if (v && typeof v.seconds === 'number') d = new Date(v.seconds * 1000);
+    else if (v && typeof v.toDate === 'function') { try { d = v.toDate(); } catch (e) { d = null; } }
+    if (!d || isNaN(d.getTime())) return '—';
+    return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+  function nomeMembro(uid) {
+    if (!uid) return 'Sem responsável';
+    var m = estado.members.find(function (x) { return x.uid === uid; })
+      || estado.users.find(function (x) { return x.uid === uid; });
+    if (m) return m.nome || m.email || uid;
+    var eu = window.currentUser;
+    if (eu && eu.uid === uid) return (perfil() && perfil().nome) || eu.displayName || eu.email || 'Você';
+    return uid;
+  }
+  function supervisores() {
+    var base = estado.users.length ? estado.users : estado.members;
+    return base.filter(function (u) {
+      return String(u.role || '').toLowerCase() === 'supervisor'
+        && (!u.status || String(u.status).toLowerCase() === 'ativo');
+    });
+  }
+  function opcoesPapel(atual) {
+    return ['vendedor', 'supervisor', 'gerente'].map(function (r) {
+      return '<option value="' + r + '"' + (String(atual || '').toLowerCase() === r || (r === 'gerente' && String(atual || '').toLowerCase() === 'admin') ? ' selected' : '') + '>' + rotuloPapel(r) + '</option>';
+    }).join('');
+  }
+  function opcoesSupervisor(atual, excluirUid) {
+    var opts = '<option value="">Sem supervisor</option>';
+    supervisores().forEach(function (s) {
+      if (excluirUid && s.uid === excluirUid) return;
+      opts += '<option value="' + esc(s.uid) + '"' + (atual === s.uid ? ' selected' : '') + '>' + esc(s.nome || s.email || s.uid) + '</option>';
+    });
+    return opts;
+  }
+  function membrosAtribuiveis() {
+    var base = estado.members.length ? estado.members : estado.users;
+    return base.filter(function (u) {
+      var r = String(u.role || '').toLowerCase();
+      return (r === 'vendedor' || r === 'supervisor' || r === 'gerente' || r === 'admin')
+        && (!u.status || String(u.status).toLowerCase() === 'ativo');
+    });
+  }
+
+  /* ---------- painel por vendedor ---------- */
+  var STATUS_NEGOCIACAO = ['Em Negociação', 'Proposta enviada', 'Em análise', 'Documentação pendente', 'Negociação'];
+  var STATUS_CONVERTIDO = ['Convertido', 'Implantado', 'Vendido'];
+  var STATUS_FINAL = ['Perfil Inválido', 'Perdido', 'Desistiu'];
+  function painelPorVendedor() {
+    var leads = Array.isArray(window.leadsData) ? window.leadsData : [];
+    var clientes = Array.isArray(window.clients) ? window.clients : [];
+    var linhas = membrosAtribuiveis()
+      .filter(function (u) { var r = String(u.role || '').toLowerCase(); return r === 'vendedor' || r === 'supervisor'; })
+      .map(function (u) { return { uid: u.uid, nome: u.nome || u.email || u.uid, papel: u.role }; });
+    var semResp = { uid: '', nome: 'Sem responsável', papel: '' };
+    if (leads.some(function (l) { return !l.responsavelId; })) linhas.push(semResp);
+    linhas.forEach(function (linha) {
+      var meusLeads = leads.filter(function (l) { return (l.responsavelId || '') === linha.uid; });
+      var meusClientes = clientes.filter(function (c) { return (c.responsavelId || '') === linha.uid; });
+      linha.leads = meusLeads.length;
+      linha.atendimento = meusLeads.filter(function (l) {
+        return STATUS_NEGOCIACAO.indexOf(l.status) < 0 && STATUS_CONVERTIDO.indexOf(l.status) < 0 && STATUS_FINAL.indexOf(l.status) < 0;
+      }).length;
+      linha.negociacao = meusLeads.filter(function (l) { return STATUS_NEGOCIACAO.indexOf(l.status) >= 0; }).length;
+      linha.convertidos = meusLeads.filter(function (l) { return STATUS_CONVERTIDO.indexOf(l.status) >= 0; }).length;
+      linha.clientes = meusClientes.length;
+      linha.implantadas = meusClientes.filter(function (c) { return c.status === 'Implantado'; }).length;
+      linha.conversao = linha.clientes ? Math.round(linha.implantadas / linha.clientes * 100) : 0;
+    });
+    return linhas;
+  }
+
+  /* ---------- fila de distribuição ---------- */
+  function leadsFila() {
+    var leads = Array.isArray(window.leadsData) ? window.leadsData : [];
+    var busca = estado.buscaFila.trim().toLowerCase();
+    var filtrados = busca ? leads.filter(function (l) {
+      return [l.nome, l.telefone, l.email, l.cidade, l.uf, l.status]
+        .some(function (v) { return String(v || '').toLowerCase().indexOf(busca) >= 0; });
+    }) : leads.slice();
+    filtrados.sort(function (a, b) {
+      var sa = a.responsavelId ? 1 : 0, sb = b.responsavelId ? 1 : 0;
+      if (sa !== sb) return sa - sb; // sem responsável primeiro
+      return String(b.abertura || b.createdAt || '').localeCompare(String(a.abertura || a.createdAt || ''));
+    });
+    return filtrados.slice(0, 100);
+  }
+  function opcoesResponsavel(atual) {
+    var opts = '<option value="">Sem responsável</option>';
+    membrosAtribuiveis().forEach(function (u) {
+      opts += '<option value="' + esc(u.uid) + '"' + (atual === u.uid ? ' selected' : '') + '>'
+        + esc(u.nome || u.email || u.uid) + ' (' + esc(rotuloPapel(u.role)) + ')</option>';
+    });
+    return opts;
+  }
+  function htmlFila() {
+    var lista = leadsFila();
+    if (!lista.length) return '<p class="text-muted small mb-0">Nenhum lead encontrado.</p>';
+    return '<div class="equipe-fila">' + lista.map(function (l) {
+      return '<div class="equipe-fila-item">'
+        + '<div class="equipe-fila-info"><strong>' + esc(l.nome || 'Sem nome') + '</strong>'
+        + '<span class="badge bg-light text-dark border ms-1">' + esc(l.status || 'Novo') + '</span>'
+        + '<div class="small text-muted">' + esc([l.cidade, l.uf].filter(Boolean).join('/') || 'Cidade não informada')
+        + (l.telefone ? ' · ' + esc(l.telefone) : '') + '</div>'
+        + '<div class="small">Responsável atual: <strong>' + esc(nomeMembro(l.responsavelId)) + '</strong></div></div>'
+        + '<label class="equipe-fila-acao"><span class="small text-muted">Atribuir para</span>'
+        + '<select class="form-select form-select-sm" data-equipe-assign="' + esc(l.id) + '" aria-label="Atribuir lead ' + esc(l.nome || '') + '">'
+        + opcoesResponsavel(l.responsavelId || '') + '</select></label>'
+        + '</div>';
+    }).join('') + '</div>'
+      + '<p class="small text-muted mt-2 mb-0">Mostrando até 100 leads (sem responsável primeiro). Use a busca para encontrar outros.</p>';
+  }
+
+  /* ---------- render principal (gerente) ---------- */
+  function htmlUsuarios() {
+    if (!estado.users.length) return '<p class="text-muted small mb-0">Nenhum usuário encontrado ainda. Convide alguém ou aguarde uma solicitação de acesso.</p>';
+    var eu = window.currentUser && window.currentUser.uid;
+    var linhas = estado.users.map(function (u) {
+      var status = String(u.status || (u.authOnly ? 'sem_acesso' : '')).toLowerCase();
+      var souEu = eu && u.uid === eu;
+      var acoes = '';
+      if (status === 'pendente' || status === 'recusado' || status === 'sem_acesso') {
+        acoes += '<button type="button" class="btn btn-success btn-sm" data-equipe-acao="approve" data-uid="' + esc(u.uid) + '">Aprovar</button>';
+      }
+      if (status === 'pendente') {
+        acoes += '<button type="button" class="btn btn-outline-danger btn-sm" data-equipe-acao="reject" data-uid="' + esc(u.uid) + '">Recusar</button>';
+      }
+      if (status === 'ativo' && !souEu) {
+        acoes += '<button type="button" class="btn btn-outline-primary btn-sm" data-equipe-acao="set-role" data-uid="' + esc(u.uid) + '">Salvar papel</button>'
+          + '<button type="button" class="btn btn-outline-danger btn-sm" data-equipe-acao="block" data-uid="' + esc(u.uid) + '">Bloquear</button>';
+      }
+      if (status === 'bloqueado' && !souEu) {
+        acoes += '<button type="button" class="btn btn-outline-success btn-sm" data-equipe-acao="unblock" data-uid="' + esc(u.uid) + '">Desbloquear</button>';
+      }
+      return '<tr data-equipe-user="' + esc(u.uid) + '">'
+        + '<td><strong>' + esc(u.nome || 'Sem nome') + '</strong>' + (souEu ? ' <span class="badge bg-primary">você</span>' : '')
+        + (u.authOnly ? ' <span class="badge bg-secondary" title="Conta criada no login, ainda sem perfil no CRM">só login</span>' : '')
+        + (u.disabled ? ' <span class="badge bg-dark">login desativado</span>' : '')
+        + '<div class="small text-muted">' + esc(u.email || '') + '</div></td>'
+        + '<td><select class="form-select form-select-sm equipe-papel" aria-label="Papel de ' + esc(u.nome || u.email || '') + '"' + (souEu ? ' disabled' : '') + '>' + opcoesPapel(u.role || 'vendedor') + '</select></td>'
+        + '<td><select class="form-select form-select-sm equipe-supervisor" aria-label="Supervisor de ' + esc(u.nome || u.email || '') + '"' + (souEu ? ' disabled' : '') + '>' + opcoesSupervisor(u.supervisorId || '', u.uid) + '</select></td>'
+        + '<td><span class="badge ' + classeStatus(status) + '">' + esc(rotuloStatus(status)) + '</span></td>'
+        + '<td class="small">' + esc(formatarData(u.lastAccessAt)) + '</td>'
+        + '<td><div class="equipe-acoes">' + acoes + '</div></td>'
+        + '</tr>';
+    }).join('');
+    return '<div class="table-responsive"><table class="table table-sm align-middle equipe-tabela">'
+      + '<thead><tr><th>Usuário</th><th>Papel</th><th>Supervisor</th><th>Status</th><th>Último acesso</th><th>Ações</th></tr></thead>'
+      + '<tbody>' + linhas + '</tbody></table></div>';
+  }
+  function htmlConvites() {
+    var pendentes = estado.invites.filter(function (i) { return !i.usedAt && !i.revokedAt; });
+    if (!pendentes.length) return '<p class="text-muted small mb-0">Nenhum convite pendente.</p>';
+    return '<ul class="list-group list-group-flush">' + pendentes.map(function (i) {
+      return '<li class="list-group-item d-flex justify-content-between align-items-center gap-2 flex-wrap px-0">'
+        + '<span><strong>' + esc(i.email || 'Convite por link (qualquer e-mail)') + '</strong>'
+        + ' <span class="badge bg-light text-dark border">' + esc(rotuloPapel(i.role)) + '</span>'
+        + (i.supervisorId ? ' <span class="small text-muted">supervisor: ' + esc(nomeMembro(i.supervisorId)) + '</span>' : '')
+        + '<div class="small text-muted">Expira em ' + esc(formatarData(i.expiresAt)) + '</div></span>'
+        + '<button type="button" class="btn btn-outline-danger btn-sm" data-equipe-acao="invite-revoke" data-invite="' + esc(i.id) + '">Revogar</button>'
+        + '</li>';
+    }).join('') + '</ul>';
+  }
+  function htmlRodizio() {
+    var membros = membrosAtribuiveis().filter(function (u) {
+      var r = String(u.role || '').toLowerCase();
+      return r === 'vendedor' || r === 'supervisor';
+    });
+    var marcados = estado.config.memberUids || [];
+    var checks = membros.length ? membros.map(function (u) {
+      return '<label class="equipe-check"><input type="checkbox" class="form-check-input" data-equipe-rodizio="' + esc(u.uid) + '"'
+        + (marcados.indexOf(u.uid) >= 0 ? ' checked' : '') + '> ' + esc(u.nome || u.email || u.uid)
+        + ' <span class="text-muted small">(' + esc(rotuloPapel(u.role)) + ')</span></label>';
+    }).join('') : '<p class="text-muted small mb-0">Nenhum vendedor ou supervisor ativo para o rodízio.</p>';
+    return '<div class="form-check form-switch mb-2">'
+      + '<input class="form-check-input" type="checkbox" id="equipeAutoAssign"' + (estado.config.autoAssignEnabled ? ' checked' : '') + '>'
+      + '<label class="form-check-label" for="equipeAutoAssign">Distribuir leads novos automaticamente (rodízio)</label></div>'
+      + '<div class="equipe-checks">' + checks + '</div>'
+      + '<button type="button" class="btn btn-primary btn-sm mt-2" data-equipe-acao="config-set">Salvar rodízio</button>';
+  }
+  function htmlPainel() {
+    var linhas = painelPorVendedor();
+    if (!linhas.length) return '<p class="text-muted small mb-0">Sem vendedores ativos ainda.</p>';
+    return '<div class="table-responsive"><table class="table table-sm align-middle equipe-tabela">'
+      + '<thead><tr><th>Vendedor</th><th>Leads</th><th>Em atendimento</th><th>Em negociação</th><th>Convertidos</th><th>Clientes</th><th>Vendas implantadas</th><th>Conversão</th></tr></thead><tbody>'
+      + linhas.map(function (l) {
+        return '<tr><td><strong>' + esc(l.nome) + '</strong>' + (l.papel ? ' <span class="small text-muted">(' + esc(rotuloPapel(l.papel)) + ')</span>' : '') + '</td>'
+          + '<td>' + l.leads + '</td><td>' + l.atendimento + '</td><td>' + l.negociacao + '</td><td>' + l.convertidos + '</td>'
+          + '<td>' + l.clientes + '</td><td>' + l.implantadas + '</td><td>' + l.conversao + '%</td></tr>';
+      }).join('')
+      + '</tbody></table></div>';
+  }
+
+  function pintar() {
+    var cont = document.getElementById('equipeContainer');
+    if (!cont) return;
+    if (!ehGerente()) {
+      cont.innerHTML = '<div class="alert alert-warning">A aba Equipe é só do gerente.</div>';
+      return;
+    }
+    var ativos = estado.users.filter(function (u) { return String(u.status || '').toLowerCase() === 'ativo'; }).length;
+    var pendentes = estado.users.filter(function (u) { return String(u.status || '').toLowerCase() === 'pendente'; }).length;
+    var bloqueados = estado.users.filter(function (u) { return String(u.status || '').toLowerCase() === 'bloqueado'; }).length;
+    cont.innerHTML =
+      '<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">'
+      + '<h5 class="fw-bold m-0"><i class="bi bi-people me-2"></i>Equipe</h5>'
+      + '<button type="button" class="btn btn-outline-primary btn-sm" data-equipe-acao="refresh"><i class="bi bi-arrow-clockwise me-1"></i>Atualizar</button></div>'
+      + (estado.erro ? '<div class="alert alert-danger">' + esc(estado.erro) + '</div>' : '')
+      + (estado.aviso ? '<div class="alert alert-success">' + esc(estado.aviso) + '</div>' : '')
+      + (estado.authUnavailable ? '<div class="alert alert-warning">Não foi possível listar as contas de login agora; mostrando só quem já tem perfil no CRM.</div>' : '')
+      + '<div class="equipe-resumo">'
+      + '<div class="equipe-card-resumo"><span>Ativos</span><strong>' + ativos + '</strong></div>'
+      + '<div class="equipe-card-resumo"><span>Pendentes</span><strong>' + pendentes + '</strong></div>'
+      + '<div class="equipe-card-resumo"><span>Bloqueados</span><strong>' + bloqueados + '</strong></div>'
+      + '</div>'
+      + '<div class="card card-custom mb-3"><h6 class="fw-bold">Usuários</h6>'
+      + (estado.carregando && !estado.carregado ? '<p class="text-muted small mb-0">Carregando equipe…</p>' : htmlUsuarios())
+      + '</div>'
+      + '<div class="row g-3">'
+      + '<div class="col-lg-6"><div class="card card-custom h-100"><h6 class="fw-bold">Convidar para a equipe</h6>'
+      + '<div class="row g-2">'
+      + '<div class="col-12"><label class="form-label small" for="equipeConviteEmail">E-mail (opcional)</label>'
+      + '<input type="email" class="form-control" id="equipeConviteEmail" placeholder="vendedor@exemplo.com"></div>'
+      + '<div class="col-md-4"><label class="form-label small" for="equipeConvitePapel">Papel</label>'
+      + '<select class="form-select" id="equipeConvitePapel">' + opcoesPapel('vendedor') + '</select></div>'
+      + '<div class="col-md-4"><label class="form-label small" for="equipeConviteSupervisor">Supervisor</label>'
+      + '<select class="form-select" id="equipeConviteSupervisor">' + opcoesSupervisor('') + '</select></div>'
+      + '<div class="col-md-4"><label class="form-label small" for="equipeConviteValidade">Validade (dias)</label>'
+      + '<input type="number" class="form-control" id="equipeConviteValidade" value="7" min="1" max="90"></div>'
+      + '</div>'
+      + '<button type="button" class="btn btn-primary btn-sm mt-3" data-equipe-acao="invite-create">Criar convite</button>'
+      + (estado.linkConvite
+        ? '<div class="input-group mt-3"><input type="text" class="form-control" id="equipeLinkConvite" readonly value="' + esc(estado.linkConvite) + '">'
+          + '<button type="button" class="btn btn-outline-primary" data-equipe-acao="copy-link">Copiar link</button></div>'
+          + '<p class="small text-muted mt-1 mb-0">Envie este link para a pessoa entrar ou criar a conta. Ele vale uma vez.</p>'
+        : '')
+      + '<h6 class="fw-bold mt-4">Convites pendentes</h6>' + htmlConvites()
+      + '</div></div>'
+      + '<div class="col-lg-6"><div class="card card-custom h-100"><h6 class="fw-bold">Distribuição automática</h6>'
+      + htmlRodizio() + '</div></div>'
+      + '</div>'
+      + '<div class="card card-custom mt-3"><h6 class="fw-bold">Painel por vendedor</h6>' + htmlPainel() + '</div>'
+      + '<div class="card card-custom mt-3"><h6 class="fw-bold">Fila de distribuição de leads</h6>'
+      + '<input type="search" class="form-control mb-3" id="equipeBuscaFila" placeholder="Buscar lead por nome, telefone, e-mail ou cidade…" value="' + esc(estado.buscaFila) + '">'
+      + '<div id="equipeFilaLista">' + htmlFila() + '</div></div>';
+    ligarEventos(cont);
+  }
+
+  function carregar() {
+    if (!ehGerente() || estado.carregando) return Promise.resolve();
+    estado.carregando = true;
+    return api({ action: 'list' }).then(function (dados) {
+      estado.users = Array.isArray(dados.users) ? dados.users : [];
+      estado.invites = Array.isArray(dados.invites) ? dados.invites : [];
+      estado.config = dados.config || { autoAssignEnabled: false, memberUids: [] };
+      estado.authUnavailable = !!dados.authUnavailable;
+      estado.erro = '';
+      estado.carregado = true;
+      if (!estado.members.length) {
+        estado.members = estado.users.filter(function (u) { return String(u.status || '').toLowerCase() === 'ativo'; });
+      }
+    }).catch(function (e) {
+      estado.erro = 'Não foi possível carregar a equipe: ' + (e.message || e);
+    }).then(function () {
+      estado.carregando = false;
+      pintar();
+      injetarSelectsCards();
+    });
+  }
+
+  function render(forcar) {
+    if (!document.getElementById('equipeContainer')) return;
+    if (!ehGerente()) { pintar(); return; }
+    pintar();
+    if (forcar || !estado.carregado) carregar();
+  }
+
+  /* ---------- ações ---------- */
+  function linhaUsuario(uid) {
+    return document.querySelector('[data-equipe-user="' + uid + '"]');
+  }
+  function papelSupervisorDaLinha(uid) {
+    var tr = linhaUsuario(uid);
+    var u = estado.users.find(function (x) { return x.uid === uid; }) || {};
+    return {
+      role: tr ? tr.querySelector('.equipe-papel').value : (u.role || 'vendedor'),
+      supervisorId: tr ? (tr.querySelector('.equipe-supervisor').value || null) : (u.supervisorId || null),
+      nome: u.nome || '',
+      email: u.email || ''
+    };
+  }
+  function executar(payload, sucesso) {
+    estado.aviso = ''; estado.erro = '';
+    return api(payload).then(function (dados) {
+      if (sucesso) { estado.aviso = sucesso; toast(sucesso, 'success'); }
+      return carregar().then(function () { return dados; });
+    }).catch(function (e) {
+      estado.erro = e.message || String(e);
+      toast(estado.erro, 'danger');
+      pintar();
+      throw e;
+    });
+  }
+
+  function assign(collection, id, responsavelId) {
+    return api({ action: 'assign', collection: collection, id: id, responsavelId: responsavelId || null })
+      .then(function () {
+        var membro = membrosAtribuiveis().find(function (u) { return u.uid === responsavelId; });
+        var lista = collection === 'clients' ? window.clients : window.leadsData;
+        var item = Array.isArray(lista) ? lista.find(function (x) { return x.id === id; }) : null;
+        if (item) {
+          item.responsavelId = responsavelId || null;
+          item.supervisorId = membro ? (membro.supervisorId || null) : null;
+        }
+        toast(responsavelId ? ('Atribuído para ' + nomeMembro(responsavelId) + '.') : 'Responsável removido.', 'success');
+        if (typeof window.renderLeads === 'function') window.renderLeads();
+        if (typeof window.renderPipeline === 'function') window.renderPipeline();
+        var pane = document.getElementById('equipeTab');
+        if (pane && pane.classList.contains('active')) pintar();
+        injetarSelectsCards();
+      })
+      .catch(function (e) {
+        toast('Não foi possível atribuir: ' + (e.message || e), 'danger');
+        injetarSelectsCards(true);
+        throw e;
+      });
+  }
+
+  function ligarEventos(cont) {
+    cont.querySelectorAll('[data-equipe-acao]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var acao = btn.getAttribute('data-equipe-acao');
+        var uid = btn.getAttribute('data-uid');
+        if (acao === 'refresh') { estado.carregado = false; carregar(); }
+        else if (acao === 'approve' && uid) {
+          var ps = papelSupervisorDaLinha(uid);
+          executar({ action: 'approve', uid: uid, role: ps.role, supervisorId: ps.supervisorId, nome: ps.nome, email: ps.email }, 'Acesso aprovado.');
+        } else if (acao === 'reject' && uid) {
+          if (window.confirm('Recusar a solicitação de acesso desta pessoa?')) executar({ action: 'reject', uid: uid }, 'Solicitação recusada.');
+        } else if (acao === 'block' && uid) {
+          if (window.confirm('Bloquear o acesso desta pessoa ao CRM?')) executar({ action: 'block', uid: uid, blocked: true }, 'Acesso bloqueado.');
+        } else if (acao === 'unblock' && uid) {
+          executar({ action: 'block', uid: uid, blocked: false }, 'Acesso desbloqueado.');
+        } else if (acao === 'set-role' && uid) {
+          var ps2 = papelSupervisorDaLinha(uid);
+          executar({ action: 'set-role', uid: uid, role: ps2.role, supervisorId: ps2.supervisorId }, 'Papel atualizado.');
+        } else if (acao === 'invite-create') {
+          var email = (document.getElementById('equipeConviteEmail') || {}).value || '';
+          var role = (document.getElementById('equipeConvitePapel') || {}).value || 'vendedor';
+          var supervisorId = (document.getElementById('equipeConviteSupervisor') || {}).value || null;
+          var expiresDays = parseInt((document.getElementById('equipeConviteValidade') || {}).value, 10) || 7;
+          estado.aviso = ''; estado.erro = '';
+          api({ action: 'invite-create', email: email.trim() || null, role: role, supervisorId: supervisorId || null, expiresDays: expiresDays })
+            .then(function (dados) {
+              var link = dados.linkPath || '';
+              estado.linkConvite = /^https?:\/\//.test(link) ? link : (window.location.origin + link);
+              estado.aviso = 'Convite criado. Copie o link e envie para a pessoa.';
+              return carregar();
+            })
+            .catch(function (e) { estado.erro = e.message || String(e); pintar(); });
+        } else if (acao === 'copy-link') {
+          var input = document.getElementById('equipeLinkConvite');
+          if (input) {
+            input.select();
+            var feito = function () { toast('Link do convite copiado.', 'success'); };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(input.value).then(feito).catch(function () {
+                try { document.execCommand('copy'); feito(); } catch (e) { /* mantém selecionado */ }
+              });
+            } else {
+              try { document.execCommand('copy'); feito(); } catch (e) { /* mantém selecionado */ }
+            }
+          }
+        } else if (acao === 'invite-revoke') {
+          var inviteId = btn.getAttribute('data-invite');
+          if (inviteId && window.confirm('Revogar este convite? O link deixa de funcionar.')) {
+            executar({ action: 'invite-revoke', inviteId: inviteId }, 'Convite revogado.');
+          }
+        } else if (acao === 'config-set') {
+          var auto = !!(document.getElementById('equipeAutoAssign') || {}).checked;
+          var memberUids = Array.prototype.slice.call(cont.querySelectorAll('[data-equipe-rodizio]:checked'))
+            .map(function (c) { return c.getAttribute('data-equipe-rodizio'); });
+          executar({ action: 'config-set', autoAssignEnabled: auto, memberUids: memberUids }, 'Distribuição automática salva.');
+        }
+      });
+    });
+    var busca = cont.querySelector('#equipeBuscaFila');
+    if (busca) {
+      busca.addEventListener('input', function () {
+        estado.buscaFila = busca.value;
+        var lista = document.getElementById('equipeFilaLista');
+        if (lista) { lista.innerHTML = htmlFila(); ligarSelectsFila(cont); }
+      });
+    }
+    ligarSelectsFila(cont);
+  }
+  function ligarSelectsFila(cont) {
+    cont.querySelectorAll('[data-equipe-assign]').forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        assign('leads', sel.getAttribute('data-equipe-assign'), sel.value || null).catch(function () {});
+      });
+    });
+  }
+
+  /* ---------- membros + select nos cards (gerente/supervisor) ---------- */
+  function carregarMembros() {
+    if (!ehGerente() && !ehSupervisor()) return Promise.resolve([]);
+    var uid = window.currentUser && window.currentUser.uid;
+    if (estado.membersUid === uid && estado.members.length) return Promise.resolve(estado.members);
+    return api({ action: 'members' }).then(function (dados) {
+      estado.members = Array.isArray(dados.members) ? dados.members : [];
+      estado.membersUid = uid;
+      injetarSelectsCards();
+      return estado.members;
+    }).catch(function (e) {
+      console.warn('equipe members:', e && e.message);
+      return estado.members;
+    });
+  }
+
+  function injetarSelectsCards(forcar) {
+    if (!ehGerente() && !ehSupervisor()) return;
+    if (!estado.members.length) { carregarMembros(); return; }
+    var leads = Array.isArray(window.leadsData) ? window.leadsData : [];
+    document.querySelectorAll('.lead-card[data-lead-id]').forEach(function (card) {
+      var leadId = card.getAttribute('data-lead-id');
+      var lead = leads.find(function (l) { return l.id === leadId; });
+      var atual = lead ? (lead.responsavelId || '') : '';
+      var existente = card.querySelector('.equipe-assign-wrap');
+      if (existente && !forcar) {
+        var selAtual = existente.querySelector('select');
+        if (selAtual && document.activeElement !== selAtual) selAtual.value = atual;
+        return;
+      }
+      if (existente) existente.remove();
+      var wrap = document.createElement('div');
+      wrap.className = 'equipe-assign-wrap';
+      var rotulo = document.createElement('span');
+      rotulo.className = 'equipe-assign-rotulo';
+      rotulo.textContent = 'Responsável';
+      var sel = document.createElement('select');
+      sel.className = 'form-select form-select-sm equipe-assign-select';
+      sel.setAttribute('aria-label', 'Responsável pelo lead');
+      sel.innerHTML = opcoesResponsavel(atual);
+      sel.value = atual;
+      sel.addEventListener('click', function (e) { e.stopPropagation(); });
+      sel.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+      sel.addEventListener('dragstart', function (e) { e.preventDefault(); e.stopPropagation(); });
+      sel.addEventListener('change', function () {
+        assign('leads', leadId, sel.value || null).catch(function () {});
+      });
+      wrap.appendChild(rotulo);
+      wrap.appendChild(sel);
+      card.appendChild(wrap);
+    });
+  }
+
+  var observador = null;
+  var timerInjecao = null;
+  function observarCards() {
+    if (observador || typeof MutationObserver === 'undefined' || !document.body) return;
+    observador = new MutationObserver(function () {
+      if (timerInjecao) return;
+      timerInjecao = setTimeout(function () { timerInjecao = null; injetarSelectsCards(); }, 250);
+    });
+    observador.observe(document.body, { childList: true, subtree: true });
+  }
+
+  function init() {
+    var uid = window.currentUser && window.currentUser.uid;
+    if (uid !== estado.uidAtual) {
+      estado.uidAtual = uid;
+      estado.carregado = false;
+      estado.members = [];
+      estado.membersUid = null;
+      estado.users = [];
+      estado.invites = [];
+    }
+    if (!uid || !perfil()) return;
+    var nav = document.getElementById('navEquipe');
+    if (nav) nav.style.display = ehGerente() ? '' : 'none';
+    if (ehGerente() || ehSupervisor()) {
+      observarCards();
+      carregarMembros().then(injetarSelectsCards);
+    }
+  }
+
+  // O perfil chega de forma assíncrona (login); acompanha até estabilizar.
+  var timerInit = setInterval(function () {
+    if (window.currentUser && perfil()) init();
+  }, 1500);
+  if (document.readyState !== 'loading') init();
+  else document.addEventListener('DOMContentLoaded', init);
+  // Não deixa o intervalo rodando para sempre depois de estabilizar o uid.
+  setTimeout(function () { clearInterval(timerInit); }, 120000);
+
+  window.crmEquipe = {
+    render: render,
+    init: init,
+    assign: assign,
+    carregarMembros: carregarMembros,
+    injetarSelectsCards: injetarSelectsCards,
+    painelPorVendedor: painelPorVendedor,
+    _estado: estado
+  };
+})();

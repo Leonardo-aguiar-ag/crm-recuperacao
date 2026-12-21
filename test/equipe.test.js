@@ -1,0 +1,497 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createEquipeHandler } from '../lib/equipe-handler.js';
+import {
+  normalizeRole, normalizeStatus, chooseRoundRobin, hashInviteToken,
+  aplicarRodizioSiteLead, mapAuthUser,
+} from '../lib/equipe.js';
+import { buildLeadDocument, buildUpdateFields } from '../lib/site-lead.js';
+
+const DONO = 'uid-dono';
+const AGORA = new Date('2026-12-21T12:00:00.000Z');
+const ISO = AGORA.toISOString();
+
+// ---------- fakes ----------
+function fakeRes() {
+  return {
+    statusCode: null, body: null, headers: {},
+    setHeader(k, v) { this.headers[k] = v; return this; },
+    status(code) { this.statusCode = code; return this; },
+    send(text) { this.body = JSON.parse(text); return this; },
+  };
+}
+
+function fakeDb(docs = {}) {
+  const store = new Map(Object.entries(structuredClone(docs)));
+  return {
+    store,
+    async getDoc(path) { return store.has(path) ? structuredClone(store.get(path)) : null; },
+    async setDoc(path, data) { store.set(path, structuredClone(data)); },
+    async patchDoc(path, data) {
+      store.set(path, { ...(store.get(path) || {}), ...structuredClone(data) });
+    },
+    async createDocIfAbsent(path, data) {
+      if (store.has(path)) return false;
+      store.set(path, structuredClone(data));
+      return true;
+    },
+    async commit(writes) {
+      for (const w of writes) {
+        if (w.currentDocument?.exists && !store.has(w.path)) {
+          const e = new Error('precondition'); e.status = 400; throw e;
+        }
+        if (w.delete) { store.delete(w.path); continue; }
+        if (w.updateMask) {
+          const atual = { ...(store.get(w.path) || {}) };
+          for (const campo of w.updateMask) {
+            if (campo in (w.data || {})) atual[campo] = structuredClone(w.data[campo]);
+            else delete atual[campo];
+          }
+          store.set(w.path, atual);
+        } else {
+          store.set(w.path, structuredClone(w.data));
+        }
+      }
+    },
+    async query(collection, { where = null, limit = 300 } = {}) {
+      const rows = [];
+      for (const [path, data] of store) {
+        const [col, id] = path.split('/');
+        if (col !== collection || !id) continue;
+        if (where && data[where.field] !== where.value) continue;
+        rows.push({ id, data: structuredClone(data) });
+      }
+      return rows.slice(0, limit);
+    },
+  };
+}
+
+const perfil = (over = {}) => ({
+  nome: 'Pessoa', email: 'pessoa@teste.com', role: 'vendedor', status: 'ativo',
+  organizationId: DONO, supervisorId: '', createdAt: ISO, updatedAt: ISO, lastAccessAt: '',
+  ...over,
+});
+
+function handlerCom(db, { authUsers = [], authFalha = false } = {}) {
+  return createEquipeHandler({
+    env: { CRM_LEAD_OWNER_UID: DONO },
+    createDb: () => db,
+    requireUser: async req => {
+      if (!req.testUid) { const e = new Error('sem token'); e.statusCode = 401; throw e; }
+      return { uid: req.testUid, email: req.testEmail || null };
+    },
+    now: () => AGORA,
+    listAuthUsers: async () => {
+      if (authFalha) throw new Error('identitytoolkit_http_403');
+      return authUsers;
+    },
+  });
+}
+
+async function chamar(handler, uid, body, email = null) {
+  const res = fakeRes();
+  await handler(
+    { method: 'POST', headers: {}, body, testUid: uid, testEmail: email },
+    res,
+  );
+  return res;
+}
+
+// ---------- lógica pura ----------
+test('normalizeRole/status: admin legado=gerente, ausente=ativo/vendedor, inválido fail-closed', () => {
+  assert.equal(normalizeRole('admin'), 'gerente');
+  assert.equal(normalizeRole(undefined), 'vendedor');
+  assert.equal(normalizeRole('root'), null);
+  assert.equal(normalizeStatus(undefined), 'ativo');
+  assert.equal(normalizeStatus('estranho'), 'pendente');
+});
+
+test('chooseRoundRobin: próximo a partir do cursor, pula inativo e dá a volta', () => {
+  const members = [
+    { uid: 'a', ...perfil({ status: 'bloqueado' }) },
+    { uid: 'b', ...perfil() },
+    { uid: 'c', ...perfil({ role: 'supervisor' }) },
+  ];
+  const config = { autoAssignEnabled: true, memberUids: ['a', 'b', 'c'], cursor: 0 };
+  const escolha = chooseRoundRobin(members, config, { organizationId: DONO });
+  assert.equal(escolha.uid, 'b'); // 'a' bloqueado é pulado
+  assert.equal(escolha.nextCursor, 2);
+  const volta = chooseRoundRobin(members, { ...config, cursor: 3 }, { organizationId: DONO });
+  assert.equal(volta.uid, 'b'); // cursor 3 volta p/ início e pula 'a'
+  assert.equal(chooseRoundRobin([], config, { organizationId: DONO }), null);
+});
+
+test('mapAuthUser nunca expõe hash/senha', () => {
+  const user = mapAuthUser({
+    localId: 'uid-x', email: 'X@Teste.com', displayName: 'X', disabled: true,
+    createdAt: '1766000000000', lastLoginAt: '1766100000000',
+    passwordHash: 'segredo', salt: 'segredo',
+  });
+  assert.equal(user.uid, 'uid-x');
+  assert.equal(user.email, 'x@teste.com');
+  assert.equal(user.disabled, true);
+  assert.equal('passwordHash' in user, false);
+  assert.equal('salt' in user, false);
+});
+
+// ---------- session ----------
+test('session owner: bootstrap gerente/ativo/org sem apagar campos', async () => {
+  const db = fakeDb({ [`usuarios/${DONO}`]: { nome: 'Léo', role: 'admin', foto: 'foto.png' } });
+  const res = await chamar(handlerCom(db), DONO, { action: 'session', intent: 'login' }, 'leo@teste.com');
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.access, 'ativo');
+  assert.equal(res.body.profile.role, 'gerente');
+  assert.equal(res.body.profile.organizationId, DONO);
+  const salvo = db.store.get(`usuarios/${DONO}`);
+  assert.equal(salvo.foto, 'foto.png');
+  assert.equal(salvo.nome, 'Léo');
+  assert.equal(salvo.status, 'ativo');
+  assert.equal(salvo.lastAccessAt, ISO);
+});
+
+test('session cadastro: nasce pendente vendedor, papel pedido é ignorado', async () => {
+  const db = fakeDb();
+  const h = handlerCom(db);
+  const res = await chamar(h, 'uid-novo', {
+    action: 'session', intent: 'cadastro', nome: 'Novo Vendedor', role: 'gerente',
+  }, 'novo@teste.com');
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.access, 'pendente');
+  assert.equal(res.body.profile.role, 'vendedor');
+  assert.equal(res.body.profile.status, 'pendente');
+  // Login seguinte continua pendente, sem dados além do perfil.
+  const login = await chamar(h, 'uid-novo', { action: 'session', intent: 'login' }, 'novo@teste.com');
+  assert.equal(login.statusCode, 200);
+  assert.equal(login.body.access, 'pendente');
+});
+
+test('session sem perfil e sem convite: 403 sem_acesso; sem token: 401', async () => {
+  const h = handlerCom(fakeDb());
+  const res = await chamar(h, 'uid-estranho', { action: 'session', intent: 'login' });
+  assert.equal(res.statusCode, 403);
+  assert.equal(res.body.error, 'sem_acesso');
+  assert.equal(res.body.access, 'sem_acesso');
+  const semToken = await chamar(h, null, { action: 'session', intent: 'login' });
+  assert.equal(semToken.statusCode, 401);
+});
+
+test('convite: cria link, guarda só hash, ativa pendente e não aceita reuso', async () => {
+  const db = fakeDb({
+    [`usuarios/${DONO}`]: perfil({ role: 'gerente' }),
+    'usuarios/uid-sup': perfil({ role: 'supervisor', nome: 'Sup' }),
+    'usuarios/uid-pend': perfil({ status: 'pendente', nome: 'Pendente' }),
+  });
+  const h = handlerCom(db);
+  const criado = await chamar(h, DONO, {
+    action: 'invite-create', role: 'vendedor', supervisorId: 'uid-sup',
+    email: 'vend@teste.com', expiresDays: 7,
+  });
+  assert.equal(criado.statusCode, 200);
+  const token = decodeURIComponent(criado.body.linkPath.replace('/?convite=', ''));
+  assert.ok(token.length >= 40);
+  const docConvite = db.store.get(`equipe_convites/${criado.body.invite.id}`);
+  assert.equal(criado.body.invite.id, hashInviteToken(token));
+  assert.equal(JSON.stringify(docConvite).includes(token), false);
+
+  const ativado = await chamar(h, 'uid-pend', {
+    action: 'session', intent: 'convite', inviteToken: token,
+  }, 'vend@teste.com');
+  assert.equal(ativado.statusCode, 200);
+  assert.equal(ativado.body.access, 'ativo');
+  assert.equal(ativado.body.profile.role, 'vendedor');
+  assert.equal(ativado.body.profile.supervisorId, 'uid-sup');
+  assert.equal(db.store.get(`equipe_convites/${criado.body.invite.id}`).usedBy, 'uid-pend');
+
+  const reuso = await chamar(h, 'uid-outro', {
+    action: 'session', intent: 'convite', inviteToken: token,
+  }, 'vend@teste.com');
+  assert.equal(reuso.statusCode, 403);
+  assert.equal(reuso.body.error, 'convite_utilizado');
+  assert.equal(db.store.has('usuarios/uid-outro'), false);
+});
+
+test('convite expirado e e-mail divergente: erro claro, sem criar acesso', async () => {
+  const tokenExp = 'token-expirado-teste';
+  const tokenEmail = 'token-email-teste';
+  const db = fakeDb({
+    [`equipe_convites/${hashInviteToken(tokenExp)}`]: {
+      email: '', role: 'vendedor', supervisorId: '', organizationId: DONO,
+      expiresAt: '2026-12-20T12:00:00.000Z', createdAt: ISO, createdBy: DONO,
+      usedAt: '', usedBy: '', revokedAt: '',
+    },
+    [`equipe_convites/${hashInviteToken(tokenEmail)}`]: {
+      email: 'certa@teste.com', role: 'supervisor', supervisorId: '', organizationId: DONO,
+      expiresAt: '2026-12-28T12:00:00.000Z', createdAt: ISO, createdBy: DONO,
+      usedAt: '', usedBy: '', revokedAt: '',
+    },
+  });
+  const h = handlerCom(db);
+  const expirado = await chamar(h, 'uid-a', {
+    action: 'session', intent: 'convite', inviteToken: tokenExp,
+  }, 'a@teste.com');
+  assert.equal(expirado.statusCode, 400);
+  assert.equal(expirado.body.error, 'convite_expirado');
+  const divergente = await chamar(h, 'uid-b', {
+    action: 'session', intent: 'convite', inviteToken: tokenEmail,
+  }, 'outra@teste.com');
+  assert.equal(divergente.statusCode, 403);
+  assert.equal(divergente.body.error, 'convite_email_divergente');
+  assert.equal(db.store.has('usuarios/uid-a'), false);
+  assert.equal(db.store.has('usuarios/uid-b'), false);
+});
+
+test('invite-create valida papel, supervisor ativo e validade', async () => {
+  const db = fakeDb({
+    [`usuarios/${DONO}`]: perfil({ role: 'gerente' }),
+    'usuarios/uid-sup-bloq': perfil({ role: 'supervisor', status: 'bloqueado' }),
+  });
+  const h = handlerCom(db);
+  assert.equal((await chamar(h, DONO, { action: 'invite-create', role: 'admin' })).body.error, 'invalid_role');
+  assert.equal((await chamar(h, DONO, {
+    action: 'invite-create', role: 'vendedor', supervisorId: 'uid-sup-bloq',
+  })).body.error, 'invalid_supervisor');
+  assert.equal((await chamar(h, DONO, {
+    action: 'invite-create', role: 'vendedor', expiresDays: 31,
+  })).body.error, 'invalid_expires_days');
+  // Vendedor não cria convite.
+  const db2 = fakeDb({ 'usuarios/uid-vend': perfil() });
+  assert.equal((await chamar(handlerCom(db2), 'uid-vend', {
+    action: 'invite-create', role: 'vendedor',
+  })).statusCode, 403);
+});
+
+// ---------- list / members ----------
+test('list: só gerente, mescla authOnly e degrada sem Auth', async () => {
+  const db = fakeDb({
+    [`usuarios/${DONO}`]: perfil({ role: 'gerente', nome: 'Léo' }),
+    'usuarios/uid-vend': perfil({ nome: 'Vend' }),
+    [`equipe_config/${DONO}`]: {
+      autoAssignEnabled: true, memberUids: ['uid-vend'], cursor: 1, updatedAt: ISO, updatedBy: DONO,
+    },
+  });
+  const authUsers = [
+    { uid: DONO, nome: 'Léo', email: 'leo@teste.com', disabled: false, createdAt: ISO, lastLoginAt: ISO },
+    { uid: 'uid-auth', nome: 'Só Auth', email: 'auth@teste.com', disabled: true, createdAt: ISO, lastLoginAt: ISO },
+  ];
+  const res = await chamar(handlerCom(db, { authUsers }), DONO, { action: 'list' });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.authUnavailable, false);
+  const authOnly = res.body.members.find(m => m.uid === 'uid-auth');
+  assert.equal(authOnly.authOnly, true);
+  assert.equal(authOnly.status, 'sem_acesso');
+  assert.equal(authOnly.disabled, true);
+  assert.equal(res.body.members.find(m => m.uid === DONO).role, 'gerente');
+  assert.equal(res.body.config.cursor, 1);
+
+  const negado = await chamar(handlerCom(db, { authUsers }), 'uid-vend', { action: 'list' });
+  assert.equal(negado.statusCode, 403);
+
+  const degradado = await chamar(handlerCom(db, { authFalha: true }), DONO, { action: 'list' });
+  assert.equal(degradado.statusCode, 200);
+  assert.equal(degradado.body.authUnavailable, true);
+  assert.equal(degradado.body.members.length, 2);
+});
+
+test('members: supervisor vê só ele e seus vendedores; gerente vê todos', async () => {
+  const db = fakeDb({
+    [`usuarios/${DONO}`]: perfil({ role: 'gerente' }),
+    'usuarios/uid-sup': perfil({ role: 'supervisor' }),
+    'usuarios/uid-v1': perfil({ supervisorId: 'uid-sup' }),
+    'usuarios/uid-v2': perfil({ supervisorId: 'uid-outro-sup' }),
+    'usuarios/uid-pend': perfil({ status: 'pendente', supervisorId: 'uid-sup' }),
+  });
+  const h = handlerCom(db);
+  const doSup = await chamar(h, 'uid-sup', { action: 'members' });
+  assert.deepEqual(doSup.body.members.map(m => m.uid).sort(), ['uid-sup', 'uid-v1']);
+  const doGerente = await chamar(h, DONO, { action: 'members' });
+  assert.equal(doGerente.body.members.length, 4); // pendente fora
+  assert.equal((await chamar(h, 'uid-v1', { action: 'members' })).statusCode, 403);
+});
+
+// ---------- approve / reject / block / set-role ----------
+test('approve/block: dono protegido; authOnly aprovado com nome/e-mail do corpo', async () => {
+  const db = fakeDb({
+    [`usuarios/${DONO}`]: perfil({ role: 'gerente', nome: 'Léo' }),
+    'usuarios/uid-sup': perfil({ role: 'supervisor' }),
+  });
+  const h = handlerCom(db);
+  assert.equal((await chamar(h, DONO, {
+    action: 'block', uid: DONO, blocked: true,
+  })).body.error, 'owner_protegido');
+  assert.equal((await chamar(h, DONO, {
+    action: 'set-role', uid: DONO, role: 'vendedor',
+  })).body.error, 'owner_protegido');
+  assert.equal((await chamar(h, DONO, {
+    action: 'reject', uid: DONO,
+  })).body.error, 'owner_protegido');
+
+  const aprovado = await chamar(h, DONO, {
+    action: 'approve', uid: 'uid-auth', role: 'vendedor', supervisorId: 'uid-sup',
+    nome: 'Do Auth', email: 'auth@teste.com',
+  });
+  assert.equal(aprovado.statusCode, 200);
+  assert.equal(aprovado.body.profile.status, 'ativo');
+  assert.equal(aprovado.body.profile.supervisorId, 'uid-sup');
+  assert.equal(db.store.get('usuarios/uid-auth').nome, 'Do Auth');
+
+  const bloqueado = await chamar(h, DONO, { action: 'block', uid: 'uid-auth', blocked: true });
+  assert.equal(bloqueado.body.profile.status, 'bloqueado');
+  const desbloqueado = await chamar(h, DONO, { action: 'block', uid: 'uid-auth', blocked: false });
+  assert.equal(desbloqueado.body.profile.status, 'ativo');
+  const recusado = await chamar(h, DONO, { action: 'reject', uid: 'uid-auth' });
+  assert.equal(recusado.body.profile.status, 'recusado');
+});
+
+// ---------- assign ----------
+test('assign: gerente atribui qualquer; histórico limitado e campos atualizados', async () => {
+  const db = fakeDb({
+    [`usuarios/${DONO}`]: perfil({ role: 'gerente' }),
+    'usuarios/uid-sup': perfil({ role: 'supervisor' }),
+    'usuarios/uid-v1': perfil({ supervisorId: 'uid-sup' }),
+    'leads/lead-1': {
+      nome: 'Lead', organizationId: DONO, userId: DONO,
+      responsavelId: DONO, vendedorId: DONO, supervisorId: '',
+      historicoAtribuicao: Array.from({ length: 50 }, (_, i) => ({ de: '', para: `x${i}`, em: ISO, por: DONO, via: 'manual' })),
+    },
+  });
+  const res = await chamar(handlerCom(db), DONO, {
+    action: 'assign', collection: 'leads', id: 'lead-1', responsavelId: 'uid-v1',
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.assignment.supervisorId, 'uid-sup');
+  const lead = db.store.get('leads/lead-1');
+  assert.equal(lead.responsavelId, 'uid-v1');
+  assert.equal(lead.vendedorId, 'uid-v1');
+  assert.equal(lead.historicoAtribuicao.length, 50);
+  assert.equal(lead.historicoAtribuicao.at(-1).via, 'manual');
+  assert.equal(lead.historicoAtribuicao.at(-1).de, DONO);
+  // responsavelId null remove o responsável (fila sem dono).
+  const removido = await chamar(handlerCom(db), DONO, {
+    action: 'assign', collection: 'leads', id: 'lead-1', responsavelId: null,
+  });
+  assert.equal(removido.statusCode, 200);
+  assert.equal(db.store.get('leads/lead-1').responsavelId, '');
+  assert.equal(db.store.get('leads/lead-1').supervisorId, '');
+});
+
+test('assign: fronteiras do supervisor e documento de outra organização', async () => {
+  const db = fakeDb({
+    'usuarios/uid-sup': perfil({ role: 'supervisor' }),
+    'usuarios/uid-v1': perfil({ supervisorId: 'uid-sup' }),
+    'usuarios/uid-v2': perfil({ supervisorId: 'uid-sup' }),
+    'usuarios/uid-v-fora': perfil({ supervisorId: 'uid-outro-sup' }),
+    'leads/lead-meu': {
+      organizationId: DONO, responsavelId: 'uid-v1', vendedorId: 'uid-v1', supervisorId: 'uid-sup',
+    },
+    'leads/lead-alheio': {
+      organizationId: DONO, responsavelId: 'uid-v-fora', vendedorId: 'uid-v-fora', supervisorId: 'uid-outro-sup',
+    },
+    'clients/cliente-outra-org': {
+      organizationId: 'outra-org', userId: 'outra-org', responsavelId: 'uid-v1',
+    },
+  });
+  const h = handlerCom(db);
+  const ok = await chamar(h, 'uid-sup', {
+    action: 'assign', collection: 'leads', id: 'lead-meu', responsavelId: 'uid-v2',
+  });
+  assert.equal(ok.statusCode, 200);
+  const leadAlheio = await chamar(h, 'uid-sup', {
+    action: 'assign', collection: 'leads', id: 'lead-alheio', responsavelId: 'uid-v1',
+  });
+  assert.equal(leadAlheio.statusCode, 403);
+  const destinoFora = await chamar(h, 'uid-sup', {
+    action: 'assign', collection: 'leads', id: 'lead-meu', responsavelId: 'uid-v-fora',
+  });
+  assert.equal(destinoFora.statusCode, 403);
+  const outraOrg = await chamar(h, 'uid-sup', {
+    action: 'assign', collection: 'clients', id: 'cliente-outra-org', responsavelId: 'uid-v1',
+  });
+  assert.equal(outraOrg.statusCode, 403);
+  assert.equal(outraOrg.body.error, 'documento_fora_da_organizacao');
+  // Vendedor não atribui.
+  assert.equal((await chamar(h, 'uid-v1', {
+    action: 'assign', collection: 'leads', id: 'lead-meu', responsavelId: 'uid-v1',
+  })).statusCode, 403);
+});
+
+// ---------- config + rodízio ----------
+test('config-set: valida membros e preserva cursor', async () => {
+  const db = fakeDb({
+    [`usuarios/${DONO}`]: perfil({ role: 'gerente' }),
+    'usuarios/uid-v1': perfil(),
+    'usuarios/uid-pend': perfil({ status: 'pendente' }),
+    [`equipe_config/${DONO}`]: {
+      autoAssignEnabled: false, memberUids: [], cursor: 5, updatedAt: ISO, updatedBy: DONO,
+    },
+  });
+  const h = handlerCom(db);
+  const invalido = await chamar(h, DONO, {
+    action: 'config-set', autoAssignEnabled: true, memberUids: ['uid-v1', 'uid-pend'],
+  });
+  assert.equal(invalido.statusCode, 400);
+  assert.equal(invalido.body.error, 'membro_invalido');
+  const gerenteNaLista = await chamar(h, DONO, {
+    action: 'config-set', autoAssignEnabled: true, memberUids: [DONO],
+  });
+  assert.equal(gerenteNaLista.statusCode, 400);
+  const ok = await chamar(h, DONO, {
+    action: 'config-set', autoAssignEnabled: true, memberUids: ['uid-v1', 'uid-v1'],
+  });
+  assert.equal(ok.statusCode, 200);
+  assert.deepEqual(ok.body.config.memberUids, ['uid-v1']);
+  assert.equal(ok.body.config.cursor, 5);
+});
+
+test('rodízio site-lead: escolhe próximo ativo, persiste cursor; duplicate não redistribui', async () => {
+  const db = fakeDb({
+    'usuarios/uid-v1': perfil({ status: 'bloqueado' }),
+    'usuarios/uid-sup': perfil({ role: 'supervisor' }),
+    'usuarios/uid-v2': perfil({ supervisorId: 'uid-sup' }),
+    [`equipe_config/${DONO}`]: {
+      autoAssignEnabled: true, memberUids: ['uid-v1', 'uid-v2', 'uid-sup'],
+      cursor: 0, updatedAt: ISO, updatedBy: DONO,
+    },
+  });
+  const built = { id: 'site_abc', iso: ISO, doc: { responsavelId: DONO, vendedorId: DONO } };
+  const escolhido = await aplicarRodizioSiteLead(db, built, { ownerUid: DONO, iso: ISO });
+  assert.equal(escolhido, 'uid-v2'); // v1 bloqueado pulado
+  assert.equal(built.doc.responsavelId, 'uid-v2');
+  assert.equal(built.doc.supervisorId, 'uid-sup');
+  assert.equal(built.doc.historicoAtribuicao[0].via, 'rodizio');
+  assert.equal(db.store.get(`equipe_config/${DONO}`).cursor, 2);
+
+  // Lead já existente: não consome cursor nem muda atribuição.
+  db.store.set('leads/site_dup', { responsavelId: 'uid-sup' });
+  const dup = { id: 'site_dup', iso: ISO, doc: { responsavelId: DONO, vendedorId: DONO } };
+  assert.equal(await aplicarRodizioSiteLead(db, dup, { ownerUid: DONO, iso: ISO }), null);
+  assert.equal(dup.doc.responsavelId, DONO);
+  assert.equal(db.store.get(`equipe_config/${DONO}`).cursor, 2);
+
+  // Rodízio desligado: lead fica com o dono.
+  db.store.set(`equipe_config/${DONO}`, {
+    autoAssignEnabled: false, memberUids: ['uid-v2'], cursor: 0, updatedAt: ISO, updatedBy: DONO,
+  });
+  const desligado = { id: 'site_novo', iso: ISO, doc: { responsavelId: DONO, vendedorId: DONO } };
+  assert.equal(await aplicarRodizioSiteLead(db, desligado, { ownerUid: DONO, iso: ISO }), null);
+  assert.equal(desligado.doc.responsavelId, DONO);
+});
+
+test('buildUpdateFields preserva atribuição/organização já gravadas', () => {
+  const built = buildLeadDocument({
+    nome: 'Maria Teste', whatsapp: '(11) 99999-0000', email: 'maria@teste.com',
+    cpf: '529.982.247-25', cidade: 'Guarulhos/SP', consentimento_lgpd: 'sim',
+    request_id: 'req-equipe-1',
+  }, { ownerUid: DONO, now: AGORA });
+  built.doc.responsavelId = 'uid-v2';
+  built.doc.vendedorId = 'uid-v2';
+  built.doc.supervisorId = 'uid-sup';
+  built.doc.historicoAtribuicao = [{ de: DONO, para: 'uid-v2', em: ISO, por: 'site-lead', via: 'rodizio' }];
+  const fields = buildUpdateFields(built.doc, built.iso);
+  for (const campo of [
+    'responsavelId', 'vendedorId', 'supervisorId', 'userId',
+    'organizationId', 'createdBy', 'historicoAtribuicao',
+  ]) {
+    assert.equal(campo in fields, false, campo);
+  }
+  assert.equal(fields.nome.stringValue, 'Maria Teste');
+});

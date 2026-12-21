@@ -37,6 +37,15 @@
     <div class="text-center mb-3"><img src="/logo-nd-hv.svg?v=20261215-auditoria" alt="NotreDame Saúde e Hapvida" style="max-height:110px;max-width:240px;width:auto;" /></div>
     <h3 class="text-center mb-2 fw-bold" style="color:var(--text);">CRM Recupera AI</h3>
     <p class="text-center small text-muted mb-3">Escolha como entrar: e-mail e senha ou Google. O código do autenticador só é pedido se você tiver ativado o MFA no Meu Perfil.</p>
+    <div id="equipeConviteAviso" class="alert alert-info text-center small" style="display:none;">Você foi convidado para a equipe. Entre ou crie sua conta para concluir o convite.</div>
+    <div class="btn-group w-100 mb-3" role="tablist" aria-label="Entrar ou solicitar acesso">
+      <button type="button" class="btn btn-primary" id="tabLoginEntrar" onclick="alternarModoLogin('entrar')">Entrar</button>
+      <button type="button" class="btn btn-outline-primary" id="tabLoginCadastro" onclick="alternarModoLogin('cadastro')">Solicitar acesso</button>
+    </div>
+    <div id="cadastroNomeWrap" style="display:none;">
+      <label for="cadastroNome">Seu nome</label>
+      <input type="text" id="cadastroNome" name="name" autocomplete="name" class="form-control mb-3" placeholder="Nome completo" />
+    </div>
     <label for="loginEmail">E-mail</label>
     <input type="email" id="loginEmail" name="email" autocomplete="email" class="form-control mb-3" placeholder="Seu email" />
     <label for="loginPassword">Senha</label>
@@ -48,8 +57,13 @@
     <button class="btn btn-primary w-100 mb-2" type="button" id="btnLoginEmail" onclick="login()">Entrar com e-mail e senha</button>
     <div class="text-center small text-muted my-2">ou</div>
     <button class="btn btn-danger w-100 mb-2" type="button" id="btnLoginGoogle" onclick="googleLogin()"><i class="bi bi-google"></i> Entrar com Google</button>
-    <button class="btn btn-link w-100" onclick="recoverPassword()">Esqueci minha senha</button>
+    <button class="btn btn-link w-100" id="btnRecuperarSenha" onclick="recoverPassword()">Esqueci minha senha</button>
     <div id="loginError" class="text-danger text-center mt-3 small"></div>
+    <div id="equipeAcessoBox" class="equipe-acesso-box" style="display:none;">
+      <p id="equipeAcessoMensagem" class="small text-center mb-2"></p>
+      <button class="btn btn-primary w-100 mb-2" type="button" id="btnSolicitarAcessoEquipe" style="display:none;" onclick="solicitarAcessoEquipe()">Solicitar acesso</button>
+      <button class="btn btn-outline-secondary w-100" type="button" id="btnSairAcessoEquipe" onclick="sairAcessoEquipe()">Sair desta conta</button>
+    </div>
     <button class="btn btn-outline-primary w-100 mt-2" type="button" id="btnTentarNovamenteLogin" style="display:none" onclick="location.reload()">Tentar de novo</button>
     <button class="btn btn-outline-secondary w-100 mt-2" type="button" id="btnLimparCacheLogin" style="display:none" onclick="limparCacheLogin()">Limpar cache e tentar de novo</button>
   </div>
@@ -75,6 +89,7 @@
     <a class="nav-link" data-tab="parcelasTab" data-route="/parcelas" href="/parcelas"><i class="bi bi-cash-coin"></i><span class="link-text">Parcelas</span></a>
     <div class="nav-group-title">Sistema</div>
     <a class="nav-link" data-tab="importarTab" data-route="/importar-csv" href="/importar-csv"><i class="bi bi-file-earmark-arrow-up"></i><span class="link-text">Importar CSV</span></a>
+    <a class="nav-link" data-tab="equipeTab" data-route="/equipe" href="/equipe" id="navEquipe" style="display:none;"><i class="bi bi-people"></i><span class="link-text">Equipe</span></a>
     <a class="nav-link" data-tab="perfilTab" data-route="/meu-perfil" href="/meu-perfil"><i class="bi bi-person-circle"></i><span class="link-text">Meu Perfil</span></a>
   </div>
   <div class="user-profile" id="sidebarUserProfile">
@@ -105,8 +120,8 @@
       </div>
       <button class="btn btn-outline-warning btn-sm" type="button" onclick="toggleModoApresentacao()" title="Modo Apresentação (esconde sidebar)" aria-label="Modo apresentação"><i class="bi bi-tv"></i></button>
       <button class="btn btn-outline-primary btn-sm" type="button" onclick="toggleTheme()" id="btnToggleTheme" title="Alternar tema claro/escuro" aria-label="Alternar tema claro ou escuro"><i class="bi bi-moon-stars-fill"></i></button>
-      <button class="btn btn-success btn-sm" type="button" onclick="exportBackup()" title="Exportar Backup (LGPD)" aria-label="Exportar backup"><i class="bi bi-download"></i></button>
-      <button class="btn btn-info btn-sm" type="button" onclick="document.getElementById('importBackupInput').click()" title="Importar Backup" aria-label="Importar backup"><i class="bi bi-upload"></i></button>
+      <button class="btn btn-success btn-sm equipe-so-gerente" type="button" id="btnBackupTopo" onclick="exportBackup()" title="Exportar Backup (LGPD)" aria-label="Exportar backup"><i class="bi bi-download"></i></button>
+      <button class="btn btn-info btn-sm equipe-so-gerente" type="button" id="btnImportBackupTopo" onclick="document.getElementById('importBackupInput').click()" title="Importar Backup" aria-label="Importar backup"><i class="bi bi-upload"></i></button>
       <input type="file" id="importBackupInput" accept=".json,application/json" onchange="importBackup(event)" />
       <button class="btn btn-danger btn-sm" type="button" onclick="logout()" title="Sair" aria-label="Sair"><i class="bi bi-box-arrow-right" aria-hidden="true"></i></button>
     </div>
@@ -724,9 +739,9 @@
         <div class="perfil-section">
           <h6>🔐 Meus Dados (LGPD)</h6>
           <div class="d-flex gap-2 flex-wrap mb-2">
-            <button class="btn btn-success" onclick="exportBackup()"><i class="bi bi-download"></i> Baixar meus dados</button>
+            <button class="btn btn-success equipe-so-gerente" onclick="exportBackup()"><i class="bi bi-download"></i> Baixar meus dados</button>
             <button class="btn btn-outline-success" onclick="exportarLeadsClientesCSV()"><i class="bi bi-filetype-csv"></i> Leads e clientes (CSV)</button>
-            <button class="btn btn-info" onclick="document.getElementById('importBackupInput').click()"><i class="bi bi-upload"></i> Restaurar</button>
+            <button class="btn btn-info equipe-so-gerente" onclick="document.getElementById('importBackupInput').click()"><i class="bi bi-upload"></i> Restaurar</button>
             <button class="btn btn-outline-danger" onclick="solicitarExclusaoDados()"><i class="bi bi-trash"></i> Solicitar exclusão</button>
           </div>
           <div class="text-muted small" id="lgpdInfo">Último backup: nunca</div>
@@ -778,6 +793,11 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- EQUIPE (só gerente) -->
+    <div class="tab-pane fade" id="equipeTab">
+      <div id="equipeContainer"><p class="text-muted small">Carregando equipe…</p></div>
     </div>
 
     <!-- IMPORTAR CSV -->
@@ -1539,21 +1559,155 @@ async function desativarMfaAdmin() {
     showToast('Código desativado. Nos próximos logins não será pedido código do autenticador.','success',8000);
   } catch(e) { showToast(erroMfa(e),'danger',9000); }
 }
+/* ===== EQUIPE: sessão, cadastro, convite e acesso =====
+   A conta entra pelo Firebase Auth (e-mail/senha ou Google, MFA opcional
+   como sempre) e quem decide o acesso é POST /api/equipe {action:'session'}.
+   Sem acesso ativo nenhum dado é carregado (sem loadAll). Se a API falhar
+   e já existir perfil em usuarios/{uid}, o perfil do Firestore vale como
+   fallback para nunca trancar o Leonardo/gerente fora do CRM. */
+let _modoLoginEquipe='entrar';
+function _ehGerenteEquipe(){return ['gerente','admin'].includes(String(userRole||currentProfile?.role||'').toLowerCase());}
+function _tokenConviteEquipe(){try{return sessionStorage.getItem('crmEquipeConviteToken')||'';}catch(e){return '';}}
+async function _apiEquipe(payload){
+  const user=auth.currentUser;
+  if(!user)throw new Error('Sessão não autenticada.');
+  const token=await user.getIdToken();
+  const r=await fetch('/api/equipe',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(payload)});
+  const dados=await r.json().catch(()=>null);
+  if(!r.ok||!dados||dados.ok===false){const e=new Error((dados&&(dados.message||dados.error))||('Erro '+r.status+' ao falar com o servidor da equipe.'));e.dados=dados;e.status=r.status;throw e;}
+  return dados;
+}
+window.crmEquipeApi=_apiEquipe;
+function _prepararIntentEquipe(){
+  try{
+    if(_tokenConviteEquipe())sessionStorage.setItem('crmEquipeIntent','convite');
+    else if(_modoLoginEquipe==='cadastro')sessionStorage.setItem('crmEquipeIntent','cadastro');
+    else sessionStorage.removeItem('crmEquipeIntent');
+    const nome=document.getElementById('cadastroNome')?.value.trim();
+    if(nome)sessionStorage.setItem('crmEquipeNome',nome);
+  }catch(e){}
+}
+function alternarModoLogin(modo){
+  _modoLoginEquipe=modo==='cadastro'?'cadastro':'entrar';
+  const cadastro=_modoLoginEquipe==='cadastro';
+  const tabEntrar=document.getElementById('tabLoginEntrar'),tabCadastro=document.getElementById('tabLoginCadastro');
+  if(tabEntrar){tabEntrar.classList.toggle('btn-primary',!cadastro);tabEntrar.classList.toggle('btn-outline-primary',cadastro);}
+  if(tabCadastro){tabCadastro.classList.toggle('btn-primary',cadastro);tabCadastro.classList.toggle('btn-outline-primary',!cadastro);}
+  const nomeWrap=document.getElementById('cadastroNomeWrap');if(nomeWrap)nomeWrap.style.display=cadastro?'block':'none';
+  const btnEmail=document.getElementById('btnLoginEmail');if(btnEmail)btnEmail.innerText=cadastro?'Criar conta e solicitar acesso':'Entrar com e-mail e senha';
+  const btnGoogle=document.getElementById('btnLoginGoogle');if(btnGoogle)btnGoogle.innerHTML=cadastro?'<i class="bi bi-google"></i> Solicitar acesso com Google':'<i class="bi bi-google"></i> Entrar com Google';
+  const btnRecuperar=document.getElementById('btnRecuperarSenha');if(btnRecuperar)btnRecuperar.style.display=cadastro?'none':'';
+  const senha=document.getElementById('loginPassword');if(senha)senha.setAttribute('autocomplete',cadastro?'new-password':'current-password');
+  _prepararIntentEquipe();
+}
+function _capturarConviteEquipe(){
+  try{
+    const t=new URLSearchParams(location.search).get('convite');
+    if(t){sessionStorage.setItem('crmEquipeConviteToken',t);sessionStorage.setItem('crmEquipeIntent','convite');}
+    if(_tokenConviteEquipe()){const aviso=document.getElementById('equipeConviteAviso');if(aviso)aviso.style.display='block';}
+  }catch(e){}
+}
+function _limparConviteEquipe(){
+  try{
+    sessionStorage.removeItem('crmEquipeConviteToken');sessionStorage.removeItem('crmEquipeIntent');sessionStorage.removeItem('crmEquipeNome');
+    const url=new URL(location.href);
+    if(url.searchParams.has('convite')){url.searchParams.delete('convite');history.replaceState({},'',url.pathname+(url.search||'')+url.hash);}
+    const aviso=document.getElementById('equipeConviteAviso');if(aviso)aviso.style.display='none';
+  }catch(e){}
+}
+const _MSG_ACESSO_EQUIPE={
+  pendente:'Sua solicitação foi enviada e está aguardando a aprovação do Leonardo. Assim que ele aprovar, é só entrar de novo.',
+  bloqueado:'Seu acesso ao CRM foi bloqueado. Fale com o Leonardo se precisar voltar.',
+  recusado:'Sua solicitação de acesso foi recusada. Fale com o Leonardo se isso foi um engano.',
+  sem_acesso:'Esta conta ainda não tem acesso ao CRM. Toque em "Solicitar acesso" para pedir a entrada na equipe.'
+};
+function _mostrarAcessoEquipe(access,mensagem){
+  document.getElementById('loginScreen').style.display='flex';
+  const box=document.getElementById('equipeAcessoBox'),msg=document.getElementById('equipeAcessoMensagem'),btn=document.getElementById('btnSolicitarAcessoEquipe');
+  if(msg)msg.innerText=mensagem||_MSG_ACESSO_EQUIPE[access]||_MSG_ACESSO_EQUIPE.sem_acesso;
+  if(btn)btn.style.display=access==='sem_acesso'?'block':'none';
+  if(box)box.style.display='block';
+  const erro=document.getElementById('loginError');if(erro)erro.innerText='';
+}
+async function solicitarAcessoEquipe(){
+  if(!auth.currentUser){alternarModoLogin('cadastro');return;}
+  const btn=document.getElementById('btnSolicitarAcessoEquipe');if(btn)btn.disabled=true;
+  try{
+    let nome='';try{nome=sessionStorage.getItem('crmEquipeNome')||'';}catch(e){}
+    nome=nome||document.getElementById('cadastroNome')?.value.trim()||auth.currentUser.displayName||'';
+    const dados=await _apiEquipe({action:'session',intent:_tokenConviteEquipe()?'convite':'cadastro',nome:nome||undefined,inviteToken:_tokenConviteEquipe()||undefined});
+    const access=dados.access||'pendente';
+    if(access==='ativo'){_limparConviteEquipe();location.reload();return;}
+    _mostrarAcessoEquipe(access,dados.message||_MSG_ACESSO_EQUIPE[access]);
+    if(access!=='sem_acesso'){_limparConviteEquipe();currentUser=null;window.currentUser=null;await auth.signOut();}
+  }catch(e){
+    _mostrarAcessoEquipe('sem_acesso','Não foi possível enviar a solicitação agora: '+(e.message||e)+' Tente de novo em instantes.');
+  }finally{if(btn)btn.disabled=false;}
+}
+function sairAcessoEquipe(){
+  try{sessionStorage.removeItem('crmEquipeNome');if(!_tokenConviteEquipe())sessionStorage.removeItem('crmEquipeIntent');}catch(e){}
+  const box=document.getElementById('equipeAcessoBox');if(box)box.style.display='none';
+  currentUser=null;window.currentUser=null;
+  auth.signOut();
+}
+async function cadastrarEquipe(){
+  const nome=document.getElementById('cadastroNome')?.value.trim()||'';
+  const email=document.getElementById('loginEmail').value.trim(),senha=document.getElementById('loginPassword').value;
+  document.getElementById('loginError').innerText='';
+  if(!nome){document.getElementById('loginError').innerText='Informe seu nome para solicitar acesso.';return;}
+  if(!email||!senha||senha.length<6){document.getElementById('loginError').innerText='Informe e-mail e uma senha com pelo menos 6 caracteres.';return;}
+  _prepararIntentEquipe();
+  await garantirAppCheckComRetry();
+  try{
+    const cred=await auth.createUserWithEmailAndPassword(email,senha);
+    if(cred?.user?.updateProfile){try{await cred.user.updateProfile({displayName:nome});}catch(_){}}
+    // onAuthStateChanged conclui a sessão (intent cadastro/convite) e
+    // mostra a tela de aguardando aprovação, sem carregar dados.
+  }catch(x){
+    if(x&&x.code==='auth/email-already-in-use'){
+      try{await auth.signInWithEmailAndPassword(email,senha);}
+      catch(e2){
+        if(e2&&e2.code==='auth/multi-factor-auth-required'){await concluirLoginComMfa(e2,async(m)=>{await m.signInWithEmailAndPassword(m.auth,email,senha);});}
+        else mostrarErroLogin(e2);
+      }
+    }else mostrarErroLogin(x);
+  }
+}
+_capturarConviteEquipe();
+
 auth.onAuthStateChanged(async user=>{ window.currentUser=user||null; await garantirAppCheckComRetry();
   if(user){
     try{sessionStorage.removeItem('crmGoogleReload');sessionStorage.removeItem('crmGoogleRedirect');sessionStorage.setItem('crmGoogleEstado','compat-assumiu');}catch(e){}
     currentUser=user;currentProfile=null;clientesPaginacao.cursorStack=[];clientesPaginacao.currentDocs=[];clientesPaginacao.nextCursor=null;clientesPaginacao.hasMore=false;clientesPaginacao.queryKey='';
-    // CRM bloqueado só para o dono: sem perfil previamente cadastrado
-    // (usuarios/{uid}), a conta é recusada e deslogada na hora, sem
-    // esconder a tela de login nem carregar nenhum dado.
+    // 1) Sessão da equipe: intent conforme cadastro/convite guardados.
+    let intent='login',nomeGuardado='';
+    try{intent=_tokenConviteEquipe()?'convite':(sessionStorage.getItem('crmEquipeIntent')||'login');nomeGuardado=sessionStorage.getItem('crmEquipeNome')||'';}catch(e){}
+    if(!['login','cadastro','convite'].includes(intent))intent='login';
+    let sessao=null,sessaoErro=null;
+    try{
+      sessao=await _apiEquipe({action:'session',intent,nome:nomeGuardado||user.displayName||undefined,inviteToken:_tokenConviteEquipe()||undefined});
+    }catch(e){sessaoErro=e;console.warn('sessão equipe:',e&&e.message);}
+    let perfilEquipe=null;
+    if(sessao&&sessao.access&&sessao.access!=='ativo'){
+      // Pendente/bloqueado/recusado/sem acesso: mensagem clara, sem loadAll.
+      // Sem acesso mantém a conta logada só para o botão Solicitar acesso
+      // conseguir chamar a API; os demais saem na hora.
+      _mostrarAcessoEquipe(sessao.access,sessao.message||_MSG_ACESSO_EQUIPE[sessao.access]);
+      if(sessao.access!=='sem_acesso'){_limparConviteEquipe();currentUser=null;window.currentUser=null;auth.signOut();}
+      return;
+    }
+    if(sessao&&sessao.access==='ativo'&&sessao.profile){
+      perfilEquipe=sessao.profile;
+      _limparConviteEquipe();
+    }
+    // 2) Perfil do Firestore: extras (foto/telefone) e fallback se a API
+    // falhar — perfil existente nunca fica trancado fora (Leonardo gerente).
     let perfilDoc=null;
-    // Leitura do perfil sempre do servidor (sem cache offline velho) e só
-    // depois de garantir token App Check anexado; permission-denied força
-    // token novo e tenta de novo antes de concluir qualquer coisa.
     for(let tentativa=0;tentativa<3&&!perfilDoc;tentativa++){
       await garantirAppCheck(tentativa>0);
       try{ perfilDoc=await db.collection('usuarios').doc(user.uid).get({source:'server'}); }
       catch(e){
+        if(perfilEquipe){console.warn('perfil extras:',e);break;}
         if(tentativa===2||!(e&&e.code==='permission-denied')){
           console.warn('perfil:',e);
           document.getElementById('loginScreen').style.display='flex';
@@ -1563,36 +1717,44 @@ auth.onAuthStateChanged(async user=>{ window.currentUser=user||null; await garan
         await new Promise(r=>setTimeout(r,800*(tentativa+1)));
       }
     }
-    if(!(window.CRMLogin?CRMLogin.acessoPermitido(perfilDoc.exists):perfilDoc.exists)){
-      document.getElementById('loginScreen').style.display='flex';
-      const el=document.getElementById('loginError');
-      if(el)el.innerText=(window.CRMLogin?CRMLogin.MENSAGEM_SEM_ACESSO:'Esta conta não tem acesso ao CRM.')+(window.CRMLogin&&CRMLogin.diagnosticoAcesso?' ('+CRMLogin.diagnosticoAcesso(false,null,appCheckTokenStatus).rotulo+')':'');
-      currentUser=null;window.currentUser=null;
-      auth.signOut();
-      return;
+    const docData=(perfilDoc&&perfilDoc.exists)?perfilDoc.data():{};
+    if(!perfilEquipe){
+      if(!(perfilDoc&&perfilDoc.exists)){
+        _mostrarAcessoEquipe('sem_acesso',sessaoErro&&intent==='convite'?('Não foi possível validar o convite: '+sessaoErro.message):_MSG_ACESSO_EQUIPE.sem_acesso);
+        return;
+      }
+      perfilEquipe={uid:user.uid,nome:docData.nome||user.displayName||'',email:user.email||docData.email||'',role:docData.role||'gerente',status:docData.status||'ativo',organizationId:docData.organizationId||user.uid,supervisorId:docData.supervisorId||null};
+      if(String(perfilEquipe.status).toLowerCase()!=='ativo'){
+        const access=String(perfilEquipe.status).toLowerCase();
+        _mostrarAcessoEquipe(access,_MSG_ACESSO_EQUIPE[access]);
+        if(access!=='sem_acesso'){currentUser=null;window.currentUser=null;auth.signOut();}
+        return;
+      }
+      _limparConviteEquipe();
     }
     document.getElementById('loginScreen').style.display='none';
+    const boxAcesso=document.getElementById('equipeAcessoBox');if(boxAcesso)boxAcesso.style.display='none';
     try{
-      const doc=perfilDoc;
-      const d=doc.exists?doc.data():{};
-      currentProfile={...d,organizationId:d.organizationId||user.uid};
+      const d=docData;
+      currentProfile={...d,...perfilEquipe,uid:user.uid,organizationId:perfilEquipe.organizationId||d.organizationId||user.uid,role:perfilEquipe.role||d.role||'vendedor',status:perfilEquipe.status||'ativo',supervisorId:perfilEquipe.supervisorId??d.supervisorId??null};
       userRole=currentProfile.role||'vendedor';
-      const nome=d.nome||user.displayName||'Usuário',email=user.email||'',foto=d.fotoURL||null,fotoPathname=d.fotoPathname||null,perfil=d.perfil||'Gerente';
+      const nome=currentProfile.nome||d.nome||user.displayName||'Usuário',email=user.email||currentProfile.email||'',foto=d.fotoURL||null,fotoPathname=d.fotoPathname||null;
       const membro=user.metadata.creationTime?new Date(user.metadata.creationTime).toLocaleDateString('pt-BR'):'---';
       document.getElementById('userName').innerText=nome;document.getElementById('userEmail').innerText=email;
       document.getElementById('userAvatarTexto').innerText=(nome[0]||'U').toUpperCase();
       if(fotoPathname){baixarArquivoBlob(fotoPathname).then(blob=>mostrarFotoPerfil(URL.createObjectURL(blob))).catch(e=>console.warn('Foto de perfil:',e));}else if(foto){document.getElementById('userAvatarImg').src=foto;document.getElementById('userAvatarImg').style.display='block';document.getElementById('userAvatarTexto').style.display='none';document.getElementById('perfilAvatarImg').src=foto;document.getElementById('perfilAvatarImg').style.display='block';document.getElementById('perfilAvatarTexto').style.display='none';}
       document.getElementById('userRole').innerText=userRole.toUpperCase();document.getElementById('sistemaPermissao').innerText=userRole.toUpperCase();
       document.getElementById('perfilNome').value=nome;document.getElementById('perfilTelefone').value=d.telefone||'';document.getElementById('perfilCidade').value=d.cidade||'';document.getElementById('perfilInstagram').value=d.instagram||'';document.getElementById('perfilEmailAtual').value=email;document.getElementById('sistemaEmail').innerText=email;document.getElementById('sistemaMembro').innerText=membro;document.getElementById('sistemaServico').value=d.servico||"Amel's Conceito";
-      
+      const navEquipe=document.getElementById('navEquipe');if(navEquipe)navEquipe.style.display=_ehGerenteEquipe()?'':'none';
+      document.querySelectorAll('.equipe-so-gerente').forEach(el=>{el.style.display=_ehGerenteEquipe()?'':'none';});
       document.getElementById('adminRBACSection').style.display = userRole === 'admin' ? 'block' : 'none';
       mostrarMfaAdminStatus();
       // MFA é opcional enquanto o provedor estiver desabilitado no Firebase: não bloquear o login.
       if(userRole === 'admin') carregarUsuariosRBAC();
-      
+      if(window.crmEquipe&&window.crmEquipe.init)window.crmEquipe.init();
     }catch(e){console.warn(e);}
-    logAuditoria('LOGIN',{});loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true}));setTimeout(()=>{if('Notification' in window&&localStorage.getItem('notifOptIn')==='granted'&&Notification.permission==='granted')verificarTarefasVencidas();},5000);setTimeout(()=>{if(typeof iniciarBackupAutomatico==='function')iniciarBackupAutomatico();},3000);
-  }else{currentProfile=null;if(notificationTimer){clearInterval(notificationTimer);notificationTimer=null;}pararBackupAutomatico();document.getElementById('loginScreen').style.display='flex';initCaptcha();}
+    logAuditoria('LOGIN',{});loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true}));setTimeout(()=>{if('Notification' in window&&localStorage.getItem('notifOptIn')==='granted'&&Notification.permission==='granted')verificarTarefasVencidas();},5000);if(_ehGerenteEquipe())setTimeout(()=>{if(typeof iniciarBackupAutomatico==='function')iniciarBackupAutomatico();},3000);
+  }else{currentProfile=null;if(notificationTimer){clearInterval(notificationTimer);notificationTimer=null;}pararBackupAutomatico();_pararListenerLeads();document.getElementById('loginScreen').style.display='flex';initCaptcha();}
 });
 
 function initCaptcha(){ if(!document.getElementById('recaptcha-container')) return; if(recaptchaVerifier) return; recaptchaVerifier = new firebase.auth.RecaptchaVerifier('recaptcha-container', {'size': 'normal'}); }
@@ -1606,7 +1768,7 @@ function _estadoLoginLocal(email){try{return JSON.parse(localStorage.getItem(_ch
 function _salvarEstadoLoginLocal(email,estado){try{if(estado)localStorage.setItem(_chaveLoginLocal(email),JSON.stringify(estado));else localStorage.removeItem(_chaveLoginLocal(email));}catch(e){}}
 async function _apiLoginSeguranca(acao,email,extra,token){try{const r=await fetch('/api/login-seguranca',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},token?{Authorization:'Bearer '+token}:{}),body:JSON.stringify(Object.assign({acao:acao,email:email,metodo:'email'},extra||{})),signal:AbortSignal.timeout(6000)});return await r.json().catch(()=>null);}catch(e){return null;}}
 function _mostrarAguardarLogin(segundos){const el=document.getElementById('loginError');const btn=document.getElementById('btnLoginEmail');let resta=Math.max(1,Math.ceil(segundos));const tick=()=>{if(el)el.innerText=window.CRMLogin?CRMLogin.mensagemAguardar(resta):'Muitas tentativas seguidas. Aguarde e tente de novo.';if(btn){btn.disabled=resta>0;btn.innerText=resta>0?('Aguarde '+resta+'s'):'Entrar';}if(resta>0){resta--;setTimeout(tick,1000);}};tick();}
-async function login(){if(_loginEmAndamento)return;_loginEmAndamento=true;try{await _loginEmailSenha();}finally{_loginEmAndamento=false;}}
+async function login(){if(_loginEmAndamento)return;_loginEmAndamento=true;try{_prepararIntentEquipe();if(_modoLoginEquipe==='cadastro')await cadastrarEquipe();else await _loginEmailSenha();}finally{_loginEmAndamento=false;}}
 async function _loginEmailSenha(){const e=document.getElementById('loginEmail').value.trim(),p=document.getElementById('loginPassword').value;document.getElementById('loginError').innerText='';if(!e||!p){mostrarErroLogin({code:'auth/invalid-email'});return;}
 const aguardarLocal=window.CRMLogin?CRMLogin.aguardarLocalSegundos(_estadoLoginLocal(e),Date.now()):0;
 if(aguardarLocal>0){_mostrarAguardarLogin(aguardarLocal);return;}
@@ -1656,6 +1818,7 @@ function googleLogin(){
   // signInWithCredential; dono-only continua no onAuthStateChanged
   // do compat (perfil previo obrigatorio, cadastro fechado).
   if(_loginEmAndamento)return;_loginEmAndamento=true;
+  _prepararIntentEquipe();
   const btn=document.getElementById('btnLoginGoogle');
   document.getElementById('loginError').innerText='';
   if(btn){btn.disabled=true;btn.innerHTML='Abrindo janela do Google…';}
@@ -1788,18 +1951,19 @@ async function _assumirSessaoGoogle(m,result){
 })();
 function recoverPassword(){const e=document.getElementById('loginEmail').value.trim();if(!e){showToast('Digite seu email','warning');return;}const chave=_chaveLoginLocal(e)+'_rec';const ultimo=Number(localStorage.getItem(chave)||0);if(Date.now()-ultimo<60000){showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado. Aguarde 1 minuto para pedir outro.','success');return;}try{localStorage.setItem(chave,String(Date.now()));}catch(_){}auth.sendPasswordResetEmail(e).then(()=>showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado.','success')).catch(()=>showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado.','success'));}
 function togglePassword(){const i=document.getElementById('loginPassword');const mostrar=i.type==='password';i.type=mostrar?'text':'password';const b=document.getElementById('btnMostrarSenha');if(b){b.setAttribute('aria-label',mostrar?'Ocultar senha':'Mostrar senha');b.setAttribute('aria-pressed',String(mostrar));}}
-function logout(){if(_leadsUnsub){_leadsUnsub();_leadsUnsub=null;_leadsListenerUid=null;}auth.signOut();}
+function logout(){_pararListenerLeads();auth.signOut();}
 function toggleMobileSidebar(){document.getElementById('sidebar').classList.toggle('mobile-open');}
 function toggleTheme(){setTheme(document.body.classList.contains('dark-mode')?'light':'dark');}
 function toggleModoApresentacao(){document.body.classList.toggle('modo-apresentacao');const ativo=document.body.classList.contains('modo-apresentacao');showToast(ativo?'Modo apresentação ATIVO (ESC para sair)':'Desativado','info',3000);localStorage.setItem('modoApresentacao',ativo?'1':'0');}
 
-const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'},calculadoraTab:{route:'/calculadora',title:'Calculadora'},propostasTab:{route:'/propostas',title:'Propostas'},boletosTab:{route:'/boletos',title:'Boletos'},redeTab:{route:'/rede',title:'Rede de Atendimento'}};
+const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'},calculadoraTab:{route:'/calculadora',title:'Calculadora'},propostasTab:{route:'/propostas',title:'Propostas'},boletosTab:{route:'/boletos',title:'Boletos'},redeTab:{route:'/rede',title:'Rede de Atendimento'},equipeTab:{route:'/equipe',title:'Equipe'}};
 const CRM_ROUTE_TO_TAB=Object.fromEntries(Object.entries(CRM_PAGES).map(([t,p])=>[p.route,t]));
 function crmTabFromLocation(){const bruto=location.pathname||'/';const limpo=bruto.replace(/\/+$/,'').replace(/\.html$/,'')||'/';const tab=CRM_ROUTE_TO_TAB[limpo]||'dashboardTab';const canonica=CRM_PAGES[tab].route;if(bruto!==canonica){try{history.replaceState({tab},'',canonica+location.search+location.hash);}catch(e){}}return tab;}
 function crmApplyRoute(id,replace=false){const page=CRM_PAGES[id];if(!page)return;document.title=page.title+' | CRM Recupera AI';if(location.pathname!==page.route){history[replace?'replaceState':'pushState']({tab:id},'',page.route);}}
 window.addEventListener('popstate',()=>switchTab(crmTabFromLocation(),{fromRoute:true}));
 
 function switchTab(id,opts={}){
+  if(id==='equipeTab'&&!_ehGerenteEquipe())id='dashboardTab';
   try {
     document.querySelectorAll('.sidebar .nav-link').forEach(e=>e.classList.remove('active'));
     document.querySelector(`.sidebar .nav-link[data-tab="${id}"]`)?.classList.add('active');
@@ -1821,6 +1985,7 @@ function switchTab(id,opts={}){
      if(id==='propostasTab'&&window.renderPropostasCRM)window.renderPropostasCRM();
     if(id==='boletosTab'&&window.renderCalendarioBoletos)window.renderCalendarioBoletos();
     if(id==='redeTab'&&window.renderRedeConsulta)window.renderRedeConsulta();
+    if(id==='equipeTab'&&window.crmEquipe&&window.crmEquipe.render)window.crmEquipe.render();
   } catch (error) {
     console.error('Error switching tab:', error);
     showToast('Erro ao mudar de aba. Verifique o console.', 'danger');
@@ -1831,34 +1996,92 @@ function switchInternalTab(id){document.querySelectorAll('#clientesTab .tab-pane
 async function loadPaged(query,pageSize=500){const docs=[];let last=null;while(true){let q=query.limit(pageSize);if(last)q=q.startAfter(last);const snap=await q.get();docs.push(...snap.docs);if(snap.size<pageSize)break;last=snap.docs[snap.docs.length-1];}return docs;}
 /** Consulta uma única página. O cursor é um DocumentSnapshot, nunca um offset. */
 async function loadPage(query,pageSize=25,cursor=null){let q=query.limit(pageSize);if(cursor)q=q.startAfter(cursor);const snap=await q.get();return {docs:snap.docs,nextCursor:snap.size===pageSize?snap.docs[snap.docs.length-1]:null,hasMore:snap.size===pageSize};}
-function queryClientesOrganizacional({ordered=true}={}){if(!currentUser)throw new Error('Sessão não autenticada.');let q=db.collection('clients').where('userId','==',currentUser.uid);return ordered?q.orderBy('updatedAt','desc').orderBy(firebase.firestore.FieldPath.documentId()):q.orderBy(firebase.firestore.FieldPath.documentId());}
+/* ===== EQUIPE: consultas por papel =====
+   org = organizationId do perfil (gerente: a própria base, userId==org,
+   igual ao comportamento de sempre). Vendedor só enxerga o que é dele
+   (responsavelId==uid); supervisor enxerga a equipe dele
+   (supervisorId==uid) mais o que é dele. Config compartilhada
+   (statuses/praças/etc.) vem da organização. */
+function _papelEquipe(){return String(userRole||currentProfile?.role||'vendedor').toLowerCase();}
+function _queriesPorPapel(colecao){
+  const uid=currentUser.uid,org=_organizationId(),role=_papelEquipe(),col=db.collection(colecao);
+  if(role==='gerente'||role==='admin')return[col.where('userId','==',org)];
+  if(role==='supervisor'){
+    if(colecao==='tarefas')return[col.where('supervisorId','==',uid),col.where('responsavelId','==',uid),col.where('userId','==',uid)];
+    return[col.where('supervisorId','==',uid),col.where('responsavelId','==',uid)];
+  }
+  if(colecao==='tarefas')return[col.where('responsavelId','==',uid),col.where('userId','==',uid)];
+  return[col.where('responsavelId','==',uid)];
+}
+async function _loadPorPapel(colecao){
+  const listas=await Promise.all(_queriesPorPapel(colecao).map(q=>loadPaged(q)));
+  const porId=new Map();
+  listas.flat().forEach(d=>{if(!porId.has(d.id))porId.set(d.id,{id:d.id,...d.data()});});
+  return [...porId.values()];
+}
+function queryClientesOrganizacional({ordered=true}={}){
+  if(!currentUser)throw new Error('Sessão não autenticada.');
+  const role=_papelEquipe();
+  let q;
+  if(role==='gerente'||role==='admin')q=db.collection('clients').where('userId','==',_organizationId());
+  else if(role==='supervisor')q=db.collection('clients').where('supervisorId','==',currentUser.uid);
+  else q=db.collection('clients').where('responsavelId','==',currentUser.uid);
+  return ordered?q.orderBy('updatedAt','desc').orderBy(firebase.firestore.FieldPath.documentId()):q.orderBy(firebase.firestore.FieldPath.documentId());
+}
 async function carregarPaginaClientesFirestore({cursor=null,pageSize=25}={}){const page=await loadPage(queryClientesOrganizacional(),pageSize,cursor);return {...page,items:page.docs.map(d=>({id:d.id,...d.data()}))};}
 window.crmPagination={loadPage,queryClientesOrganizacional,carregarPaginaClientesFirestore};
 function ehErroAppCheck(e){const code=String(e?.code||'').toLowerCase(),message=String(e?.message||'').toLowerCase();return code.includes('app-check')||code.includes('appcheck')||message.includes('app check')||message.includes('appcheck');}
 function registrarFalhaAppCheck(e,area){if(!ehErroAppCheck(e))return false;const monitor=window.__CRM_APP_CHECK_MONITORING__||(window.__CRM_APP_CHECK_MONITORING__={rejeicoes:0});monitor.rejeicoes++;monitor.ultimaFalhaEm=new Date().toISOString();monitor.area=String(area||'firebase').slice(0,40);console.warn('Falha explícita de App Check detectada.',{code:String(e?.code||'unknown'),area:monitor.area,rejeicoes:monitor.rejeicoes});return true;}
 function mensagemErroAppCheck(){return 'A verificação de segurança do Firebase não foi concluída. Atualize a página; se o problema continuar, confirme a chave reCAPTCHA v3 e se este domínio está autorizado no Firebase App Check.';}
 function descricaoErroFirestore(e){const c=e?.code||'unknown';if(registrarFalhaAppCheck(e,'firestore'))return mensagemErroAppCheck();if(c==='permission-denied')return 'Acesso recusado pelo Firebase (permission-denied). Saia e entre de novo; se continuar, avise com este texto.';if(c==='failed-precondition')return 'índice/configuração pendente';if(c==='unavailable')return 'Firebase indisponível ou sem conexão';if(c==='not-found')return 'banco ou documento não encontrado';if(c==='unauthenticated')return 'sessão não autenticada';return mensagemErroAmigavel(e);}
-let _leadsUnsub=null,_leadsListenerUid=null,_leadsPrimeiraPromise=null,_leadsRetryMs=15000;
+let _leadsUnsubs=[],_leadsListenerUid=null,_leadsPrimeiraPromise=null,_leadsRetryMs=15000,_leadsIdsConhecidos=null;
+function _pararListenerLeads(){
+  _leadsUnsubs.forEach(u=>{try{u();}catch(_){}});
+  _leadsUnsubs=[];_leadsListenerUid=null;_leadsPrimeiraPromise=null;_leadsIdsConhecidos=null;
+}
 function iniciarListenerLeads(){
   if(!currentUser)return Promise.resolve();
   if(_leadsListenerUid===currentUser.uid&&_leadsPrimeiraPromise)return _leadsPrimeiraPromise;
-  if(_leadsUnsub)_leadsUnsub();
-  _leadsListenerUid=currentUser.uid;let primeira=true;
+  _pararListenerLeads();
+  _leadsListenerUid=currentUser.uid;
+  const queries=_queriesPorPapel('leads');
+  const porQuery=queries.map(()=>null);const porQueryOk=queries.map(()=>false);
+  let primeira=true;
   _leadsPrimeiraPromise=new Promise(resolve=>{
     let resolvida=false;const fim=()=>{if(!resolvida){resolvida=true;resolve();}};
-    _leadsUnsub=db.collection('leads').where('userId','==',currentUser.uid).onSnapshot(snap=>{
-      _leadsRetryMs=15000;
-      const novos=snap.docChanges().filter(c=>c.type==='added'&&!c.doc.metadata.hasPendingWrites);
-      leadsData=snap.docs.map(d=>({id:d.id,...d.data()}));window.leadsData=leadsData;
+    const aplicar=()=>{
+      if(porQuery.some(x=>x===null))return; // espera o 1º snapshot de todas
+      const porId=new Map();
+      porQuery.flat().forEach(d=>{if(!porId.has(d.id))porId.set(d.id,d);});
+      const novos=primeira?[]:[...porId.values()].filter(l=>_leadsIdsConhecidos&&!_leadsIdsConhecidos.has(l.id));
+      leadsData=[...porId.values()];window.leadsData=leadsData;
+      _leadsIdsConhecidos=new Set(porId.keys());
       renderLeads();renderPipeline();updateDashboard();
       if(window.siteHapvidaLeadsAtualizados)window.siteHapvidaLeadsAtualizados();
-      if(!primeira&&novos.length){const n=novos[0].doc.data();showToast(`Lead novo: ${n.nome||'sem nome'}${n.cidade?' · '+n.cidade:''}`,'success',8000);}
+      if(!primeira&&novos.length){const n=novos[0];showToast(`Lead novo: ${n.nome||'sem nome'}${n.cidade?' · '+n.cidade:''}`,'success',8000);}
       primeira=false;fim();
-    },e=>{console.warn('Listener leads:',e);_leadsListenerUid=null;_leadsPrimeiraPromise=null;if(_leadsUnsub){try{_leadsUnsub();}catch(_){}_leadsUnsub=null;}
-      // Backoff: quota estourada nao martela o Firestore a cada 15s.
-      const espera=/resource-exhausted|quota/i.test(String(e?.code||e?.message||''))?Math.min(_leadsRetryMs*4,30*60*1000):_leadsRetryMs;
-      _leadsRetryMs=Math.min(espera*2,30*60*1000);
-      setTimeout(()=>{if(currentUser)iniciarListenerLeads();},espera);fim();});
+    };
+    queries.forEach((q,idx)=>{
+      const unsub=q.onSnapshot(snap=>{
+        _leadsRetryMs=15000;
+        porQueryOk[idx]=true;porQuery[idx]=snap.docs.map(d=>({id:d.id,...d.data()}));
+        aplicar();
+      },e=>{
+        console.warn('Listener leads:',e);
+        if(porQuery[idx]===null)porQuery[idx]=[];
+        aplicar();
+        const algumaOk=porQueryOk.some(Boolean);
+        if(!algumaOk){
+          _pararListenerLeads();
+          // Backoff: quota estourada nao martela o Firestore a cada 15s.
+          const espera=/resource-exhausted|quota/i.test(String(e?.code||e?.message||''))?Math.min(_leadsRetryMs*4,30*60*1000):_leadsRetryMs;
+          _leadsRetryMs=Math.min(espera*2,30*60*1000);
+          setTimeout(()=>{if(currentUser)iniciarListenerLeads();},espera);
+        }
+        fim();
+      });
+      _leadsUnsubs.push(unsub);
+    });
   });
   return _leadsPrimeiraPromise;
 }
@@ -1870,11 +2093,9 @@ async function loadAll(){
     await garantirAppCheckComRetry();
     // Dono-only nas regras: consulta sem filtro userId e recusada inteira
     // (permission-denied), inclusive para admin/gerente. Filtrar sempre.
-    const qClients=db.collection('clients').where('userId','==',currentUser.uid);
-    const qTarefas=db.collection('tarefas').where('userId','==',currentUser.uid);
     const tasks=[
-      ['clients',()=>loadPaged(qClients).then(docs=>clients=docs.map(d=>({id:d.id,...d.data()})))],
-      ['tarefas',()=>loadPaged(qTarefas).then(docs=>tarefas=docs.map(d=>({id:d.id,...d.data()})))],
+      ['clients',()=>_loadPorPapel('clients').then(lista=>clients=lista)],
+      ['tarefas',()=>_loadPorPapel('tarefas').then(lista=>tarefas=lista)],
       ['statuses',loadStatuses],['pracas',loadPracas],['administradoras',loadAdministradoras],['acomodacoes',loadAcomodacoes],['coparticipacoes',loadCoparticipacoes],['modalidades',loadModalidades],['fontesVenda',loadFontesVenda],
       ['leads',()=>iniciarListenerLeads()], // 1o snapshot do listener: sem reler leads inteiros
       ['leadStatuses',loadLeadStatuses],['pessoas',loadPessoas],['filtrosSalvos',loadFiltrosSalvos]
@@ -1902,7 +2123,7 @@ async function loadAll(){
     // pelo endpoint autenticado com o ID token do proprio dono. Nao
     // afrouxa regra nenhuma; gravacoes diretas podem continuar
     // recusadas ate Ctrl+Shift+R ou sair/entrar.
-    if(fails.length&&resultados.some(r=>r&&r[2]&&r[2].code==='permission-denied')){
+    if(fails.length&&_ehGerenteEquipe()&&resultados.some(r=>r&&r[2]&&r[2].code==='permission-denied')){
       try{
         const token=await currentUser.getIdToken();
         const resp=await fetch('/api/backup-crm?action=export',{headers:{Authorization:'Bearer '+token}});
@@ -1937,15 +2158,15 @@ async function loadAll(){
   }catch(e){console.error('Erro pós-load:',e);}
   finally{isLoading=false;iniciarAutosave();iniciarListenerLeads();}
 }
-async function loadStatuses(){if(!currentUser)return;const s=await db.collection('statuses').where('userId','==',currentUser.uid).get();statuses=s.docs.map(d=>({id:d.id,name:d.data().name||'Status'}));}
-async function loadPracas(){if(!currentUser)return;const s=await db.collection('pracas').where('userId','==',currentUser.uid).get();pracas=s.docs.map(d=>({id:d.id,name:d.data().name||'Praça'}));}
-async function loadAdministradoras(){if(!currentUser)return;const s=await db.collection('administradoras').where('userId','==',currentUser.uid).get();administradoras=s.docs.map(d=>({id:d.id,name:d.data().name||'Admin'}));}
-async function loadAcomodacoes(){if(!currentUser)return;const s=await db.collection('acomodacoes').where('userId','==',currentUser.uid).get();acomodacoes=s.docs.map(d=>({id:d.id,name:d.data().name||'Acomodação'}));}
-async function loadCoparticipacoes(){if(!currentUser)return;const s=await db.collection('coparticipacoes').where('userId','==',currentUser.uid).get();coparticipacoes=s.docs.map(d=>({id:d.id,name:d.data().name||'Coop'}));}
-async function loadModalidades(){if(!currentUser)return;const s=await db.collection('modalidades').where('userId','==',currentUser.uid).get();modalidades=s.docs.map(d=>({id:d.id,name:d.data().name||'Modalidade'}));}
-async function loadFontesVenda(){if(!currentUser)return;const s=await db.collection('fontesVenda').where('userId','==',currentUser.uid).get();fontesVenda=s.docs.map(d=>({id:d.id,name:d.data().name||'Fonte'}));}
-async function loadLeadStatuses(){if(!currentUser)return;const s=await db.collection('leadStatuses').where('userId','==',currentUser.uid).get();leadStatuses=s.docs.map(d=>({id:d.id,name:d.data().name||'Status'}));}
-async function loadPessoas(){if(!currentUser)return;const s=await db.collection('pessoas').where('userId','==',currentUser.uid).get();pessoas=s.docs.map(d=>({id:d.id,...d.data()}));}
+async function loadStatuses(){if(!currentUser)return;const s=await db.collection('statuses').where('userId','==',_organizationId()).get();statuses=s.docs.map(d=>({id:d.id,name:d.data().name||'Status'}));}
+async function loadPracas(){if(!currentUser)return;const s=await db.collection('pracas').where('userId','==',_organizationId()).get();pracas=s.docs.map(d=>({id:d.id,name:d.data().name||'Praça'}));}
+async function loadAdministradoras(){if(!currentUser)return;const s=await db.collection('administradoras').where('userId','==',_organizationId()).get();administradoras=s.docs.map(d=>({id:d.id,name:d.data().name||'Admin'}));}
+async function loadAcomodacoes(){if(!currentUser)return;const s=await db.collection('acomodacoes').where('userId','==',_organizationId()).get();acomodacoes=s.docs.map(d=>({id:d.id,name:d.data().name||'Acomodação'}));}
+async function loadCoparticipacoes(){if(!currentUser)return;const s=await db.collection('coparticipacoes').where('userId','==',_organizationId()).get();coparticipacoes=s.docs.map(d=>({id:d.id,name:d.data().name||'Coop'}));}
+async function loadModalidades(){if(!currentUser)return;const s=await db.collection('modalidades').where('userId','==',_organizationId()).get();modalidades=s.docs.map(d=>({id:d.id,name:d.data().name||'Modalidade'}));}
+async function loadFontesVenda(){if(!currentUser)return;const s=await db.collection('fontesVenda').where('userId','==',_organizationId()).get();fontesVenda=s.docs.map(d=>({id:d.id,name:d.data().name||'Fonte'}));}
+async function loadLeadStatuses(){if(!currentUser)return;const s=await db.collection('leadStatuses').where('userId','==',_organizationId()).get();leadStatuses=s.docs.map(d=>({id:d.id,name:d.data().name||'Status'}));}
+async function loadPessoas(){if(!currentUser)return;if(_papelEquipe()==='vendedor'){pessoas=[];return;}const s=await db.collection('pessoas').where('userId','==',_organizationId()).get();pessoas=s.docs.map(d=>({id:d.id,...d.data()}));}
 async function loadFiltrosSalvos(){if(!currentUser)return;const s=await db.collection('filtrosSalvos').where('userId','==',currentUser.uid).get();filtrosSalvos=s.docs.map(d=>({id:d.id,...d.data()}));}
 
 /* === DASHBOARD === */
@@ -2057,7 +2278,7 @@ function renderTable(){
 function updateLoteButton(){const n=selectedIds.size;document.getElementById('selecionadosCount').innerText=n?`${n} selecionado(s)`:'';const b=document.getElementById('btnAcaoLote');if(b)b.disabled=n===0;}
 
 function renderHistoricoCliente(c){const el=document.getElementById('historicoClienteList');if(!el)return;const h=[...(c?.historico||[])].sort((a,b)=>(b.em||'').localeCompare(a.em||''));el.innerHTML=h.length?h.map(x=>`<div class="timeline-item"><div class="tl-header"><span class="tl-tipo"><i class="bi bi-clock-history me-1"></i>${_esc(x.acao||'Alteração')}</span><span class="tl-data">${x.em?_asDate(x.em)?.toLocaleString('pt-BR'):'-'}</span></div><div class="tl-desc">${_esc(x.descricao||'Registro atualizado')}</div><div class="small text-muted">${_esc(x.usuario||x.por||'Sistema')}</div></div>`).join(''):'<p class="text-muted">Nenhuma alteração registrada.</p>';}
-async function criarPosVendaCliente(clientId,nome){const modelos=[{dias:3,titulo:`Confirmar implantação — ${nome}`,tipo:'Pós-venda',desc:'Confirmar se a implantação ocorreu corretamente.'},{dias:15,titulo:`Pesquisa de satisfação — ${nome}`,tipo:'Pós-venda',desc:'Registrar satisfação e possíveis reclamações.'},{dias:90,titulo:`Acompanhamento e indicação — ${nome}`,tipo:'Indicação',desc:'Solicitar indicação e avaliar oportunidade de renovação.'}];const hoje=new Date(),batch=db.batch();modelos.forEach(m=>{const d=new Date(hoje);d.setDate(d.getDate()+m.dias);const ref=db.collection('tarefas').doc();batch.set(ref,{titulo:m.titulo,tipo:m.tipo,data:d.toISOString().slice(0,10),hora:'09:00',descricao:m.desc,concluida:false,status:'aberta',clientId,clientNome:nome,userId:currentUser.uid,organizationId:_organizationId(),createdAt:_nowIso(),createdAtTs:_serverNow(),posVenda:true});});await batch.commit();}
+async function criarPosVendaCliente(clientId,nome){const modelos=[{dias:3,titulo:`Confirmar implantação — ${nome}`,tipo:'Pós-venda',desc:'Confirmar se a implantação ocorreu corretamente.'},{dias:15,titulo:`Pesquisa de satisfação — ${nome}`,tipo:'Pós-venda',desc:'Registrar satisfação e possíveis reclamações.'},{dias:90,titulo:`Acompanhamento e indicação — ${nome}`,tipo:'Indicação',desc:'Solicitar indicação e avaliar oportunidade de renovação.'}];const hoje=new Date(),batch=db.batch();modelos.forEach(m=>{const d=new Date(hoje);d.setDate(d.getDate()+m.dias);const ref=db.collection('tarefas').doc();batch.set(ref,{titulo:m.titulo,tipo:m.tipo,data:d.toISOString().slice(0,10),hora:'09:00',descricao:m.desc,concluida:false,status:'aberta',clientId,clientNome:nome,userId:_organizationId(),organizationId:_organizationId(),createdAt:_nowIso(),createdAtTs:_serverNow(),posVenda:true,responsavelId:currentUser.uid,supervisorId:currentProfile?.supervisorId||null});});await batch.commit();}
 function _confirmar(msg,rotulo='Confirmar',classe='btn-danger'){return new Promise(res=>{document.getElementById('modalConfirmar')?.remove();const w=document.createElement('div');w.innerHTML=`<div class="modal fade" id="modalConfirmar" tabindex="-1" style="z-index:10020!important"><div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="background:var(--card)"><div class="modal-header"><h5 class="modal-title">Confirmar</h5><button type="button" class="btn-close" id="btnConfirmarX" aria-label="Fechar"></button></div><div class="modal-body" id="confirmarMsg"></div><div class="modal-footer"><button class="btn btn-secondary" id="btnConfirmarNao">Cancelar</button><button class="btn ${classe}" id="btnConfirmarSim">${rotulo}</button></div></div></div></div>`;document.body.appendChild(w.firstElementChild);document.getElementById('confirmarMsg').textContent=msg;const el=document.getElementById('modalConfirmar');const m=new bootstrap.Modal(el,{backdrop:'static'});let feito=false;const fim=v=>{if(feito)return;feito=true;m.hide();res(v);};document.getElementById('btnConfirmarSim').addEventListener('click',()=>fim(true));document.getElementById('btnConfirmarNao').addEventListener('click',()=>fim(false));document.getElementById('btnConfirmarX')?.addEventListener('click',()=>fim(false));el.addEventListener('hidden.bs.modal',()=>{el.remove();document.querySelectorAll('.modal-backdrop').forEach((b,i,a)=>{if(i<a.length-1||!document.querySelector('.modal.show'))b.remove();});if(document.querySelector('.modal.show'))document.body.classList.add('modal-open');fim(false);});m.show();setTimeout(()=>{const bd=document.querySelectorAll('.modal-backdrop');bd[bd.length-1]?.style.setProperty('z-index','10015','important');document.getElementById('btnConfirmarSim')?.focus();},50);});}
 async function _lixeiraRows(){const s=await db.collection('lixeira').where('userId','==',currentUser.uid).get();return s.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.userId===currentUser.uid).sort((a,b)=>(b.deletedAt||'').localeCompare(a.deletedAt||''));}
 function _renderLixeira(rows){const body=document.getElementById('lixeiraBody');if(!body)return;const btn=document.getElementById('btnEsvaziarLixeira');if(btn)btn.disabled=!rows.length;body.innerHTML=rows.length?rows.map(x=>`<div class="d-flex justify-content-between align-items-center border-bottom py-2 gap-2"><div style="min-width:0"><strong>${_esc(x.payload?.nomeTitular||x.payload?.nome||'Registro')}</strong><div class="small text-muted">Excluído em ${x.deletedAt?_asDate(x.deletedAt)?.toLocaleString('pt-BR'):'-'} · ${_esc(x.tipo||'')}</div></div><div class="d-flex gap-1 flex-shrink-0"><button class="btn btn-sm btn-success" onclick="restaurarDaLixeira('${_esc(x.id)}')"><i class="bi bi-arrow-counterclockwise"></i> Restaurar</button><button class="btn btn-sm btn-outline-danger" onclick="apagarDaLixeira('${_esc(x.id)}')"><i class="bi bi-trash"></i> Apagar</button></div></div>`).join(''):'<p class="text-muted">A lixeira está vazia.</p>';}
@@ -2066,7 +2287,7 @@ function mostrarRascunhoAtual(){const r=localStorage.getItem(AUTOSAVE_KEY);if(!r
 function apagarRascunho(){if(!localStorage.getItem(AUTOSAVE_KEY))return showToast('Nenhum rascunho local encontrado.','info');if(!confirm('Apagar o rascunho local definitivamente?'))return;localStorage.removeItem(AUTOSAVE_KEY);showToast('Rascunho apagado.','success');}
 async function restaurarDaLixeira(id){if(!await _confirmar('Restaurar este registro da lixeira?','Restaurar','btn-success'))return;showToast('Restaurando...','info');try{const snap=await db.collection('lixeira').doc(id).get();if(!snap.exists)return showToast('Registro não encontrado na lixeira','warning');const x=snap.data();if(x.userId!==currentUser.uid)return showToast('Registro de outro usuário.','danger');const tipo=x.tipo||'clients',payload={...x.payload};delete payload._deleted;delete payload.id;payload.userId=currentUser.uid;const ref=x.originalId?db.collection(tipo).doc(x.originalId):db.collection(tipo).doc();await ref.set(_stripUndefined(payload),{merge:false});await db.collection('lixeira').doc(id).delete();showToast('Registro restaurado.','success');_renderLixeira(await _lixeiraRows());loadAll().catch(e=>console.warn(e));return ref.id;}catch(e){console.error(e);showToast('Erro ao restaurar: '+mensagemErroAmigavel(e),'danger');}}
 async function apagarDaLixeira(id){if(!await _confirmar('Apagar definitivamente? Não será possível restaurar.','Apagar'))return;try{const snap=await db.collection('lixeira').doc(id).get();if(!snap.exists)return showToast('Registro não encontrado na lixeira','warning');if(snap.data().userId!==currentUser.uid)return showToast('Registro de outro usuário.','danger');await db.collection('lixeira').doc(id).delete();await logAuditoria('TRASH_DELETE_PERMANENT',{id});_renderLixeira(await _lixeiraRows());showToast('Apagado definitivamente.','success');}catch(e){showToast('Erro ao apagar: '+mensagemErroAmigavel(e),'danger');}}
-async function esvaziarLixeira(){try{const rows=await _lixeiraRows();if(!rows.length)return showToast('A lixeira já está vazia.','info');if(!await _confirmar(`Esvaziar a lixeira? ${rows.length} registro(s) serão apagados definitivamente, sem restauração.`,'Esvaziar'))return;if(!await _confirmar('Tem certeza? Essa ação não tem volta.','Sim, esvaziar'))return;for(let i=0;i<rows.length;i+=450){const b=db.batch();rows.slice(i,i+450).forEach(x=>b.delete(db.collection('lixeira').doc(x.id)));await b.commit();}await logAuditoria('TRASH_EMPTY',{quantidade:rows.length});_renderLixeira([]);showToast('Lixeira esvaziada.','success');}catch(e){showToast('Erro ao esvaziar: '+mensagemErroAmigavel(e),'danger');}}
+async function esvaziarLixeira(){if(!_ehGerenteEquipe())return showToast('Esvaziar a lixeira é só do gerente.','warning');try{const rows=await _lixeiraRows();if(!rows.length)return showToast('A lixeira já está vazia.','info');if(!await _confirmar(`Esvaziar a lixeira? ${rows.length} registro(s) serão apagados definitivamente, sem restauração.`,'Esvaziar'))return;if(!await _confirmar('Tem certeza? Essa ação não tem volta.','Sim, esvaziar'))return;for(let i=0;i<rows.length;i+=450){const b=db.batch();rows.slice(i,i+450).forEach(x=>b.delete(db.collection('lixeira').doc(x.id)));await b.commit();}await logAuditoria('TRASH_EMPTY',{quantidade:rows.length});_renderLixeira([]);showToast('Lixeira esvaziada.','success');}catch(e){showToast('Erro ao esvaziar: '+mensagemErroAmigavel(e),'danger');}}
 function tipoMimeAnexo(file){const ext=String(file?.name||'').toLowerCase().split('.').pop();const tipos={pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',csv:'text/csv',txt:'text/plain',zip:'application/zip',gif:'image/gif',heic:'image/heic'};return tipos[ext]||file?.type||'application/octet-stream';}
 function _safeHttpUrl(value){try{const u=new URL(String(value||''),window.location.href);return ['http:','https:'].includes(u.protocol)?u.href:'';}catch(_){return '';}}
 function nomeSeguroAnexo(file){const base=String(file?.name||'arquivo').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9._-]/g,'_').slice(-120)||'arquivo';return base;}
@@ -2163,7 +2384,7 @@ async function saveClient(){
     const historicoCliente=[...(existenteAntes?.historico||[])];
     const eventoStatus=crmStatusDecisionEvent(existenteAntes,novoStatus,probabilidadeAtual,instanteEvento);if(eventoStatus)historicoCliente.push(eventoStatus);
     historicoCliente.push({acao:'SAVE_CLIENT',descricao:existenteAntes?'Proposta atualizada':'Proposta criada',em:instanteEvento,usuario:currentUser.email||currentUser.uid});
-    const data={data:document.getElementById('cData').value||'',numeroProposta:document.getElementById('cNumeroProposta').value.trim()||'',nomeTitular:nome,cpfTitular:_normalizarDocumento(document.getElementById('cCpfTitular').value),cnpjTitular:_normalizarDocumento(document.getElementById('cCnpjTitular').value),tipoDocEmp:document.getElementById('cTipoDocEmp').value||'CNPJ',dataVigencia:document.getElementById('cDataVigencia').value||'',telefoneTitular:_normalizarTelefone(document.getElementById('cTelefoneTitular').value),telefoneNormalizado:_normalizarTelefone(document.getElementById('cTelefoneTitular').value),emailTitular:_normalizarEmail(document.getElementById('cEmailTitular').value),dataNascimento:document.getElementById('cDataNascimento')?.value||'',qtdVidas:parseInt(document.getElementById('cQtdVidas').value)||1,tipoCliente:document.getElementById('cTipoCliente').value||'',produto:document.getElementById('cProduto').value||'',modalidadePlano:document.getElementById('cModalidadePlano').value||'',coparticipacao:document.getElementById('cCoparticipacao').value||'',planoEscolhido:document.getElementById('cPlanoEscolhido').value.trim()||'',acomodacao:document.getElementById('cAcomodacao').value||'',status:novoStatus,probabilidadeFechamento:probabilidadeAtual,searchNome:crmNormalizeSearch(nome),searchTelefone:crmSearchDigits(document.getElementById('cTelefoneTitular').value),searchEmail:crmNormalizeSearch(document.getElementById('cEmailTitular').value),dataImplantacao:document.getElementById('cDataImplantacao').value||'',dataPagamento:document.getElementById('cDataPagamento').value||'',fonteVenda:document.getElementById('cFonteVenda').value||'',temDesconto:temDesconto,valorSemDesconto:_normalizarValor(document.getElementById('cValorSemDesconto').value),valorSemDescontoNum:_normalizarValor(document.getElementById('cValorSemDesconto').value),valorComDesconto:_normalizarValor(document.getElementById('cValorComDesconto').value),valorComDescontoNum:_normalizarValor(document.getElementById('cValorComDesconto').value),praca:document.getElementById('cPraca').value||'',administradora:document.getElementById('cAdministradora').value||'',vendedorId:document.getElementById('cVendedor').value||'',codigo:document.getElementById('cCodigo').value.trim()||'',anotacoes:document.getElementById('cAnotacoes').value||'',boletoValor:document.getElementById('cBoletoValor')?.value.trim()||'',boletoVencimento:document.getElementById('cBoletoVencimento')?.value||'',etiquetas:Array.isArray(window._crmTagSaveHook)?window._crmTagSaveHook:[],whatsappAtendimentoId:window._crmWhatsAppSaveHook?.id||'',whatsappAtendimentoNome:window._crmWhatsAppSaveHook?.nome||'',whatsappAtendimentoNumero:window._crmWhatsAppSaveHook?.numero||'',dependentes:dependentesTemp||[],pagamentos:pagamentosTemp||[],interacoes:interacoesTemp||[],historico:historicoCliente.slice(-100),userId:currentUser.uid,organizationId:_organizationId(),responsavelId:document.getElementById('cVendedor').value||currentUser.uid,updatedBy:currentUser.uid,updatedAt:instanteEvento,updatedAtTs:_serverNow()};
+    const data={data:document.getElementById('cData').value||'',numeroProposta:document.getElementById('cNumeroProposta').value.trim()||'',nomeTitular:nome,cpfTitular:_normalizarDocumento(document.getElementById('cCpfTitular').value),cnpjTitular:_normalizarDocumento(document.getElementById('cCnpjTitular').value),tipoDocEmp:document.getElementById('cTipoDocEmp').value||'CNPJ',dataVigencia:document.getElementById('cDataVigencia').value||'',telefoneTitular:_normalizarTelefone(document.getElementById('cTelefoneTitular').value),telefoneNormalizado:_normalizarTelefone(document.getElementById('cTelefoneTitular').value),emailTitular:_normalizarEmail(document.getElementById('cEmailTitular').value),dataNascimento:document.getElementById('cDataNascimento')?.value||'',qtdVidas:parseInt(document.getElementById('cQtdVidas').value)||1,tipoCliente:document.getElementById('cTipoCliente').value||'',produto:document.getElementById('cProduto').value||'',modalidadePlano:document.getElementById('cModalidadePlano').value||'',coparticipacao:document.getElementById('cCoparticipacao').value||'',planoEscolhido:document.getElementById('cPlanoEscolhido').value.trim()||'',acomodacao:document.getElementById('cAcomodacao').value||'',status:novoStatus,probabilidadeFechamento:probabilidadeAtual,searchNome:crmNormalizeSearch(nome),searchTelefone:crmSearchDigits(document.getElementById('cTelefoneTitular').value),searchEmail:crmNormalizeSearch(document.getElementById('cEmailTitular').value),dataImplantacao:document.getElementById('cDataImplantacao').value||'',dataPagamento:document.getElementById('cDataPagamento').value||'',fonteVenda:document.getElementById('cFonteVenda').value||'',temDesconto:temDesconto,valorSemDesconto:_normalizarValor(document.getElementById('cValorSemDesconto').value),valorSemDescontoNum:_normalizarValor(document.getElementById('cValorSemDesconto').value),valorComDesconto:_normalizarValor(document.getElementById('cValorComDesconto').value),valorComDescontoNum:_normalizarValor(document.getElementById('cValorComDesconto').value),praca:document.getElementById('cPraca').value||'',administradora:document.getElementById('cAdministradora').value||'',vendedorId:document.getElementById('cVendedor').value||'',codigo:document.getElementById('cCodigo').value.trim()||'',anotacoes:document.getElementById('cAnotacoes').value||'',boletoValor:document.getElementById('cBoletoValor')?.value.trim()||'',boletoVencimento:document.getElementById('cBoletoVencimento')?.value||'',etiquetas:Array.isArray(window._crmTagSaveHook)?window._crmTagSaveHook:[],whatsappAtendimentoId:window._crmWhatsAppSaveHook?.id||'',whatsappAtendimentoNome:window._crmWhatsAppSaveHook?.nome||'',whatsappAtendimentoNumero:window._crmWhatsAppSaveHook?.numero||'',dependentes:dependentesTemp||[],pagamentos:pagamentosTemp||[],interacoes:interacoesTemp||[],historico:historicoCliente.slice(-100),userId:_organizationId(),organizationId:_organizationId(),responsavelId:document.getElementById('cVendedor').value||existenteAntes?.responsavelId||currentUser.uid,supervisorId:existenteAntes?.supervisorId??currentProfile?.supervisorId??null,updatedBy:currentUser.uid,updatedAt:instanteEvento,updatedAtTs:_serverNow()};
     const cleanData=_stripUndefined(data);
     if(!id) cleanData.createdBy=currentUser.uid; else { const existente=clients.find(c=>c.id===id); if(existente?.createdBy) cleanData.createdBy=existente.createdBy; else delete cleanData.createdBy; }
     let clientId=id;
@@ -2251,7 +2472,7 @@ function _meusLeadsAtivo(){return document.getElementById('filtroMeusLeads')?.ch
 /* === TIMELINE / CADÊNCIA === */
 function verTimelineLead(id){const l=leadsData.find(x=>x.id===id);if(!l)return;const eventos=[];if(l.abertura)eventos.push({tipo:'criacao',icone:'bi-star-fill',titulo:'Lead criado',desc:`Status inicial: ${_esc(l.status||'Novo')}`,data:l.abertura});if(l.origin&&l.data_importacao)eventos.push({tipo:'importacao',icone:'bi-cloud-upload',titulo:'Importado via CSV',desc:`Origem: ${l.origin}${l.origin_id?' · ID '+l.origin_id:''}`,data:l.data_importacao});const clientesLead=clients.filter(c=>(c.telefoneTitular||'').replace(/\D/g,'')===(l.telefone||'').replace(/\D/g,'')&&l.telefone);clientesLead.forEach(c=>{(c.interacoes||[]).forEach(i=>eventos.push({tipo:'interacao',icone:'bi-chat-dots',titulo:`${i.tipo}: ${i.desc}`,desc:`(cliente: ${c.nomeTitular})`,data:i.data}));});const tarefasLead=tarefas.filter(t=>t.leadId===id);tarefasLead.forEach(t=>eventos.push({tipo:'tarefa',icone:t.concluida?'bi-check-circle-fill':'bi-circle',titulo:`Tarefa: ${t.titulo}`,desc:`${t.tipo||'Tarefa'} · ${t.concluida?'Concluída':'Pendente'}${t.urgencia?' · '+t.urgencia:''}`,data:t.createdAt||t.data}));if(l.followUpDate)eventos.push({tipo:'status',icone:'bi-calendar-check',titulo:'Follow-up agendado',desc:`Para ${new Date(l.followUpDate+'T12:00:00').toLocaleDateString('pt-BR')}`,data:l.followUpDate});if(l.updatedAt&&l.updatedAt!==l.abertura)eventos.push({tipo:'status',icone:'bi-pencil',titulo:'Última atualização',desc:`Status: ${l.status||'-'}`,data:l.updatedAt});eventos.sort((a,b)=>(b.data||'').localeCompare(a.data||''));document.getElementById('timelineLeadNome').innerHTML=`${_esc(l.nome||'-')} · ${_esc(l.telefone||'')} · <span class="badge bg-primary">${_esc(l.status||'Novo')}</span>`;const cont=document.getElementById('timelineContainer');if(!eventos.length){cont.innerHTML='<p class="text-muted text-center py-4">Nenhum evento registrado ainda.</p>';}else{cont.innerHTML=eventos.map(e=>`<div class="timeline-item tipo-${e.tipo}"><div class="tl-header"><span class="tl-tipo"><i class="bi ${e.icone} me-1"></i>${e.tipo}</span><span class="tl-data">${e.data?new Date(e.data).toLocaleString('pt-BR'):'-'}</span></div><div class="tl-desc">${_esc(e.titulo)}</div><div class="small text-muted">${_esc(e.desc||'')}</div></div>`).join('');}new bootstrap.Modal(document.getElementById('modalTimeline')).show();}
 
-async function criarCadenciaLead(leadId,leadNome){const hoje=new Date();const addDias=(dias)=>{const d=new Date(hoje);d.setDate(d.getDate()+dias);return d.toISOString().split('T')[0];};const existentes=tarefas.filter(t=>t.leadId===leadId&&!t.concluida&&t.cadencia);if(existentes.length)return showToast('Este lead já possui uma cadência ativa.','info');const cadencias=[{dias:1,titulo:`Ligar para ${leadNome}`,tipo:'Ligar',urgencia:'Alta',desc:'Primeiro contato — apresentar proposta'},{dias:3,titulo:`WhatsApp para ${leadNome}`,tipo:'Follow-up',urgencia:'Normal',desc:'Enviar mensagem com material'},{dias:7,titulo:`Follow-up final com ${leadNome}`,tipo:'Follow-up',urgencia:'Alta',desc:'Último contato antes de esfriar'}];const batch=db.batch();for(const c of cadencias){const ref=db.collection('tarefas').doc();batch.set(ref,{titulo:c.titulo,tipo:c.tipo,data:addDias(c.dias),hora:'09:00',urgencia:c.urgencia,descricao:c.desc,concluida:false,leadId,leadNome,cadencia:true,userId:currentUser.uid,organizationId:_organizationId(),createdAt:new Date().toISOString()});}await batch.commit();await loadAll();showToast(`Cadência criada para ${leadNome}: D+1, D+3, D+7`,'success',5000);}
+async function criarCadenciaLead(leadId,leadNome){const hoje=new Date();const addDias=(dias)=>{const d=new Date(hoje);d.setDate(d.getDate()+dias);return d.toISOString().split('T')[0];};const existentes=tarefas.filter(t=>t.leadId===leadId&&!t.concluida&&t.cadencia);if(existentes.length)return showToast('Este lead já possui uma cadência ativa.','info');const cadencias=[{dias:1,titulo:`Ligar para ${leadNome}`,tipo:'Ligar',urgencia:'Alta',desc:'Primeiro contato — apresentar proposta'},{dias:3,titulo:`WhatsApp para ${leadNome}`,tipo:'Follow-up',urgencia:'Normal',desc:'Enviar mensagem com material'},{dias:7,titulo:`Follow-up final com ${leadNome}`,tipo:'Follow-up',urgencia:'Alta',desc:'Último contato antes de esfriar'}];const batch=db.batch();for(const c of cadencias){const ref=db.collection('tarefas').doc();batch.set(ref,{titulo:c.titulo,tipo:c.tipo,data:addDias(c.dias),hora:'09:00',urgencia:c.urgencia,descricao:c.desc,concluida:false,leadId,leadNome,cadencia:true,userId:_organizationId(),organizationId:_organizationId(),responsavelId:currentUser.uid,supervisorId:currentProfile?.supervisorId||null,createdAt:new Date().toISOString()});}await batch.commit();await loadAll();showToast(`Cadência criada para ${leadNome}: D+1, D+3, D+7`,'success',5000);}
 
 function mudarPaginaTarefa(delta){paginaTarefas+=delta;if(paginaTarefas<1)paginaTarefas=1;renderTarefasPaginadas();}
 function renderTarefasPaginadas(){
@@ -2458,7 +2679,7 @@ async function salvarNovoLead() {
   const nome=document.getElementById('novoLeadNome').value.trim(),tel=_normalizarTelefone(document.getElementById('novoLeadTelefone').value),email=_normalizarEmail(document.getElementById('novoLeadEmail').value),status=document.getElementById('novoLeadStatus').value||'Novo',motivo=document.getElementById('novoLeadMotivoPerda')?.value.trim()||'';
   if(!nome||!tel)return showToast('Nome e telefone válidos são obrigatórios','warning');if(!_validarTransicaoLead(status,motivo))return;
   const dup=leadsData.find(l=>(l.telefoneNormalizado||_normalizarTelefone(l.telefone))===tel||(_normalizarEmail(l.email)&&_normalizarEmail(l.email)===email));if(dup&&!confirm(`Já existe lead semelhante: "${dup.nome}". Criar mesmo assim?`))return;
-  const now=_nowIso();const d={nome,telefone:tel,telefoneNormalizado:tel,email,cpf:_cpfDigitos(document.getElementById('novoLeadCpf')?.value),searchCpf:_cpfDigitos(document.getElementById('novoLeadCpf')?.value),operadoraAtual:document.getElementById('novoLeadOperadoraAtual')?.value.trim()||'',vigenciaAtual:document.getElementById('novoLeadVigenciaAtual')?.value||'',fonteVerificada:document.getElementById('novoLeadFonteVerificada')?.value||'',cidade:document.getElementById('novoLeadCidade').value.trim()||'',uf:document.getElementById('novoLeadUf').value||'',status,obs:document.getElementById('novoLeadObs').value.trim()||'',motivoPerda:motivo,followUpDate:document.getElementById('novoLeadFollowUp')?.value||'',dataRetorno:document.getElementById('novoLeadFollowUp')?.value||'',abertura:now,ultimoContato:now,createdAtTs:_serverNow(),updatedAt:now,updatedAtTs:_serverNow(),createdBy:currentUser.uid,updatedBy:currentUser.uid,responsavelId:currentUser.uid,vendedorId:currentUser.uid,organizationId:_organizationId(),userId:currentUser.uid,historicoStatus:[{de:null,para:status,em:now,por:currentUser.uid,motivo}]};
+  const now=_nowIso();const d={nome,telefone:tel,telefoneNormalizado:tel,email,cpf:_cpfDigitos(document.getElementById('novoLeadCpf')?.value),searchCpf:_cpfDigitos(document.getElementById('novoLeadCpf')?.value),operadoraAtual:document.getElementById('novoLeadOperadoraAtual')?.value.trim()||'',vigenciaAtual:document.getElementById('novoLeadVigenciaAtual')?.value||'',fonteVerificada:document.getElementById('novoLeadFonteVerificada')?.value||'',cidade:document.getElementById('novoLeadCidade').value.trim()||'',uf:document.getElementById('novoLeadUf').value||'',status,obs:document.getElementById('novoLeadObs').value.trim()||'',motivoPerda:motivo,followUpDate:document.getElementById('novoLeadFollowUp')?.value||'',dataRetorno:document.getElementById('novoLeadFollowUp')?.value||'',abertura:now,ultimoContato:now,createdAtTs:_serverNow(),updatedAt:now,updatedAtTs:_serverNow(),createdBy:currentUser.uid,updatedBy:currentUser.uid,responsavelId:currentUser.uid,vendedorId:currentUser.uid,supervisorId:currentProfile?.supervisorId||null,organizationId:_organizationId(),userId:_organizationId(),historicoStatus:[{de:null,para:status,em:now,por:currentUser.uid,motivo}]};
   try{const r=await db.collection('leads').add(_stripUndefined(d));leadsData.push({id:r.id,...d});renderLeads();renderPipeline();carregarNotificacoes();bootstrap.Modal.getInstance(document.getElementById('modalNovoLead'))?.hide();showToast('Lead criado!','success');if(document.getElementById('novoLeadCadencia')?.checked)await criarCadenciaLead(r.id,nome);await logAuditoria('CREATE_LEAD',{leadId:r.id,cadencia:!!document.getElementById('novoLeadCadencia')?.checked});}catch(e){showToast(mensagemErroAmigavel(e),'danger');}
 }
 let _excluirLeadPendente=null;
@@ -2504,20 +2725,20 @@ function aplicarFiltroSalvo(id){const f=filtrosSalvos.find(x=>x.id===id);if(!f||
 async function excluirFiltroSalvo(id){if(!confirm('Excluir filtro?'))return;try{await db.collection('filtrosSalvos').doc(id).delete();filtrosSalvos=filtrosSalvos.filter(f=>f.id!==id);renderFiltrosSalvos();showToast('Excluído','info');}catch(e){showToast(mensagemErroAmigavel(e),'danger');}}
 
 // ADICIONADO 'lixeira' NA LISTA DE COLEÇÕES PARA BACKUP
-async function coletarDadosBackup(usarCache=false){if(!currentUser)throw new Error('Não logado');const uid=currentUser.uid;const cols=['clients','leads','tarefas','pessoas','statuses','leadStatuses','pracas','administradoras','acomodacoes','coparticipacoes','modalidades','fontesVenda','filtrosSalvos','configuracoes','lixeira','csv_mappings'];const cache={clients,leads:leadsData,tarefas,pessoas,statuses,leadStatuses,pracas,administradoras,acomodacoes,coparticipacoes,modalidades,fontesVenda,filtrosSalvos};const out={meta:{uid,exportadoEm:new Date().toISOString(),app:'CRM Recupera AI',versao:1,fonte:usarCache?'memoria':'firestore'},dados:{}};for(const c of cols){if(usarCache&&Array.isArray(cache[c])){out.dados[c]=cache[c];continue;}const s=await db.collection(c).where('userId','==',uid).get();out.dados[c]=s.docs.map(d=>({id:d.id,...d.data()}));}const u=await db.collection('usuarios').doc(uid).get();if(u.exists)out.dados.usuario={id:u.id,...u.data()};return out;}
+async function coletarDadosBackup(usarCache=false){if(!currentUser)throw new Error('Não logado');const uid=currentUser.uid;const cols=['clients','leads','tarefas','pessoas','statuses','leadStatuses','pracas','administradoras','acomodacoes','coparticipacoes','modalidades','fontesVenda','filtrosSalvos','configuracoes','lixeira','csv_mappings'];const cache={clients,leads:leadsData,tarefas,pessoas,statuses,leadStatuses,pracas,administradoras,acomodacoes,coparticipacoes,modalidades,fontesVenda,filtrosSalvos};const out={meta:{uid,exportadoEm:new Date().toISOString(),app:'CRM Recupera AI',versao:1,fonte:usarCache?'memoria':'firestore'},dados:{}};for(const c of cols){if(usarCache&&Array.isArray(cache[c])){out.dados[c]=cache[c];continue;}const dono=['filtrosSalvos','configuracoes','csv_mappings'].includes(c)?uid:_organizationId();const s=await db.collection(c).where('userId','==',dono).get();out.dados[c]=s.docs.map(d=>({id:d.id,...d.data()}));}const u=await db.collection('usuarios').doc(uid).get();if(u.exists)out.dados.usuario={id:u.id,...u.data()};return out;}
 async function salvarBackupStorage(data){if(!currentUser)return null;const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});if(blob.size>4.5*1024*1024)throw new Error('Backup maior que 4,5 MB: use Exportar backup para baixar o arquivo.');const result=await enviarArquivoBlob(blob,`${new Date().toISOString().replace(/[:.]/g,'-')}.json`,'backup','application/json');return result.pathname;}
 
 /* EXPORTAÇÃO CSV — cópia de segurança, só dados do usuário logado */
 function _csvCelula(v){let t=v==null?'':(typeof v==='object'?JSON.stringify(v):String(v));if(/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';}
 function _baixarCSV(nome,cols,rows){const linhas=[cols.join(';')].concat(rows.map(r=>cols.map(k=>_csvCelula(r[k])).join(';')));const blob=new Blob(['\uFEFF'+linhas.join('\r\n')],{type:'text/csv;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
-async function exportarLeadsClientesCSV(){if(!currentUser)return showToast('Faça login','danger');const uid=currentUser.uid;const meu=r=>r&&(r.userId===uid||(!r.userId&&r.organizationId===uid));const leads=(leadsData||[]).filter(meu);const clientes=(clients||[]).filter(meu);const data=new Date().toISOString().slice(0,10);_baixarCSV(`leads-${data}.csv`,['id','abertura','nome','telefone','email','cidade','uf','status','obs','origin','ultimoContato','followUpDate','updatedAt'],leads);_baixarCSV(`clientes-${data}.csv`,['id','numeroProposta','nomeTitular','cpfTitular','telefoneTitular','emailTitular','cidade','uf','status','valorComDesconto','qtdVidas','praca','administradora','codigo','dataPagamento','updatedAt'],clientes);await logAuditoria('EXPORT_CSV_LEADS_CLIENTES',{leads:leads.length,clientes:clientes.length});showToast(`CSV exportado: ${leads.length} lead(s) e ${clientes.length} cliente(s)`,'success');}
-async function exportBackup(){if(!currentUser)return showToast('Faça login','danger');try{showToast('Coletando dados...','info');const d=await coletarDadosBackup();await logAuditoria('EXPORT_BACKUP',{clientes:d.dados.clients?.length||0,leads:d.dados.leads?.length||0});const blob=new Blob([JSON.stringify(d,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`backup-crm-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);localStorage.setItem('lastBackupTime',new Date().toISOString());const lg=document.getElementById('lgpdInfo');if(lg)lg.innerText='Último backup: '+new Date().toLocaleString('pt-BR');showToast('Backup exportado!','success');}catch(e){showToast(mensagemErroAmigavel(e),'danger',6000);}}
-async function importBackup(ev){const f=ev?.target?.files?.[0];if(!f||!currentUser)return;if(!confirm('Importar backup irá SOBRESCREVER dados com mesmos IDs. Continuar?')){ev.target.value='';return;}try{if(f.size>25*1024*1024)throw new Error('Backup maior que 25 MB não é restaurado pelo painel.');showToast('Lendo backup...','info');const text=await f.text();const d=JSON.parse(text);if(!d.dados||!d.meta||typeof d.dados!=='object')throw new Error('Formato inválido');const totalRegistros=Object.values(d.dados).reduce((acc,v)=>acc+(Array.isArray(v)?v.length:0),0);if(totalRegistros>100000)throw new Error('Backup com registros demais para restaurar pelo painel.');const COLECOES_RESTAURAVEIS=['clients','leads','tarefas','pessoas','statuses','leadStatuses','pracas','administradoras','acomodacoes','coparticipacoes','modalidades','fontesVenda','filtrosSalvos','configuracoes','lixeira','csv_mappings'];let n=0,ignoradas=0;for(const col of Object.keys(d.dados)){if(col!=='usuario'&&!COLECOES_RESTAURAVEIS.includes(col)){ignoradas++;continue;}const arr=d.dados[col]||[];if(!Array.isArray(arr))continue;for(const it of arr){const{id,...dados}=it;if(col==='usuario'){delete dados.role;delete dados.organizationId;await db.collection('usuarios').doc(currentUser.uid).set(dados,{merge:true});n++;continue;}dados.userId=currentUser.uid;dados.importadoEm=new Date().toISOString();if(id)await db.collection(col).doc(id).set(_stripUndefined(dados),{merge:true});else await db.collection(col).add(_stripUndefined(dados));n++;}}await logAuditoria('IMPORT_BACKUP',{registros:n});showToast(`Restaurado: ${n} registros${ignoradas?` (${ignoradas} seção(ões) ignorada(s): coleção não restaurável pelo painel)`:''}`,'success',5000);await loadAll();}catch(e){showToast(mensagemErroAmigavel(e),'danger',6000);}finally{if(ev)ev.target.value='';}}
+async function exportarLeadsClientesCSV(){if(!currentUser)return showToast('Faça login','danger');const leads=(leadsData||[]).slice();const clientes=(clients||[]).slice();const data=new Date().toISOString().slice(0,10);_baixarCSV(`leads-${data}.csv`,['id','abertura','nome','telefone','email','cidade','uf','status','obs','origin','ultimoContato','followUpDate','updatedAt'],leads);_baixarCSV(`clientes-${data}.csv`,['id','numeroProposta','nomeTitular','cpfTitular','telefoneTitular','emailTitular','cidade','uf','status','valorComDesconto','qtdVidas','praca','administradora','codigo','dataPagamento','updatedAt'],clientes);await logAuditoria('EXPORT_CSV_LEADS_CLIENTES',{leads:leads.length,clientes:clientes.length});showToast(`CSV exportado: ${leads.length} lead(s) e ${clientes.length} cliente(s)`,'success');}
+async function exportBackup(){if(!currentUser)return showToast('Faça login','danger');if(!_ehGerenteEquipe())return showToast('Exportar a base completa é só do gerente.','warning');try{showToast('Coletando dados...','info');const d=await coletarDadosBackup();await logAuditoria('EXPORT_BACKUP',{clientes:d.dados.clients?.length||0,leads:d.dados.leads?.length||0});const blob=new Blob([JSON.stringify(d,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`backup-crm-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);localStorage.setItem('lastBackupTime',new Date().toISOString());const lg=document.getElementById('lgpdInfo');if(lg)lg.innerText='Último backup: '+new Date().toLocaleString('pt-BR');showToast('Backup exportado!','success');}catch(e){showToast(mensagemErroAmigavel(e),'danger',6000);}}
+async function importBackup(ev){const f=ev?.target?.files?.[0];if(!f||!currentUser)return;if(!_ehGerenteEquipe()){ev.target.value='';return showToast('Restaurar backup é só do gerente.','warning');}if(!confirm('Importar backup irá SOBRESCREVER dados com mesmos IDs. Continuar?')){ev.target.value='';return;}try{if(f.size>25*1024*1024)throw new Error('Backup maior que 25 MB não é restaurado pelo painel.');showToast('Lendo backup...','info');const text=await f.text();const d=JSON.parse(text);if(!d.dados||!d.meta||typeof d.dados!=='object')throw new Error('Formato inválido');const totalRegistros=Object.values(d.dados).reduce((acc,v)=>acc+(Array.isArray(v)?v.length:0),0);if(totalRegistros>100000)throw new Error('Backup com registros demais para restaurar pelo painel.');const COLECOES_RESTAURAVEIS=['clients','leads','tarefas','pessoas','statuses','leadStatuses','pracas','administradoras','acomodacoes','coparticipacoes','modalidades','fontesVenda','filtrosSalvos','configuracoes','lixeira','csv_mappings'];let n=0,ignoradas=0;for(const col of Object.keys(d.dados)){if(col!=='usuario'&&!COLECOES_RESTAURAVEIS.includes(col)){ignoradas++;continue;}const arr=d.dados[col]||[];if(!Array.isArray(arr))continue;for(const it of arr){const{id,...dados}=it;if(col==='usuario'){delete dados.role;delete dados.organizationId;await db.collection('usuarios').doc(currentUser.uid).set(dados,{merge:true});n++;continue;}dados.userId=currentUser.uid;dados.importadoEm=new Date().toISOString();if(id)await db.collection(col).doc(id).set(_stripUndefined(dados),{merge:true});else await db.collection(col).add(_stripUndefined(dados));n++;}}await logAuditoria('IMPORT_BACKUP',{registros:n});showToast(`Restaurado: ${n} registros${ignoradas?` (${ignoradas} seção(ões) ignorada(s): coleção não restaurável pelo painel)`:''}`,'success',5000);await loadAll();}catch(e){showToast(mensagemErroAmigavel(e),'danger',6000);}finally{if(ev)ev.target.value='';}}
 async function executarBackupAutomatico(){if(!currentUser||backupRunning||document.visibilityState==='hidden')return;const INTERVAL=6*60*60*1000;const ultimo=Number(localStorage.getItem('lastBackupAutoMs')||0);if(Date.now()-ultimo<INTERVAL){nextBackupTime=new Date(ultimo+INTERVAL);atualizarInfoBackup();return;}
   // Trava entre abas/dispositivos do mesmo navegador: so uma executa.
   const trava=Number(localStorage.getItem('backupAutoLockMs')||0);if(Date.now()-trava<10*60*1000)return;localStorage.setItem('backupAutoLockMs',String(Date.now()));
   try{backupRunning=true;const d=await coletarDadosBackup(true);await salvarBackupStorage(d);lastBackupTime=new Date();localStorage.setItem('lastBackupAutoMs',String(Date.now()));localStorage.setItem('lastBackupTime',lastBackupTime.toISOString());nextBackupTime=new Date(Date.now()+INTERVAL);atualizarInfoBackup();}catch(e){console.warn('auto backup:',e);}finally{backupRunning=false;localStorage.removeItem('backupAutoLockMs');}}
-async function iniciarBackupAutomatico(){if(backupIntervalId)return;const ultimo=localStorage.getItem('lastBackupTime');if(ultimo)lastBackupTime=new Date(ultimo);atualizarInfoBackup();executarBackupAutomatico();backupIntervalId=setInterval(executarBackupAutomatico,60*60*1000);}
+async function iniciarBackupAutomatico(){if(backupIntervalId||!_ehGerenteEquipe())return;const ultimo=localStorage.getItem('lastBackupTime');if(ultimo)lastBackupTime=new Date(ultimo);atualizarInfoBackup();executarBackupAutomatico();backupIntervalId=setInterval(executarBackupAutomatico,60*60*1000);}
 function pararBackupAutomatico(){if(backupIntervalId){clearInterval(backupIntervalId);backupIntervalId=null;}}
 function atualizarInfoBackup(){const el=document.getElementById('lgpdInfo');if(!el)return;const lb=lastBackupTime||localStorage.getItem('lastBackupTime');if(lb)el.innerText='Último backup: '+new Date(lb).toLocaleString('pt-BR');}
 // ADICIONADO 'lixeira' NA LISTA DE COLEÇÕES PARA EXCLUSÃO LGPD
@@ -2570,7 +2791,7 @@ function _atualizarTelasTarefa(){try{renderTarefasPaginadas();renderCalendarioTa
 async function toggleConcluirTarefa(id){const t=tarefas.find(x=>x.id===id);if(!t||!currentUser)return;const concluida=!t.concluida,now=_nowIso();const upd={concluida,status:concluida?'concluida':'aberta',completedAt:concluida?now:null,completedBy:concluida?currentUser.uid:null,updatedAt:now,updatedAtTs:_serverNow(),updatedBy:currentUser.uid};try{await db.collection('tarefas').doc(id).update(upd);Object.assign(t,upd);_atualizarTelasTarefa();showToast(concluida?'Tarefa concluída!':'Tarefa reaberta.','success');await logAuditoria(concluida?'COMPLETE_TASK':'REOPEN_TASK',{id});}catch(e){console.error('toggleConcluirTarefa:',e);showToast('Erro ao atualizar tarefa: '+mensagemErroAmigavel(e),'danger');}}
 async function excluirTarefa(id){const t=tarefas.find(x=>x.id===id);if(!t||!currentUser)return;if(!confirm(`Excluir a tarefa "${t.titulo||''}"?`))return;try{await db.collection('tarefas').doc(id).delete();tarefas=tarefas.filter(x=>x.id!==id);_atualizarTelasTarefa();showToast('Tarefa excluída.','success');await logAuditoria('DELETE_TASK',{id});}catch(e){console.error('excluirTarefa:',e);showToast('Erro ao excluir tarefa: '+mensagemErroAmigavel(e),'danger');}}
 function gerarICS(id){const t=tarefas.find(x=>x.id===id);if(!t||!t.data)return showToast('Tarefa sem data.','warning');const p=n=>String(n).padStart(2,'0');const [y,m,d]=t.data.split('-').map(Number);const [hh,mm]=(t.hora||'09:00').split(':').map(Number);const ini=new Date(y,m-1,d,hh||0,mm||0),fim=new Date(ini.getTime()+30*60000);const f=x=>`${x.getUTCFullYear()}${p(x.getUTCMonth()+1)}${p(x.getUTCDate())}T${p(x.getUTCHours())}${p(x.getUTCMinutes())}00Z`;const esc=v=>String(v||'').replace(/\\/g,'\\\\').replace(/[,;]/g,m=>'\\'+m).replace(/\r?\n/g,'\\n');const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//CRM Recupera//PT-BR','BEGIN:VEVENT',`UID:${t.id}@crm-recupera`,`DTSTAMP:${f(new Date())}`,`DTSTART:${f(ini)}`,`DTEND:${f(fim)}`,`SUMMARY:${esc(t.titulo)}`,`DESCRIPTION:${esc([t.tipo,t.leadNome,t.descricao].filter(Boolean).join(' - '))}`,'BEGIN:VALARM','TRIGGER:-PT15M','ACTION:DISPLAY','DESCRIPTION:Lembrete','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');const url=URL.createObjectURL(new Blob([ics],{type:'text/calendar;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=`tarefa-${(t.titulo||'crm').replace(/[^\w-]+/g,'_').slice(0,40)}.ics`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);showToast('Arquivo de agenda baixado. Abra-o para adicionar ao calendário.','success');}
-async function salvarTarefa(){const id=document.getElementById('tarefaId').value,tit=document.getElementById('tarefaTitulo').value.trim();if(!tit)return showToast('Título obrigatório','warning');const d=document.getElementById('tarefaData').value;if(!d)return showToast('Data obrigatória','warning');const lid=document.getElementById('tarefaLeadId').value,ln=lid?(leadsData.find(l=>l.id===lid)?.nome||''):'';const concluida=document.getElementById('tarefaConcluida').checked,old=id?tarefas.find(t=>t.id===id):null;const now=_nowIso();const o={titulo:tit,searchTitulo:crmNormalizeSearch(tit),tipo:document.getElementById('tarefaTipo').value,data:d,hora:document.getElementById('tarefaHora').value,urgencia:document.getElementById('tarefaUrgencia').value,descricao:document.getElementById('tarefaDesc').value,concluida,status:concluida?'concluida':'aberta',leadId:lid,leadNome:ln,userId:currentUser.uid,organizationId:_organizationId(),updatedAt:now,updatedAtTs:_serverNow(),updatedBy:currentUser.uid,completedAt:concluida?(old?.completedAt||now):null,completedBy:concluida?(old?.completedBy||currentUser.uid):null};try{if(id){await db.collection('tarefas').doc(id).update(_stripUndefined(o));const i=tarefas.findIndex(x=>x.id===id);if(i!==-1)tarefas[i]={...tarefas[i],...o};}else{o.createdAt=now;o.createdAtTs=_serverNow();const r=await db.collection('tarefas').add(_stripUndefined(o));tarefas.push({id:r.id,...o});}bootstrap.Modal.getInstance(document.getElementById('modalTarefa')).hide();renderTarefasPaginadas();renderCalendarioTarefa();renderDashboardTarefas();carregarNotificacoes();showToast('Tarefa salva!','success');await logAuditoria(id?'UPDATE_TASK':'CREATE_TASK',{taskId:id||'new',leadId:lid});}catch(e){showToast(mensagemErroAmigavel(e),'danger');}}
+async function salvarTarefa(){const id=document.getElementById('tarefaId').value,tit=document.getElementById('tarefaTitulo').value.trim();if(!tit)return showToast('Título obrigatório','warning');const d=document.getElementById('tarefaData').value;if(!d)return showToast('Data obrigatória','warning');const lid=document.getElementById('tarefaLeadId').value,ln=lid?(leadsData.find(l=>l.id===lid)?.nome||''):'';const concluida=document.getElementById('tarefaConcluida').checked,old=id?tarefas.find(t=>t.id===id):null;const now=_nowIso();const o={titulo:tit,searchTitulo:crmNormalizeSearch(tit),tipo:document.getElementById('tarefaTipo').value,data:d,hora:document.getElementById('tarefaHora').value,urgencia:document.getElementById('tarefaUrgencia').value,descricao:document.getElementById('tarefaDesc').value,concluida,status:concluida?'concluida':'aberta',leadId:lid,leadNome:ln,userId:_organizationId(),organizationId:_organizationId(),responsavelId:old?.responsavelId||currentUser.uid,supervisorId:old?.supervisorId??currentProfile?.supervisorId??null,updatedAt:now,updatedAtTs:_serverNow(),updatedBy:currentUser.uid,completedAt:concluida?(old?.completedAt||now):null,completedBy:concluida?(old?.completedBy||currentUser.uid):null};try{if(id){await db.collection('tarefas').doc(id).update(_stripUndefined(o));const i=tarefas.findIndex(x=>x.id===id);if(i!==-1)tarefas[i]={...tarefas[i],...o};}else{o.createdAt=now;o.createdAtTs=_serverNow();const r=await db.collection('tarefas').add(_stripUndefined(o));tarefas.push({id:r.id,...o});}bootstrap.Modal.getInstance(document.getElementById('modalTarefa')).hide();renderTarefasPaginadas();renderCalendarioTarefa();renderDashboardTarefas();carregarNotificacoes();showToast('Tarefa salva!','success');await logAuditoria(id?'UPDATE_TASK':'CREATE_TASK',{taskId:id||'new',leadId:lid});}catch(e){showToast(mensagemErroAmigavel(e),'danger');}}
 function buscarLeadsParaTarefa(termo){const r=document.getElementById('tarefaLeadResultados');if(!r)return;if(!termo.trim()){r.style.display='none';return;}const f=leadsData.filter(l=>(l.nome||'').toLowerCase().includes(termo.toLowerCase())).slice(0,5);if(!f.length){r.innerHTML='<div class="dropdown-item text-muted">Nenhum lead.</div>';r.style.display='block';return;}r.innerHTML=f.map(l=>`<div class="dropdown-item" style="cursor:pointer;" onclick="selecionarLeadTarefa('${l.id}','${l.nome}')">${l.nome} ${l.telefone?'- '+l.telefone:''}</div>`).join('');r.style.display='block';}
 function selecionarLeadTarefa(id,nome){document.getElementById('tarefaLeadId').value=id;document.getElementById('tarefaLeadSelecionado').innerHTML=`<span class="badge bg-info">🔗 ${nome}</span>`;document.getElementById('tarefaLeadBusca').value='';document.getElementById('tarefaLeadResultados').style.display='none';}
 
@@ -2642,7 +2863,7 @@ async function carregarMapeamentoSalvo(){if(!currentUser)return;const s=await db
 function validarImport(){const e=document.getElementById('importUploadError');e.innerText='';if(!Object.values(importState.mapping).includes('nome')){e.innerText='Mapeie Nome';return;}const st=importState.hasHeader?1:0,dr=importState.rows.slice(st);importState.validatedRows=[];dr.forEach((row,i)=>{const num=st+i+1;const o={_rowNum:num,_raw:row,_valid:true,_errors:[],id_origem:'',nome:'',telefone:'',email:'',cpf_cnpj:'',cidade:'',uf:'',data_abertura:'',status:'',observacao:'',vendedor:'',origem:IMPORT_ORIGIN};Object.entries(importState.mapping).forEach(([idx,k])=>{o[k]=_stripControl(String(row[idx]||'')).trim();});o.nome=_normName(o.nome);if(!o.nome){o._valid=false;o._errors.push('Nome vazio');}const ph=_normPhone(o.telefone);if(o.telefone&&!ph.valid)o._errors.push('Tel inválido');else o.telefone=ph.value;const em=_normEmail(o.email);if(o.email&&!em.valid)o._errors.push('Email inválido');else o.email=em.value;const dc=_normDoc(o.cpf_cnpj);if(o.cpf_cnpj&&!dc.valid)o._errors.push('Doc inválido');else o.cpf_cnpj=dc.value;const uf=_normUF(o.uf);if(o.uf&&!uf.valid)o._errors.push('UF inválida');else o.uf=uf.value;const dt=_normDate(o.data_abertura);if(o.data_abertura&&!dt.valid)o._errors.push('Data inválida');else o.data_abertura=dt.value;if(o.observacao&&o.observacao.length>2000)o.observacao=o.observacao.slice(0,2000);if(!o.telefone&&!o.email)o._errors.push('Sem contato');if(o._errors.length)o._valid=false;importState.validatedRows.push(o);});const seen=new Map();importState.validatedRows.forEach(r=>{r._dupe='';if(!r._valid){r._dupe='INVALIDO';return;}if(r.id_origem){const ex=leadsData.find(l=>l.origin===IMPORT_ORIGIN&&String(l.origin_id)===String(r.id_origem));if(ex){r._existingId=ex.id;const df=['nome','telefone','email','cidade','uf','status'].filter(f=>String(ex[f]||'')!==String(r[f]||''));r._dupe=df.length?'EXISTENTE_COM_ALTERACAO':'EXISTENTE_SEM_ALTERACAO';r._diff=df;return;}}const k=r.id_origem?`id:${r.id_origem}`:r.cpf_cnpj?`doc:${r.cpf_cnpj}`:r.email?`email:${r.email}`:r.telefone?`tel:${r.telefone}`:null;if(k){if(seen.has(k)){r._dupe='DUPLICADO_NO_ARQUIVO';r._dupeReason='Linha '+seen.get(k);return;}seen.set(k,r._rowNum);}if(r.cpf_cnpj){const ex=leadsData.find(l=>String(l.cpf_cnpj||'').replace(/\D/g,'')===r.cpf_cnpj);if(ex){r._existingId=ex.id;r._dupe='EXISTENTE_COM_ALTERACAO';r._diff=['(CPF)'];return;}}if(r.email){const ex=leadsData.find(l=>(l.email||'').toLowerCase()===r.email);if(ex){r._existingId=ex.id;r._dupe='EXISTENTE_COM_ALTERACAO';r._diff=['(email)'];return;}}if(r.telefone){const ex=leadsData.find(l=>String(l.telefone||'').replace(/\D/g,'')===r.telefone.replace(/\D/g,''));if(ex){r._existingId=ex.id;r._dupe='EXISTENTE_COM_ALTERACAO';r._diff=['(tel)'];return;}}r._dupe='NOVO';});renderPreviewSummary();renderPreviewRows();irParaPassoImport(3);}
 function renderPreviewSummary(){const c={NOVO:0,EXISTENTE_SEM_ALTERACAO:0,EXISTENTE_COM_ALTERACAO:0,DUPLICADO_NO_ARQUIVO:0,INVALIDO:0,CONFLITO:0};importState.validatedRows.forEach(r=>c[r._dupe]=(c[r._dupe]||0)+1);const tot=importState.validatedRows.length;const cards=[{l:'Total',v:tot,c:'bg-primary'},{l:'Novos',v:c.NOVO,c:'bg-success'},{l:'Atualizar',v:c.EXISTENTE_COM_ALTERACAO,c:'bg-info'},{l:'Sem alter.',v:c.EXISTENTE_SEM_ALTERACAO,c:'bg-secondary'},{l:'Duplicados',v:c.DUPLICADO_NO_ARQUIVO,c:'bg-warning'},{l:'Inválidos',v:c.INVALIDO,c:'bg-danger'}];document.getElementById('importSummaryCards').innerHTML=cards.map(k=>`<div class="col-md-2 col-6"><div class="dashboard-card ${k.c}"><h6>${k.l}</h6><h2>${k.v}</h2></div></div>`).join('');}
 function renderPreviewRows(){const f=document.getElementById('importFilter').value;const t=document.querySelector('#importPreviewTable tbody');if(!t)return;const l=importState.validatedRows.filter(r=>f==='all'||r._dupe===f);t.innerHTML=l.slice(0,500).map(r=>{const cls={NOVO:'bg-success',EXISTENTE_SEM_ALTERACAO:'bg-secondary',EXISTENTE_COM_ALTERACAO:'bg-info',DUPLICADO_NO_ARQUIVO:'bg-warning',INVALIDO:'bg-danger',CONFLITO:'bg-danger'}[r._dupe]||'bg-secondary';return `<tr><td>${r._rowNum}</td><td>${_esc(r.nome||'—')}</td><td>${_maskPhone(r.telefone)}</td><td>${_maskEmail(r.email)}</td><td>${_maskDoc(r.cpf_cnpj)}</td><td>${_esc(r.status||'—')}</td><td><span class="badge ${cls}">${r._dupe}</span>${r._errors.length?'<br><small class="text-danger">'+_esc(r._errors.join('; '))+'</small>':''}</td><td>${r._dupe==='INVALIDO'||r._dupe==='DUPLICADO_NO_ARQUIVO'?'Ignorar':(r._existingId?'Atualizar':'Criar')}</td></tr>`;}).join('')||'<tr><td colspan="8" class="text-center text-muted">Nenhuma</td></tr>';if(l.length>500)t.innerHTML+='<tr><td colspan="8" class="text-center text-muted">Mostrando 500 de '+l.length+'</td></tr>';}
-async function executarImportacao(){if(!currentUser)return showToast('Sessão expirada','danger');const policy=document.getElementById('importPolicy').value;const btn=document.getElementById('btnConfirmarImport');btn.disabled=true;btn.innerHTML='<span class="loading-spinner"></span> Importando...';const job={organization_id:currentUser.uid,user_id:currentUser.uid,userId:currentUser.uid,organizationId:_organizationId(),original_filename:importState.file.name,file_hash:await _sha256(importState.rawText),total_rows:importState.validatedRows.length,valid_rows:importState.validatedRows.filter(r=>r._dupe!=='INVALIDO').length,invalid_rows:importState.validatedRows.filter(r=>r._dupe==='INVALIDO').length,created_count:0,updated_count:0,skipped_count:0,failed_count:0,status:'IMPORTING',started_at:new Date().toISOString(),completed_at:null,error_summary:'',origin:IMPORT_ORIGIN};job.base_legal=document.getElementById('importBaseLegal')?.checked||false;job.base_legal_declarada_em=new Date().toISOString();const jobRef=await db.collection('import_jobs').add(job);importState.jobRef=jobRef.id;const res={created:0,updated:0,skipped:0,failed:0,errors:[]};const nls=[];for(const r of importState.validatedRows){try{if(r._dupe==='INVALIDO'||r._dupe==='DUPLICADO_NO_ARQUIVO'){res.skipped++;continue;}if(r._dupe==='NOVO'){const doc={nome:r.nome,searchNome:crmNormalizeSearch(r.nome),searchTelefone:crmSearchDigits(r.telefone),searchEmail:crmNormalizeSearch(r.email),telefone:r.telefone,email:r.email,cpf_cnpj:r.cpf_cnpj,cidade:r.cidade,uf:r.uf,status:r.status||'Novo',abertura:r.data_abertura||new Date().toISOString(),obs:r.observacao,vendedor_nome:r.vendedor,origin:IMPORT_ORIGIN,origin_id:r.id_origem||null,data_importacao:new Date().toISOString(),import_job_id:importState.jobRef,userId:currentUser.uid};const ref=await db.collection('leads').add(_stripUndefined(doc));nls.push({id:ref.id,...doc});res.created++;}else if(r._dupe==='EXISTENTE_COM_ALTERACAO'&&r._existingId){if(policy==='skip'){res.skipped++;continue;}const ex=leadsData.find(l=>l.id===r._existingId);const upd={};const fields={nome:r.nome,telefone:r.telefone,email:r.email,cpf_cnpj:r.cpf_cnpj,cidade:r.cidade,uf:r.uf,status:r.status,abertura:r.data_abertura,obs:r.observacao};Object.entries(fields).forEach(([k,v])=>{if(!v)return;if(policy==='update_empty'&&ex&&ex[k])return;if(ex&&String(ex[k]||'')!==String(v))upd[k]=v;});if(!Object.keys(upd).length){res.skipped++;continue;}upd.last_imported_at=new Date().toISOString();await db.collection('leads').doc(r._existingId).update(_stripUndefined(upd));if(ex)Object.assign(ex,upd);res.updated++;}else{res.skipped++;}}catch(err){res.failed++;res.errors.push({linha:r._rowNum,msg:String(err.message||err).replace(/(\d{3}\.\d{3}\.\d{3}-\d{2}|\d{11,}|\S+@\S+)/g,'***')});}}leadsData.push(...nls);await jobRef.update({status:res.failed>0?'COMPLETED_WITH_ERRORS':'COMPLETED',created_count:res.created,updated_count:res.updated,skipped_count:res.skipped,failed_count:res.failed,completed_at:new Date().toISOString(),error_summary:res.errors.slice(0,20).map(e=>`Linha ${e.linha}: ${e.msg}`).join(' | ')});renderImportResult(res,job,jobRef.id);if(typeof renderLeads==='function')renderLeads();btn.disabled=false;btn.innerHTML='<i class="bi bi-cloud-upload"></i> Confirmar';irParaPassoImport(4);await logAuditoria('IMPORT_CSV',{jobId:jobRef.id,created:res.created,updated:res.updated,failed:res.failed});}
+async function executarImportacao(){if(!currentUser)return showToast('Sessão expirada','danger');const policy=document.getElementById('importPolicy').value;const btn=document.getElementById('btnConfirmarImport');btn.disabled=true;btn.innerHTML='<span class="loading-spinner"></span> Importando...';const job={organization_id:currentUser.uid,user_id:currentUser.uid,userId:currentUser.uid,organizationId:_organizationId(),original_filename:importState.file.name,file_hash:await _sha256(importState.rawText),total_rows:importState.validatedRows.length,valid_rows:importState.validatedRows.filter(r=>r._dupe!=='INVALIDO').length,invalid_rows:importState.validatedRows.filter(r=>r._dupe==='INVALIDO').length,created_count:0,updated_count:0,skipped_count:0,failed_count:0,status:'IMPORTING',started_at:new Date().toISOString(),completed_at:null,error_summary:'',origin:IMPORT_ORIGIN};job.base_legal=document.getElementById('importBaseLegal')?.checked||false;job.base_legal_declarada_em=new Date().toISOString();const jobRef=await db.collection('import_jobs').add(job);importState.jobRef=jobRef.id;const res={created:0,updated:0,skipped:0,failed:0,errors:[]};const nls=[];for(const r of importState.validatedRows){try{if(r._dupe==='INVALIDO'||r._dupe==='DUPLICADO_NO_ARQUIVO'){res.skipped++;continue;}if(r._dupe==='NOVO'){const doc={nome:r.nome,searchNome:crmNormalizeSearch(r.nome),searchTelefone:crmSearchDigits(r.telefone),searchEmail:crmNormalizeSearch(r.email),telefone:r.telefone,email:r.email,cpf_cnpj:r.cpf_cnpj,cidade:r.cidade,uf:r.uf,status:r.status||'Novo',abertura:r.data_abertura||new Date().toISOString(),obs:r.observacao,vendedor_nome:r.vendedor,origin:IMPORT_ORIGIN,origin_id:r.id_origem||null,data_importacao:new Date().toISOString(),import_job_id:importState.jobRef,userId:_organizationId(),organizationId:_organizationId(),responsavelId:_ehGerenteEquipe()?null:currentUser.uid,supervisorId:currentProfile?.supervisorId||null};const ref=await db.collection('leads').add(_stripUndefined(doc));nls.push({id:ref.id,...doc});res.created++;}else if(r._dupe==='EXISTENTE_COM_ALTERACAO'&&r._existingId){if(policy==='skip'){res.skipped++;continue;}const ex=leadsData.find(l=>l.id===r._existingId);const upd={};const fields={nome:r.nome,telefone:r.telefone,email:r.email,cpf_cnpj:r.cpf_cnpj,cidade:r.cidade,uf:r.uf,status:r.status,abertura:r.data_abertura,obs:r.observacao};Object.entries(fields).forEach(([k,v])=>{if(!v)return;if(policy==='update_empty'&&ex&&ex[k])return;if(ex&&String(ex[k]||'')!==String(v))upd[k]=v;});if(!Object.keys(upd).length){res.skipped++;continue;}upd.last_imported_at=new Date().toISOString();await db.collection('leads').doc(r._existingId).update(_stripUndefined(upd));if(ex)Object.assign(ex,upd);res.updated++;}else{res.skipped++;}}catch(err){res.failed++;res.errors.push({linha:r._rowNum,msg:String(err.message||err).replace(/(\d{3}\.\d{3}\.\d{3}-\d{2}|\d{11,}|\S+@\S+)/g,'***')});}}leadsData.push(...nls);await jobRef.update({status:res.failed>0?'COMPLETED_WITH_ERRORS':'COMPLETED',created_count:res.created,updated_count:res.updated,skipped_count:res.skipped,failed_count:res.failed,completed_at:new Date().toISOString(),error_summary:res.errors.slice(0,20).map(e=>`Linha ${e.linha}: ${e.msg}`).join(' | ')});renderImportResult(res,job,jobRef.id);if(typeof renderLeads==='function')renderLeads();btn.disabled=false;btn.innerHTML='<i class="bi bi-cloud-upload"></i> Confirmar';irParaPassoImport(4);await logAuditoria('IMPORT_CSV',{jobId:jobRef.id,created:res.created,updated:res.updated,failed:res.failed});}
 function renderImportResult(r,job,id){const el=document.getElementById('importResultContent');el.innerHTML=`<h6 class="fw-bold mb-3"><i class="bi bi-check-circle text-success me-2"></i>Importação concluída</h6><div class="row g-2 mb-3"><div class="col-md-3"><div class="dashboard-card bg-success"><h6>Criados</h6><h2>${r.created}</h2></div></div><div class="col-md-3"><div class="dashboard-card bg-info"><h6>Atualizados</h6><h2>${r.updated}</h2></div></div><div class="col-md-3"><div class="dashboard-card bg-secondary"><h6>Ignorados</h6><h2>${r.skipped}</h2></div></div><div class="col-md-3"><div class="dashboard-card bg-danger"><h6>Falhas</h6><h2>${r.failed}</h2></div></div></div><p class="text-muted small mb-2">ID: <strong>${_esc(id)}</strong> · Arquivo: <strong>${_esc(job.original_filename)}</strong> · ${new Date().toLocaleString('pt-BR')}</p>${r.errors.length?'<div class="alert alert-warning small"><strong>Erros (até 20):</strong><ul class="mb-0">'+r.errors.slice(0,20).map(e=>`<li>Linha ${e.linha}: ${_esc(e.msg)}</li>`).join('')+'</ul></div>':''}<div class="d-flex gap-2 mt-3"><button class="btn btn-success" onclick="baixarRelatorioImport('${id}')"><i class="bi bi-download"></i> Relatório CSV</button><button class="btn btn-primary" onclick="cancelarImport()"><i class="bi bi-plus-circle"></i> Nova</button></div>`;}
 async function baixarRelatorioImport(id){const l=['linha;status;acao;nome;telefone;email;cpf_cnpj;crm_lead_id;erros'];importState.validatedRows.forEach(r=>{l.push([r._rowNum,r._dupe,r._existingId?'UPDATE':'CREATE',_csvSafe(r.nome||''),_csvSafe(_maskPhone(r.telefone)),_csvSafe(_maskEmail(r.email)),_csvSafe(_maskDoc(r.cpf_cnpj)),_csvSafe(r._existingId||''),_csvSafe(r._errors.join('; '))].join(';'));});const b=new Blob(['\uFEFF'+l.join('\r\n')],{type:'text/csv;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`relatorio_import_${id}.csv`;a.click();}
 async function renderImportHistory(){document.querySelectorAll('.import-step').forEach(e=>e.style.display='none');document.getElementById('importHistory').style.display='block';const t=document.querySelector('#importHistoryTable tbody');t.innerHTML='<tr><td colspan="9" class="text-center text-muted">Carregando...</td></tr>';if(!currentUser)return;const consultas=await Promise.allSettled([db.collection('import_jobs').where('userId','==',currentUser.uid).get(),db.collection('import_jobs').where('user_id','==',currentUser.uid).get()]);const porId=new Map();consultas.forEach(r=>{if(r.status==='fulfilled')r.value.docs.forEach(d=>porId.set(d.id,{id:d.id,...d.data()}));});const j=[...porId.values()].sort((a,b)=>(b.started_at||'').localeCompare(a.started_at||''));if(!j.length){t.innerHTML='<tr><td colspan="9" class="text-center text-muted">Nenhuma.</td></tr>';return;}t.innerHTML=j.map(x=>`<tr><td>${x.started_at?new Date(x.started_at).toLocaleString('pt-BR'):'—'}</td><td>${_esc(x.original_filename||'—')}</td><td>${x.total_rows||0}</td><td>${x.created_count||0}</td><td>${x.updated_count||0}</td><td>${x.skipped_count||0}</td><td>${x.failed_count||0}</td><td><span class="badge bg-${x.status==='COMPLETED'?'success':x.status==='COMPLETED_WITH_ERRORS'?'warning':'danger'}">${_esc(x.status||'—')}</span></td><td><button class="btn btn-sm btn-outline-primary" onclick="baixarRelatorioImport('${x.id}')"><i class="bi bi-download"></i></button></td></tr>`).join('');}
@@ -2721,5 +2942,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="/modules/crm-calc-cal-docs.js?v=20261218-nd1vida"></script>
 <script src="/modules/crm-meta-venda.js?v=20261216-meta-venda"></script>
 <script src="/modules/crm-melhorias-6.js?v=20261217-ranking-atalhos"></script>
+<script src="/modules/crm-equipe.js?v=20261221-equipe"></script>
 </body>
 </html>

@@ -15,28 +15,30 @@ const modules = readdirSync(new URL('../modules', import.meta.url))
   .join('\n');
 const client = index + '\n' + modules;
 
-test('canRead depende so de userId + perfil previo (consulta where userId prova)', () => {
+test('leitura de equipe provavel por campo literal + membro ativo', () => {
   const belongs = rules.match(/function belongsToUser\(data\) \{[^}]*\}/)[0];
   assert.match(belongs, /data\.userId == uid\(\)/);
   assert.doesNotMatch(belongs, /organizationId/);
-  assert.match(rules, /function canRead\(data\) \{\s*return hasProfile\(uid\(\)\) && belongsToUser\(data\);/);
+  assert.match(rules, /function canReadTeamRecord\(data\) \{\s*return isActiveMember\(\)/);
+  assert.match(rules, /data\.responsavelId == uid\(\)/);
+  assert.match(rules, /data\.supervisorId == uid\(\)/);
+  assert.match(rules, /function isActiveMember\(\)/);
 });
 
-test('nenhuma listagem do cliente filtra por organizationId', () => {
+test('listagens filtram por papel, nunca organizationId solto', () => {
   assert.doesNotMatch(client, /\.where\('organizationId'/);
-  // Toda listagem filtra o dono; user_id so aparece no historico legado
-  // de import_jobs, sempre ao lado da consulta por userId.
   const wheres = [...client.matchAll(/\.where\('([^']+)'/g)].map(m => m[1]);
   assert.ok(wheres.length >= 15);
-  assert.ok(wheres.every(f => f === 'userId' || f === 'user_id'), wheres.join(','));
+  assert.ok(wheres.every(f => ['userId','user_id','responsavelId','supervisorId'].includes(f)), wheres.join(','));
   assert.equal(wheres.filter(f => f === 'user_id').length, 1);
   assert.match(index, /collection\('import_jobs'\)\.where\('userId','==',currentUser\.uid\)/);
 });
 
-test('queryClientesOrganizacional filtra userId tambem para admin/gerente', () => {
+test('queryClientesOrganizacional filtra por papel (gerente org, supervisor equipe, vendedor dele)', () => {
   const fn = index.match(/function queryClientesOrganizacional[\s\S]*?\n\}/)[0];
-  assert.match(fn, /where\('userId','==',currentUser\.uid\)/);
-  assert.doesNotMatch(fn, /userRole|organizationId/);
+  assert.match(fn, /where\('userId','==',_organizationId\(\)\)/);
+  assert.match(fn, /where\('supervisorId','==',currentUser\.uid\)/);
+  assert.match(fn, /where\('responsavelId','==',currentUser\.uid\)/);
 });
 
 test('RBAC nao lista usuarios nem muda role pelo cliente (dono-only)', () => {
@@ -50,14 +52,14 @@ test('import_jobs novo grava userId; legado user_id legivel so pelo dono', () =>
   assert.match(index, /user_id:currentUser\.uid,userId:currentUser\.uid,organizationId:_organizationId\(\)/);
   const match = rules.match(/match \/import_jobs\/\{id\} \{[\s\S]*?\n    \}/)[0];
   assert.match(match, /resource\.data\.user_id == uid\(\)/);
-  assert.match(match, /hasProfile\(uid\(\)\)/);
+  assert.match(match, /isActiveMember\(\)/);
 });
 
 test('configuracoes: get inexistente do proprio prefixo nao e permission-denied', () => {
   const match = rules.match(/match \/configuracoes\/\{id\} \{[\s\S]*?\n    \}/)[0];
-  assert.match(match, /allow get: if canRead\(resource\.data\)/);
+  assert.match(match, /allow get: if isActiveMember\(\)/);
   assert.match(match, /id\.matches\(uid\(\) \+ '_\.\*'\)/);
-  assert.match(match, /allow list: if canRead\(resource\.data\);/);
+  assert.match(match, /allow list: if isActiveMember\(\) && belongsToUser\(resource\.data\);/);
 });
 
 test('colecoes so do servidor negadas ao cliente (sem abrir dados)', () => {
@@ -72,10 +74,11 @@ test('colecoes so do servidor negadas ao cliente (sem abrir dados)', () => {
   assert.doesNotMatch(client, /collection\('(site_|propostas|config'|globalTags|login_tentativas)/);
 });
 
-test('cadastro fechado e sem segundo fator nas regras', () => {
+test('perfil so nasce no servidor (aprovacao do gerente) e sem segundo fator', () => {
   const usuarios = rules.match(/match \/usuarios\/\{userId\} \{[\s\S]*?\n    \}/)[0];
   assert.match(usuarios, /allow create: if false;/);
-  assert.match(usuarios, /allow read: if signedIn\(\) && uid\(\) == userId;/);
+  assert.match(usuarios, /allow read: if \(signedIn\(\) && uid\(\) == userId\)/);
+  assert.match(rules, /match \/equipe_convites\/\{id\} \{[\s\S]*?allow read, write: if false;/);
   assert.doesNotMatch(rules, /verifiedApp\(\)/); // App Check = monitoramento (Brave)
 });
 

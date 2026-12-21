@@ -1363,3 +1363,26 @@ body.dark-mode .pipeline-column,body.dark-mode #pipelineContainer .lead-col{back
 body.dark-mode .crm-vendas-kpi,body.dark-mode .status-item,body.dark-mode .interacao-item,body.dark-mode .tarefa-card{background:#1b2c3a}
 body.dark-mode .crm-barra-mobile{background:#213140;border-top-color:#40576c}
 body.dark-mode ::-webkit-scrollbar-thumb{background:#4a647c}
+
+/* ===== Equipe ===== */
+.equipe-acesso-box{margin-top:1rem;padding:1rem;border:1px solid var(--border,#d7e0ea);border-radius:12px;background:var(--card,#fff)}
+.equipe-resumo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem;margin-bottom:1rem}
+.equipe-card-resumo{background:var(--card,#fff);border:1px solid var(--border,#d7e0ea);border-radius:12px;padding:.9rem 1rem;display:flex;flex-direction:column;gap:.15rem}
+.equipe-card-resumo span{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;opacity:.75;font-weight:700}
+.equipe-card-resumo strong{font-size:1.6rem;line-height:1.1}
+.equipe-tabela{min-width:640px}
+.equipe-tabela .equipe-papel,.equipe-tabela .equipe-supervisor{min-width:130px}
+.equipe-acoes{display:flex;gap:.35rem;flex-wrap:wrap}
+.equipe-checks{display:flex;flex-direction:column;gap:.45rem}
+.equipe-check{display:flex;align-items:center;gap:.5rem;cursor:pointer}
+.equipe-fila{display:flex;flex-direction:column}
+.equipe-fila-item{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.65rem 0;border-bottom:1px solid var(--border,#e3ebf3);flex-wrap:wrap}
+.equipe-fila-info{min-width:0;flex:1 1 240px}
+.equipe-fila-acao{display:flex;flex-direction:column;gap:.2rem;min-width:210px;flex:0 1 260px}
+.equipe-assign-wrap{margin-top:.5rem;padding-top:.5rem;border-top:1px dashed var(--border,#d7e0ea);display:flex;flex-direction:column;gap:.2rem}
+.equipe-assign-rotulo{font-size:.68rem;text-transform:uppercase;letter-spacing:.05em;font-weight:700;opacity:.7}
+.equipe-assign-select{width:100%}
+@media (max-width:640px){
+  .equipe-resumo{grid-template-columns:1fr}
+  .equipe-fila-acao{min-width:0;width:100%;flex:1 1 100%}
+}

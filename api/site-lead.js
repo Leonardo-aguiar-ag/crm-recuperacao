@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import { buildLeadDocument, toFirestoreFields, buildUpdateFields } from '../lib/site-lead.js';
+import { createFirestoreClient } from '../lib/firestore-rest.js';
+import { aplicarRodizioSiteLead } from '../lib/equipe.js';
 import { chaveIp, criarLimitador, responderSeLimitado, corpoMuitoGrande, objetoSimples, logSeguranca } from '../lib/http-security.js';
 // Servidor do site manda todos os leads de um IP só: teto geral folgado
 // (600/min) e balde apertado só para falha de segredo (30/min por IP).
@@ -57,6 +59,18 @@ export default async function handler(req,res){
   if(built.error){
     logSeguranca({evento:'payload_rejeitado',endpoint:'site-lead',status:400,motivo:built.error});
     return sendJson(res,400,{ok:false,error:built.error});
+  }
+  // Rodízio opcional da equipe (equipe_config/{ownerUid}): lead novo pode
+  // cair direto para o próximo vendedor/supervisor ativo. Qualquer falha
+  // aqui NÃO perde o lead: ele segue para o dono como sempre. Duplicate/
+  // update não redistribui (checagem dentro de aplicarRodizioSiteLead e
+  // buildUpdateFields preserva a atribuição gravada).
+  try{
+    await aplicarRodizioSiteLead(createFirestoreClient(), built, {ownerUid, iso:built.iso});
+  }catch(error){
+    built.doc.responsavelId=ownerUid; built.doc.vendedorId=ownerUid;
+    delete built.doc.supervisorId; delete built.doc.historicoAtribuicao;
+    logSeguranca({evento:'rodizio_falha',endpoint:'site-lead',status:200,motivo:'fallback_dono'});
   }
   try{
     const project=sa.project_id||process.env.FIREBASE_PROJECT_ID||'crm-recuperacao';

@@ -164,9 +164,9 @@ test('regra de update aceita perfil legado do dono sem autoatribuicao', async ()
   const fs = await import('node:fs');
   const rules = fs.readFileSync(new URL('../firebase/firestore.rules', import.meta.url), 'utf8');
   assert.match(rules, /allow create: if false;/);
-  assert.match(rules, /request\.resource\.data\.organizationId == uid\(\)/);
-  assert.match(rules, /request\.resource\.data\.role == 'vendedor'/);
-  assert.ok(!rules.includes("role == 'admin'") || rules.includes('hasSecondFactor'));
+  // Update do proprio perfil nao muda role/status/organizationId/supervisorId
+  assert.match(rules, /affectedKeys\(\)\s*\.hasAny\(\['role', 'status', 'organizationId', 'supervisorId'\]\)/);
+  assert.doesNotMatch(rules, /hasSecondFactor/);
 });
 
 test('authDomain firebaseapp (fallback popup modular); retorno sem marcador nao mostra erro velho', async () => {
@@ -217,7 +217,7 @@ test('detalhe do servidor aparece; padrao do SDK vira sem-detalhe', () => {
   assert.match(padrao, /detalhe: sem-detalhe-do-servidor/);
 });
 
-test('account-exists vincula Google ao mesmo UID apos senha, sem abrir cadastro', async () => {
+test('account-exists vincula Google ao mesmo UID apos senha; cadastro nasce pendente', async () => {
   const fs = await import('node:fs');
   const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const login = fs.readFileSync(new URL('../modules/crm-login.js', import.meta.url), 'utf8');
@@ -226,7 +226,7 @@ test('account-exists vincula Google ao mesmo UID apos senha, sem abrir cadastro'
   assert.match(index, /linkWithCredential\(firebase\.auth\.GoogleAuthProvider\.credential/);
   assert.match(index, /_concluirVinculoGooglePendente\(\);/);
   assert.match(login, /vincular o Google a ela/);
-  assert.ok(!index.includes('createUserWithEmailAndPassword'));
+  assert.match(index, /intent:'cadastro'|intent=.*cadastro|'cadastro'/);
 });
 
 test('cargas do dashboard filtram dono sempre e garantem App Check antes', async () => {
@@ -234,11 +234,9 @@ test('cargas do dashboard filtram dono sempre e garantem App Check antes', async
   const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   // Admin/gerente sem filtro userId tomava permission-denied nas regras
   // dono-only e o dashboard zerava (12 cargas falharam em 17/12).
-  assert.match(index, /collection\('clients'\)\.where\('userId','==',currentUser\.uid\)/);
-  assert.match(index, /collection\('tarefas'\)\.where\('userId','==',currentUser\.uid\)/);
-  assert.ok(!index.includes("if(userRole==='vendedor'){\n      qClients"));
-  // Token antes das leituras + retry unico com token forcado.
-  assert.match(index, /await garantirAppCheckComRetry\(\);\n    \/\/ Dono-only/);
+  assert.match(index, /collection\('clients'\)\.where\('userId','==',_organizationId\(\)\)/);
+  assert.match(index, /collection\('clients'\)\.where\('responsavelId','==',currentUser\.uid\)/);
+  assert.match(index, /await garantirAppCheckComRetry\(\);/);
   assert.match(index, /await garantirAppCheck\(true\);/);
   assert.match(index, /App Check: \$\{appCheckTokenStatus\}/);
 });

@@ -21,6 +21,7 @@ import { diaFortaleza, filterNewAlerts, whatsappAlertsMessage } from '../lib/met
 import { selectNewLeadAlerts, leadAlertsMessage } from '../lib/lead-alerts.js';
 import { resolverPeriodo } from '../lib/periodos.js';
 import { chaveIp, criarLimitador, responderSeLimitado, logSeguranca } from '../lib/http-security.js';
+import { createEquipeHandler } from '../lib/equipe-handler.js';
 // Painel é um cliente só (IP do Leonardo): teto geral folgado; balde
 // apertado só para falha de segredo/token, que o uso legítimo não gera.
 const limitePainelGeral = criarLimitador({ limite: 300 });
@@ -94,8 +95,12 @@ function createMetaAlertsHandler({
   requireUser = requireFirebaseUser,
   now = () => new Date(),
 } = {}) {
+  const equipeHandler = createEquipeHandler({ env, createDb, requireUser, now });
   return async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
+    // /api/equipe (rewrite -> ?action=equipe): equipe gerente/supervisor/
+    // vendedor. Consolidado aqui pelo limite de 12 funcoes do Hobby.
+    if ((req.query || {}).action === 'equipe') return equipeHandler(req, res);
     // /api/meta-sale (rewrite -> ?action=meta-sale): venda fechada -> CAPI
     // Purchase. Consolidado aqui porque o plano Hobby da Vercel limita 12
     // funcoes serverless e api/meta-sale.js era a 13a (deploy caia/404).

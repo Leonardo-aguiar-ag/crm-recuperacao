@@ -9,6 +9,10 @@
       "destination": "https://crm-recuperacao.firebaseapp.com/__/auth/:path*"
     },
     {
+      "source": "/api/equipe",
+      "destination": "/api/meta-alerts?action=equipe"
+    },
+    {
       "source": "/api/meta-sale",
       "destination": "/api/meta-alerts?action=meta-sale"
     },
@@ -131,6 +135,14 @@
     {
       "source": "/proposta/:token",
       "destination": "/proposta.html"
+    },
+    {
+      "source": "/equipe",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/equipe.html",
+      "destination": "/index.html"
     }
   ],
   "headers": [
