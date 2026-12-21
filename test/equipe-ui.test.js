@@ -379,7 +379,7 @@ test('regressao gate: dono reload /equipe nao perde shell, rota, menu nem dados'
   assert.match(html, /class="login-screen sessao-verificando" id="loginScreen"/);
   assert.match(html, /id="sessaoVerificandoBox"/);
   assert.match(css, /\.login-screen\.sessao-verificando \.login-box>#sessaoVerificandoBox\{display:block!important\}/);
-  assert.match(html, /signal:AbortSignal\.timeout\(15000\)/);
+  assert.match(html, /AbortSignal\.timeout\(payload&&payload\.action==='salvar-cliente'\?30000:15000\)/);
   // loadAll chamado cedo demais fica pendente e roda ao ativar; aba
   // dashboard/equipe/leads sem dados dispara carga (com freio anti-loop)
   assert.match(html, /if\(!_acessoEquipeAtivo\(\)\)\{_loadAllPendente=true;return;\}/);
@@ -387,4 +387,12 @@ test('regressao gate: dono reload /equipe nao perde shell, rota, menu nem dados'
   assert.match(html, /if\(sessaoVale\(\)&&!fails\.length\)_dadosUidCarregado=uidCarga;/);
   // Equipe: init (reset por uid) + render; erro anterior nao trava a lista
   assert.match(modulo, /if \(forcar \|\| !estado\.carregado \|\| estado\.erro\) carregar\(\);/);
+});
+
+test('salvar proposta vai pelo servidor escopado, sem gravacao direta em clients', () => {
+  assert.match(html, /_apiEquipe\(\{action:'salvar-cliente',id:id\|\|undefined,data:cleanData\}\)/);
+  assert.match(html, /anexosOnly:true/);
+  const trecho = html.slice(html.indexOf('async function saveClient()'), html.indexOf('function editarCliente'));
+  assert.doesNotMatch(trecho, /db\.collection\('clients'\)\.(doc|add)/);
+  assert.doesNotMatch(trecho, /criarPosVendaCliente\(/);
 });

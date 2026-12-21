@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v86-20261221-gate-dono';
+const CACHE_NAME = 'crm-recupera-v87-20261221-salvar-proposta';
 // Nunca cachear index.html/navegação: HTML velho prende login/App Check velhos.
 const URLS_TO_CACHE = [
   './logo.png',

@@ -737,3 +737,92 @@ test('aprovacao do dono ativa o pendente, que so ve o atribuido a ele', async ()
   assert.equal(dados.statusCode, 200);
   assert.deepEqual(dados.body.dados.leads.map(l => l.id), ['lead-novo']);
 });
+
+// ---------- salvar-cliente: proposta pelo servidor, escopo por papel ----------
+test('salvar-cliente: vendedor ativo cria proposta dele e edita atribuida, sem reatribuir', async () => {
+  const db = dbDados();
+  const h = handlerCom(db);
+  const nova = await chamar(h, 'uid-vend-a', {
+    action: 'salvar-cliente',
+    data: { nomeTitular: 'Nova', status: 'Em Análise', responsavelId: 'uid-vend-b', organizationId: 'outra', userId: 'outra', campoInventado: 'x' },
+  });
+  assert.equal(nova.statusCode, 200);
+  const criada = db.store.get(`clients/${nova.body.id}`);
+  assert.equal(criada.responsavelId, 'uid-vend-a'); // corpo nao manda
+  assert.equal(criada.vendedorId, 'uid-vend-a');
+  assert.equal(criada.supervisorId, 'uid-sup');
+  assert.equal(criada.organizationId, DONO);
+  assert.equal(criada.userId, DONO);
+  assert.equal(criada.campoInventado, undefined);
+  const edicao = await chamar(h, 'uid-vend-a', {
+    action: 'salvar-cliente', id: 'cliente-a',
+    data: { nomeTitular: 'Cliente A2', status: 'Implantado', responsavelId: 'uid-vend-b' },
+  });
+  assert.equal(edicao.statusCode, 200);
+  assert.equal(db.store.get('clients/cliente-a').nomeTitular, 'Cliente A2');
+  assert.equal(db.store.get('clients/cliente-a').responsavelId, 'uid-vend-a');
+  // Pos-venda criado pelo servidor na implantacao.
+  const tarefas = [...db.store.entries()].filter(([k, v]) => k.startsWith('tarefas/') && v.posVenda);
+  assert.equal(tarefas.length, 3);
+  // Anexos pelo servidor.
+  const anx = await chamar(h, 'uid-vend-a', {
+    action: 'salvar-cliente', id: 'cliente-a', anexosOnly: true,
+    anexos: [{ nome: 'doc.pdf', url: 'https://x/doc.pdf' }],
+  });
+  assert.equal(anx.statusCode, 200);
+  assert.equal(db.store.get('clients/cliente-a').anexos[0].nome, 'doc.pdf');
+});
+
+test('salvar-cliente: nao atribuida/outra org = mensagem especifica, nada gravado', async () => {
+  const db = dbDados();
+  db.store.set('clients/cliente-outra-org', { nomeTitular: 'X', userId: 'uid-outro-dono', organizationId: 'uid-outro-dono', responsavelId: 'uid-vend-a' });
+  const h = handlerCom(db);
+  for (const id of ['cliente-b', 'cliente-outra-org']) {
+    const r = await chamar(h, 'uid-vend-a', {
+      action: 'salvar-cliente', id, data: { nomeTitular: 'Invadido' },
+    });
+    assert.equal(r.statusCode, 403, id);
+    assert.match(r.body.message, /não está atribuída a você/);
+    assert.equal(JSON.stringify(r.body).includes('permission-denied'), false);
+  }
+  assert.equal(db.store.get('clients/cliente-b').nomeTitular, 'Cliente B');
+  assert.equal(db.store.get('clients/cliente-outra-org').nomeTitular, 'X');
+});
+
+test('salvar-cliente: pendente/recusado/bloqueado/sem perfil/outra org nao salvam', async () => {
+  const db = dbDados();
+  db.store.set('usuarios/uid-rec', perfil({ status: 'recusado' }));
+  const h = handlerCom(db);
+  for (const uid of ['uid-pend', 'uid-rec', 'uid-bloq', 'uid-sem-perfil', 'uid-outra-org']) {
+    const r = await chamar(h, uid, {
+      action: 'salvar-cliente', data: { nomeTitular: 'Nao Pode' },
+    });
+    assert.equal(r.statusCode, 403, uid);
+    assert.match(r.body.message, /ainda não foi liberado para salvar propostas/);
+  }
+  assert.equal([...db.store.values()].some(v => v.nomeTitular === 'Nao Pode'), false);
+  assert.equal((await chamar(h, null, { action: 'salvar-cliente', data: { nomeTitular: 'X' } })).statusCode, 401);
+});
+
+test('salvar-cliente: supervisor equipe dele, gerente e dono organizacao', async () => {
+  const db = dbDados();
+  const h = handlerCom(db);
+  const sup = await chamar(h, 'uid-sup', {
+    action: 'salvar-cliente', id: 'cliente-b', data: { nomeTitular: 'Cliente B2' },
+  });
+  assert.equal(sup.statusCode, 200);
+  assert.equal(db.store.get('clients/cliente-b').responsavelId, 'uid-vend-b');
+  const supNova = await chamar(h, 'uid-sup', {
+    action: 'salvar-cliente', data: { nomeTitular: 'Do Sup', responsavelId: 'uid-vend-a' },
+  });
+  assert.equal(supNova.statusCode, 200);
+  assert.equal(db.store.get(`clients/${supNova.body.id}`).supervisorId, 'uid-sup');
+  for (const uid of ['uid-gerente', DONO]) {
+    const r = await chamar(h, uid, {
+      action: 'salvar-cliente', id: 'cliente-a', data: { nomeTitular: `Editado ${uid}` },
+    });
+    assert.equal(r.statusCode, 200, uid);
+  }
+  const invalida = await chamar(h, DONO, { action: 'salvar-cliente', data: { status: 'x' } });
+  assert.equal(invalida.statusCode, 400);
+});
