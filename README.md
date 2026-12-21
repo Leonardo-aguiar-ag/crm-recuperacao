@@ -36,6 +36,6 @@ O `index.html` inclui o script oficial do Vercel Web Analytics para registrar vi
 
 ## Proteção BotID
 
-Os endpoints Vercel de anexos (`/api/blob-upload` e `/api/blob-download`) usam o BotID para classificar requisições automatizadas antes de validar o usuário Firebase. O frontend estático carrega `botid-client.js`, que inicializa o cliente BotID e anexa os headers necessários às chamadas protegidas.
+Os endpoints Vercel de arquivos (`/api/blob-upload`, `/api/blob-download` e `/api/blob-delete`) exigem token Firebase de dono/membro ativo da equipe e usam o BotID para classificar requisições automatizadas. Membro ativo autenticado não é barrado por falso positivo do BotID (ex.: Brave Shields bloqueia o fingerprint e classificava o dono logado como robô, recusando a foto de perfil); sem prova de membro ativo (sem token, pendente, bloqueado), o bloqueio anti-robô continua valendo. O frontend estático carrega `botid-client.js`, que inicializa o cliente BotID e anexa os headers necessários às chamadas protegidas.
 
 Para ativar a proteção em produção, publique a aplicação em um projeto Vercel com o BotID habilitado. Em desenvolvimento local, o BotID retorna `isBot: false` por padrão, conforme o comportamento documentado pelo pacote. Não remova a inicialização do cliente: sem ela, as chamadas legítimas não terão os headers de classificação.

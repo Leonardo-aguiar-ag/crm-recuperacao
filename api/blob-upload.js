@@ -1,6 +1,6 @@
 import { put } from '@vercel/blob';
 import { requireActiveMember, sendJson } from '../lib/firebase-auth.js';
-import { requireHuman } from '../lib/botid.js';
+import { requireActiveMemberHuman } from '../lib/botid.js';
 import { KINDS, validarUpload, nomeSeguroComExt } from '../lib/upload-security.js';
 
 // Upload autenticado (dono ou membro ativo da equipe) para o Vercel Blob PRIVADO.
@@ -48,8 +48,10 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'Método não permitido.' });
 
   try {
-    if (!(await requireHuman(req, res, sendJson))) return;
-    const user = await requireActiveMember(req); // dono ou membro ativo
+    // Membro ativo autenticado nao e barrado por falso positivo do
+    // BotID (Brave); sem prova de membro ativo, anti-robo vale.
+    const user = await requireActiveMemberHuman(req, res, sendJson, requireActiveMember);
+    if (!user) return;
     const kindNome = String(req.query.kind || 'anexo');
     const kind = KINDS[kindNome];
     if (!kind) return sendJson(res, 400, { error: 'Tipo de envio inválido.' });

@@ -277,12 +277,14 @@ test('CI executa testes, lint e valida Functions', () => {
   assert.match(workflow, /node --check index\.js/);
 });
 
-test('endpoints de anexos exigem classificação BotID e frontend protege as mesmas rotas', () => {
-  assert.match(uploadApi, /requireHuman/);
-  assert.match(downloadApi, /requireHuman/);
+test('endpoints de anexos exigem membro ativo + BotID e frontend protege as mesmas rotas', () => {
+  // Membro ativo autenticado nao e barrado por falso positivo do BotID
+  // (Brave); sem prova de membro ativo o anti-robo continua valendo.
+  assert.match(uploadApi, /requireActiveMemberHuman/);
+  assert.match(downloadApi, /requireActiveMemberHuman/);
   assert.match(botIdClient, /\/api\/blob-upload/);
   assert.match(botIdClient, /\/api\/blob-download/);
-  assert.match(deleteApi, /requireHuman/);
+  assert.match(deleteApi, /requireActiveMemberHuman/);
   assert.match(botIdClient, /\/api\/blob-delete/);
   assert.match(botIdClient, /method: 'POST'/);
   assert.match(botIdClient, /method: 'GET'/);

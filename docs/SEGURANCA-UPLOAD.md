@@ -20,7 +20,9 @@ guardado nem servido como SVG.
 
 ## Servidor (`api/blob-upload.js` + `lib/upload-security.js`)
 
-- Autenticação de dono + BotID antes de tudo (inalterado); Blob privado.
+- Autenticação de dono/membro ativo + BotID; Blob privado. Membro ativo
+  não é barrado por falso positivo do BotID (Brave Shields); sem prova
+  de membro ativo, o anti-robô barra antes de qualquer arquivo.
 - Teto de tamanho no `Content-Length` **antes de ler**, durante a
   leitura (streaming com cap) e timeout de 30s; corpo truncado recusa.
   Tetos: 4,5MB (anexo/foto/backup — limite da Vercel), 64KB (teste).

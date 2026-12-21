@@ -1,6 +1,6 @@
 import { get } from '@vercel/blob';
 import { requireActiveMember, sendJson } from '../lib/firebase-auth.js';
-import { requireHuman } from '../lib/botid.js';
+import { requireActiveMemberHuman } from '../lib/botid.js';
 import { headersDownload } from '../lib/upload-security.js';
 
 // Download autenticado (dono ou membro ativo da equipe) do Vercel Blob PRIVADO.
@@ -15,8 +15,10 @@ export default async function handler(req, res) {
   if (req.method !== 'GET') return sendJson(res, 405, { error: 'Método não permitido.' });
 
   try {
-    if (!(await requireHuman(req, res, sendJson))) return;
-    const user = await requireActiveMember(req); // dono ou membro ativo
+    // Membro ativo autenticado nao e barrado por falso positivo do
+    // BotID (Brave); sem prova de membro ativo, anti-robo vale.
+    const user = await requireActiveMemberHuman(req, res, sendJson, requireActiveMember);
+    if (!user) return;
     const pathname = String(req.query.pathname || '');
     const allowedPrefixes = [
       `clientes/${user.ownerUid}/`,
