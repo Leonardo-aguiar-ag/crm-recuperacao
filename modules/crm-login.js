@@ -23,6 +23,9 @@
     'auth/account-exists-with-different-credential': 'Sua conta do CRM já existe com e-mail e senha. Digite sua senha abaixo e toque em Entrar uma única vez para vincular o Google a ela.',
     'auth/multi-factor-auth-required': 'Este login exige o segundo fator. Digite o código do aplicativo autenticador.',
     'auth/invalid-verification-code': 'Código do autenticador inválido. Confira e tente de novo.',
+    'auth/admin-restricted-operation': 'O cadastro direto está fechado. Use a aba "Solicitar acesso": sua solicitação fica pendente até o Leonardo aprovar.',
+    'auth/email-already-in-use': 'Este e-mail já tem conta. Entre com e-mail e senha ou toque em "Esqueci minha senha".',
+    'auth/weak-password': 'Senha muito fraca. Use pelo menos 8 caracteres.',
     'auth/operation-not-allowed': 'Este método de login não está ativado. Use e-mail/senha ou "Entrar com Google" com a conta cadastrada.',
     'auth/internal-error': 'O login Google não concluiu neste navegador. Toque em "Entrar com Google" de novo ou entre com e-mail e senha.',
     'auth/firebase-app-check-token-is-invalid': 'A verificação de segurança do CRM falhou neste navegador. Feche e abra o CRM pelo endereço oficial e tente de novo.',
@@ -38,7 +41,7 @@
     // distinguir popup bloqueado, domínio ou conta errada.
     // Exceção: erros de credencial ficam idênticos entre si (não revelar
     // se o e-mail existe); neles o código não aparece.
-    var SEM_CODIGO = ['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found', 'auth/user-disabled'];
+    var SEM_CODIGO = ['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found', 'auth/user-disabled', 'auth/admin-restricted-operation', 'auth/email-already-in-use', 'auth/weak-password'];
     if (SEM_CODIGO.indexOf(code) >= 0) return base;
     var codigo = codigoDiagnostico(error);
     if (codigo === 'sem-codigo') return base;

@@ -235,8 +235,17 @@ test('cargas do dashboard filtram dono sempre e garantem App Check antes', async
   // Admin/gerente sem filtro userId tomava permission-denied nas regras
   // dono-only e o dashboard zerava (12 cargas falharam em 17/12).
   assert.match(index, /collection\('clients'\)\.where\('userId','==',_organizationId\(\)\)/);
-  assert.match(index, /collection\('clients'\)\.where\('responsavelId','==',currentUser\.uid\)/);
+  assert.match(index, /collection\('clients'\)\.where\('organizationId','==',_organizationId\(\)\)\.where\('responsavelId','==',currentUser\.uid\)/);
   assert.match(index, /await garantirAppCheckComRetry\(\);/);
   assert.match(index, /await garantirAppCheck\(true\);/);
   assert.match(index, /App Check: \$\{appCheckTokenStatus\}/);
+});
+
+test('admin-restricted-operation: mensagem amigavel, sem codigo nem detalhe cru', () => {
+  const msg = mensagemErroLogin({
+    code: 'auth/admin-restricted-operation',
+    message: 'Firebase: This operation is restricted to administrators only. (auth/admin-restricted-operation).',
+  });
+  assert.match(msg, /Solicitar acesso/);
+  assert.ok(!msg.includes('auth/') && !msg.includes('Firebase') && !msg.includes('administrators'));
 });

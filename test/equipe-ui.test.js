@@ -24,7 +24,8 @@ test('login com Entrar | Solicitar acesso, cadastro e convite', () => {
   assert.match(html, /id="tabLoginEntrar"[^>]*>Entrar</);
   assert.match(html, /id="tabLoginCadastro"[^>]*>Solicitar acesso</);
   assert.match(html, /id="cadastroNome"/);
-  assert.match(html, /auth\.createUserWithEmailAndPassword\(email,senha\)/);
+  assert.doesNotMatch(html, /createUserWithEmailAndPassword/);
+  assert.match(html, /action:'cadastro-email'/);
   assert.match(html, /function alternarModoLogin\(/);
   // Convite: lê ?convite=, guarda, avisa e limpa após sucesso
   assert.match(html, /URLSearchParams\(location\.search\)\.get\('convite'\)/);
@@ -63,8 +64,8 @@ test('MFA continua opcional (não imposto no login/cadastro)', () => {
 test('consultas por papel: gerente org, vendedor responsável, supervisor equipe', () => {
   assert.match(html, /function _queriesPorPapel\(colecao\)/);
   assert.match(html, /role==='gerente'\|\|role==='admin'\)return\[col\.where\('userId','==',org\)\]/);
-  assert.match(html, /col\.where\('supervisorId','==',uid\),col\.where\('responsavelId','==',uid\)/);
-  assert.match(html, /return\[col\.where\('responsavelId','==',uid\)\]/);
+  assert.match(html, /col\.where\('organizationId','==',org\)\.where\('supervisorId','==',uid\)/);
+  assert.match(html, /return\[col\.where\('organizationId','==',org\)\.where\('responsavelId','==',uid\)\]/);
   assert.match(html, /_loadPorPapel\('clients'\)/);
   assert.match(html, /_loadPorPapel\('tarefas'\)/);
   // config compartilhada da organização; pessoas só gerente/supervisor
@@ -74,13 +75,13 @@ test('consultas por papel: gerente org, vendedor responsável, supervisor equipe
   assert.match(html, /_papelEquipe\(\)==='vendedor'\)\{pessoas=\[\];return;\}/);
   assert.match(html, /db\.collection\('filtrosSalvos'\)\.where\('userId','==',currentUser\.uid\)/);
   // paginação de clientes por papel
-  assert.match(html, /role==='supervisor'\)q=db\.collection\('clients'\)\.where\('supervisorId','==',currentUser\.uid\)/);
-  assert.match(html, /else q=db\.collection\('clients'\)\.where\('responsavelId','==',currentUser\.uid\)/);
+  assert.match(html, /role==='supervisor'\)q=db\.collection\('clients'\)\.where\('organizationId','==',_organizationId\(\)\)\.where\('supervisorId','==',currentUser\.uid\)/);
+  assert.match(html, /else q=db\.collection\('clients'\)\.where\('organizationId','==',_organizationId\(\)\)\.where\('responsavelId','==',currentUser\.uid\)/);
   // listener de leads com várias queries e unsubscribe de todas
   assert.match(html, /const queries=_queriesPorPapel\('leads'\)/);
   assert.match(html, /function _pararListenerLeads\(\)/);
   assert.match(html, /_leadsUnsubs\.forEach/);
-  assert.match(html, /function logout\(\)\{_pararListenerLeads\(\);auth\.signOut\(\);\}/);
+  assert.match(html, /function logout\(\)\{_limparEstadoConta\(\);/);
 });
 
 test('criação grava userId=organização e responsável padrão de quem cria', () => {
@@ -297,4 +298,27 @@ test('convite sem validade e revogações com rótulos claros', () => {
   assert.match(modulo, />Reativar acesso<\/button>/);
   assert.match(modulo, /Os leads e o histórico dela continuam salvos/);
   assert.match(html, /crm-equipe\.js\?v=20261221-convite-sem-validade/);
+});
+
+
+test('isolamento: troca de conta limpa estado/cache e recarrega; logout limpa; carga recusada não mantém base antiga', () => {
+  assert.match(html, /function _limparEstadoConta\(\)/);
+  assert.match(html, /clients=\[\];tarefas=\[\];leadsData=\[\]/);
+  assert.match(html, /_CHAVES_LOCAIS_SENSIVEIS/);
+  assert.match(html, /crmUltimoUid/);
+  assert.match(html, /await db\.terminate\(\);await db\.clearPersistence\(\);/);
+  assert.match(html, /if\(await _trocaDeContaSeNecessario\(user\.uid\)\)return;/);
+  assert.match(html, /function logout\(\)\{_limparEstadoConta\(\);/);
+  // Falha de carga limpa a colecao (nunca exibe lista da conta anterior)
+  assert.match(html, /limparColecao\(n\);return \[n,fn,e\]/);
+  // Snapshot de leads de outra conta nunca entra
+  assert.match(html, /_leadsListenerUid!==currentUser\.uid\)return;/);
+  // Fallback de perfil sem API: sem default gerente/ativo
+  assert.doesNotMatch(html, /role:docData\.role\|\|'gerente',status:docData\.status\|\|'ativo'/);
+  assert.match(html, /status:docData\.status\|\|'pendente'/);
+  // Fallback de dados escopado pelo servidor, conferindo uid/org
+  assert.match(html, /_apiEquipe\(\{action:'dados'\}\)/);
+  assert.match(html, /resp\.uid===uidCarga&&resp\.organizationId===_organizationId\(\)/);
+  // Rascunho local so da mesma conta
+  assert.match(html, /data\.uid!==currentUser\.uid/);
 });

@@ -19,17 +19,19 @@ test('leitura de equipe provavel por campo literal + membro ativo', () => {
   const belongs = rules.match(/function belongsToUser\(data\) \{[^}]*\}/)[0];
   assert.match(belongs, /data\.userId == uid\(\)/);
   assert.doesNotMatch(belongs, /organizationId/);
-  assert.match(rules, /function canReadTeamRecord\(data\) \{\s*return isActiveMember\(\)/);
+  assert.match(rules, /function canReadTeamRecord\(data\) \{\s*return gerenteOrgRecord\(data\)/);
   assert.match(rules, /data\.responsavelId == uid\(\)/);
   assert.match(rules, /data\.supervisorId == uid\(\)/);
   assert.match(rules, /function isActiveMember\(\)/);
 });
 
-test('listagens filtram por papel, nunca organizationId solto', () => {
-  assert.doesNotMatch(client, /\.where\('organizationId'/);
+test('listagens filtram por papel sempre dentro da organizacao', () => {
+  // Isolamento: organizationId acompanha responsavelId/supervisorId
+  // (nunca solto sem papel, nunca papel sem organizacao).
+  assert.match(client, /\.where\('organizationId','==',org\)\.where\('responsavelId','==',uid\)/);
   const wheres = [...client.matchAll(/\.where\('([^']+)'/g)].map(m => m[1]);
   assert.ok(wheres.length >= 15);
-  assert.ok(wheres.every(f => ['userId','user_id','responsavelId','supervisorId'].includes(f)), wheres.join(','));
+  assert.ok(wheres.every(f => ['userId','user_id','responsavelId','supervisorId','organizationId'].includes(f)), wheres.join(','));
   assert.equal(wheres.filter(f => f === 'user_id').length, 1);
   assert.match(index, /collection\('import_jobs'\)\.where\('userId','==',currentUser\.uid\)/);
 });
@@ -105,9 +107,11 @@ test('retry de cargas renova ID token e nao duplica contagem de falhas', () => {
   assert.doesNotMatch(rules, /sign_in_second_factor|hasSecondFactor/);
 });
 
-test('fallback pelo servidor e dono-only com ID token, sem segredo', () => {
-  assert.match(index, /\/api\/backup-crm\?action=export/);
-  assert.match(index, /Authorization:'Bearer '\+token/);
-  assert.match(index, /metaUid===currentUser\.uid/);
+test('fallback pelo servidor escopado por papel, sem segredo', () => {
+  // Isolamento: fallback nao e mais export da base inteira do dono;
+  // e a leitura escopada action=dados, conferindo uid/org da resposta.
+  assert.match(index, /_apiEquipe\(\{action:'dados'\}\)/);
+  assert.match(index, /resp\.uid===uidCarga&&resp\.organizationId===_organizationId\(\)/);
+  assert.doesNotMatch(index, /backup-crm\?action=export/);
   assert.doesNotMatch(index, /CRM_BACKUP_SECRET|PAINEL_SYNC_SECRET/);
 });

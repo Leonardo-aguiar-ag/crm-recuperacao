@@ -1297,6 +1297,53 @@ try {
 let notificationTimer=null, currentUser=null, currentProfile=null, userRole='vendedor', clients=[],tarefas=[],leadsData=[],pessoas=[],dependentesTemp=[],pagamentosTemp=[],anexosTemp=[],interacoesTemp=[],statuses=[],leadStatuses=[],pracas=[],administradoras=[],acomodacoes=[],coparticipacoes=[],modalidades=[],fontesVenda=[],charts={},calendarioMesTarefa=new Date().getMonth(),calendarioAnoTarefa=new Date().getFullYear(),diaSelecionadoTarefa=new Date().toISOString().split('T')[0],selectedIds=new Set(),sortColumn='numeroProposta',sortDir='asc',paginaLead=1,leadsPorPagina=10,leadView='pipeline',isLoading=false,backupIntervalId=null,backupRunning=false,lastBackupTime=null,nextBackupTime=null,filtrosSalvos=[],tarefaView='lista',mapaBrasilInstance=null,notificacoesCache=[],buscaGlobalTimeout=null,paginaClientes=1,clientesPorPagina=25,paginaTarefas=1,tarefasPorPagina=20;
 const clientesPaginacao={cursorStack:[],currentDocs:[],nextCursor:null,hasMore:false,loading:false,error:null,queryKey:''};
 const AUTOSAVE_KEY='rascunhoFichaCliente';let autosaveInterval=null;
+/* ===== ISOLAMENTO ENTRE CONTAS/BASES =====
+   Troca de conta no mesmo navegador nunca mostra a base anterior:
+   estado em memoria, DOM, localStorage sensivel e cache offline do
+   Firestore sao limpos; uid diferente do ultimo recarrega a pagina
+   apos limpar a persistencia. Carga que falha nao mantem lista
+   antiga (loadAll limpa a colecao recusada). */
+let _geracaoSessao=0;
+const _CHAVES_LOCAIS_SENSIVEIS=['rascunhoFichaCliente','notifRead','crmMetaMesConfig','crm_site_hapvida_funil_bom','crmPainelUltimoWhatsApp','crmCotacoesSalvasV1','crmPropostasUltimaLista','crmPropostasApagarFila','crmPropFiltros','lastBackupTime','lastBackupAutoMs','backupAutoLockMs'];
+function _limparEstadoConta(){
+  _geracaoSessao++;
+  try{_pararListenerLeads();}catch(_){}
+  if(notificationTimer){clearInterval(notificationTimer);notificationTimer=null;}
+  try{pararBackupAutomatico();}catch(_){}
+  if(autosaveInterval){clearInterval(autosaveInterval);autosaveInterval=null;}
+  currentProfile=null;userRole='vendedor';
+  clients=[];tarefas=[];leadsData=[];pessoas=[];dependentesTemp=[];pagamentosTemp=[];anexosTemp=[];interacoesTemp=[];
+  statuses=[];leadStatuses=[];pracas=[];administradoras=[];acomodacoes=[];coparticipacoes=[];modalidades=[];fontesVenda=[];filtrosSalvos=[];notificacoesCache=[];
+  selectedIds=new Set();paginaLead=1;paginaClientes=1;paginaTarefas=1;
+  clientesPaginacao.cursorStack=[];clientesPaginacao.currentDocs=[];clientesPaginacao.nextCursor=null;clientesPaginacao.hasMore=false;clientesPaginacao.queryKey='';clientesPaginacao.error=null;
+  Object.values(charts||{}).forEach(c=>{try{c.destroy();}catch(_){}});charts={};
+  window.leadsData=leadsData;
+  try{_CHAVES_LOCAIS_SENSIVEIS.forEach(k=>localStorage.removeItem(k));}catch(_){}
+  try{
+    ['userName','userEmail','sistemaEmail'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerText='';});
+    const av=document.getElementById('userAvatarTexto');if(av)av.innerText='U';
+    ['userAvatarImg','perfilAvatarImg'].forEach(id=>{const el=document.getElementById(id);if(el){el.removeAttribute('src');el.style.display='none';}});
+    const nav=document.getElementById('navEquipe');if(nav)nav.style.display='none';
+    document.querySelectorAll('.equipe-so-gerente').forEach(el=>{el.style.display='none';});
+    if(typeof renderTable==='function')renderTable();
+    if(typeof renderLeads==='function')renderLeads();
+    if(typeof renderPipeline==='function')renderPipeline();
+    if(typeof updateDashboard==='function')updateDashboard();
+  }catch(_){}
+}
+async function _trocaDeContaSeNecessario(uid){
+  let ultimo='';
+  try{ultimo=localStorage.getItem('crmUltimoUid')||'';}catch(_){}
+  if(!ultimo||ultimo===uid){try{localStorage.setItem('crmUltimoUid',uid);}catch(_){}return false;}
+  // Conta diferente da anterior neste navegador: limpa tudo e recarrega
+  // sem cache offline da base anterior.
+  _limparEstadoConta();
+  try{localStorage.setItem('crmUltimoUid',uid);}catch(_){}
+  try{await db.terminate();await db.clearPersistence();}catch(_){}
+  location.reload();
+  return true;
+}
+
 Object.defineProperties(window,{db:{configurable:true,get:()=>db},currentProfile:{configurable:true,get:()=>currentProfile},storage:{configurable:true,get:()=>storage},auth:{configurable:true,get:()=>auth},currentUser:{configurable:true,get:()=>currentUser},userRole:{configurable:true,get:()=>userRole},clients:{configurable:true,get:()=>clients},tarefas:{configurable:true,get:()=>tarefas},leadsData:{configurable:true,get:()=>leadsData},pessoas:{configurable:true,get:()=>pessoas},statuses:{configurable:true,get:()=>statuses},pracas:{configurable:true,get:()=>pracas},administradoras:{configurable:true,get:()=>administradoras},acomodacoes:{configurable:true,get:()=>acomodacoes},coparticipacoes:{configurable:true,get:()=>coparticipacoes},modalidades:{configurable:true,get:()=>modalidades},fontesVenda:{configurable:true,get:()=>fontesVenda},charts:{configurable:true,get:()=>charts},notificacoesCache:{configurable:true,get:()=>notificacoesCache}});
 /* ===== HELPERS GLOBAIS ===== */
 function _setText(id, val){const el=document.getElementById(id); if(el) el.innerText=val;}
@@ -1682,36 +1729,48 @@ async function solicitarAcessoEquipe(){
 function sairAcessoEquipe(){
   try{sessionStorage.removeItem('crmEquipeNome');if(!_tokenConviteEquipe())sessionStorage.removeItem('crmEquipeIntent');}catch(e){}
   const box=document.getElementById('equipeAcessoBox');if(box)box.style.display='none';
+  _limparEstadoConta();
   currentUser=null;window.currentUser=null;
   auth.signOut();
 }
 async function cadastrarEquipe(){
   const nome=document.getElementById('cadastroNome')?.value.trim()||'';
   const email=document.getElementById('loginEmail').value.trim(),senha=document.getElementById('loginPassword').value;
-  document.getElementById('loginError').innerText='';
-  if(!nome){document.getElementById('loginError').innerText='Informe seu nome para solicitar acesso.';return;}
-  if(!email||!senha||senha.length<6){document.getElementById('loginError').innerText='Informe e-mail e uma senha com pelo menos 6 caracteres.';return;}
+  const erroEl=document.getElementById('loginError');erroEl.innerText='';
+  if(!nome){erroEl.innerText='Informe seu nome para solicitar acesso.';return;}
+  if(!email||!senha||senha.length<8){erroEl.innerText='Informe e-mail e uma senha com pelo menos 8 caracteres.';return;}
   _prepararIntentEquipe();
-  await garantirAppCheckComRetry();
+  const btn=document.getElementById('btnLoginEmail');if(btn)btn.disabled=true;
   try{
-    const cred=await auth.createUserWithEmailAndPassword(email,senha);
-    if(cred?.user?.updateProfile){try{await cred.user.updateProfile({displayName:nome});}catch(_){}}
-    // onAuthStateChanged conclui a sessão (intent cadastro/convite) e
-    // mostra a tela de aguardando aprovação, sem carregar dados.
-  }catch(x){
-    if(x&&x.code==='auth/email-already-in-use'){
-      try{await auth.signInWithEmailAndPassword(email,senha);}
-      catch(e2){
-        if(e2&&e2.code==='auth/multi-factor-auth-required'){await concluirLoginComMfa(e2,async(m)=>{await m.signInWithEmailAndPassword(m.auth,email,senha);});}
-        else mostrarErroLogin(e2);
-      }
-    }else mostrarErroLogin(x);
-  }
+    // Cadastro pelo servidor: o signup direto no Firebase esta
+    // restrito (auth/admin-restricted-operation). O servidor cria a
+    // conta + solicitacao pendente, sem acesso a nenhum dado ate a
+    // aprovacao do Leonardo, e responde generico se o e-mail ja
+    // tiver conta (nao vaza existencia).
+    const r=await fetch('/api/equipe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'cadastro-email',nome,email,senha})});
+    const dados=await r.json().catch(()=>({}));
+    if(!r.ok||dados.ok!==true){erroEl.innerText=dados.message||'Não foi possível enviar a solicitação agora. Tente de novo em instantes.';return;}
+    // Entra com a senha informada: conta nova cai na tela de
+    // aguardando aprovacao; conta existente segue o fluxo normal
+    // (ativo entra, sem acesso solicita). Senha que nao confere em
+    // conta existente mostra so a mensagem generica do servidor.
+    try{
+      await garantirAppCheckComRetry();
+      await auth.signInWithEmailAndPassword(email,senha);
+    }catch(e2){
+      if(e2&&e2.code==='auth/multi-factor-auth-required'){await concluirLoginComMfa(e2,async(m)=>{await m.signInWithEmailAndPassword(m.auth,email,senha);});}
+      else erroEl.innerText=dados.message||'Solicitação registrada. Entre com e-mail e senha e aguarde a aprovação do Leonardo.';
+    }
+  }catch(e){
+    erroEl.innerText='Sem conexão com o servidor agora. Confira sua internet e tente de novo.';
+  }finally{if(btn)btn.disabled=false;}
 }
 _capturarConviteEquipe();
 
 auth.onAuthStateChanged(async user=>{ _resolverEsperasAuthEquipe(user||null); window.currentUser=user||null; await garantirAppCheckComRetry();
   if(user){
+    if(await _trocaDeContaSeNecessario(user.uid))return;
+    _limparEstadoConta();
     try{sessionStorage.removeItem('crmGoogleReload');sessionStorage.removeItem('crmGoogleRedirect');sessionStorage.setItem('crmGoogleEstado','compat-assumiu');}catch(e){}
     currentUser=user;currentProfile=null;clientesPaginacao.cursorStack=[];clientesPaginacao.currentDocs=[];clientesPaginacao.nextCursor=null;clientesPaginacao.hasMore=false;clientesPaginacao.queryKey='';
     // 1) Sessão da equipe: intent conforme cadastro/convite guardados.
@@ -1758,7 +1817,11 @@ auth.onAuthStateChanged(async user=>{ _resolverEsperasAuthEquipe(user||null); wi
         _mostrarAcessoEquipe('sem_acesso',sessaoErro&&intent==='convite'?('Não foi possível validar o convite: '+sessaoErro.message):_MSG_ACESSO_EQUIPE.sem_acesso);
         return;
       }
-      perfilEquipe={uid:user.uid,nome:docData.nome||user.displayName||'',email:user.email||docData.email||'',role:docData.role||'gerente',status:docData.status||'ativo',organizationId:docData.organizationId||user.uid,supervisorId:docData.supervisorId||null};
+      // Fallback sem API: so perfil explicito (status ativo, papel
+      // valido e organizationId gravado). Perfil legado sem esses
+      // campos NAO vira gerente/ativo — fail closed (isolamento).
+      perfilEquipe={uid:user.uid,nome:docData.nome||user.displayName||'',email:user.email||docData.email||'',role:['gerente','supervisor','vendedor','admin'].includes(String(docData.role||'').toLowerCase())?docData.role:'vendedor',status:docData.status||'pendente',organizationId:docData.organizationId||'',supervisorId:docData.supervisorId||null};
+      if(!perfilEquipe.organizationId){_mostrarAcessoEquipe('sem_acesso',_MSG_ACESSO_EQUIPE.sem_acesso);return;}
       if(String(perfilEquipe.status).toLowerCase()!=='ativo'){
         const access=String(perfilEquipe.status).toLowerCase();
         _mostrarAcessoEquipe(access,_MSG_ACESSO_EQUIPE[access]);
@@ -1790,7 +1853,7 @@ auth.onAuthStateChanged(async user=>{ _resolverEsperasAuthEquipe(user||null); wi
     }catch(e){console.warn(e);}
     _sessaoEquipeResolvida=true;switchTab(crmTabFromLocation(),{fromRoute:true});
     logAuditoria('LOGIN',{});loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true})).catch(e=>{console.warn('loadAll:',e);switchTab(crmTabFromLocation(),{fromRoute:true});});setTimeout(()=>{if('Notification' in window&&localStorage.getItem('notifOptIn')==='granted'&&Notification.permission==='granted')verificarTarefasVencidas();},5000);if(_ehGerenteEquipe())setTimeout(()=>{if(typeof iniciarBackupAutomatico==='function')iniciarBackupAutomatico();},3000);
-  }else{_sessaoEquipeResolvida=true;currentProfile=null;if(notificationTimer){clearInterval(notificationTimer);notificationTimer=null;}pararBackupAutomatico();_pararListenerLeads();document.getElementById('loginScreen').style.display='flex';initCaptcha();}
+  }else{_sessaoEquipeResolvida=true;currentUser=null;window.currentUser=null;_limparEstadoConta();document.getElementById('loginScreen').style.display='flex';initCaptcha();}
 });
 
 function initCaptcha(){ if(!document.getElementById('recaptcha-container')) return; if(recaptchaVerifier) return; recaptchaVerifier = new firebase.auth.RecaptchaVerifier('recaptcha-container', {'size': 'normal'}); }
@@ -1987,7 +2050,7 @@ async function _assumirSessaoGoogle(m,result){
 })();
 function recoverPassword(){const e=document.getElementById('loginEmail').value.trim();if(!e){showToast('Digite seu email','warning');return;}const chave=_chaveLoginLocal(e)+'_rec';const ultimo=Number(localStorage.getItem(chave)||0);if(Date.now()-ultimo<60000){showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado. Aguarde 1 minuto para pedir outro.','success');return;}try{localStorage.setItem(chave,String(Date.now()));}catch(_){}auth.sendPasswordResetEmail(e).then(()=>showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado.','success')).catch(()=>showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado.','success'));}
 function togglePassword(){const i=document.getElementById('loginPassword');const mostrar=i.type==='password';i.type=mostrar?'text':'password';const b=document.getElementById('btnMostrarSenha');if(b){b.setAttribute('aria-label',mostrar?'Ocultar senha':'Mostrar senha');b.setAttribute('aria-pressed',String(mostrar));}}
-function logout(){_pararListenerLeads();auth.signOut();}
+function logout(){_limparEstadoConta();document.getElementById('loginScreen').style.display='flex';auth.signOut();}
 function toggleMobileSidebar(){document.getElementById('sidebar').classList.toggle('mobile-open');}
 function toggleTheme(){setTheme(document.body.classList.contains('dark-mode')?'light':'dark');}
 function toggleModoApresentacao(){document.body.classList.toggle('modo-apresentacao');const ativo=document.body.classList.contains('modo-apresentacao');showToast(ativo?'Modo apresentação ATIVO (ESC para sair)':'Desativado','info',3000);localStorage.setItem('modoApresentacao',ativo?'1':'0');}
@@ -2042,12 +2105,15 @@ function _papelEquipe(){return String(userRole||currentProfile?.role||'vendedor'
 function _queriesPorPapel(colecao){
   const uid=currentUser.uid,org=_organizationId(),role=_papelEquipe(),col=db.collection(colecao);
   if(role==='gerente'||role==='admin')return[col.where('userId','==',org)];
+  // organizationId sempre no filtro: vendedor/supervisor nunca leem
+  // registro de outra organizacao, mesmo com responsavelId igual.
   if(role==='supervisor'){
-    if(colecao==='tarefas')return[col.where('supervisorId','==',uid),col.where('responsavelId','==',uid),col.where('userId','==',uid)];
-    return[col.where('supervisorId','==',uid),col.where('responsavelId','==',uid)];
+    const base=[col.where('organizationId','==',org).where('supervisorId','==',uid),col.where('organizationId','==',org).where('responsavelId','==',uid)];
+    if(colecao==='tarefas')base.push(col.where('organizationId','==',org).where('userId','==',uid));
+    return base;
   }
-  if(colecao==='tarefas')return[col.where('responsavelId','==',uid),col.where('userId','==',uid)];
-  return[col.where('responsavelId','==',uid)];
+  if(colecao==='tarefas')return[col.where('organizationId','==',org).where('responsavelId','==',uid),col.where('organizationId','==',org).where('userId','==',uid)];
+  return[col.where('organizationId','==',org).where('responsavelId','==',uid)];
 }
 async function _loadPorPapel(colecao){
   const listas=await Promise.all(_queriesPorPapel(colecao).map(q=>loadPaged(q)));
@@ -2060,8 +2126,8 @@ function queryClientesOrganizacional({ordered=true}={}){
   const role=_papelEquipe();
   let q;
   if(role==='gerente'||role==='admin')q=db.collection('clients').where('userId','==',_organizationId());
-  else if(role==='supervisor')q=db.collection('clients').where('supervisorId','==',currentUser.uid);
-  else q=db.collection('clients').where('responsavelId','==',currentUser.uid);
+  else if(role==='supervisor')q=db.collection('clients').where('organizationId','==',_organizationId()).where('supervisorId','==',currentUser.uid);
+  else q=db.collection('clients').where('organizationId','==',_organizationId()).where('responsavelId','==',currentUser.uid);
   return ordered?q.orderBy('updatedAt','desc').orderBy(firebase.firestore.FieldPath.documentId()):q.orderBy(firebase.firestore.FieldPath.documentId());
 }
 async function carregarPaginaClientesFirestore({cursor=null,pageSize=25}={}){const page=await loadPage(queryClientesOrganizacional(),pageSize,cursor);return {...page,items:page.docs.map(d=>({id:d.id,...d.data()}))};}
@@ -2086,6 +2152,7 @@ function iniciarListenerLeads(){
   _leadsPrimeiraPromise=new Promise(resolve=>{
     let resolvida=false;const fim=()=>{if(!resolvida){resolvida=true;resolve();}};
     const aplicar=()=>{
+      if(!currentUser||_leadsListenerUid!==currentUser.uid)return; // snapshot de outra conta nunca entra
       if(porQuery.some(x=>x===null))return; // espera o 1º snapshot de todas
       const porId=new Map();
       porQuery.flat().forEach(d=>{if(!porId.has(d.id))porId.set(d.id,d);});
@@ -2123,6 +2190,8 @@ function iniciarListenerLeads(){
 }
 async function loadAll(){
   if(isLoading)return;isLoading=true;
+  const geracao=_geracaoSessao,uidCarga=currentUser?currentUser.uid:null;
+  const sessaoVale=()=>geracao===_geracaoSessao&&currentUser&&currentUser.uid===uidCarga;
   try {
     // Token App Check valido ANTES das leituras: enforcement recusa as
     // cargas com permission-denied quando o token ainda nao existe.
@@ -2136,7 +2205,8 @@ async function loadAll(){
       ['leads',()=>iniciarListenerLeads()], // 1o snapshot do listener: sem reler leads inteiros
       ['leadStatuses',loadLeadStatuses],['pessoas',loadPessoas],['filtrosSalvos',loadFiltrosSalvos]
     ];
-    const executar=async ([n,fn])=>{try{await fn();return null;}catch(e){console.warn('Falha '+n,e);return [n,fn,e];}};
+    const limparColecao=n=>{const mapa={clients:()=>clients=[],tarefas:()=>tarefas=[],statuses:()=>statuses=[],pracas:()=>pracas=[],administradoras:()=>administradoras=[],acomodacoes:()=>acomodacoes=[],coparticipacoes:()=>coparticipacoes=[],modalidades:()=>modalidades=[],fontesVenda:()=>fontesVenda=[],leads:()=>{leadsData=[];window.leadsData=leadsData;},leadStatuses:()=>leadStatuses=[],pessoas:()=>pessoas=[],filtrosSalvos:()=>filtrosSalvos=[]};if(mapa[n])mapa[n]();};
+    const executar=async ([n,fn])=>{try{await fn();if(!sessaoVale())return null;return null;}catch(e){console.warn('Falha '+n,e);limparColecao(n);return [n,fn,e];}};
     let resultados=await Promise.all(tasks.map(executar));
     const recusadas=resultados.filter(r=>r&&r[2]&&r[2].code==='permission-denied');
     if(recusadas.length){
@@ -2154,37 +2224,30 @@ async function loadAll(){
       resultados=resultados.map(r=>r&&retryPorNome.has(r[0])?retryPorNome.get(r[0]):r);
     }
     let fails=resultados.filter(Boolean).map(([n,,e])=>`${n}: ${descricaoErroFirestore(e)}`);
-    // Fallback dono-only pelo servidor: se o Firestore direto recusar
-    // (sessao/App Check/regras divergentes no navegador), le os dados
-    // pelo endpoint autenticado com o ID token do proprio dono. Nao
-    // afrouxa regra nenhuma; gravacoes diretas podem continuar
-    // recusadas ate Ctrl+Shift+R ou sair/entrar.
-    if(fails.length&&_ehGerenteEquipe()&&resultados.some(r=>r&&r[2]&&r[2].code==='permission-denied')){
+    // Fallback pelo servidor, escopado por papel (POST /api/equipe
+    // action=dados): se o Firestore direto recusar (regras de equipe
+    // ainda nao publicadas sao dono-only), o servidor entrega so o
+    // que este membro ativo pode ver. Nunca a base inteira p/ quem
+    // nao e gerente, e so aceita resposta do proprio uid/org.
+    if(fails.length&&sessaoVale()&&resultados.some(r=>r&&r[2]&&r[2].code==='permission-denied')){
       try{
-        const token=await currentUser.getIdToken();
-        const resp=await fetch('/api/backup-crm?action=export',{headers:{Authorization:'Bearer '+token}});
-        const payload=resp.ok?await resp.json():null;
-        const dados=payload&&payload.backup&&payload.backup.backup&&payload.backup.backup.dados;
-        const metaUid=payload&&payload.backup&&payload.backup.backup&&payload.backup.backup.meta&&payload.backup.backup.meta.uid;
-        if(dados&&metaUid===currentUser.uid){
-          const lista=n=>Array.isArray(dados[n])?dados[n]:[];
-          if(!clients.length)clients=lista('clients');
-          if(!tarefas.length)tarefas=lista('tarefas');
-          if(!leadsData.length)leadsData=lista('leads');
-          if(!pessoas.length)pessoas=lista('pessoas');
-          if(!statuses.length)statuses=lista('statuses').map(d=>({id:d.id,name:d.name||'Status'}));
-          if(!leadStatuses.length)leadStatuses=lista('leadStatuses').map(d=>({id:d.id,name:d.name||'Status'}));
-          if(!pracas.length)pracas=lista('pracas').map(d=>({id:d.id,name:d.name||'Praça'}));
-          if(!administradoras.length)administradoras=lista('administradoras').map(d=>({id:d.id,name:d.name||'Admin'}));
-          if(!acomodacoes.length)acomodacoes=lista('acomodacoes').map(d=>({id:d.id,name:d.name||'Acomodação'}));
-          if(!coparticipacoes.length)coparticipacoes=lista('coparticipacoes').map(d=>({id:d.id,name:d.name||'Coop'}));
-          if(!modalidades.length)modalidades=lista('modalidades').map(d=>({id:d.id,name:d.name||'Modalidade'}));
-          if(!fontesVenda.length)fontesVenda=lista('fontesVenda').map(d=>({id:d.id,name:d.name||'Fonte'}));
-          if(!filtrosSalvos.length)filtrosSalvos=lista('filtrosSalvos');
-          showToast('Dados carregados pelo servidor: o Firestore direto recusou neste navegador. Faça Ctrl+Shift+R; se continuar, saia e entre de novo. Gravações podem falhar até normalizar.','warning',15000);
+        const resp=await _apiEquipe({action:'dados'});
+        if(resp&&resp.uid===uidCarga&&resp.organizationId===_organizationId()&&resp.dados&&sessaoVale()){
+          const d=resp.dados,lista=n=>Array.isArray(d[n])?d[n]:[];
+          clients=lista('clients');tarefas=lista('tarefas');leadsData=lista('leads');window.leadsData=leadsData;
+          pessoas=lista('pessoas');filtrosSalvos=lista('filtrosSalvos');
+          statuses=lista('statuses').map(x=>({id:x.id,name:x.name||'Status'}));
+          leadStatuses=lista('leadStatuses').map(x=>({id:x.id,name:x.name||'Status'}));
+          pracas=lista('pracas').map(x=>({id:x.id,name:x.name||'Praça'}));
+          administradoras=lista('administradoras').map(x=>({id:x.id,name:x.name||'Admin'}));
+          acomodacoes=lista('acomodacoes').map(x=>({id:x.id,name:x.name||'Acomodação'}));
+          coparticipacoes=lista('coparticipacoes').map(x=>({id:x.id,name:x.name||'Coop'}));
+          modalidades=lista('modalidades').map(x=>({id:x.id,name:x.name||'Modalidade'}));
+          fontesVenda=lista('fontesVenda').map(x=>({id:x.id,name:x.name||'Fonte'}));
+          showToast('Dados carregados pelo servidor no seu escopo de acesso. Gravações diretas podem falhar até as regras da equipe serem publicadas.','warning',12000);
           fails=[];
         }
-      }catch(e){console.warn('fallback servidor:',e);}
+      }catch(e){console.warn('fallback servidor escopado:',e);}
     }
     if (fails.length){const resumo=fails.slice(0,4).join(' · ')+(fails.length>4?` · +${fails.length-4} outra(s)`:'' );showToast(`Firestore: ${fails.length} carga(s) falharam (App Check: ${appCheckTokenStatus}). ${resumo}`, 'danger', 15000);}
     if(clients.length&&!clientesPaginacao.currentDocs.length){clientesPaginacao.currentDocs=[...clients].sort((a,b)=>String(b.updatedAt||b.data||'').localeCompare(String(a.updatedAt||a.data||''))).slice(0,clientesPorPagina);clientesPaginacao.hasMore=clients.length>clientesPorPagina;clientesPaginacao.semeada=true;}
@@ -2192,7 +2255,7 @@ async function loadAll(){
     renderTable();updateDashboard();renderTarefasPaginadas();renderCalendarioTarefa();renderDashboardTarefas();renderLeads();renderFiltrosSalvos();carregarVendedoresSelect();carregarNotificacoes();if(notificationTimer)clearInterval(notificationTimer);notificationTimer=setInterval(carregarNotificacoes,60000);
     setTimeout(()=>{try{updateDashboard()}catch(e){console.warn(e)}},400);
   }catch(e){console.error('Erro pós-load:',e);}
-  finally{isLoading=false;iniciarAutosave();iniciarListenerLeads();}
+  finally{isLoading=false;if(sessaoVale()){iniciarAutosave();iniciarListenerLeads();}}
 }
 async function loadStatuses(){if(!currentUser)return;const s=await db.collection('statuses').where('userId','==',_organizationId()).get();statuses=s.docs.map(d=>({id:d.id,name:d.data().name||'Status'}));}
 async function loadPracas(){if(!currentUser)return;const s=await db.collection('pracas').where('userId','==',_organizationId()).get();pracas=s.docs.map(d=>({id:d.id,name:d.data().name||'Praça'}));}
@@ -2500,8 +2563,8 @@ function excluirInteracao(idx){if(!confirm('Remover interação?'))return;intera
 function renderPrevisaoPagamentos(){const cont=document.getElementById('previsaoPagamentosContainer');const label=document.getElementById('previsaoPlanoLabel');if(!cont)return;const praca=document.getElementById('cPraca')?.value||'';const tipo=document.getElementById('cTipoCliente')?.value||'';const isDesconto=document.getElementById('temDescontoSim')?.checked;const valorStr=isDesconto?(document.getElementById('cValorComDesconto')?.value||''):(document.getElementById('cValorSemDesconto')?.value||'');const dataPag=document.getElementById('cDataPagamento')?.value||'';if(!praca||!tipo||!valorStr||!dataPag){cont.innerHTML='<p class="text-muted small">Preencha <strong>Praça</strong>, <strong>Tipo</strong>, <strong>Valor</strong> e <strong>Data</strong>.</p>';if(label) label.innerText='';return;}const valor=_normalizarValor(valorStr);if(valor<=0){cont.innerHTML='<p class="text-muted small">Valor inválido.</p>';if(label) label.innerText='';return;}const parcelas=tipo==='PJ'?3:1;const valorParcela=valor/parcelas;if(label) label.innerText=`${parcelas}x de ${formatarMoeda(valorParcela)}`;const dataBase=new Date(dataPag+'T12:00:00');const hoje=new Date();hoje.setHours(0,0,0,0);const linhas=[];for(let i=0;i<parcelas;i++){const d=new Date(dataBase);d.setMonth(d.getMonth()+i);const dataStr=d.toISOString().split('T')[0];let status='Pendente';if(d<hoje) status='Atrasado';if(i===0&&d>=hoje) status='Pago';linhas.push({num:i+1,data:dataStr,valor:valorParcela,status});}const clsFor=s=>s==='Pago'?'parcela-paga':s==='Atrasado'?'parcela-atrasada':'parcela-pendente';const badgeFor=s=>s==='Pago'?'bg-success':s==='Atrasado'?'bg-danger':'bg-warning';cont.innerHTML=`<table class="table table-sm" style="font-size:0.8rem;"><thead><tr><th>#</th><th>Vencimento</th><th>Valor</th><th>Status</th></tr></thead><tbody>${linhas.map(l=>`<tr class="${clsFor(l.status)}"><td>${l.num}</td><td>${formatarDataBr(l.data)}</td><td>${formatarMoeda(l.valor)}</td><td><span class="badge ${badgeFor(l.status)}">${l.status}</span></td></tr>`).join('')}</tbody></table>`;}
 
 /* === AUTOSAVE === */
-function iniciarAutosave(){if(autosaveInterval)return;autosaveInterval=setInterval(()=>{try{const campos={};document.querySelectorAll('#dadosPrincipais input, #dadosPrincipais select, #dadosPrincipais textarea').forEach(el=>{if(el.id==='clientId')return;if(el.type==='checkbox')campos[el.id]=el.checked;else campos[el.id]=el.value;});if(Object.values(campos).some(v=>v&&v!==''&&v!=='1')){localStorage.setItem(AUTOSAVE_KEY,JSON.stringify({campos,ts:Date.now(),dependentes:dependentesTemp,pagamentos:pagamentosTemp,interacoes:interacoesTemp}));}}catch(e){}},10000);}
-function restaurarRascunho(){try{const r=localStorage.getItem(AUTOSAVE_KEY);if(!r)return;const data=JSON.parse(r);if(!data.campos)return;if(Date.now()-data.ts>24*60*60*1000){localStorage.removeItem(AUTOSAVE_KEY);return;}if(document.getElementById('clientId').value)return;if(!confirm(`Rascunho encontrado de ${new Date(data.ts).toLocaleString('pt-BR')}. Restaurar?`)){localStorage.removeItem(AUTOSAVE_KEY);return;}Object.entries(data.campos).forEach(([id,v])=>{const el=document.getElementById(id);if(el){if(el.type==='checkbox')el.checked=v;else el.value=v;}});dependentesTemp=data.dependentes||[];renderDependentes();pagamentosTemp=data.pagamentos||[];renderPagamentos();interacoesTemp=data.interacoes||[];renderInteracoes();showToast('Rascunho restaurado.','success');}catch(e){}}
+function iniciarAutosave(){if(autosaveInterval)return;autosaveInterval=setInterval(()=>{try{const campos={};document.querySelectorAll('#dadosPrincipais input, #dadosPrincipais select, #dadosPrincipais textarea').forEach(el=>{if(el.id==='clientId')return;if(el.type==='checkbox')campos[el.id]=el.checked;else campos[el.id]=el.value;});if(Object.values(campos).some(v=>v&&v!==''&&v!=='1')){localStorage.setItem(AUTOSAVE_KEY,JSON.stringify({uid:currentUser?currentUser.uid:'',campos,ts:Date.now(),dependentes:dependentesTemp,pagamentos:pagamentosTemp,interacoes:interacoesTemp}));}}catch(e){}},10000);}
+function restaurarRascunho(){try{const r=localStorage.getItem(AUTOSAVE_KEY);if(!r)return;const data=JSON.parse(r);if(!data.campos)return;if(!currentUser||data.uid!==currentUser.uid){localStorage.removeItem(AUTOSAVE_KEY);return;}if(Date.now()-data.ts>24*60*60*1000){localStorage.removeItem(AUTOSAVE_KEY);return;}if(document.getElementById('clientId').value)return;if(!confirm(`Rascunho encontrado de ${new Date(data.ts).toLocaleString('pt-BR')}. Restaurar?`)){localStorage.removeItem(AUTOSAVE_KEY);return;}Object.entries(data.campos).forEach(([id,v])=>{const el=document.getElementById(id);if(el){if(el.type==='checkbox')el.checked=v;else el.value=v;}});dependentesTemp=data.dependentes||[];renderDependentes();pagamentosTemp=data.pagamentos||[];renderPagamentos();interacoesTemp=data.interacoes||[];renderInteracoes();showToast('Rascunho restaurado.','success');}catch(e){}}
 function limparRascunho(){localStorage.removeItem(AUTOSAVE_KEY);}
 function _meusLeadsAtivo(){return document.getElementById('filtroMeusLeads')?.checked||false;}
 

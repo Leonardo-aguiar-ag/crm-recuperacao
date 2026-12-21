@@ -56,8 +56,7 @@ service cloud.firestore {
               && profile(uid()).status == 'ativo')
             || (!('status' in profile(uid()))
               && (!('organizationId' in profile(uid()))
-                || profile(uid()).organizationId == uid()
-                || role() in ['gerente', 'admin'])));
+                || profile(uid()).organizationId == uid())));
     }
 
     function isGerente() {
@@ -114,16 +113,23 @@ service cloud.firestore {
     //   supervisor: where supervisorId == uid e where responsavelId == uid
     // Vendedor listando where userId == org NAO prova (responsavel nao
     // filtrado) e e recusado inteiro, como deve ser.
+    // Isolamento entre bases: atribuido/supervisor so le registro da
+    // PROPRIA organizacao (organizationId == org no documento e na
+    // consulta). Registro de outra org com responsavelId igual nao
+    // vaza. Gerente le a org dele (userId == org ou organizationId
+    // == org). Tarefa pessoal: userId == uid dentro da org.
     function canReadTeamRecord(data) {
-      return isActiveMember()
-        && ((data.keys().hasAny(['userId']) && data.userId == uid())
-          || (data.keys().hasAny(['responsavelId'])
-              && data.responsavelId == uid())
-          || (data.keys().hasAny(['vendedorId'])
-              && data.vendedorId == uid())
-          || (data.keys().hasAny(['supervisorId'])
-              && data.supervisorId == uid())
-          || gerenteOrgRecord(data));
+      return gerenteOrgRecord(data)
+        || (isActiveMember()
+          && data.keys().hasAny(['organizationId'])
+          && data.organizationId == organizationId()
+          && ((data.keys().hasAny(['userId']) && data.userId == uid())
+            || (data.keys().hasAny(['responsavelId'])
+                && data.responsavelId == uid())
+            || (data.keys().hasAny(['vendedorId'])
+                && data.vendedorId == uid())
+            || (data.keys().hasAny(['supervisorId'])
+                && data.supervisorId == uid())));
     }
 
     // supervisorId gravado por nao-gerente nao pode apontar para fora
@@ -196,13 +202,15 @@ service cloud.firestore {
     // atual (responsavelId/vendedorId == uid; tarefa pessoal,
     // userId == uid). Supervisor nao apaga registro da equipe dele.
     function canDeleteTeamRecord(data) {
-      return isActiveMember()
-        && (gerenteOrgRecord(data)
-          || (data.keys().hasAny(['userId']) && data.userId == uid())
-          || (data.keys().hasAny(['responsavelId'])
-              && data.responsavelId == uid())
-          || (data.keys().hasAny(['vendedorId'])
-              && data.vendedorId == uid()));
+      return gerenteOrgRecord(data)
+        || (isActiveMember()
+          && data.keys().hasAny(['organizationId'])
+          && data.organizationId == organizationId()
+          && ((data.keys().hasAny(['userId']) && data.userId == uid())
+            || (data.keys().hasAny(['responsavelId'])
+                && data.responsavelId == uid())
+            || (data.keys().hasAny(['vendedorId'])
+                && data.vendedorId == uid())));
     }
 
     // Colecoes genericas (lixeira, csv_mappings etc.): proprio
