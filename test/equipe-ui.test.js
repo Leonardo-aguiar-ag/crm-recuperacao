@@ -293,11 +293,11 @@ test('convite sem validade e revogações com rótulos claros', () => {
   assert.match(modulo, /expiresDays = validadeValor === '' \|\| validadeValor == null \? null/);
   assert.match(modulo, /Sem validade \(não expira\)/);
   assert.match(modulo, />Revogar convite<\/button>/);
-  assert.match(modulo, /Revogar este convite\? O link deixa de funcionar\./);
+  assert.match(modulo, /Confirmar revogação do convite\?/);
   assert.match(modulo, />Revogar acesso<\/button>/);
   assert.match(modulo, />Reativar acesso<\/button>/);
-  assert.match(modulo, /Os leads e o histórico dela continuam salvos/);
-  assert.match(html, /crm-equipe\.js\?v=20261221-convite-sem-validade/);
+  assert.match(modulo, /Confirmar revogação\? Leads ficam salvos/);
+  assert.match(html, /crm-equipe\.js\?v=20261221-revogar-dois-cliques/);
 });
 
 

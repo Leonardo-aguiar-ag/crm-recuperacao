@@ -486,6 +486,30 @@
       });
   }
 
+  // Confirmacao em dois cliques no proprio botao: window.confirm pode
+  // ser bloqueado/dispensado sem retorno e o clique parece morto.
+  function confirmarDoisCliques(btn, rotuloConfirmar, acao) {
+    if (btn.getAttribute('data-confirmando') === '1') {
+      btn.removeAttribute('data-confirmando');
+      btn.disabled = true;
+      btn.textContent = 'Processando…';
+      acao();
+      return;
+    }
+    var original = btn.textContent;
+    btn.setAttribute('data-confirmando', '1');
+    btn.textContent = rotuloConfirmar;
+    btn.classList.add('btn-danger');
+    btn.classList.remove('btn-outline-danger');
+    setTimeout(function () {
+      if (btn.getAttribute('data-confirmando') === '1') {
+        btn.removeAttribute('data-confirmando');
+        btn.textContent = original;
+        btn.classList.remove('btn-danger');
+        btn.classList.add('btn-outline-danger');
+      }
+    }, 6000);
+  }
   function ligarEventos(cont) {
     cont.querySelectorAll('[data-equipe-acao]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -496,9 +520,13 @@
           var ps = papelSupervisorDaLinha(uid);
           executar({ action: 'approve', uid: uid, role: ps.role, supervisorId: ps.supervisorId, nome: ps.nome, email: ps.email }, 'Acesso aprovado.');
         } else if (acao === 'reject' && uid) {
-          if (window.confirm('Recusar a solicitação de acesso desta pessoa?')) executar({ action: 'reject', uid: uid }, 'Solicitação recusada.');
+          confirmarDoisCliques(btn, 'Confirmar recusa?', function () {
+            executar({ action: 'reject', uid: uid }, 'Solicitação recusada.').catch(function () {});
+          });
         } else if (acao === 'block' && uid) {
-          if (window.confirm('Revogar o acesso desta pessoa ao CRM? Os leads e o histórico dela continuam salvos e você pode reativar depois.')) executar({ action: 'block', uid: uid, blocked: true }, 'Acesso revogado.');
+          confirmarDoisCliques(btn, 'Confirmar revogação? Leads ficam salvos', function () {
+            executar({ action: 'block', uid: uid, blocked: true }, 'Acesso revogado.').catch(function () {});
+          });
         } else if (acao === 'unblock' && uid) {
           executar({ action: 'block', uid: uid, blocked: false }, 'Acesso reativado.');
         } else if (acao === 'set-role' && uid) {
@@ -534,9 +562,11 @@
           }
         } else if (acao === 'invite-revoke') {
           var inviteId = btn.getAttribute('data-invite');
-          if (inviteId && window.confirm('Revogar este convite? O link deixa de funcionar.')) {
-            executar({ action: 'invite-revoke', inviteId: inviteId }, 'Convite revogado.');
-          }
+          if (!inviteId) { toast('Convite sem identificação. Clique em Atualizar e tente de novo.', 'danger'); return; }
+          confirmarDoisCliques(btn, 'Confirmar revogação do convite?', function () {
+            executar({ action: 'invite-revoke', inviteId: inviteId }, 'Convite revogado. O link não funciona mais.')
+              .catch(function () {});
+          });
         } else if (acao === 'config-set') {
           var auto = !!(document.getElementById('equipeAutoAssign') || {}).checked;
           var memberUids = Array.prototype.slice.call(cont.querySelectorAll('[data-equipe-rodizio]:checked'))

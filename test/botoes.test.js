@@ -50,3 +50,10 @@ test('ids unicos e alvos de modal existentes', () => {
   const alvos = [...html.matchAll(/data-bs-target="#([^"]+)"/g)].map(m => m[1]);
   assert.deepEqual(alvos.filter(a => !ids.includes(a)), []);
 });
+
+test('equipe: revogar/recusar sem window.confirm (dois cliques no botao)', () => {
+  const equipe = readFileSync(new URL('../modules/crm-equipe.js', import.meta.url), 'utf8');
+  assert.ok(!equipe.includes('window.confirm('));
+  assert.match(equipe, /confirmarDoisCliques\(btn, 'Confirmar revogação do convite\?'/);
+  assert.match(equipe, /action: 'invite-revoke', inviteId: inviteId/);
+});
