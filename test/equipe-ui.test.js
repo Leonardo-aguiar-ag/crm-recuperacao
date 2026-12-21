@@ -45,10 +45,10 @@ test('sessão via /api/equipe; pendente/bloqueado/recusado sem loadAll; sem aces
   assert.match(html, /id="btnSolicitarAcessoEquipe"[^>]*onclick="solicitarAcessoEquipe\(\)"/);
   assert.match(html, /intent:_tokenConviteEquipe\(\)\?'convite':'cadastro'/);
   // loadAll só depois do perfil ativo (uma única chamada no fluxo de login)
-  const trechoLogin = html.slice(html.indexOf('auth.onAuthStateChanged'), html.indexOf('function initCaptcha'));
+  const trechoLogin = html.slice(html.indexOf('auth.onAuthStateChanged(async'), html.indexOf('function initCaptcha'));
   assert.equal((trechoLogin.match(/loadAll\(\)/g) || []).length, 1);
   assert.ok(trechoLogin.indexOf("sessao.access!=='ativo'") < trechoLogin.indexOf('loadAll()'));
-  assert.match(trechoLogin, /auth\.signOut\(\)/);
+  assert.doesNotMatch(trechoLogin, /auth\.signOut\(\)/); // gate mantem sessao p/ Atualizar status
   // Fallback Firestore para não trancar o gerente se a API falhar
   assert.match(trechoLogin, /db\.collection\('usuarios'\)\.doc\(user\.uid\)\.get/);
   assert.match(trechoLogin, /organizationId:perfilEquipe\.organizationId/);
@@ -208,7 +208,7 @@ test('rota direta /equipe no reload aguarda a sessão e abre Equipe', () => {
   // o papel ainda é o padrão e a aba não pode cair no Dashboard.
   assert.match(html, /let _sessaoEquipeResolvida=false;/);
   assert.match(html, /if\(id==='equipeTab'&&_sessaoEquipeResolvida&&!_ehGerenteEquipe\(\)\)id='dashboardTab'/);
-  const trechoLogin = html.slice(html.indexOf('auth.onAuthStateChanged'), html.indexOf('function initCaptcha'));
+  const trechoLogin = html.slice(html.indexOf('auth.onAuthStateChanged(async'), html.indexOf('function initCaptcha'));
   // rota aplicada ao resolver o perfil, antes do loadAll (e com catch)
   assert.match(trechoLogin, /_sessaoEquipeResolvida=true;switchTab\(crmTabFromLocation\(\),\{fromRoute:true\}\);/);
   assert.ok(trechoLogin.indexOf('_sessaoEquipeResolvida=true;switchTab') < trechoLogin.indexOf('loadAll()'));
@@ -321,4 +321,42 @@ test('isolamento: troca de conta limpa estado/cache e recarrega; logout limpa; c
   assert.match(html, /resp\.uid===uidCarga&&resp\.organizationId===_organizationId\(\)/);
   // Rascunho local so da mesma conta
   assert.match(html, /data\.uid!==currentUser\.uid/);
+});
+
+test('gate: pendente/recusado/bloqueado/sem perfil sem shell, rota nem atalho', () => {
+  // Tela dedicada com identidade e acoes por status
+  assert.match(html, /id="equipeAcessoTitulo"[^>]*>Aguardando aprovação</);
+  assert.match(html, /id="equipeAcessoIdentidade"/);
+  assert.match(html, /id="btnAtualizarAcessoEquipe"[^>]*onclick="atualizarStatusAcessoEquipe\(\)"[^>]*>Atualizar status</);
+  assert.match(html, /pendente:'Aguardando aprovação'/);
+  assert.match(html, /recusado:'Acesso não liberado'/);
+  assert.match(html, /bloqueado:'Acesso não liberado'/);
+  assert.match(html, /sem_acesso:'Acesso não liberado'/);
+  assert.match(html, /btnAtualizar\.style\.display=access==='pendente'\?'block':'none'/);
+  assert.match(html, /btnSolicitar\.style\.display=access==='sem_acesso'\?'block':'none'/);
+  // Shell oculto ate acesso ativo confirmado (rota direta/reload/troca de conta)
+  assert.match(css, /body:not\(\.crm-acesso-ativo\) #sidebar,body:not\(\.crm-acesso-ativo\) #mainContent/);
+  assert.match(css, /\.login-screen\.gate-ativo \.login-box>\*\{display:none!important\}/);
+  assert.match(html, /function switchTab\(id,opts=\{\}\)\{\n  if\(!_acessoEquipeAtivo\(\)\)return false;/);
+  assert.match(html, /async function loadAll\(\)\{\n  if\(!_acessoEquipeAtivo\(\)\)return;/);
+  assert.match(html, /document\.addEventListener\('keydown',\(e\)=>\{\n  if\(!_acessoEquipeAtivo\(\)\)return;/);
+  assert.match(html, /_acessoEquipeAtual='ativo';/);
+  assert.match(html, /document\.body\.classList\.add\('crm-acesso-ativo'\);\n      userRole=currentProfile\.role/);
+  // Nao desloga pendente/recusado: Atualizar status revalida na API
+  const trechoLogin = html.slice(html.indexOf('auth.onAuthStateChanged(async'), html.indexOf('function initCaptcha'));
+  assert.doesNotMatch(trechoLogin, /auth\.signOut\(\)/);
+  assert.match(html, /async function atualizarStatusAcessoEquipe\(\)/);
+  assert.match(html, /action:'session',intent:_tokenConviteEquipe\(\)\?'convite':'login'/);
+  // Revogacao com a aba aberta fecha o shell ao voltar o foco
+  assert.match(html, /async function _revalidarAcessoEquipe\(\)/);
+  assert.match(html, /visibilitychange/);
+});
+
+test('permission-denied vira mensagem amigavel, sem codigo tecnico na tela', () => {
+  assert.doesNotMatch(html, /Acesso recusado pelo Firebase \(permission-denied\)/);
+  assert.match(html, /Seu acesso não está liberado para ver estes dados/);
+  assert.doesNotMatch(html, /Firestore: \$\{fails\.length\} carga/);
+  // Vendedor ativo pagina o escopo do servidor, sem query direta recusada
+  assert.match(html, /if\(!_ehGerenteEquipe\(\)\)\{\n      \/\/ Regras diretas da equipe/);
+  assert.match(html, /const ordenados=\[\.\.\.clients\]/);
 });

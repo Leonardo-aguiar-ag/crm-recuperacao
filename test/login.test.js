@@ -238,7 +238,7 @@ test('cargas do dashboard filtram dono sempre e garantem App Check antes', async
   assert.match(index, /collection\('clients'\)\.where\('organizationId','==',_organizationId\(\)\)\.where\('responsavelId','==',currentUser\.uid\)/);
   assert.match(index, /await garantirAppCheckComRetry\(\);/);
   assert.match(index, /await garantirAppCheck\(true\);/);
-  assert.match(index, /App Check: \$\{appCheckTokenStatus\}/);
+  assert.doesNotMatch(index, /App Check: \$\{appCheckTokenStatus\}/); // toast sem detalhe tecnico
 });
 
 test('admin-restricted-operation: mensagem amigavel, sem codigo nem detalhe cru', () => {

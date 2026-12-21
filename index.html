@@ -28,7 +28,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jquery-ui@1.13.2/dist/jquery-ui.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pivottable@2.23.0/dist/pivot.min.js"></script>
 <script type="module" src="/botid-client.js"></script>
-<link rel="stylesheet" href="/styles.css?v=20261217-escuro-confortavel" />
+<link rel="stylesheet" href="/styles.css?v=20261221-gate-acesso" />
 </head>
 <body>
 
@@ -59,8 +59,12 @@
     <button class="btn btn-danger w-100 mb-2" type="button" id="btnLoginGoogle" onclick="googleLogin()"><i class="bi bi-google"></i> Entrar com Google</button>
     <button class="btn btn-link w-100" id="btnRecuperarSenha" onclick="recoverPassword()">Esqueci minha senha</button>
     <div id="loginError" class="text-danger text-center mt-3 small"></div>
-    <div id="equipeAcessoBox" class="equipe-acesso-box" style="display:none;">
-      <p id="equipeAcessoMensagem" class="small text-center mb-2"></p>
+    <div id="equipeAcessoBox" class="equipe-acesso-box" style="display:none;" role="status" aria-live="polite">
+      <div class="text-center mb-3"><img src="/logo-nd-hv.svg?v=20261215-auditoria" alt="NotreDame Saúde e Hapvida" style="max-height:90px;max-width:220px;width:auto;" /></div>
+      <h3 id="equipeAcessoTitulo" class="text-center mb-2 fw-bold">Aguardando aprovação</h3>
+      <p id="equipeAcessoIdentidade" class="small text-center text-muted mb-2"></p>
+      <p id="equipeAcessoMensagem" class="small text-center mb-3"></p>
+      <button class="btn btn-primary w-100 mb-2" type="button" id="btnAtualizarAcessoEquipe" style="display:none;" onclick="atualizarStatusAcessoEquipe()">Atualizar status</button>
       <button class="btn btn-primary w-100 mb-2" type="button" id="btnSolicitarAcessoEquipe" style="display:none;" onclick="solicitarAcessoEquipe()">Solicitar acesso</button>
       <button class="btn btn-outline-secondary w-100" type="button" id="btnSairAcessoEquipe" onclick="sairAcessoEquipe()">Sair desta conta</button>
     </div>
@@ -1304,9 +1308,12 @@ const AUTOSAVE_KEY='rascunhoFichaCliente';let autosaveInterval=null;
    apos limpar a persistencia. Carga que falha nao mantem lista
    antiga (loadAll limpa a colecao recusada). */
 let _geracaoSessao=0;
+let _acessoEquipeAtual='verificando';
+function _acessoEquipeAtivo(){return _acessoEquipeAtual==='ativo'&&!!currentUser&&!!currentProfile&&String(currentProfile.status||'').toLowerCase()==='ativo';}
 const _CHAVES_LOCAIS_SENSIVEIS=['rascunhoFichaCliente','notifRead','crmMetaMesConfig','crm_site_hapvida_funil_bom','crmPainelUltimoWhatsApp','crmCotacoesSalvasV1','crmPropostasUltimaLista','crmPropostasApagarFila','crmPropFiltros','lastBackupTime','lastBackupAutoMs','backupAutoLockMs'];
 function _limparEstadoConta(){
   _geracaoSessao++;
+  _acessoEquipeAtual='verificando';try{document.body.classList.remove('crm-acesso-ativo');}catch(_){}
   try{_pararListenerLeads();}catch(_){}
   if(notificationTimer){clearInterval(notificationTimer);notificationTimer=null;}
   try{pararBackupAutomatico();}catch(_){}
@@ -1492,7 +1499,7 @@ async function reautenticarParaMfa() {
   throw new Error('Nenhum provedor de confirmação disponível nesta conta.');
 }
 function mostrarErroLogin(e){const el=document.getElementById('loginError');const btn=document.getElementById('btnTentarNovamenteLogin');if(btn)btn.style.display='none';if(el){el.innerText=window.CRMLogin?CRMLogin.mensagemErroLogin(e):'Não foi possível concluir o login agora.';el.scrollIntoView({block:'nearest'});}}
-function mostrarErroVerificacao(e){const el=document.getElementById('loginError');const btn=document.getElementById('btnTentarNovamenteLogin');const btnCache=document.getElementById('btnLimparCacheLogin');if(el){const codigo=window.CRMLogin?CRMLogin.codigoDiagnostico(e):'app-check';const diag=window.CRMLogin&&CRMLogin.diagnosticoAcesso?CRMLogin.diagnosticoAcesso(undefined,codigo,appCheckTokenStatus).rotulo:'';el.innerText=(window.CRMLogin?CRMLogin.MENSAGEM_VERIFICACAO:'A verificação de segurança do CRM falhou neste navegador.')+' (código: '+codigo+(diag?'; '+diag:'')+')';el.scrollIntoView({block:'nearest'});}if(btn)btn.style.display='block';if(btnCache)btnCache.style.display='block';}
+function mostrarErroVerificacao(e){const el=document.getElementById('loginError');const btn=document.getElementById('btnTentarNovamenteLogin');const btnCache=document.getElementById('btnLimparCacheLogin');if(el){const codigo=window.CRMLogin?CRMLogin.codigoDiagnostico(e):'app-check';const diag=window.CRMLogin&&CRMLogin.diagnosticoAcesso?CRMLogin.diagnosticoAcesso(undefined,codigo,appCheckTokenStatus).rotulo:'';el.innerText=window.CRMLogin?CRMLogin.MENSAGEM_VERIFICACAO:'A verificação de segurança do CRM falhou neste navegador.';el.scrollIntoView({block:'nearest'});}if(btn)btn.style.display='block';if(btnCache)btnCache.style.display='block';}
 async function _mfaRest(acao, corpo) {
   // O SDK compat (firebase-auth-compat) NAO expoe TotpMultiFactorGenerator:
   // TOTP so existe no SDK modular. Cadastro via REST oficial do Identity
@@ -1698,18 +1705,45 @@ function _limparConviteEquipe(){
   }catch(e){}
 }
 const _MSG_ACESSO_EQUIPE={
-  pendente:'Sua solicitação foi enviada e está aguardando a aprovação do Leonardo. Assim que ele aprovar, é só entrar de novo.',
-  bloqueado:'Seu acesso ao CRM foi bloqueado. Fale com o Leonardo se precisar voltar.',
-  recusado:'Sua solicitação de acesso foi recusada. Fale com o Leonardo se isso foi um engano.',
+  pendente:'Sua solicitação foi enviada e está aguardando a aprovação do Leonardo. Assim que ele aprovar, toque em Atualizar status.',
+  bloqueado:'Seu acesso ao CRM foi revogado. Fale com o Leonardo se precisar voltar.',
+  recusado:'Sua solicitação de acesso não foi liberada. Fale com o Leonardo se isso foi um engano.',
   sem_acesso:'Esta conta ainda não tem acesso ao CRM. Toque em "Solicitar acesso" para pedir a entrada na equipe.'
 };
-function _mostrarAcessoEquipe(access,mensagem){
-  document.getElementById('loginScreen').style.display='flex';
-  const box=document.getElementById('equipeAcessoBox'),msg=document.getElementById('equipeAcessoMensagem'),btn=document.getElementById('btnSolicitarAcessoEquipe');
-  if(msg)msg.innerText=mensagem||_MSG_ACESSO_EQUIPE[access]||_MSG_ACESSO_EQUIPE.sem_acesso;
-  if(btn)btn.style.display=access==='sem_acesso'?'block':'none';
+const _TITULO_ACESSO_EQUIPE={pendente:'Aguardando aprovação',bloqueado:'Acesso não liberado',recusado:'Acesso não liberado',sem_acesso:'Acesso não liberado'};
+function _mostrarAcessoEquipe(access,mensagem,perfil){
+  access=['pendente','bloqueado','recusado','sem_acesso'].includes(access)?access:'sem_acesso';
+  const identidade=perfil||{};
+  const nome=identidade.nome||currentUser?.displayName||auth.currentUser?.displayName||'';
+  const email=identidade.email||currentUser?.email||auth.currentUser?.email||'';
+  _limparEstadoConta();
+  _acessoEquipeAtual=access;
+  const tela=document.getElementById('loginScreen');
+  tela.classList.add('gate-ativo');tela.style.display='flex';
+  const box=document.getElementById('equipeAcessoBox'),titulo=document.getElementById('equipeAcessoTitulo'),ident=document.getElementById('equipeAcessoIdentidade'),msg=document.getElementById('equipeAcessoMensagem');
+  const btnSolicitar=document.getElementById('btnSolicitarAcessoEquipe'),btnAtualizar=document.getElementById('btnAtualizarAcessoEquipe');
+  if(titulo)titulo.innerText=_TITULO_ACESSO_EQUIPE[access];
+  if(ident)ident.innerText=[nome,email].filter(Boolean).join(' · ');
+  if(msg)msg.innerText=mensagem||_MSG_ACESSO_EQUIPE[access];
+  if(btnAtualizar)btnAtualizar.style.display=access==='pendente'?'block':'none';
+  if(btnSolicitar)btnSolicitar.style.display=access==='sem_acesso'?'block':'none';
   if(box)box.style.display='block';
   const erro=document.getElementById('loginError');if(erro)erro.innerText='';
+}
+async function atualizarStatusAcessoEquipe(){
+  const btn=document.getElementById('btnAtualizarAcessoEquipe');
+  if(!auth.currentUser){sairAcessoEquipe();return;}
+  if(btn){btn.disabled=true;btn.innerText='Verificando...';}
+  try{
+    const dados=await _apiEquipe({action:'session',intent:_tokenConviteEquipe()?'convite':'login',inviteToken:_tokenConviteEquipe()||undefined});
+    const access=dados.access||'pendente';
+    if(access==='ativo'){_limparConviteEquipe();location.reload();return;}
+    _mostrarAcessoEquipe(access,dados.message||_MSG_ACESSO_EQUIPE[access],dados.profile);
+  }catch(e){
+    const access=e?.dados?.access;
+    if(access&&access!=='ativo')_mostrarAcessoEquipe(access,_MSG_ACESSO_EQUIPE[access],e.dados.profile);
+    else _mostrarAcessoEquipe(_acessoEquipeAtual==='ativo'?'pendente':_acessoEquipeAtual,'Não foi possível atualizar agora. Confira sua conexão e tente de novo.');
+  }finally{if(btn){btn.disabled=false;btn.innerText='Atualizar status';}}
 }
 async function solicitarAcessoEquipe(){
   if(!auth.currentUser){alternarModoLogin('cadastro');return;}
@@ -1720,15 +1754,16 @@ async function solicitarAcessoEquipe(){
     const dados=await _apiEquipe({action:'session',intent:_tokenConviteEquipe()?'convite':'cadastro',nome:nome||undefined,inviteToken:_tokenConviteEquipe()||undefined});
     const access=dados.access||'pendente';
     if(access==='ativo'){_limparConviteEquipe();location.reload();return;}
-    _mostrarAcessoEquipe(access,dados.message||_MSG_ACESSO_EQUIPE[access]);
-    if(access!=='sem_acesso'){_limparConviteEquipe();currentUser=null;window.currentUser=null;await auth.signOut();}
+    if(access!=='sem_acesso')_limparConviteEquipe();
+    _mostrarAcessoEquipe(access,dados.message||_MSG_ACESSO_EQUIPE[access],dados.profile);
   }catch(e){
-    _mostrarAcessoEquipe('sem_acesso','Não foi possível enviar a solicitação agora: '+(e.message||e)+' Tente de novo em instantes.');
+    _mostrarAcessoEquipe('sem_acesso','Não foi possível enviar a solicitação agora. Tente de novo em instantes.');
   }finally{if(btn)btn.disabled=false;}
 }
 function sairAcessoEquipe(){
   try{sessionStorage.removeItem('crmEquipeNome');if(!_tokenConviteEquipe())sessionStorage.removeItem('crmEquipeIntent');}catch(e){}
   const box=document.getElementById('equipeAcessoBox');if(box)box.style.display='none';
+  document.getElementById('loginScreen').classList.remove('gate-ativo');
   _limparEstadoConta();
   currentUser=null;window.currentUser=null;
   auth.signOut();
@@ -1769,6 +1804,7 @@ _capturarConviteEquipe();
 
 auth.onAuthStateChanged(async user=>{ _resolverEsperasAuthEquipe(user||null); window.currentUser=user||null; await garantirAppCheckComRetry();
   if(user){
+    _acessoEquipeAtual='verificando';document.body.classList.remove('crm-acesso-ativo');document.getElementById('loginScreen').style.display='flex';
     if(await _trocaDeContaSeNecessario(user.uid))return;
     _limparEstadoConta();
     try{sessionStorage.removeItem('crmGoogleReload');sessionStorage.removeItem('crmGoogleRedirect');sessionStorage.setItem('crmGoogleEstado','compat-assumiu');}catch(e){}
@@ -1783,11 +1819,11 @@ auth.onAuthStateChanged(async user=>{ _resolverEsperasAuthEquipe(user||null); wi
     }catch(e){sessaoErro=e;console.warn('sessão equipe:',e&&e.message);}
     let perfilEquipe=null;
     if(sessao&&sessao.access&&sessao.access!=='ativo'){
-      // Pendente/bloqueado/recusado/sem acesso: mensagem clara, sem loadAll.
-      // Sem acesso mantém a conta logada só para o botão Solicitar acesso
-      // conseguir chamar a API; os demais saem na hora.
-      _mostrarAcessoEquipe(sessao.access,sessao.message||_MSG_ACESSO_EQUIPE[sessao.access]);
-      if(sessao.access!=='sem_acesso'){_limparConviteEquipe();currentUser=null;window.currentUser=null;auth.signOut();}
+      // Pendente/bloqueado/recusado/sem acesso: gate dedicado, sem
+      // shell, sem loadAll e sem deslogar (Atualizar status/Solicitar
+      // acesso chamam a API; o servidor continua negando os dados).
+      if(sessao.access!=='sem_acesso')_limparConviteEquipe();
+      _mostrarAcessoEquipe(sessao.access,sessao.message||_MSG_ACESSO_EQUIPE[sessao.access],sessao.profile||{nome:user.displayName||nomeGuardado,email:user.email||''});
       return;
     }
     if(sessao&&sessao.access==='ativo'&&sessao.profile){
@@ -1804,8 +1840,8 @@ auth.onAuthStateChanged(async user=>{ _resolverEsperasAuthEquipe(user||null); wi
         if(perfilEquipe){console.warn('perfil extras:',e);break;}
         if(tentativa===2||!(e&&e.code==='permission-denied')){
           console.warn('perfil:',e);
-          document.getElementById('loginScreen').style.display='flex';
-          mostrarErroVerificacao(e);
+          if(e&&e.code==='permission-denied')_mostrarAcessoEquipe('sem_acesso',_MSG_ACESSO_EQUIPE.sem_acesso,{nome:user.displayName||nomeGuardado,email:user.email||''});
+          else{document.getElementById('loginScreen').style.display='flex';mostrarErroVerificacao(e);}
           return;
         }
         await new Promise(r=>setTimeout(r,800*(tentativa+1)));
@@ -1814,27 +1850,29 @@ auth.onAuthStateChanged(async user=>{ _resolverEsperasAuthEquipe(user||null); wi
     const docData=(perfilDoc&&perfilDoc.exists)?perfilDoc.data():{};
     if(!perfilEquipe){
       if(!(perfilDoc&&perfilDoc.exists)){
-        _mostrarAcessoEquipe('sem_acesso',sessaoErro&&intent==='convite'?('Não foi possível validar o convite: '+sessaoErro.message):_MSG_ACESSO_EQUIPE.sem_acesso);
+        _mostrarAcessoEquipe('sem_acesso',sessaoErro&&intent==='convite'?'Não foi possível validar o convite. Confira o link ou peça um novo ao Leonardo.':_MSG_ACESSO_EQUIPE.sem_acesso,{nome:user.displayName||nomeGuardado,email:user.email||''});
         return;
       }
       // Fallback sem API: so perfil explicito (status ativo, papel
       // valido e organizationId gravado). Perfil legado sem esses
       // campos NAO vira gerente/ativo — fail closed (isolamento).
       perfilEquipe={uid:user.uid,nome:docData.nome||user.displayName||'',email:user.email||docData.email||'',role:['gerente','supervisor','vendedor','admin'].includes(String(docData.role||'').toLowerCase())?docData.role:'vendedor',status:docData.status||'pendente',organizationId:docData.organizationId||'',supervisorId:docData.supervisorId||null};
-      if(!perfilEquipe.organizationId){_mostrarAcessoEquipe('sem_acesso',_MSG_ACESSO_EQUIPE.sem_acesso);return;}
+      if(!perfilEquipe.organizationId){_mostrarAcessoEquipe('sem_acesso',_MSG_ACESSO_EQUIPE.sem_acesso,perfilEquipe);return;}
       if(String(perfilEquipe.status).toLowerCase()!=='ativo'){
         const access=String(perfilEquipe.status).toLowerCase();
-        _mostrarAcessoEquipe(access,_MSG_ACESSO_EQUIPE[access]);
-        if(access!=='sem_acesso'){currentUser=null;window.currentUser=null;auth.signOut();}
+        if(access!=='sem_acesso')_limparConviteEquipe();
+        _mostrarAcessoEquipe(access,_MSG_ACESSO_EQUIPE[access],perfilEquipe);
         return;
       }
       _limparConviteEquipe();
     }
-    document.getElementById('loginScreen').style.display='none';
+    _acessoEquipeAtual='ativo';
+    const telaLogin=document.getElementById('loginScreen');telaLogin.classList.remove('gate-ativo');telaLogin.style.display='none';
     const boxAcesso=document.getElementById('equipeAcessoBox');if(boxAcesso)boxAcesso.style.display='none';
     try{
       const d=docData;
       currentProfile={...d,...perfilEquipe,uid:user.uid,organizationId:perfilEquipe.organizationId||d.organizationId||user.uid,role:perfilEquipe.role||d.role||'vendedor',status:perfilEquipe.status||'ativo',supervisorId:perfilEquipe.supervisorId??d.supervisorId??null};
+      document.body.classList.add('crm-acesso-ativo');
       userRole=currentProfile.role||'vendedor';
       const nome=currentProfile.nome||d.nome||user.displayName||'Usuário',email=user.email||currentProfile.email||'',foto=d.fotoURL||null,fotoPathname=d.fotoPathname||null;
       const membro=user.metadata.creationTime?new Date(user.metadata.creationTime).toLocaleDateString('pt-BR'):'---';
@@ -1853,7 +1891,7 @@ auth.onAuthStateChanged(async user=>{ _resolverEsperasAuthEquipe(user||null); wi
     }catch(e){console.warn(e);}
     _sessaoEquipeResolvida=true;switchTab(crmTabFromLocation(),{fromRoute:true});
     logAuditoria('LOGIN',{});loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true})).catch(e=>{console.warn('loadAll:',e);switchTab(crmTabFromLocation(),{fromRoute:true});});setTimeout(()=>{if('Notification' in window&&localStorage.getItem('notifOptIn')==='granted'&&Notification.permission==='granted')verificarTarefasVencidas();},5000);if(_ehGerenteEquipe())setTimeout(()=>{if(typeof iniciarBackupAutomatico==='function')iniciarBackupAutomatico();},3000);
-  }else{_sessaoEquipeResolvida=true;currentUser=null;window.currentUser=null;_limparEstadoConta();document.getElementById('loginScreen').style.display='flex';initCaptcha();}
+  }else{_sessaoEquipeResolvida=true;currentUser=null;window.currentUser=null;_limparEstadoConta();const tela=document.getElementById('loginScreen');tela.classList.remove('gate-ativo');tela.style.display='flex';const box=document.getElementById('equipeAcessoBox');if(box)box.style.display='none';initCaptcha();}
 });
 
 function initCaptcha(){ if(!document.getElementById('recaptcha-container')) return; if(recaptchaVerifier) return; recaptchaVerifier = new firebase.auth.RecaptchaVerifier('recaptcha-container', {'size': 'normal'}); }
@@ -2050,7 +2088,7 @@ async function _assumirSessaoGoogle(m,result){
 })();
 function recoverPassword(){const e=document.getElementById('loginEmail').value.trim();if(!e){showToast('Digite seu email','warning');return;}const chave=_chaveLoginLocal(e)+'_rec';const ultimo=Number(localStorage.getItem(chave)||0);if(Date.now()-ultimo<60000){showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado. Aguarde 1 minuto para pedir outro.','success');return;}try{localStorage.setItem(chave,String(Date.now()));}catch(_){}auth.sendPasswordResetEmail(e).then(()=>showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado.','success')).catch(()=>showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado.','success'));}
 function togglePassword(){const i=document.getElementById('loginPassword');const mostrar=i.type==='password';i.type=mostrar?'text':'password';const b=document.getElementById('btnMostrarSenha');if(b){b.setAttribute('aria-label',mostrar?'Ocultar senha':'Mostrar senha');b.setAttribute('aria-pressed',String(mostrar));}}
-function logout(){_limparEstadoConta();document.getElementById('loginScreen').style.display='flex';auth.signOut();}
+function logout(){_limparEstadoConta();const tela=document.getElementById('loginScreen');tela.classList.remove('gate-ativo');tela.style.display='flex';auth.signOut();}
 function toggleMobileSidebar(){document.getElementById('sidebar').classList.toggle('mobile-open');}
 function toggleTheme(){setTheme(document.body.classList.contains('dark-mode')?'light':'dark');}
 function toggleModoApresentacao(){document.body.classList.toggle('modo-apresentacao');const ativo=document.body.classList.contains('modo-apresentacao');showToast(ativo?'Modo apresentação ATIVO (ESC para sair)':'Desativado','info',3000);localStorage.setItem('modoApresentacao',ativo?'1':'0');}
@@ -2060,8 +2098,24 @@ const CRM_ROUTE_TO_TAB=Object.fromEntries(Object.entries(CRM_PAGES).map(([t,p])=
 function crmTabFromLocation(){const bruto=location.pathname||'/';const limpo=bruto.replace(/\/+$/,'').replace(/\.html$/,'')||'/';const tab=CRM_ROUTE_TO_TAB[limpo]||'dashboardTab';const canonica=CRM_PAGES[tab].route;if(bruto!==canonica){try{history.replaceState({tab},'',canonica+location.search+location.hash);}catch(e){}}return tab;}
 function crmApplyRoute(id,replace=false){const page=CRM_PAGES[id];if(!page)return;document.title=page.title+' | CRM Recupera AI';if(location.pathname!==page.route){history[replace?'replaceState':'pushState']({tab:id},'',page.route);}}
 window.addEventListener('popstate',()=>switchTab(crmTabFromLocation(),{fromRoute:true}));
+let _ultimaRevalidacaoAcesso=0;
+async function _revalidarAcessoEquipe(){
+  if(!_acessoEquipeAtivo()||currentProfile?.isOwner)return;
+  if(Date.now()-_ultimaRevalidacaoAcesso<30000)return;
+  _ultimaRevalidacaoAcesso=Date.now();
+  try{
+    const dados=await _apiEquipe({action:'session',intent:'login'});
+    if(dados.access&&dados.access!=='ativo')_mostrarAcessoEquipe(dados.access,_MSG_ACESSO_EQUIPE[dados.access],dados.profile||currentProfile);
+  }catch(e){
+    const access=e?.dados?.access;
+    if(access&&access!=='ativo')_mostrarAcessoEquipe(access,_MSG_ACESSO_EQUIPE[access],e.dados.profile||currentProfile);
+  }
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')_revalidarAcessoEquipe();});
+window.addEventListener('focus',_revalidarAcessoEquipe);
 
 function switchTab(id,opts={}){
+  if(!_acessoEquipeAtivo())return false;
   if(id==='equipeTab'&&_sessaoEquipeResolvida&&!_ehGerenteEquipe())id='dashboardTab';
   try {
     document.querySelectorAll('.sidebar .nav-link').forEach(e=>e.classList.remove('active'));
@@ -2135,7 +2189,7 @@ window.crmPagination={loadPage,queryClientesOrganizacional,carregarPaginaCliente
 function ehErroAppCheck(e){const code=String(e?.code||'').toLowerCase(),message=String(e?.message||'').toLowerCase();return code.includes('app-check')||code.includes('appcheck')||message.includes('app check')||message.includes('appcheck');}
 function registrarFalhaAppCheck(e,area){if(!ehErroAppCheck(e))return false;const monitor=window.__CRM_APP_CHECK_MONITORING__||(window.__CRM_APP_CHECK_MONITORING__={rejeicoes:0});monitor.rejeicoes++;monitor.ultimaFalhaEm=new Date().toISOString();monitor.area=String(area||'firebase').slice(0,40);console.warn('Falha explícita de App Check detectada.',{code:String(e?.code||'unknown'),area:monitor.area,rejeicoes:monitor.rejeicoes});return true;}
 function mensagemErroAppCheck(){return 'A verificação de segurança do Firebase não foi concluída. Atualize a página; se o problema continuar, confirme a chave reCAPTCHA v3 e se este domínio está autorizado no Firebase App Check.';}
-function descricaoErroFirestore(e){const c=e?.code||'unknown';if(registrarFalhaAppCheck(e,'firestore'))return mensagemErroAppCheck();if(c==='permission-denied')return 'Acesso recusado pelo Firebase (permission-denied). Saia e entre de novo; se continuar, avise com este texto.';if(c==='failed-precondition')return 'índice/configuração pendente';if(c==='unavailable')return 'Firebase indisponível ou sem conexão';if(c==='not-found')return 'banco ou documento não encontrado';if(c==='unauthenticated')return 'sessão não autenticada';return mensagemErroAmigavel(e);}
+function descricaoErroFirestore(e){const c=e?.code||'unknown';if(registrarFalhaAppCheck(e,'firestore'))return mensagemErroAppCheck();if(c==='permission-denied')return 'Seu acesso não está liberado para ver estes dados. Atualize o status ou fale com o Leonardo.';if(c==='failed-precondition')return 'Falta uma configuração no servidor. Tente de novo em instantes.';if(c==='unavailable')return 'Serviço indisponível ou sem conexão. Tente de novo em instantes.';if(c==='not-found')return 'Registro não encontrado.';if(c==='unauthenticated')return 'Sua sessão expirou. Faça login de novo.';return mensagemErroAmigavel(e);}
 let _leadsUnsubs=[],_leadsListenerUid=null,_leadsPrimeiraPromise=null,_leadsRetryMs=15000,_leadsIdsConhecidos=null;
 function _pararListenerLeads(){
   _leadsUnsubs.forEach(u=>{try{u();}catch(_){}});
@@ -2189,6 +2243,7 @@ function iniciarListenerLeads(){
   return _leadsPrimeiraPromise;
 }
 async function loadAll(){
+  if(!_acessoEquipeAtivo())return;
   if(isLoading)return;isLoading=true;
   const geracao=_geracaoSessao,uidCarga=currentUser?currentUser.uid:null;
   const sessaoVale=()=>geracao===_geracaoSessao&&currentUser&&currentUser.uid===uidCarga;
@@ -2223,7 +2278,7 @@ async function loadAll(){
       // (12 cargas recusadas 2x apareciam como 24).
       resultados=resultados.map(r=>r&&retryPorNome.has(r[0])?retryPorNome.get(r[0]):r);
     }
-    let fails=resultados.filter(Boolean).map(([n,,e])=>`${n}: ${descricaoErroFirestore(e)}`);
+    let fails=resultados.filter(Boolean).map(([n,,e])=>descricaoErroFirestore(e));
     // Fallback pelo servidor, escopado por papel (POST /api/equipe
     // action=dados): se o Firestore direto recusar (regras de equipe
     // ainda nao publicadas sao dono-only), o servidor entrega so o
@@ -2247,9 +2302,9 @@ async function loadAll(){
           showToast('Dados carregados pelo servidor no seu escopo de acesso. Gravações diretas podem falhar até as regras da equipe serem publicadas.','warning',12000);
           fails=[];
         }
-      }catch(e){console.warn('fallback servidor escopado:',e);}
+      }catch(e){console.warn('fallback servidor escopado:',e);const acessoNegado=e?.dados?.access;if(acessoNegado&&acessoNegado!=='ativo'){_mostrarAcessoEquipe(acessoNegado,_MSG_ACESSO_EQUIPE[acessoNegado],e.dados.profile||currentProfile);return;}}
     }
-    if (fails.length){const resumo=fails.slice(0,4).join(' · ')+(fails.length>4?` · +${fails.length-4} outra(s)`:'' );showToast(`Firestore: ${fails.length} carga(s) falharam (App Check: ${appCheckTokenStatus}). ${resumo}`, 'danger', 15000);}
+    if (fails.length){showToast([...new Set(fails)][0]||'Não foi possível carregar os dados agora. Tente de novo em instantes.', 'danger', 12000);}
     if(clients.length&&!clientesPaginacao.currentDocs.length){clientesPaginacao.currentDocs=[...clients].sort((a,b)=>String(b.updatedAt||b.data||'').localeCompare(String(a.updatedAt||a.data||''))).slice(0,clientesPorPagina);clientesPaginacao.hasMore=clients.length>clientesPorPagina;clientesPaginacao.semeada=true;}
     popularFiltroPraca();preencherSelectsFicha();popularFiltroCodigo();
     renderTable();updateDashboard();renderTarefasPaginadas();renderCalendarioTarefa();renderDashboardTarefas();renderLeads();renderFiltrosSalvos();carregarVendedoresSelect();carregarNotificacoes();if(notificationTimer)clearInterval(notificationTimer);notificationTimer=setInterval(carregarNotificacoes,60000);
@@ -2312,15 +2367,26 @@ function renderRanking(){const cont=document.getElementById('rankingVendedores')
 
 function clientesTemFiltros(){return ['search','filterCodigo','filterStatus','filterModalidade','filterPraca','filterAdministradora','filterTipo','filterValorMin','filterValorMax','filterDataIni','filterDataFim','filterMes','filterFonte','filterEtiqueta','filterWhatsAppAtendimento','filterUltimoContatoDias','filterDesconto'].some(id=>{const v=document.getElementById(id)?.value;return v&&v!=='ALL';})||sortColumn!=='numeroProposta';}
 function mostrarStatusPaginaClientes(msg=''){const el=document.getElementById('clientTableStatus');if(el)el.textContent=msg;}
-function mostrarErroPaginaClientes(error){const el=document.getElementById('clientTableError');if(!el)return;el.querySelector('span').textContent=`Não foi possível carregar esta página: ${descricaoErroFirestore(error)}.`;el.classList.remove('d-none');}
+function mostrarErroPaginaClientes(error){if(error?.code==='permission-denied'&&!_ehGerenteEquipe()){limparErroPaginaClientes();return;}const el=document.getElementById('clientTableError');if(!el)return;el.querySelector('span').textContent=descricaoErroFirestore(error);el.classList.remove('d-none');}
 function limparErroPaginaClientes(){document.getElementById('clientTableError')?.classList.add('d-none');}
 async function carregarPaginaClientesVisual({cursor=null,reset=false}={}){
-  if(!currentUser||clientesTemFiltros())return;
+  if(!_acessoEquipeAtivo()||clientesTemFiltros())return;
   if(clientesPaginacao.loading)return;
   clientesPaginacao.loading=true;limparErroPaginaClientes();mostrarStatusPaginaClientes('Carregando clientes...');
   const bp=document.getElementById('btnClientPrev'),bn=document.getElementById('btnClientNext');if(bp)bp.disabled=true;if(bn)bn.disabled=true;
   try{
     if(reset){clientesPaginacao.cursorStack=[];paginaClientes=1;}
+    if(!_ehGerenteEquipe()){
+      // Regras diretas da equipe ainda nao publicadas: o servidor ja
+      // entregou so os atribuidos em clients; pagina localmente, sem
+      // query direta que voltaria permission-denied na tela.
+      const ordenados=[...clients].sort((a,b)=>String(b.updatedAt||b.data||'').localeCompare(String(a.updatedAt||a.data||'')));
+      const ini=(paginaClientes-1)*clientesPorPagina;
+      clientesPaginacao.currentDocs=ordenados.slice(ini,ini+clientesPorPagina);
+      clientesPaginacao.nextCursor=null;clientesPaginacao.hasMore=ini+clientesPorPagina<ordenados.length;clientesPaginacao.error=null;
+      renderTable();mostrarStatusPaginaClientes(`Página ${paginaClientes} · ${clientesPorPagina} registros por página`);
+      return;
+    }
     let page,usedFallback=false;
     try{page=await loadPage(queryClientesOrganizacional({ordered:false}),clientesPorPagina,cursor);page={...page,items:page.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(b.updatedAt||b.data||'').localeCompare(String(a.updatedAt||a.data||'')))};}
     catch(error){
@@ -2341,7 +2407,7 @@ async function carregarPaginaClientesVisual({cursor=null,reset=false}={}){
 function retryPaginaClientes(){const cursor=clientesPaginacao.cursorStack[paginaClientes-1]||null;carregarPaginaClientesVisual({cursor});}
 function buscaDebounce(){clearTimeout(window._buscaTimer);window._buscaTimer=setTimeout(()=>{paginaClientes=1;clientesPaginacao.cursorStack=[];renderTable();},300);}
 function mudarPaginaCliente(delta){
-  if(clientesTemFiltros()){paginaClientes+=delta;if(paginaClientes<1)paginaClientes=1;renderTable();return;}
+  if(clientesTemFiltros()||!_ehGerenteEquipe()){paginaClientes+=delta;if(paginaClientes<1)paginaClientes=1;if(!clientesTemFiltros())carregarPaginaClientesVisual({});else renderTable();return;}
   if(clientesPaginacao.loading)return;
   if(delta>0&&clientesPaginacao.hasMore){if(clientesPaginacao.semeada&&!clientesPaginacao.nextCursor){clientesPaginacao.semeada=false;carregarPaginaClientesVisual({reset:true}).then(()=>mudarPaginaCliente(1));return;}clientesPaginacao.cursorStack[paginaClientes]=clientesPaginacao.nextCursor;paginaClientes++;carregarPaginaClientesVisual({cursor:clientesPaginacao.nextCursor});}
   else if(delta<0&&paginaClientes>1){paginaClientes--;clientesPaginacao.cursorStack.length=paginaClientes;carregarPaginaClientesVisual({cursor:clientesPaginacao.cursorStack[paginaClientes-1]||null});}
@@ -2352,7 +2418,7 @@ function renderTable(){
   const filtroKey=[s,cod,st,mod,praca,adm,tipo,vMin,vMax,dIni,dFim,mes,fonte,etiqueta,whatsAppAtendimento,uCont,descFilter,sortColumn,sortDir].join('|');
   if(clientesPaginacao.queryKey&&clientesPaginacao.queryKey!==filtroKey){paginaClientes=1;clientesPaginacao.cursorStack=[];clientesPaginacao.currentDocs=[];clientesPaginacao.nextCursor=null;clientesPaginacao.hasMore=false;}
   clientesPaginacao.queryKey=filtroKey;
-  if(!clientesTemFiltros()&&!clientesPaginacao.currentDocs.length&&!clientesPaginacao.loading){carregarPaginaClientesVisual({reset:true});}
+  if(_acessoEquipeAtivo()&&!clientesTemFiltros()&&!clientesPaginacao.currentDocs.length&&!clientesPaginacao.loading){carregarPaginaClientesVisual({reset:true});}
   const fonteClientes=clientesTemFiltros()?clients:clientesPaginacao.currentDocs;
   let f=fonteClientes.filter(c=>{
     const ms=(c.nomeTitular||'').toLowerCase().includes(s)||(c.numeroProposta||'').toLowerCase().includes(s)||(c.cpfTitular||'').includes(s)||(c.telefoneTitular||'').includes(s);
@@ -2877,7 +2943,7 @@ function formatarValorInput(el){
 }
 function formatarDataBr(d){if(!d)return '-';return new Date(d).toLocaleDateString('pt-BR');}
 
-function gerarRelatorio(){const agora=new Date();const praca=document.getElementById('filtroPraca')?.value||'';let base=clients.slice();if(praca)base=base.filter(c=>c.praca===praca);const totalProp=base.length,desistiu=base.filter(c=>c.status==='Desistiu').length,implantados=base.filter(c=>c.status==='Implantado').length;const vidas=base.filter(c=>c.status==='Implantado').reduce((a,c)=>a+(parseInt(c.qtdVidas)||0),0);const valorTotal=base.reduce((a,c)=>a+_getValorEfetivo(c),0);const ticket=(totalProp-desistiu)>0?valorTotal/(totalProp-desistiu):0;const ps={};base.forEach(c=>{const s=c.status||'(sem)';ps[s]=(ps[s]||0)+1;});const pp={};base.forEach(c=>{const p=c.praca||'(sem)';pp[p]=(pp[p]||0)+1;});const win=window.open('','_blank');win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Relatório ${agora.toLocaleDateString('pt-BR')}</title><link rel="stylesheet" href="${'/styles.css?v=20261217-escuro-confortavel'}"></head><body class="report-page"><h1>📊 Relatório CRM</h1><p><strong>Data:</strong> ${agora.toLocaleString('pt-BR')} | <strong>Usuário:</strong> ${_esc(currentUser?.email||'-')} | <strong>Praça:</strong> ${_esc(praca||'Todas')}</p><h2>Resumo</h2><div class="kpi"><div><strong>${totalProp}</strong>Propostas</div><div><strong>${implantados}</strong>Implantados</div><div><strong>${desistiu}</strong>Desistiu</div><div><strong>${vidas}</strong>Vidas</div><div><strong>${formatarMoeda(valorTotal)}</strong>Valor</div><div><strong>${formatarMoeda(ticket)}</strong>Ticket</div></div><h2>Por Status</h2><table><thead><tr><th>Status</th><th>Qtd</th></tr></thead><tbody>${Object.entries(ps).map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table><h2>Por Praça</h2><table><thead><tr><th>Praça</th><th>Qtd</th></tr></thead><tbody>${Object.entries(pp).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table><div class="footer">Gerado em ${agora.toLocaleString('pt-BR')}</div></body></html>`);win.document.close();setTimeout(()=>{win.focus();win.print();},500);}
+function gerarRelatorio(){const agora=new Date();const praca=document.getElementById('filtroPraca')?.value||'';let base=clients.slice();if(praca)base=base.filter(c=>c.praca===praca);const totalProp=base.length,desistiu=base.filter(c=>c.status==='Desistiu').length,implantados=base.filter(c=>c.status==='Implantado').length;const vidas=base.filter(c=>c.status==='Implantado').reduce((a,c)=>a+(parseInt(c.qtdVidas)||0),0);const valorTotal=base.reduce((a,c)=>a+_getValorEfetivo(c),0);const ticket=(totalProp-desistiu)>0?valorTotal/(totalProp-desistiu):0;const ps={};base.forEach(c=>{const s=c.status||'(sem)';ps[s]=(ps[s]||0)+1;});const pp={};base.forEach(c=>{const p=c.praca||'(sem)';pp[p]=(pp[p]||0)+1;});const win=window.open('','_blank');win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Relatório ${agora.toLocaleDateString('pt-BR')}</title><link rel="stylesheet" href="${'/styles.css?v=20261221-gate-acesso'}"></head><body class="report-page"><h1>📊 Relatório CRM</h1><p><strong>Data:</strong> ${agora.toLocaleString('pt-BR')} | <strong>Usuário:</strong> ${_esc(currentUser?.email||'-')} | <strong>Praça:</strong> ${_esc(praca||'Todas')}</p><h2>Resumo</h2><div class="kpi"><div><strong>${totalProp}</strong>Propostas</div><div><strong>${implantados}</strong>Implantados</div><div><strong>${desistiu}</strong>Desistiu</div><div><strong>${vidas}</strong>Vidas</div><div><strong>${formatarMoeda(valorTotal)}</strong>Valor</div><div><strong>${formatarMoeda(ticket)}</strong>Ticket</div></div><h2>Por Status</h2><table><thead><tr><th>Status</th><th>Qtd</th></tr></thead><tbody>${Object.entries(ps).map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table><h2>Por Praça</h2><table><thead><tr><th>Praça</th><th>Qtd</th></tr></thead><tbody>${Object.entries(pp).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table><div class="footer">Gerado em ${agora.toLocaleString('pt-BR')}</div></body></html>`);win.document.close();setTimeout(()=>{win.focus();win.print();},500);}
 
 function switchTarefaView(v){tarefaView=v;document.querySelectorAll('#tarefaSubTabs .nav-link').forEach(b=>b.classList.toggle('active',b.dataset.view===v));document.querySelectorAll('.tarefa-view').forEach(el=>el.style.display='none');if(v==='lista'){document.getElementById('tarefaListView').style.display='block';renderTarefasPaginadas();}else if(v==='calendario'){document.getElementById('tarefaCalendarioView').style.display='block';renderCalendarioTarefa();}else if(v==='dashboard'){document.getElementById('tarefaDashboardView').style.display='block';renderDashboardTarefas();}}
 function renderCalendarioTarefa(){const mes=calendarioMesTarefa,ano=calendarioAnoTarefa;const tit=document.getElementById('calendarioTarefaTitulo');if(tit)tit.innerText=new Date(ano,mes).toLocaleString('pt-BR',{month:'long',year:'numeric'});const c=document.getElementById('calendarioTarefaContainer');if(!c)return;const pd=new Date(ano,mes,1).getDay(),dm=new Date(ano,mes+1,0).getDate();let h='<div class="mini-calendar">';const ds=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];ds.forEach(d=>h+=`<div class="fw-bold text-center">${d}</div>`);for(let i=0;i<pd;i++)h+='<div></div>';for(let d=1;d<=dm;d++){const dstr=`${ano}-${String(mes+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;const hoje=new Date().toISOString().split('T')[0];const he=tarefas.some(t=>t.data===dstr);const sel=dstr===diaSelecionadoTarefa?'selected':'';const td=dstr===hoje?'today':'';h+=`<div class="day ${td} ${sel} ${he?'has-event':''}" onclick="selecionarDiaTarefa('${dstr}')">${d}</div>`;}h+='</div>';c.innerHTML=h;document.getElementById('tarefaDiaSelecionadoLabel').innerText=diaSelecionadoTarefa;const l=document.getElementById('tarefasDoDiaLista');if(!l)return;const td=tarefas.filter(t=>t.data===diaSelecionadoTarefa);if(!td.length){l.innerHTML='<p class="text-muted">Nenhuma.</p>';return;}l.innerHTML=td.map(t=>`<div class="tarefa-card"><div><strong>${t.titulo}</strong> ${t.hora?'- '+t.hora:''} <span class="badge ${t.concluida?'bg-success':'bg-primary'}">${t.concluida?'✅':'⏳'}</span></div><div><button class="btn btn-sm btn-outline-primary" onclick="editarTarefa('${t.id}')"><i class="bi bi-pencil"></i></button> <button class="btn btn-sm btn-outline-success" onclick="toggleConcluirTarefa('${t.id}')"><i class="bi ${t.concluida?'bi-arrow-counterclockwise':'bi-check'}"></i></button></div></div>`).join('');}
@@ -2975,6 +3041,7 @@ if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js',{scop
 
 let lastKey = '';
 document.addEventListener('keydown',(e)=>{
+  if(!_acessoEquipeAtivo())return;
   if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;
   if(e.key==='Escape'){if(document.body.classList.contains('modo-apresentacao')){toggleModoApresentacao();return;}document.querySelectorAll('.modal.show').forEach(m=>{const inst=bootstrap.Modal.getInstance(m);if(inst)inst.hide();});const dd=document.getElementById('notifDropdown');if(dd)dd.style.display='none';const rb=document.getElementById('resultadosBuscaGlobal');if(rb)rb.style.display='none';}
   if(e.key==='/'){e.preventDefault();document.getElementById('buscaGlobal')?.focus();}
