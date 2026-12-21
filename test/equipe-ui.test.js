@@ -13,7 +13,7 @@ test('nav, rota e pane da Equipe (só gerente)', () => {
   assert.match(html, /data-tab="equipeTab" data-route="\/equipe" href="\/equipe"/);
   assert.match(html, /equipeTab:\{route:'\/equipe',title:'Equipe'\}/);
   assert.match(html, /id="equipeTab"[\s\S]*?id="equipeContainer"/);
-  assert.match(html, /if\(id==='equipeTab'&&!_ehGerenteEquipe\(\)\)id='dashboardTab'/);
+  assert.match(html, /if\(id==='equipeTab'&&_sessaoEquipeResolvida&&!_ehGerenteEquipe\(\)\)id='dashboardTab'/);
   assert.match(html, /id==='equipeTab'&&window\.crmEquipe&&window\.crmEquipe\.render\)window\.crmEquipe\.render\(\)/);
   assert.match(html, /\/modules\/crm-equipe\.js/);
   assert.ok(vercel.rewrites.some((r) => r.source === '/equipe' && r.destination === '/index.html'));
@@ -183,4 +183,105 @@ test('Equipe carrega automaticamente sem mostrar zero/vazio antes da resposta', 
   assert.match(container.innerHTML, /Leonardo/);
   assert.match(container.innerHTML, /<span>Ativos<\/span><strong>1<\/strong>/);
   assert.doesNotMatch(container.innerHTML, /Carregando usuários/);
+});
+
+
+test('corrida de auth: _apiEquipe aguarda sessão e usa o usuário do listener', () => {
+  // auth.currentUser pode ser null restaurando a sessão; currentUser (do
+  // listener) é fonte válida e, sem usuário, aguarda a emissão do Auth.
+  assert.match(html, /let user=currentUser\|\|auth\.currentUser;/);
+  assert.match(html, /if\(!user\)user=await _aguardarAuthEquipe\(\);/);
+  assert.match(html, /function _aguardarAuthEquipe\(timeoutMs\)/);
+  assert.match(html, /_resolverEsperasAuthEquipe\(user\|\|null\)/);
+  // token vencido: renova uma vez (401 -> getIdToken(true)) e repete
+  assert.match(html, /if\(r\.status===401\)\{const retry=await chamar\(true\)/);
+  assert.match(html, /token=await user\.getIdToken\(true\)/);
+  // nunca chama a API sem token: erro só depois de aguardar
+  const trechoApi = html.slice(html.indexOf('async function _apiEquipe'), html.indexOf('window.crmEquipeApi=_apiEquipe'));
+  assert.ok(trechoApi.indexOf('_aguardarAuthEquipe') < trechoApi.indexOf("throw new Error('Sessão não autenticada.')"));
+  assert.ok(trechoApi.indexOf("throw new Error('Sessão não autenticada.')") < trechoApi.indexOf("fetch('/api/equipe'"));
+});
+
+test('rota direta /equipe no reload aguarda a sessão e abre Equipe', () => {
+  // Guard só rebaixa para Dashboard depois da sessão resolvida: no reload
+  // o papel ainda é o padrão e a aba não pode cair no Dashboard.
+  assert.match(html, /let _sessaoEquipeResolvida=false;/);
+  assert.match(html, /if\(id==='equipeTab'&&_sessaoEquipeResolvida&&!_ehGerenteEquipe\(\)\)id='dashboardTab'/);
+  const trechoLogin = html.slice(html.indexOf('auth.onAuthStateChanged'), html.indexOf('function initCaptcha'));
+  // rota aplicada ao resolver o perfil, antes do loadAll (e com catch)
+  assert.match(trechoLogin, /_sessaoEquipeResolvida=true;switchTab\(crmTabFromLocation\(\),\{fromRoute:true\}\);/);
+  assert.ok(trechoLogin.indexOf('_sessaoEquipeResolvida=true;switchTab') < trechoLogin.indexOf('loadAll()'));
+  assert.match(trechoLogin, /loadAll\(\)\.then\(\(\)=>switchTab\(crmTabFromLocation\(\),\{fromRoute:true\}\)\)\.catch\(/);
+});
+
+test('Equipe com auth pendente carrega quando a sessão autentica', async () => {
+  const container = { innerHTML: '', querySelectorAll: () => [], querySelector: () => null };
+  let listenerAuth = null;
+  let chamadasFetch = 0;
+  const usuario = {
+    uid: 'gerente-1',
+    email: 'gerente@example.com',
+    getIdToken: async () => 'token-de-teste',
+  };
+  const sandbox = {
+    console,
+    setInterval: () => 1,
+    clearInterval: () => {},
+    setTimeout: () => 1,
+    document: {
+      readyState: 'complete',
+      body: {},
+      getElementById: (id) => (id === 'equipeContainer' ? container : null),
+      querySelectorAll: () => [],
+      addEventListener: () => {},
+    },
+    fetch: async (url, opts) => {
+      chamadasFetch += 1;
+      assert.equal(url, '/api/equipe');
+      assert.match(opts.headers.Authorization, /^Bearer token-de-teste$/);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          users: [{ uid: 'gerente-1', nome: 'Leonardo', email: 'gerente@example.com', role: 'gerente', status: 'ativo' }],
+          invites: [],
+          config: { autoAssignEnabled: false, memberUids: [] },
+        }),
+      };
+    },
+  };
+  sandbox.window = sandbox;
+  // Perfil já na tela (GERENTE), mas o Auth ainda restaurando a sessão.
+  sandbox.currentUser = null;
+  sandbox.currentProfile = { role: 'gerente', nome: 'Leonardo' };
+  sandbox.location = { origin: 'https://crm-recuperacao.vercel.app' };
+  sandbox.auth = {
+    currentUser: null,
+    onAuthStateChanged: (cb) => { listenerAuth = cb; return () => {}; },
+  };
+
+  vm.runInNewContext(modulo, sandbox);
+  sandbox.crmEquipe.render();
+  await new Promise((resolve) => setImmediate(resolve));
+
+  // Aguardando: carregando, sem erro de sessão e sem chamar a API sem token.
+  assert.match(container.innerHTML, /Carregando usuários, convites e distribuição/);
+  assert.doesNotMatch(container.innerHTML, /Sessão não autenticada/);
+  assert.equal(chamadasFetch, 0);
+  assert.equal(typeof listenerAuth, 'function');
+
+  // Emissão null (restauração em curso) não desiste; depois autentica.
+  listenerAuth(null);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(chamadasFetch, 0);
+  sandbox.auth.currentUser = usuario;
+  sandbox.currentUser = usuario;
+  listenerAuth(usuario);
+  for (let i = 0; i < 6; i += 1) await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(chamadasFetch, 1);
+  assert.match(container.innerHTML, /Leonardo/);
+  assert.match(container.innerHTML, /<span>Ativos<\/span><strong>1<\/strong>/);
+  assert.doesNotMatch(container.innerHTML, /Sessão não autenticada/);
 });

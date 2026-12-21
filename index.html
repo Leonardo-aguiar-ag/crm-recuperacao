@@ -1568,12 +1568,47 @@ async function desativarMfaAdmin() {
 let _modoLoginEquipe='entrar';
 function _ehGerenteEquipe(){return ['gerente','admin'].includes(String(userRole||currentProfile?.role||'').toLowerCase());}
 function _tokenConviteEquipe(){try{return sessionStorage.getItem('crmEquipeConviteToken')||'';}catch(e){return '';}}
+/* Corrida de autenticação: auth.currentUser pode ainda ser null enquanto o
+   Firebase Auth restaura a sessão (Brave/persistência), mesmo com o perfil
+   já carregado pelo listener. O usuário capturado em currentUser vale como
+   fonte, e sem usuário aguardamos a primeira emissão do Auth (com teto)
+   antes de concluir que não há sessão. Nunca chamamos a API sem token. */
+let _authEquipeResolvido=false;
+let _sessaoEquipeResolvida=false;
+const _authEquipeEsperas=[];
+function _resolverEsperasAuthEquipe(user){
+  _authEquipeResolvido=true;
+  while(_authEquipeEsperas.length){try{_authEquipeEsperas.shift()(user||currentUser||auth.currentUser||null);}catch(e){}}
+}
+function _aguardarAuthEquipe(timeoutMs){
+  const atual=currentUser||auth.currentUser;
+  if(atual)return Promise.resolve(atual);
+  if(_authEquipeResolvido)return Promise.resolve(null);
+  return new Promise(resolve=>{
+    let feito=false;
+    const concluir=u=>{if(feito)return;feito=true;resolve(u||currentUser||auth.currentUser||null);};
+    _authEquipeEsperas.push(concluir);
+    try{
+      const cancelar=auth.onAuthStateChanged(u=>{if(!u)return;try{cancelar();}catch(e){} concluir(u);});
+    }catch(e){}
+    setTimeout(()=>concluir(null),timeoutMs||10000);
+  });
+}
 async function _apiEquipe(payload){
-  const user=auth.currentUser;
+  let user=currentUser||auth.currentUser;
+  if(!user)user=await _aguardarAuthEquipe();
   if(!user)throw new Error('Sessão não autenticada.');
-  const token=await user.getIdToken();
-  const r=await fetch('/api/equipe',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(payload)});
-  const dados=await r.json().catch(()=>null);
+  const chamar=async forcarToken=>{
+    let token;
+    try{token=await user.getIdToken(!!forcarToken);}
+    catch(e){if(forcarToken)throw e;token=await user.getIdToken(true);}
+    const r=await fetch('/api/equipe',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(payload)});
+    const dados=await r.json().catch(()=>null);
+    return {r,dados};
+  };
+  let {r,dados}=await chamar(false);
+  // Token vencido/revogado no meio da sessão: renova uma vez e repete.
+  if(r.status===401){const retry=await chamar(true);r=retry.r;dados=retry.dados;}
   if(!r.ok||!dados||dados.ok===false){const e=new Error((dados&&(dados.message||dados.error))||('Erro '+r.status+' ao falar com o servidor da equipe.'));e.dados=dados;e.status=r.status;throw e;}
   return dados;
 }
@@ -1675,7 +1710,7 @@ async function cadastrarEquipe(){
 }
 _capturarConviteEquipe();
 
-auth.onAuthStateChanged(async user=>{ window.currentUser=user||null; await garantirAppCheckComRetry();
+auth.onAuthStateChanged(async user=>{ _resolverEsperasAuthEquipe(user||null); window.currentUser=user||null; await garantirAppCheckComRetry();
   if(user){
     try{sessionStorage.removeItem('crmGoogleReload');sessionStorage.removeItem('crmGoogleRedirect');sessionStorage.setItem('crmGoogleEstado','compat-assumiu');}catch(e){}
     currentUser=user;currentProfile=null;clientesPaginacao.cursorStack=[];clientesPaginacao.currentDocs=[];clientesPaginacao.nextCursor=null;clientesPaginacao.hasMore=false;clientesPaginacao.queryKey='';
@@ -1753,8 +1788,9 @@ auth.onAuthStateChanged(async user=>{ window.currentUser=user||null; await garan
       if(userRole === 'admin') carregarUsuariosRBAC();
       if(window.crmEquipe&&window.crmEquipe.init)window.crmEquipe.init();
     }catch(e){console.warn(e);}
-    logAuditoria('LOGIN',{});loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true}));setTimeout(()=>{if('Notification' in window&&localStorage.getItem('notifOptIn')==='granted'&&Notification.permission==='granted')verificarTarefasVencidas();},5000);if(_ehGerenteEquipe())setTimeout(()=>{if(typeof iniciarBackupAutomatico==='function')iniciarBackupAutomatico();},3000);
-  }else{currentProfile=null;if(notificationTimer){clearInterval(notificationTimer);notificationTimer=null;}pararBackupAutomatico();_pararListenerLeads();document.getElementById('loginScreen').style.display='flex';initCaptcha();}
+    _sessaoEquipeResolvida=true;switchTab(crmTabFromLocation(),{fromRoute:true});
+    logAuditoria('LOGIN',{});loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true})).catch(e=>{console.warn('loadAll:',e);switchTab(crmTabFromLocation(),{fromRoute:true});});setTimeout(()=>{if('Notification' in window&&localStorage.getItem('notifOptIn')==='granted'&&Notification.permission==='granted')verificarTarefasVencidas();},5000);if(_ehGerenteEquipe())setTimeout(()=>{if(typeof iniciarBackupAutomatico==='function')iniciarBackupAutomatico();},3000);
+  }else{_sessaoEquipeResolvida=true;currentProfile=null;if(notificationTimer){clearInterval(notificationTimer);notificationTimer=null;}pararBackupAutomatico();_pararListenerLeads();document.getElementById('loginScreen').style.display='flex';initCaptcha();}
 });
 
 function initCaptcha(){ if(!document.getElementById('recaptcha-container')) return; if(recaptchaVerifier) return; recaptchaVerifier = new firebase.auth.RecaptchaVerifier('recaptcha-container', {'size': 'normal'}); }
@@ -1963,7 +1999,7 @@ function crmApplyRoute(id,replace=false){const page=CRM_PAGES[id];if(!page)retur
 window.addEventListener('popstate',()=>switchTab(crmTabFromLocation(),{fromRoute:true}));
 
 function switchTab(id,opts={}){
-  if(id==='equipeTab'&&!_ehGerenteEquipe())id='dashboardTab';
+  if(id==='equipeTab'&&_sessaoEquipeResolvida&&!_ehGerenteEquipe())id='dashboardTab';
   try {
     document.querySelectorAll('.sidebar .nav-link').forEach(e=>e.classList.remove('active'));
     document.querySelector(`.sidebar .nav-link[data-tab="${id}"]`)?.classList.add('active');
@@ -2942,6 +2978,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="/modules/crm-calc-cal-docs.js?v=20261218-nd1vida"></script>
 <script src="/modules/crm-meta-venda.js?v=20261216-meta-venda"></script>
 <script src="/modules/crm-melhorias-6.js?v=20261217-ranking-atalhos"></script>
-<script src="/modules/crm-equipe.js?v=20261221-equipe-carregamento"></script>
+<script src="/modules/crm-equipe.js?v=20261221-equipe-auth-rota"></script>
 </body>
 </html>

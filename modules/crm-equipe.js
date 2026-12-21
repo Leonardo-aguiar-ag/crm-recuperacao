@@ -33,25 +33,96 @@
   function ehSupervisor() { return papel() === 'supervisor'; }
   function toast(msg, tipo) { if (typeof window.showToast === 'function') window.showToast(msg, tipo || 'info', 6000); }
 
-  function api(payload) {
-    if (typeof window.crmEquipeApi === 'function') return window.crmEquipeApi(payload);
-    var user = window.auth && window.auth.currentUser;
-    if (!user) return Promise.reject(new Error('Sessão não autenticada.'));
-    return user.getIdToken().then(function (token) {
-      return fetch('/api/equipe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-        body: JSON.stringify(payload)
-      });
-    }).then(function (r) {
-      return r.json().catch(function () { return null; }).then(function (dados) {
-        if (!r.ok || !dados || dados.ok === false) {
-          var e = new Error((dados && (dados.message || dados.error)) || ('Erro ' + r.status + ' ao falar com o servidor da equipe.'));
-          e.dados = dados; throw e;
+  /* O Firebase Auth pode ainda estar restaurando a sessão quando a aba
+     abre (auth.currentUser null por instantes, perfil já na tela). Sem
+     usuário, aguardamos a primeira emissão do Auth — com teto — em vez de
+     falhar na hora; a API nunca é chamada sem ID token. */
+  function usuarioAtual() {
+    return window.currentUser || (window.auth && window.auth.currentUser) || null;
+  }
+  function aguardarUsuario(timeoutMs) {
+    var atual = usuarioAtual();
+    if (atual) return Promise.resolve(atual);
+    return new Promise(function (resolve) {
+      var feito = false;
+      var concluir = function (u) {
+        if (feito) return;
+        feito = true;
+        resolve(u || usuarioAtual());
+      };
+      var auth = window.auth;
+      if (auth && typeof auth.onAuthStateChanged === 'function') {
+        try {
+          var cancelar = auth.onAuthStateChanged(function (u) {
+            // Emissão null pode ser só a restauração ainda em curso:
+            // continua aguardando (polling/teto) em vez de desistir.
+            if (!u) return;
+            if (typeof cancelar === 'function') { try { cancelar(); } catch (e) {} }
+            concluir(u);
+          });
+        } catch (e) { /* cai no polling abaixo */ }
+      }
+      var tentativas = 0;
+      var timer = setInterval(function () {
+        tentativas += 1;
+        if (usuarioAtual() || tentativas >= 40) {
+          clearInterval(timer);
+          concluir(usuarioAtual());
         }
-        return dados;
+      }, 250);
+      setTimeout(function () { clearInterval(timer); concluir(usuarioAtual()); }, timeoutMs || 10000);
+    });
+  }
+
+  function apiDireta(payload) {
+    return aguardarUsuario().then(function (user) {
+      if (!user) throw new Error('Sessão não autenticada.');
+      var chamar = function (forcarToken) {
+        var tokenPromise;
+        try { tokenPromise = user.getIdToken(!!forcarToken); }
+        catch (e) { tokenPromise = Promise.reject(e); }
+        return tokenPromise.catch(function (e) {
+          if (forcarToken) throw e;
+          return user.getIdToken(true);
+        }).then(function (token) {
+          return fetch('/api/equipe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+            body: JSON.stringify(payload)
+          });
+        }).then(function (r) {
+          return r.json().catch(function () { return null; }).then(function (dados) {
+            return { r: r, dados: dados };
+          });
+        });
+      };
+      return chamar(false).then(function (res) {
+        // Token vencido/revogado: renova uma vez e repete.
+        if (res.r.status === 401) return chamar(true);
+        return res;
+      }).then(function (res) {
+        if (!res.r.ok || !res.dados || res.dados.ok === false) {
+          var e = new Error((res.dados && (res.dados.message || res.dados.error)) || ('Erro ' + res.r.status + ' ao falar com o servidor da equipe.'));
+          e.dados = res.dados; e.status = res.r.status; throw e;
+        }
+        return res.dados;
       });
     });
+  }
+
+  function api(payload) {
+    if (typeof window.crmEquipeApi === 'function') {
+      return window.crmEquipeApi(payload).catch(function (e) {
+        // Sessão ainda inicializando do outro lado: espera o usuário
+        // aparecer e tenta uma única vez de novo.
+        if (!e || !/Sessão não autenticada/.test(e.message || '')) throw e;
+        return aguardarUsuario().then(function (user) {
+          if (!user) throw e;
+          return window.crmEquipeApi(payload);
+        });
+      });
+    }
+    return apiDireta(payload);
   }
 
   var ROTULO_PAPEL = { gerente: 'Gerente', admin: 'Gerente', supervisor: 'Supervisor', vendedor: 'Vendedor' };
@@ -356,6 +427,7 @@
   function render(forcar) {
     if (!document.getElementById('equipeContainer')) return;
     if (!ehGerente()) { pintar(); return; }
+    if (estado.erro && /Sessão não autenticada/.test(estado.erro) && usuarioAtual()) estado.erro = '';
     if (forcar || !estado.carregado) carregar();
     else pintar();
   }
@@ -571,6 +643,13 @@
     if (ehGerente() || ehSupervisor()) {
       observarCards();
       carregarMembros().then(injetarSelectsCards);
+    }
+    if (ehGerente() && !estado.carregado && !estado.carregando) {
+      var pane = document.getElementById('equipeTab');
+      if (pane && pane.classList && pane.classList.contains('active')) {
+        if (/Sessão não autenticada/.test(estado.erro || '')) estado.erro = '';
+        carregar();
+      }
     }
   }
 
