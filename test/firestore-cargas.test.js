@@ -19,7 +19,7 @@ test('leitura de equipe provavel por campo literal + membro ativo', () => {
   const belongs = rules.match(/function belongsToUser\(data\) \{[^}]*\}/)[0];
   assert.match(belongs, /data\.userId == uid\(\)/);
   assert.doesNotMatch(belongs, /organizationId/);
-  assert.match(rules, /function canReadTeamRecord\(data\) \{\s*return gerenteOrgRecord\(data\)/);
+  assert.match(rules, /function canReadTeamRecord\(data\) \{\s*let c = ctx\(\);\s*return gerenteOrgRecordC\(data, c\)/);
   assert.match(rules, /data\.responsavelId == uid\(\)/);
   assert.match(rules, /data\.supervisorId == uid\(\)/);
   assert.match(rules, /function isActiveMember\(\)/);

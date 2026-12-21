@@ -319,7 +319,7 @@ test('equipe: pendente/sem perfil nao ve dados; perfil so nasce no servidor', ()
   assert.match(rules, /match \/usuarios\/\{userId\} \{[\s\S]*?allow create: if false;/);
   assert.match(rules, /allow delete: if false;/);
   assert.match(rules, /function isActiveMember\(\)/);
-  assert.match(rules, /function canReadTeamRecord\(data\) \{\s*return gerenteOrgRecord\(data\)/);
+  assert.match(rules, /function canReadTeamRecord\(data\) \{\s*let c = ctx\(\);\s*return gerenteOrgRecordC\(data, c\)/);
   assert.match(rules, /match \/equipe_convites\/\{id\} \{[\s\S]*?allow read, write: if false;/);
   assert.match(rules, /match \/equipe_config\/\{id\} \{[\s\S]*?allow read, write: if false;/);
 });
