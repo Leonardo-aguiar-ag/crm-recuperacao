@@ -28,11 +28,11 @@
 <script src="https://cdn.jsdelivr.net/npm/jquery-ui@1.13.2/dist/jquery-ui.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pivottable@2.23.0/dist/pivot.min.js"></script>
 <script type="module" src="/botid-client.js"></script>
-<link rel="stylesheet" href="/styles.css?v=20261221-gate-acesso" />
+<link rel="stylesheet" href="/styles.css?v=20261221-gate-dono" />
 </head>
 <body>
 
-<div class="login-screen" id="loginScreen">
+<div class="login-screen sessao-verificando" id="loginScreen">
   <div class="login-box">
     <div class="text-center mb-3"><img src="/logo-nd-hv.svg?v=20261215-auditoria" alt="NotreDame Saúde e Hapvida" style="max-height:110px;max-width:240px;width:auto;" /></div>
     <h3 class="text-center mb-2 fw-bold" style="color:var(--text);">CRM Recupera AI</h3>
@@ -59,6 +59,7 @@
     <button class="btn btn-danger w-100 mb-2" type="button" id="btnLoginGoogle" onclick="googleLogin()"><i class="bi bi-google"></i> Entrar com Google</button>
     <button class="btn btn-link w-100" id="btnRecuperarSenha" onclick="recoverPassword()">Esqueci minha senha</button>
     <div id="loginError" class="text-danger text-center mt-3 small"></div>
+    <div id="sessaoVerificandoBox" class="text-center py-4" role="status" aria-live="polite"><div class="spinner-border text-primary mb-3" aria-hidden="true"></div><p class="mb-0 fw-semibold">Restaurando sua sessão…</p><p class="small text-muted mb-0">Um instante, sem precisar entrar de novo.</p></div>
     <div id="equipeAcessoBox" class="equipe-acesso-box" style="display:none;" role="status" aria-live="polite">
       <div class="text-center mb-3"><img src="/logo-nd-hv.svg?v=20261215-auditoria" alt="NotreDame Saúde e Hapvida" style="max-height:90px;max-width:220px;width:auto;" /></div>
       <h3 id="equipeAcessoTitulo" class="text-center mb-2 fw-bold">Aguardando aprovação</h3>
@@ -1309,11 +1310,12 @@ const AUTOSAVE_KEY='rascunhoFichaCliente';let autosaveInterval=null;
    antiga (loadAll limpa a colecao recusada). */
 let _geracaoSessao=0;
 let _acessoEquipeAtual='verificando';
+let _authEmissaoSeq=0,_uidSessaoAtiva='',_dadosUidCarregado='',_loadAllPendente=false,_ultimaTentativaLoadAll=0;
 function _acessoEquipeAtivo(){return _acessoEquipeAtual==='ativo'&&!!currentUser&&!!currentProfile&&String(currentProfile.status||'').toLowerCase()==='ativo';}
 const _CHAVES_LOCAIS_SENSIVEIS=['rascunhoFichaCliente','notifRead','crmMetaMesConfig','crm_site_hapvida_funil_bom','crmPainelUltimoWhatsApp','crmCotacoesSalvasV1','crmPropostasUltimaLista','crmPropostasApagarFila','crmPropFiltros','lastBackupTime','lastBackupAutoMs','backupAutoLockMs'];
 function _limparEstadoConta(){
   _geracaoSessao++;
-  _acessoEquipeAtual='verificando';try{document.body.classList.remove('crm-acesso-ativo');}catch(_){}
+  _acessoEquipeAtual='verificando';_uidSessaoAtiva='';_dadosUidCarregado='';try{document.body.classList.remove('crm-acesso-ativo');}catch(_){}
   try{_pararListenerLeads();}catch(_){}
   if(notificationTimer){clearInterval(notificationTimer);notificationTimer=null;}
   try{pararBackupAutomatico();}catch(_){}
@@ -1620,7 +1622,7 @@ async function desativarMfaAdmin() {
    e já existir perfil em usuarios/{uid}, o perfil do Firestore vale como
    fallback para nunca trancar o Leonardo/gerente fora do CRM. */
 let _modoLoginEquipe='entrar';
-function _ehGerenteEquipe(){return ['gerente','admin'].includes(String(userRole||currentProfile?.role||'').toLowerCase());}
+function _ehGerenteEquipe(){return ['gerente','admin'].includes(String(currentProfile?.role||userRole||'').toLowerCase());}
 function _tokenConviteEquipe(){try{return sessionStorage.getItem('crmEquipeConviteToken')||'';}catch(e){return '';}}
 /* Corrida de autenticação: auth.currentUser pode ainda ser null enquanto o
    Firebase Auth restaura a sessão (Brave/persistência), mesmo com o perfil
@@ -1656,7 +1658,7 @@ async function _apiEquipe(payload){
     let token;
     try{token=await user.getIdToken(!!forcarToken);}
     catch(e){if(forcarToken)throw e;token=await user.getIdToken(true);}
-    const r=await fetch('/api/equipe',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(payload)});
+    const r=await fetch('/api/equipe',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
     const dados=await r.json().catch(()=>null);
     return {r,dados};
   };
@@ -1719,7 +1721,7 @@ function _mostrarAcessoEquipe(access,mensagem,perfil){
   _limparEstadoConta();
   _acessoEquipeAtual=access;
   const tela=document.getElementById('loginScreen');
-  tela.classList.add('gate-ativo');tela.style.display='flex';
+  tela.classList.remove('sessao-verificando');tela.classList.add('gate-ativo');tela.style.display='flex';
   const box=document.getElementById('equipeAcessoBox'),titulo=document.getElementById('equipeAcessoTitulo'),ident=document.getElementById('equipeAcessoIdentidade'),msg=document.getElementById('equipeAcessoMensagem');
   const btnSolicitar=document.getElementById('btnSolicitarAcessoEquipe'),btnAtualizar=document.getElementById('btnAtualizarAcessoEquipe');
   if(titulo)titulo.innerText=_TITULO_ACESSO_EQUIPE[access];
@@ -1763,7 +1765,7 @@ async function solicitarAcessoEquipe(){
 function sairAcessoEquipe(){
   try{sessionStorage.removeItem('crmEquipeNome');if(!_tokenConviteEquipe())sessionStorage.removeItem('crmEquipeIntent');}catch(e){}
   const box=document.getElementById('equipeAcessoBox');if(box)box.style.display='none';
-  document.getElementById('loginScreen').classList.remove('gate-ativo');
+  document.getElementById('loginScreen').classList.remove('gate-ativo','sessao-verificando');
   _limparEstadoConta();
   currentUser=null;window.currentUser=null;
   auth.signOut();
@@ -1802,10 +1804,23 @@ async function cadastrarEquipe(){
 }
 _capturarConviteEquipe();
 
-auth.onAuthStateChanged(async user=>{ _resolverEsperasAuthEquipe(user||null); window.currentUser=user||null; await garantirAppCheckComRetry();
+auth.onAuthStateChanged(async user=>{ const _seqAuth=++_authEmissaoSeq; const _staleAuth=()=>_seqAuth!==_authEmissaoSeq; _resolverEsperasAuthEquipe(user||null); window.currentUser=user||null; await garantirAppCheckComRetry();
+  if(_staleAuth())return;
   if(user){
-    _acessoEquipeAtual='verificando';document.body.classList.remove('crm-acesso-ativo');document.getElementById('loginScreen').style.display='flex';
+    // Reemissao do MESMO usuario ja ativo (restauracao + login explicito
+    // na tela que ainda mostrava o formulario): nao limpa estado, nao
+    // derruba shell/rota/dados; so reaplica rota e garante a carga.
+    if(_uidSessaoAtiva===user.uid&&_acessoEquipeAtivo()){
+      document.body.classList.add('crm-acesso-ativo');
+      const _tela=document.getElementById('loginScreen');_tela.classList.remove('gate-ativo','sessao-verificando');_tela.style.display='none';
+      const _nav=document.getElementById('navEquipe');if(_nav)_nav.style.display=_ehGerenteEquipe()?'':'none';
+      switchTab(crmTabFromLocation(),{fromRoute:true});
+      if(_dadosUidCarregado!==user.uid&&!isLoading)loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true})).catch(e=>console.warn('loadAll:',e));
+      return;
+    }
+    _acessoEquipeAtual='verificando';document.body.classList.remove('crm-acesso-ativo');const _telaVerif=document.getElementById('loginScreen');_telaVerif.classList.remove('gate-ativo');_telaVerif.classList.add('sessao-verificando');_telaVerif.style.display='flex';
     if(await _trocaDeContaSeNecessario(user.uid))return;
+    if(_staleAuth())return;
     _limparEstadoConta();
     try{sessionStorage.removeItem('crmGoogleReload');sessionStorage.removeItem('crmGoogleRedirect');sessionStorage.setItem('crmGoogleEstado','compat-assumiu');}catch(e){}
     currentUser=user;currentProfile=null;clientesPaginacao.cursorStack=[];clientesPaginacao.currentDocs=[];clientesPaginacao.nextCursor=null;clientesPaginacao.hasMore=false;clientesPaginacao.queryKey='';
@@ -1817,6 +1832,7 @@ auth.onAuthStateChanged(async user=>{ _resolverEsperasAuthEquipe(user||null); wi
     try{
       sessao=await _apiEquipe({action:'session',intent,nome:nomeGuardado||user.displayName||undefined,inviteToken:_tokenConviteEquipe()||undefined});
     }catch(e){sessaoErro=e;console.warn('sessão equipe:',e&&e.message);}
+    if(_staleAuth())return;
     let perfilEquipe=null;
     if(sessao&&sessao.access&&sessao.access!=='ativo'){
       // Pendente/bloqueado/recusado/sem acesso: gate dedicado, sem
@@ -1866,14 +1882,17 @@ auth.onAuthStateChanged(async user=>{ _resolverEsperasAuthEquipe(user||null); wi
       }
       _limparConviteEquipe();
     }
-    _acessoEquipeAtual='ativo';
-    const telaLogin=document.getElementById('loginScreen');telaLogin.classList.remove('gate-ativo');telaLogin.style.display='none';
+    if(_staleAuth())return;
+    _acessoEquipeAtual='ativo';_uidSessaoAtiva=user.uid;
+    const telaLogin=document.getElementById('loginScreen');telaLogin.classList.remove('gate-ativo','sessao-verificando');telaLogin.style.display='none';
     const boxAcesso=document.getElementById('equipeAcessoBox');if(boxAcesso)boxAcesso.style.display='none';
     try{
       const d=docData;
       currentProfile={...d,...perfilEquipe,uid:user.uid,organizationId:perfilEquipe.organizationId||d.organizationId||user.uid,role:perfilEquipe.role||d.role||'vendedor',status:perfilEquipe.status||'ativo',supervisorId:perfilEquipe.supervisorId??d.supervisorId??null};
       document.body.classList.add('crm-acesso-ativo');
       userRole=currentProfile.role||'vendedor';
+      const navEquipeCedo=document.getElementById('navEquipe');if(navEquipeCedo)navEquipeCedo.style.display=_ehGerenteEquipe()?'':'none';
+      document.querySelectorAll('.equipe-so-gerente').forEach(el=>{el.style.display=_ehGerenteEquipe()?'':'none';});
       const nome=currentProfile.nome||d.nome||user.displayName||'Usuário',email=user.email||currentProfile.email||'',foto=d.fotoURL||null,fotoPathname=d.fotoPathname||null;
       const membro=user.metadata.creationTime?new Date(user.metadata.creationTime).toLocaleDateString('pt-BR'):'---';
       document.getElementById('userName').innerText=nome;document.getElementById('userEmail').innerText=email;
@@ -1891,9 +1910,10 @@ auth.onAuthStateChanged(async user=>{ _resolverEsperasAuthEquipe(user||null); wi
     }catch(e){console.warn(e);}
     _sessaoEquipeResolvida=true;switchTab(crmTabFromLocation(),{fromRoute:true});
     logAuditoria('LOGIN',{});loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true})).catch(e=>{console.warn('loadAll:',e);switchTab(crmTabFromLocation(),{fromRoute:true});});setTimeout(()=>{if('Notification' in window&&localStorage.getItem('notifOptIn')==='granted'&&Notification.permission==='granted')verificarTarefasVencidas();},5000);if(_ehGerenteEquipe())setTimeout(()=>{if(typeof iniciarBackupAutomatico==='function')iniciarBackupAutomatico();},3000);
-  }else{_sessaoEquipeResolvida=true;currentUser=null;window.currentUser=null;_limparEstadoConta();const tela=document.getElementById('loginScreen');tela.classList.remove('gate-ativo');tela.style.display='flex';const box=document.getElementById('equipeAcessoBox');if(box)box.style.display='none';initCaptcha();}
+  }else{_sessaoEquipeResolvida=true;currentUser=null;window.currentUser=null;_limparEstadoConta();const tela=document.getElementById('loginScreen');tela.classList.remove('gate-ativo','sessao-verificando');tela.style.display='flex';const box=document.getElementById('equipeAcessoBox');if(box)box.style.display='none';initCaptcha();}
 });
 
+setTimeout(()=>{if(_acessoEquipeAtual==='verificando'&&!currentUser&&!auth.currentUser){const t=document.getElementById('loginScreen');if(t)t.classList.remove('sessao-verificando');}},12000);
 function initCaptcha(){ if(!document.getElementById('recaptcha-container')) return; if(recaptchaVerifier) return; recaptchaVerifier = new firebase.auth.RecaptchaVerifier('recaptcha-container', {'size': 'normal'}); }
 let _loginEmAndamento=false;
 // Limite de tentativas + log (checklist de segurança de login):
@@ -2088,7 +2108,7 @@ async function _assumirSessaoGoogle(m,result){
 })();
 function recoverPassword(){const e=document.getElementById('loginEmail').value.trim();if(!e){showToast('Digite seu email','warning');return;}const chave=_chaveLoginLocal(e)+'_rec';const ultimo=Number(localStorage.getItem(chave)||0);if(Date.now()-ultimo<60000){showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado. Aguarde 1 minuto para pedir outro.','success');return;}try{localStorage.setItem(chave,String(Date.now()));}catch(_){}auth.sendPasswordResetEmail(e).then(()=>showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado.','success')).catch(()=>showToast('Se o e-mail estiver cadastrado, o link de redefinicao foi enviado.','success'));}
 function togglePassword(){const i=document.getElementById('loginPassword');const mostrar=i.type==='password';i.type=mostrar?'text':'password';const b=document.getElementById('btnMostrarSenha');if(b){b.setAttribute('aria-label',mostrar?'Ocultar senha':'Mostrar senha');b.setAttribute('aria-pressed',String(mostrar));}}
-function logout(){_limparEstadoConta();const tela=document.getElementById('loginScreen');tela.classList.remove('gate-ativo');tela.style.display='flex';auth.signOut();}
+function logout(){_limparEstadoConta();const tela=document.getElementById('loginScreen');tela.classList.remove('gate-ativo','sessao-verificando');tela.style.display='flex';auth.signOut();}
 function toggleMobileSidebar(){document.getElementById('sidebar').classList.toggle('mobile-open');}
 function toggleTheme(){setTheme(document.body.classList.contains('dark-mode')?'light':'dark');}
 function toggleModoApresentacao(){document.body.classList.toggle('modo-apresentacao');const ativo=document.body.classList.contains('modo-apresentacao');showToast(ativo?'Modo apresentação ATIVO (ESC para sair)':'Desativado','info',3000);localStorage.setItem('modoApresentacao',ativo?'1':'0');}
@@ -2138,7 +2158,8 @@ function switchTab(id,opts={}){
      if(id==='propostasTab'&&window.renderPropostasCRM)window.renderPropostasCRM();
     if(id==='boletosTab'&&window.renderCalendarioBoletos)window.renderCalendarioBoletos();
     if(id==='redeTab'&&window.renderRedeConsulta)window.renderRedeConsulta();
-    if(id==='equipeTab'&&window.crmEquipe&&window.crmEquipe.render)window.crmEquipe.render();
+    if(id==='equipeTab'&&window.crmEquipe){if(window.crmEquipe.init)window.crmEquipe.init();if(window.crmEquipe.render)window.crmEquipe.render();}
+    if(['dashboardTab','equipeTab','leadsTab'].includes(id)&&_dadosUidCarregado!==currentUser?.uid&&!isLoading&&Date.now()-_ultimaTentativaLoadAll>30000)loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true})).catch(e=>console.warn('loadAll:',e));
   } catch (error) {
     console.error('Error switching tab:', error);
     showToast('Erro ao mudar de aba. Verifique o console.', 'danger');
@@ -2155,7 +2176,7 @@ async function loadPage(query,pageSize=25,cursor=null){let q=query.limit(pageSiz
    (responsavelId==uid); supervisor enxerga a equipe dele
    (supervisorId==uid) mais o que é dele. Config compartilhada
    (statuses/praças/etc.) vem da organização. */
-function _papelEquipe(){return String(userRole||currentProfile?.role||'vendedor').toLowerCase();}
+function _papelEquipe(){return String(currentProfile?.role||userRole||'vendedor').toLowerCase();}
 function _queriesPorPapel(colecao){
   const uid=currentUser.uid,org=_organizationId(),role=_papelEquipe(),col=db.collection(colecao);
   if(role==='gerente'||role==='admin')return[col.where('userId','==',org)];
@@ -2243,8 +2264,8 @@ function iniciarListenerLeads(){
   return _leadsPrimeiraPromise;
 }
 async function loadAll(){
-  if(!_acessoEquipeAtivo())return;
-  if(isLoading)return;isLoading=true;
+  if(!_acessoEquipeAtivo()){_loadAllPendente=true;return;}
+  if(isLoading){_loadAllPendente=true;return;}isLoading=true;_loadAllPendente=false;_ultimaTentativaLoadAll=Date.now();
   const geracao=_geracaoSessao,uidCarga=currentUser?currentUser.uid:null;
   const sessaoVale=()=>geracao===_geracaoSessao&&currentUser&&currentUser.uid===uidCarga;
   try {
@@ -2309,8 +2330,9 @@ async function loadAll(){
     popularFiltroPraca();preencherSelectsFicha();popularFiltroCodigo();
     renderTable();updateDashboard();renderTarefasPaginadas();renderCalendarioTarefa();renderDashboardTarefas();renderLeads();renderFiltrosSalvos();carregarVendedoresSelect();carregarNotificacoes();if(notificationTimer)clearInterval(notificationTimer);notificationTimer=setInterval(carregarNotificacoes,60000);
     setTimeout(()=>{try{updateDashboard()}catch(e){console.warn(e)}},400);
+    if(sessaoVale()&&!fails.length)_dadosUidCarregado=uidCarga;
   }catch(e){console.error('Erro pós-load:',e);}
-  finally{isLoading=false;if(sessaoVale()){iniciarAutosave();iniciarListenerLeads();}}
+  finally{isLoading=false;if(sessaoVale()){iniciarAutosave();iniciarListenerLeads();}if(_loadAllPendente&&_acessoEquipeAtivo()&&_dadosUidCarregado!==currentUser?.uid){_loadAllPendente=false;loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true})).catch(e=>console.warn('loadAll:',e));}}
 }
 async function loadStatuses(){if(!currentUser)return;const s=await db.collection('statuses').where('userId','==',_organizationId()).get();statuses=s.docs.map(d=>({id:d.id,name:d.data().name||'Status'}));}
 async function loadPracas(){if(!currentUser)return;const s=await db.collection('pracas').where('userId','==',_organizationId()).get();pracas=s.docs.map(d=>({id:d.id,name:d.data().name||'Praça'}));}
@@ -2943,7 +2965,7 @@ function formatarValorInput(el){
 }
 function formatarDataBr(d){if(!d)return '-';return new Date(d).toLocaleDateString('pt-BR');}
 
-function gerarRelatorio(){const agora=new Date();const praca=document.getElementById('filtroPraca')?.value||'';let base=clients.slice();if(praca)base=base.filter(c=>c.praca===praca);const totalProp=base.length,desistiu=base.filter(c=>c.status==='Desistiu').length,implantados=base.filter(c=>c.status==='Implantado').length;const vidas=base.filter(c=>c.status==='Implantado').reduce((a,c)=>a+(parseInt(c.qtdVidas)||0),0);const valorTotal=base.reduce((a,c)=>a+_getValorEfetivo(c),0);const ticket=(totalProp-desistiu)>0?valorTotal/(totalProp-desistiu):0;const ps={};base.forEach(c=>{const s=c.status||'(sem)';ps[s]=(ps[s]||0)+1;});const pp={};base.forEach(c=>{const p=c.praca||'(sem)';pp[p]=(pp[p]||0)+1;});const win=window.open('','_blank');win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Relatório ${agora.toLocaleDateString('pt-BR')}</title><link rel="stylesheet" href="${'/styles.css?v=20261221-gate-acesso'}"></head><body class="report-page"><h1>📊 Relatório CRM</h1><p><strong>Data:</strong> ${agora.toLocaleString('pt-BR')} | <strong>Usuário:</strong> ${_esc(currentUser?.email||'-')} | <strong>Praça:</strong> ${_esc(praca||'Todas')}</p><h2>Resumo</h2><div class="kpi"><div><strong>${totalProp}</strong>Propostas</div><div><strong>${implantados}</strong>Implantados</div><div><strong>${desistiu}</strong>Desistiu</div><div><strong>${vidas}</strong>Vidas</div><div><strong>${formatarMoeda(valorTotal)}</strong>Valor</div><div><strong>${formatarMoeda(ticket)}</strong>Ticket</div></div><h2>Por Status</h2><table><thead><tr><th>Status</th><th>Qtd</th></tr></thead><tbody>${Object.entries(ps).map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table><h2>Por Praça</h2><table><thead><tr><th>Praça</th><th>Qtd</th></tr></thead><tbody>${Object.entries(pp).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table><div class="footer">Gerado em ${agora.toLocaleString('pt-BR')}</div></body></html>`);win.document.close();setTimeout(()=>{win.focus();win.print();},500);}
+function gerarRelatorio(){const agora=new Date();const praca=document.getElementById('filtroPraca')?.value||'';let base=clients.slice();if(praca)base=base.filter(c=>c.praca===praca);const totalProp=base.length,desistiu=base.filter(c=>c.status==='Desistiu').length,implantados=base.filter(c=>c.status==='Implantado').length;const vidas=base.filter(c=>c.status==='Implantado').reduce((a,c)=>a+(parseInt(c.qtdVidas)||0),0);const valorTotal=base.reduce((a,c)=>a+_getValorEfetivo(c),0);const ticket=(totalProp-desistiu)>0?valorTotal/(totalProp-desistiu):0;const ps={};base.forEach(c=>{const s=c.status||'(sem)';ps[s]=(ps[s]||0)+1;});const pp={};base.forEach(c=>{const p=c.praca||'(sem)';pp[p]=(pp[p]||0)+1;});const win=window.open('','_blank');win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Relatório ${agora.toLocaleDateString('pt-BR')}</title><link rel="stylesheet" href="${'/styles.css?v=20261221-gate-dono'}"></head><body class="report-page"><h1>📊 Relatório CRM</h1><p><strong>Data:</strong> ${agora.toLocaleString('pt-BR')} | <strong>Usuário:</strong> ${_esc(currentUser?.email||'-')} | <strong>Praça:</strong> ${_esc(praca||'Todas')}</p><h2>Resumo</h2><div class="kpi"><div><strong>${totalProp}</strong>Propostas</div><div><strong>${implantados}</strong>Implantados</div><div><strong>${desistiu}</strong>Desistiu</div><div><strong>${vidas}</strong>Vidas</div><div><strong>${formatarMoeda(valorTotal)}</strong>Valor</div><div><strong>${formatarMoeda(ticket)}</strong>Ticket</div></div><h2>Por Status</h2><table><thead><tr><th>Status</th><th>Qtd</th></tr></thead><tbody>${Object.entries(ps).map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table><h2>Por Praça</h2><table><thead><tr><th>Praça</th><th>Qtd</th></tr></thead><tbody>${Object.entries(pp).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table><div class="footer">Gerado em ${agora.toLocaleString('pt-BR')}</div></body></html>`);win.document.close();setTimeout(()=>{win.focus();win.print();},500);}
 
 function switchTarefaView(v){tarefaView=v;document.querySelectorAll('#tarefaSubTabs .nav-link').forEach(b=>b.classList.toggle('active',b.dataset.view===v));document.querySelectorAll('.tarefa-view').forEach(el=>el.style.display='none');if(v==='lista'){document.getElementById('tarefaListView').style.display='block';renderTarefasPaginadas();}else if(v==='calendario'){document.getElementById('tarefaCalendarioView').style.display='block';renderCalendarioTarefa();}else if(v==='dashboard'){document.getElementById('tarefaDashboardView').style.display='block';renderDashboardTarefas();}}
 function renderCalendarioTarefa(){const mes=calendarioMesTarefa,ano=calendarioAnoTarefa;const tit=document.getElementById('calendarioTarefaTitulo');if(tit)tit.innerText=new Date(ano,mes).toLocaleString('pt-BR',{month:'long',year:'numeric'});const c=document.getElementById('calendarioTarefaContainer');if(!c)return;const pd=new Date(ano,mes,1).getDay(),dm=new Date(ano,mes+1,0).getDate();let h='<div class="mini-calendar">';const ds=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];ds.forEach(d=>h+=`<div class="fw-bold text-center">${d}</div>`);for(let i=0;i<pd;i++)h+='<div></div>';for(let d=1;d<=dm;d++){const dstr=`${ano}-${String(mes+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;const hoje=new Date().toISOString().split('T')[0];const he=tarefas.some(t=>t.data===dstr);const sel=dstr===diaSelecionadoTarefa?'selected':'';const td=dstr===hoje?'today':'';h+=`<div class="day ${td} ${sel} ${he?'has-event':''}" onclick="selecionarDiaTarefa('${dstr}')">${d}</div>`;}h+='</div>';c.innerHTML=h;document.getElementById('tarefaDiaSelecionadoLabel').innerText=diaSelecionadoTarefa;const l=document.getElementById('tarefasDoDiaLista');if(!l)return;const td=tarefas.filter(t=>t.data===diaSelecionadoTarefa);if(!td.length){l.innerHTML='<p class="text-muted">Nenhuma.</p>';return;}l.innerHTML=td.map(t=>`<div class="tarefa-card"><div><strong>${t.titulo}</strong> ${t.hora?'- '+t.hora:''} <span class="badge ${t.concluida?'bg-success':'bg-primary'}">${t.concluida?'✅':'⏳'}</span></div><div><button class="btn btn-sm btn-outline-primary" onclick="editarTarefa('${t.id}')"><i class="bi bi-pencil"></i></button> <button class="btn btn-sm btn-outline-success" onclick="toggleConcluirTarefa('${t.id}')"><i class="bi ${t.concluida?'bi-arrow-counterclockwise':'bi-check'}"></i></button></div></div>`).join('');}
@@ -3108,6 +3130,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="/modules/crm-calc-cal-docs.js?v=20261218-nd1vida"></script>
 <script src="/modules/crm-meta-venda.js?v=20261216-meta-venda"></script>
 <script src="/modules/crm-melhorias-6.js?v=20261217-ranking-atalhos"></script>
-<script src="/modules/crm-equipe.js?v=20261221-revogar-dois-cliques"></script>
+<script src="/modules/crm-equipe.js?v=20261221-gate-dono"></script>
 </body>
 </html>

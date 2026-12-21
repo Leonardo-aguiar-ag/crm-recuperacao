@@ -1370,6 +1370,8 @@ body.dark-mode ::-webkit-scrollbar-thumb{background:#4a647c}
 body:not(.crm-acesso-ativo) #sidebar,body:not(.crm-acesso-ativo) #mainContent,body:not(.crm-acesso-ativo) .modal,body:not(.crm-acesso-ativo) .modal-backdrop{display:none!important}
 .login-screen.gate-ativo .login-box>*{display:none!important}
 .login-screen.gate-ativo .login-box>#equipeAcessoBox{display:block!important;margin-top:0;border:none;padding:0}
+.login-screen.sessao-verificando .login-box>*{display:none!important}
+.login-screen.sessao-verificando .login-box>#sessaoVerificandoBox{display:block!important}
 #equipeAcessoIdentidade{overflow-wrap:anywhere}
 .equipe-resumo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem;margin-bottom:1rem}
 .equipe-card-resumo{background:var(--card,#fff);border:1px solid var(--border,#d7e0ea);border-radius:12px;padding:.9rem 1rem;display:flex;flex-direction:column;gap:.15rem}

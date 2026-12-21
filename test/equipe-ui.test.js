@@ -14,7 +14,7 @@ test('nav, rota e pane da Equipe (só gerente)', () => {
   assert.match(html, /equipeTab:\{route:'\/equipe',title:'Equipe'\}/);
   assert.match(html, /id="equipeTab"[\s\S]*?id="equipeContainer"/);
   assert.match(html, /if\(id==='equipeTab'&&_sessaoEquipeResolvida&&!_ehGerenteEquipe\(\)\)id='dashboardTab'/);
-  assert.match(html, /id==='equipeTab'&&window\.crmEquipe&&window\.crmEquipe\.render\)window\.crmEquipe\.render\(\)/);
+  assert.match(html, /id==='equipeTab'&&window\.crmEquipe\)\{if\(window\.crmEquipe\.init\)window\.crmEquipe\.init\(\);if\(window\.crmEquipe\.render\)window\.crmEquipe\.render\(\);\}/);
   assert.match(html, /\/modules\/crm-equipe\.js/);
   assert.ok(vercel.rewrites.some((r) => r.source === '/equipe' && r.destination === '/index.html'));
   assert.match(html, /navEquipe\.style\.display=_ehGerenteEquipe\(\)\?'':'none'/);
@@ -46,8 +46,10 @@ test('sessão via /api/equipe; pendente/bloqueado/recusado sem loadAll; sem aces
   assert.match(html, /intent:_tokenConviteEquipe\(\)\?'convite':'cadastro'/);
   // loadAll só depois do perfil ativo (uma única chamada no fluxo de login)
   const trechoLogin = html.slice(html.indexOf('auth.onAuthStateChanged(async'), html.indexOf('function initCaptcha'));
-  assert.equal((trechoLogin.match(/loadAll\(\)/g) || []).length, 1);
-  assert.ok(trechoLogin.indexOf("sessao.access!=='ativo'") < trechoLogin.indexOf('loadAll()'));
+  assert.ok((trechoLogin.match(/loadAll\(\)/g) || []).length >= 1);
+  // loadAll no login so com acesso ativo: dedupe do mesmo uid ativo ou
+  // depois do gate de pendente/recusado
+  assert.ok(trechoLogin.indexOf('_uidSessaoAtiva===user.uid&&_acessoEquipeAtivo()') < trechoLogin.indexOf('loadAll()'));
   assert.doesNotMatch(trechoLogin, /auth\.signOut\(\)/); // gate mantem sessao p/ Atualizar status
   // Fallback Firestore para não trancar o gerente se a API falhar
   assert.match(trechoLogin, /db\.collection\('usuarios'\)\.doc\(user\.uid\)\.get/);
@@ -211,7 +213,7 @@ test('rota direta /equipe no reload aguarda a sessão e abre Equipe', () => {
   const trechoLogin = html.slice(html.indexOf('auth.onAuthStateChanged(async'), html.indexOf('function initCaptcha'));
   // rota aplicada ao resolver o perfil, antes do loadAll (e com catch)
   assert.match(trechoLogin, /_sessaoEquipeResolvida=true;switchTab\(crmTabFromLocation\(\),\{fromRoute:true\}\);/);
-  assert.ok(trechoLogin.indexOf('_sessaoEquipeResolvida=true;switchTab') < trechoLogin.indexOf('loadAll()'));
+  assert.ok(trechoLogin.indexOf('_sessaoEquipeResolvida=true;switchTab') < trechoLogin.lastIndexOf('loadAll()'));
   assert.match(trechoLogin, /loadAll\(\)\.then\(\(\)=>switchTab\(crmTabFromLocation\(\),\{fromRoute:true\}\)\)\.catch\(/);
 });
 
@@ -297,7 +299,7 @@ test('convite sem validade e revogações com rótulos claros', () => {
   assert.match(modulo, />Revogar acesso<\/button>/);
   assert.match(modulo, />Reativar acesso<\/button>/);
   assert.match(modulo, /Confirmar revogação\? Leads ficam salvos/);
-  assert.match(html, /crm-equipe\.js\?v=20261221-revogar-dois-cliques/);
+  assert.match(html, /crm-equipe\.js\?v=20261221-gate-dono/);
 });
 
 
@@ -338,7 +340,7 @@ test('gate: pendente/recusado/bloqueado/sem perfil sem shell, rota nem atalho', 
   assert.match(css, /body:not\(\.crm-acesso-ativo\) #sidebar,body:not\(\.crm-acesso-ativo\) #mainContent/);
   assert.match(css, /\.login-screen\.gate-ativo \.login-box>\*\{display:none!important\}/);
   assert.match(html, /function switchTab\(id,opts=\{\}\)\{\n  if\(!_acessoEquipeAtivo\(\)\)return false;/);
-  assert.match(html, /async function loadAll\(\)\{\n  if\(!_acessoEquipeAtivo\(\)\)return;/);
+  assert.match(html, /async function loadAll\(\)\{\n  if\(!_acessoEquipeAtivo\(\)\)\{_loadAllPendente=true;return;\}/);
   assert.match(html, /document\.addEventListener\('keydown',\(e\)=>\{\n  if\(!_acessoEquipeAtivo\(\)\)return;/);
   assert.match(html, /_acessoEquipeAtual='ativo';/);
   assert.match(html, /document\.body\.classList\.add\('crm-acesso-ativo'\);\n      userRole=currentProfile\.role/);
@@ -359,4 +361,30 @@ test('permission-denied vira mensagem amigavel, sem codigo tecnico na tela', () 
   // Vendedor ativo pagina o escopo do servidor, sem query direta recusada
   assert.match(html, /if\(!_ehGerenteEquipe\(\)\)\{\n      \/\/ Regras diretas da equipe/);
   assert.match(html, /const ordenados=\[\.\.\.clients\]/);
+});
+
+
+test('regressao gate: dono reload /equipe nao perde shell, rota, menu nem dados', () => {
+  // Reemissao do mesmo usuario ativo nao limpa estado (restauracao +
+  // login explicito nao derrubam dashboard/equipe)
+  assert.match(html, /if\(_uidSessaoAtiva===user\.uid&&_acessoEquipeAtivo\(\)\)\{/);
+  assert.match(html, /_acessoEquipeAtual='ativo';_uidSessaoAtiva=user\.uid;/);
+  // Emissao antiga nao sobrescreve a mais nova
+  assert.match(html, /const _seqAuth=\+\+_authEmissaoSeq; const _staleAuth=\(\)=>_seqAuth!==_authEmissaoSeq;/);
+  assert.ok((html.match(/if\(_staleAuth\(\)\)return;/g) || []).length >= 3);
+  // Papel do perfil vence o default 'vendedor' (menu Equipe do gerente)
+  assert.match(html, /function _ehGerenteEquipe\(\)\{return \['gerente','admin'\]\.includes\(String\(currentProfile\?\.role\|\|userRole\|\|''\)/);
+  assert.match(html, /navEquipeCedo\.style\.display=_ehGerenteEquipe\(\)\?'':'none'/);
+  // Restaurando sessao sem formulario (sem login duplicado) e com teto
+  assert.match(html, /class="login-screen sessao-verificando" id="loginScreen"/);
+  assert.match(html, /id="sessaoVerificandoBox"/);
+  assert.match(css, /\.login-screen\.sessao-verificando \.login-box>#sessaoVerificandoBox\{display:block!important\}/);
+  assert.match(html, /signal:AbortSignal\.timeout\(15000\)/);
+  // loadAll chamado cedo demais fica pendente e roda ao ativar; aba
+  // dashboard/equipe/leads sem dados dispara carga (com freio anti-loop)
+  assert.match(html, /if\(!_acessoEquipeAtivo\(\)\)\{_loadAllPendente=true;return;\}/);
+  assert.match(html, /_dadosUidCarregado!==currentUser\?\.uid&&!isLoading&&Date\.now\(\)-_ultimaTentativaLoadAll>30000/);
+  assert.match(html, /if\(sessaoVale\(\)&&!fails\.length\)_dadosUidCarregado=uidCarga;/);
+  // Equipe: init (reset por uid) + render; erro anterior nao trava a lista
+  assert.match(modulo, /if \(forcar \|\| !estado\.carregado \|\| estado\.erro\) carregar\(\);/);
 });

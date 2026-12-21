@@ -431,7 +431,7 @@
     if (!document.getElementById('equipeContainer')) return;
     if (!ehGerente()) { pintar(); return; }
     if (estado.erro && /Sessão não autenticada/.test(estado.erro) && usuarioAtual()) estado.erro = '';
-    if (forcar || !estado.carregado) carregar();
+    if (forcar || !estado.carregado || estado.erro) carregar();
     else pintar();
   }
 
