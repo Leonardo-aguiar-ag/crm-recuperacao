@@ -320,7 +320,7 @@ test('convite sem validade e revogações com rótulos claros', () => {
   assert.match(modulo, />Revogar acesso<\/button>/);
   assert.match(modulo, />Reativar acesso<\/button>/);
   assert.match(modulo, /Confirmar revogação\? Leads ficam salvos/);
-  assert.match(html, /crm-equipe\.js\?v=20261221-botoes-busca/);
+  assert.match(html, /crm-equipe\.js\?v=20261221-busca-lead/);
 });
 
 

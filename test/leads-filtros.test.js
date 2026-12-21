@@ -24,7 +24,7 @@ const lead = {
   whatsappAtendimentoNome:'Principal', whatsappAtendimentoNumero:'5511934152666', temDesconto:true,
 };
 const cliente = { id:'c1', leadId:'l1', numeroProposta:'PROP-77', valorComDescontoNum:336.66, modalidadePlano:'EMPRESARIAL', praca:'São Paulo · SP', etiquetas:[{nome:'Família'}] };
-const contexto = { cliente, origem:{categoria:'outro',texto:'manual sm1'}, coluna:'Em Negociação', uid:'vend1', hoje:new Date('2026-12-21T12:00:00Z'), adminNome:'Vendedor Um' };
+const contexto = { cliente, origem:{categoria:'outro',texto:'manual sm1'}, coluna:'Em Negociação', uid:'vend1', hoje:new Date('2026-12-21T12:00:00Z'), adminNome:'Leonardo Aguiar' };
 const match = (f, l=lead, c=contexto) => api._leadFiltroMatch(l, { ...base, ...f }, c);
 
 test('layout do print: painel, linhas de campos, presets e Lista/Pipeline', () => {
@@ -52,6 +52,26 @@ test('busca geral acha nome, CPF, telefone, e-mail e proposta vinculada', () => 
   assert.equal(match({ busca:'silva maria' }), true); // fora de ordem
   assert.equal(match({ busca:'MARIA SILVA' }), true); // caixa + nome do meio
   assert.equal(match({ busca:'maria@exemplo' }), true);
+  assert.equal(match({ busca:'sao paulo' }), true); // cidade sem acento
+  assert.equal(match({ busca:'sm1' }), true); // codigo/campanha
+  assert.equal(match({ busca:'retorno' }), true); // etiqueta
+});
+
+test('busca geral NAO casa responsavel/admin/whatsapp: nome inexistente = nenhum lead', () => {
+  assert.equal(match({ busca:'leonardo' }), false); // responsavel, nao e o lead
+  assert.equal(match({ busca:'aguiar' }), false);
+  assert.equal(match({ busca:'xyz' }), false);
+  assert.equal(match({ busca:'nomequenaoexiste' }), false);
+  assert.equal(match({ busca:'principal' }), false); // WhatsApp atendimento fora da busca
+  assert.equal(match({ busca:'934152666' }), false); // numero do WhatsApp de atendimento
+  // Lead que realmente se chama Leonardo continua achando pelo nome dele.
+  assert.equal(match({ busca:'leonardo' }, { ...lead, nome:'Leonardo Teste' }), true);
+  // Contagens Lista/Pipeline vem do mesmo _leadsFiltrados: busca sem match zera tudo.
+  const leads=[lead,{...lead,id:'l2',nome:'Lucia'}];
+  assert.equal(leads.filter(l=>match({busca:'xyz'},l)).length,0);
+  assert.equal(leads.filter(l=>match({busca:'leonardo'},l)).length,0);
+  assert.match(html, /Nenhum lead\./);
+  assert.match(html, /Nenhum lead<\/p>/);
 });
 
 test('código de campanha, sem código e status', () => {
