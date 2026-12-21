@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crm-recupera-v94-20261221-foto-perfil';
+const CACHE_NAME = 'crm-recupera-v95-20261221-operacao';
 // Nunca cachear index.html/navegação: HTML velho prende login/App Check velhos.
 const URLS_TO_CACHE = [
   './logo.png',
@@ -48,3 +48,17 @@ async function syncLeadsOffline() {
   const clients = await self.clients.matchAll();
   clients.forEach(client => client.postMessage({ type: 'SYNC_COMPLETE' }));
 }
+
+// Push (quando houver servidor de push) e clique na notificação local.
+self.addEventListener('push', event => {
+  let d = {}; try { d = event.data ? event.data.json() : {}; } catch (e) {}
+  event.waitUntil(self.registration.showNotification(d.title || 'CRM Recupera AI',
+    { body: d.body || 'Você tem novidade no CRM.', icon: '/logo.png', tag: d.tag || 'crm' }));
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil(clients.matchAll({ type: 'window' }).then(cs => {
+    for (const c of cs) if ('focus' in c) return c.focus();
+    return clients.openWindow('/leads');
+  }));
+});
