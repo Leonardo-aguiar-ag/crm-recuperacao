@@ -52,7 +52,7 @@ service cloud.firestore {
     // sempre tem status, entao membro sem status nao entra.
     function isActiveMember() {
       return signedIn() && hasProfile(uid())
-        && (('status' in profile(uid()))
+        && ((('status' in profile(uid()))
               && profile(uid()).status == 'ativo')
             || (!('status' in profile(uid()))
               && (!('organizationId' in profile(uid()))
