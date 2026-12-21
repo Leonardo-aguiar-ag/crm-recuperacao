@@ -2450,8 +2450,8 @@
   var propostaLinkCache = { assinatura: '', dados: null, promessa: null, expiraEm: null };
   var propostasListaCache = { em: 0, dados: null };
   var PROP_ULTIMA_LISTA_KEY='crmPropostasUltimaLista';
-  function salvarUltimaListaPropostas(d){try{if(typeof localStorage!=='undefined'&&d&&Array.isArray(d.propostas)){var copia={};Object.keys(d).forEach(function(k){copia[k]=d[k];});copia.propostas=d.propostas.slice(0,100);copia.total=copia.propostas.length;localStorage.setItem(PROP_ULTIMA_LISTA_KEY,JSON.stringify({em:Date.now(),versao:2,dados:copia}));}}catch(e){}}
-  function lerUltimaListaPropostas(){try{if(typeof localStorage==='undefined')return null;var bruto=localStorage.getItem(PROP_ULTIMA_LISTA_KEY);if(!bruto)return null;var salvo=JSON.parse(bruto);return salvo&&salvo.dados&&Array.isArray(salvo.dados.propostas)?salvo:null;}catch(e){return null;}}
+  function salvarUltimaListaPropostas(d){try{if(typeof localStorage!=='undefined'&&d&&Array.isArray(d.propostas)){var copia={};Object.keys(d).forEach(function(k){copia[k]=d[k];});copia.propostas=d.propostas.slice(0,100);copia.total=copia.propostas.length;localStorage.setItem(PROP_ULTIMA_LISTA_KEY,JSON.stringify({em:Date.now(),versao:3,uid:(global.currentUser&&global.currentUser.uid)||'',dados:copia}));}}catch(e){}}
+  function lerUltimaListaPropostas(){try{if(typeof localStorage==='undefined')return null;var bruto=localStorage.getItem(PROP_ULTIMA_LISTA_KEY);if(!bruto)return null;var salvo=JSON.parse(bruto);var uidAtual=(global.currentUser&&global.currentUser.uid)||'';return salvo&&salvo.uid&&salvo.uid===uidAtual&&salvo.dados&&Array.isArray(salvo.dados.propostas)?salvo:null;}catch(e){return null;}}
   // Fila local de exclusoes: apagar com a cota de leitura estourada
   // remove da lista/indice do aparelho na hora e a exclusao definitiva
   // e tentada de novo sozinha nas proximas buscas, sem toast de erro.
@@ -2852,15 +2852,26 @@
       anotacoes: 'Aceite pelo link da proposta (' + p.codigo + '). CPF do aceite: ' + (p.aceite.cpfMascarado || 'mascarado') + '.',
       updatedAt: agoraIso
     };
+    // Salva pelo servidor escopado (vendedor/supervisor nao gravam
+    // direto no Firestore: regras dono-only nao publicadas).
+    if (existente) dados.interacoes = ((existente.interacoes) || []).concat([interacao]);
+    else {
+      dados.data = agoraIso.slice(0, 10); dados.status = 'Aguardando pagamento';
+      dados.interacoes = [interacao]; dados.dependentes = []; dados.pagamentos = []; dados.anexos = [];
+    }
     var promessa;
-    if (existente) {
-      dados.interacoes = ((existente.interacoes) || []).concat([interacao]);
+    if (global.crmEquipeApi) {
+      promessa = global.crmEquipeApi({ action: 'salvar-cliente',
+        id: existente ? existente.id : undefined, data: dados }).then(function (r) {
+        if (existente) { Object.assign(existente, dados); return existente.id; }
+        if (global.clients) global.clients.unshift(Object.assign({ id: r.id }, dados));
+        return r.id;
+      });
+    } else if (existente) {
       promessa = global.db.collection('clients').doc(existente.id).update(dados).then(function () {
         Object.assign(existente, dados); return existente.id;
       });
     } else {
-      dados.data = agoraIso.slice(0, 10); dados.status = 'Aguardando pagamento';
-      dados.interacoes = [interacao]; dados.dependentes = []; dados.pagamentos = []; dados.anexos = [];
       dados.userId = global.currentUser.uid;
       dados.organizationId = global.crmOrganizationId ? global.crmOrganizationId() : global.currentUser.uid;
       dados.responsavelId = global.currentUser.uid; dados.createdAt = agoraIso;

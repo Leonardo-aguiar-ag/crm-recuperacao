@@ -87,7 +87,7 @@
     <a class="nav-link" data-tab="calculadoraTab" data-route="/calculadora" href="/calculadora"><i class="bi bi-calculator"></i><span class="link-text">Calculadora</span></a>
     <a class="nav-link" data-tab="propostasTab" data-route="/propostas" href="/propostas"><i class="bi bi-file-earmark-text"></i><span class="link-text">Propostas</span></a>
     <a class="nav-link" data-tab="redeTab" data-route="/rede" href="/rede"><i class="bi bi-hospital"></i><span class="link-text">Rede de Atendimento</span></a>
-    <a class="nav-link" data-tab="siteHapvidaTab" data-route="/site-hapvida" href="/site-hapvida"><i class="bi bi-globe2"></i><span class="link-text">Site Hapvida</span></a>
+    <a class="nav-link" data-tab="siteHapvidaTab" data-route="/site-hapvida" href="/site-hapvida" id="navSiteHapvida" style="display:none;"><i class="bi bi-globe2"></i><span class="link-text">Site Hapvida</span></a>
     <a class="nav-link" data-tab="analisesTab" data-route="/analises" href="/analises"><i class="bi bi-graph-up-arrow"></i><span class="link-text">Análises</span></a>
     <div class="nav-group-title">Financeiro</div>
     <a class="nav-link" data-tab="boletosTab" data-route="/boletos" href="/boletos"><i class="bi bi-calendar3"></i><span class="link-text">Boletos</span></a>
@@ -1333,6 +1333,7 @@ function _limparEstadoConta(){
     const av=document.getElementById('userAvatarTexto');if(av)av.innerText='U';
     ['userAvatarImg','perfilAvatarImg'].forEach(id=>{const el=document.getElementById(id);if(el){el.removeAttribute('src');el.style.display='none';}});
     const nav=document.getElementById('navEquipe');if(nav)nav.style.display='none';
+    const navSite=document.getElementById('navSiteHapvida');if(navSite)navSite.style.display='none';
     document.querySelectorAll('.equipe-so-gerente').forEach(el=>{el.style.display='none';});
     if(typeof renderTable==='function')renderTable();
     if(typeof renderLeads==='function')renderLeads();
@@ -1623,6 +1624,19 @@ async function desativarMfaAdmin() {
    fallback para nunca trancar o Leonardo/gerente fora do CRM. */
 let _modoLoginEquipe='entrar';
 function _ehGerenteEquipe(){return ['gerente','admin'].includes(String(currentProfile?.role||userRole||'').toLowerCase());}
+// Dono (Leonardo): isOwner vem do servidor (uid == CRM_LEAD_OWNER_UID);
+// fallback sem API: organizacao == proprio uid + gerente (gerente
+// nao-dono tem organizationId do dono, diferente do uid dele).
+function _ehDonoEquipe(){return !!currentUser&&!!currentProfile&&(currentProfile.isOwner===true||(currentProfile.organizationId===currentUser.uid&&_ehGerenteEquipe()));}
+// Permissoes de abas: Analises e Propostas para todo membro ativo
+// (dados escopados no servidor); Site Hapvida so para o dono.
+function _aplicarPermissoesAbas(){
+  const navSite=document.getElementById('navSiteHapvida');
+  if(navSite)navSite.style.display=_ehDonoEquipe()?'':'none';
+  const navEquipe=document.getElementById('navEquipe');
+  if(navEquipe)navEquipe.style.display=_ehGerenteEquipe()?'':'none';
+  document.querySelectorAll('.equipe-so-gerente').forEach(el=>{el.style.display=_ehGerenteEquipe()?'':'none';});
+}
 function _tokenConviteEquipe(){try{return sessionStorage.getItem('crmEquipeConviteToken')||'';}catch(e){return '';}}
 /* Corrida de autenticação: auth.currentUser pode ainda ser null enquanto o
    Firebase Auth restaura a sessão (Brave/persistência), mesmo com o perfil
@@ -1813,7 +1827,7 @@ auth.onAuthStateChanged(async user=>{ const _seqAuth=++_authEmissaoSeq; const _s
     if(_uidSessaoAtiva===user.uid&&_acessoEquipeAtivo()){
       document.body.classList.add('crm-acesso-ativo');
       const _tela=document.getElementById('loginScreen');_tela.classList.remove('gate-ativo','sessao-verificando');_tela.style.display='none';
-      const _nav=document.getElementById('navEquipe');if(_nav)_nav.style.display=_ehGerenteEquipe()?'':'none';
+      _aplicarPermissoesAbas();
       switchTab(crmTabFromLocation(),{fromRoute:true});
       if(_dadosUidCarregado!==user.uid&&!isLoading)loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true})).catch(e=>console.warn('loadAll:',e));
       return;
@@ -1888,11 +1902,10 @@ auth.onAuthStateChanged(async user=>{ const _seqAuth=++_authEmissaoSeq; const _s
     const boxAcesso=document.getElementById('equipeAcessoBox');if(boxAcesso)boxAcesso.style.display='none';
     try{
       const d=docData;
-      currentProfile={...d,...perfilEquipe,uid:user.uid,organizationId:perfilEquipe.organizationId||d.organizationId||user.uid,role:perfilEquipe.role||d.role||'vendedor',status:perfilEquipe.status||'ativo',supervisorId:perfilEquipe.supervisorId??d.supervisorId??null};
+      currentProfile={...d,...perfilEquipe,uid:user.uid,organizationId:perfilEquipe.organizationId||d.organizationId||user.uid,role:perfilEquipe.role||d.role||'vendedor',status:perfilEquipe.status||'ativo',supervisorId:perfilEquipe.supervisorId??d.supervisorId??null,isOwner:perfilEquipe.isOwner===true};
       document.body.classList.add('crm-acesso-ativo');
       userRole=currentProfile.role||'vendedor';
-      const navEquipeCedo=document.getElementById('navEquipe');if(navEquipeCedo)navEquipeCedo.style.display=_ehGerenteEquipe()?'':'none';
-      document.querySelectorAll('.equipe-so-gerente').forEach(el=>{el.style.display=_ehGerenteEquipe()?'':'none';});
+      _aplicarPermissoesAbas();
       const nome=currentProfile.nome||d.nome||user.displayName||'Usuário',email=user.email||currentProfile.email||'',foto=d.fotoURL||null,fotoPathname=d.fotoPathname||null;
       const membro=user.metadata.creationTime?new Date(user.metadata.creationTime).toLocaleDateString('pt-BR'):'---';
       document.getElementById('userName').innerText=nome;document.getElementById('userEmail').innerText=email;
@@ -1900,8 +1913,7 @@ auth.onAuthStateChanged(async user=>{ const _seqAuth=++_authEmissaoSeq; const _s
       if(fotoPathname){baixarArquivoBlob(fotoPathname).then(blob=>mostrarFotoPerfil(URL.createObjectURL(blob))).catch(e=>console.warn('Foto de perfil:',e));}else if(foto){document.getElementById('userAvatarImg').src=foto;document.getElementById('userAvatarImg').style.display='block';document.getElementById('userAvatarTexto').style.display='none';document.getElementById('perfilAvatarImg').src=foto;document.getElementById('perfilAvatarImg').style.display='block';document.getElementById('perfilAvatarTexto').style.display='none';}
       document.getElementById('userRole').innerText=userRole.toUpperCase();document.getElementById('sistemaPermissao').innerText=userRole.toUpperCase();
       document.getElementById('perfilNome').value=nome;document.getElementById('perfilTelefone').value=d.telefone||'';document.getElementById('perfilCidade').value=d.cidade||'';document.getElementById('perfilInstagram').value=d.instagram||'';document.getElementById('perfilEmailAtual').value=email;document.getElementById('sistemaEmail').innerText=email;document.getElementById('sistemaMembro').innerText=membro;document.getElementById('sistemaServico').value=d.servico||"Amel's Conceito";
-      const navEquipe=document.getElementById('navEquipe');if(navEquipe)navEquipe.style.display=_ehGerenteEquipe()?'':'none';
-      document.querySelectorAll('.equipe-so-gerente').forEach(el=>{el.style.display=_ehGerenteEquipe()?'':'none';});
+      _aplicarPermissoesAbas();
       document.getElementById('adminRBACSection').style.display = userRole === 'admin' ? 'block' : 'none';
       mostrarMfaAdminStatus();
       // MFA é opcional enquanto o provedor estiver desabilitado no Firebase: não bloquear o login.
@@ -2137,6 +2149,10 @@ window.addEventListener('focus',_revalidarAcessoEquipe);
 function switchTab(id,opts={}){
   if(!_acessoEquipeAtivo())return false;
   if(id==='equipeTab'&&_sessaoEquipeResolvida&&!_ehGerenteEquipe())id='dashboardTab';
+  if(id==='siteHapvidaTab'&&_sessaoEquipeResolvida&&!_ehDonoEquipe()){
+    showToast('A aba Site Hapvida é só do Leonardo.','warning');
+    id='dashboardTab';opts={...opts,replaceRoute:true};
+  }
   try {
     document.querySelectorAll('.sidebar .nav-link').forEach(e=>e.classList.remove('active'));
     document.querySelector(`.sidebar .nav-link[data-tab="${id}"]`)?.classList.add('active');
@@ -2159,7 +2175,7 @@ function switchTab(id,opts={}){
     if(id==='boletosTab'&&window.renderCalendarioBoletos)window.renderCalendarioBoletos();
     if(id==='redeTab'&&window.renderRedeConsulta)window.renderRedeConsulta();
     if(id==='equipeTab'&&window.crmEquipe){if(window.crmEquipe.init)window.crmEquipe.init();if(window.crmEquipe.render)window.crmEquipe.render();}
-    if(['dashboardTab','equipeTab','leadsTab'].includes(id)&&_dadosUidCarregado!==currentUser?.uid&&!isLoading&&Date.now()-_ultimaTentativaLoadAll>30000)loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true})).catch(e=>console.warn('loadAll:',e));
+    if(['dashboardTab','equipeTab','leadsTab','analisesTab'].includes(id)&&_dadosUidCarregado!==currentUser?.uid&&!isLoading&&Date.now()-_ultimaTentativaLoadAll>30000)loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true})).catch(e=>console.warn('loadAll:',e));
   } catch (error) {
     console.error('Error switching tab:', error);
     showToast('Erro ao mudar de aba. Verifique o console.', 'danger');
@@ -2681,7 +2697,9 @@ function renderTarefasPaginadas(){
   cont.innerHTML+=`<div class="pagination-bar"><span class="text-muted small">${total} tarefa(s)</span><div class="pagination-controls"><button onclick="mudarPaginaTarefa(-1)" ${paginaTarefas<=1?'disabled':''}><i class="bi bi-chevron-left"></i></button><span class="mx-2 small fw-bold">Página ${paginaTarefas} de ${tp||1}</span><button onclick="mudarPaginaTarefa(1)" ${paginaTarefas>=tp?'disabled':''}><i class="bi bi-chevron-right"></i></button></div></div>`;
 }
 function limparFiltrosTarefa(){const s=document.getElementById('filtroTarefaStatus'),o=document.getElementById('filtroTarefaOrdenar'),b=document.getElementById('filtroTarefaBusca');if(s)s.value='todas';if(o)o.value='prazo';if(b)b.value='';renderTarefasPaginadas();}
-function popularFiltroVendedorAnalises(){const sel=document.getElementById('anVendedor');if(!sel)return;const cur=sel.value;sel.innerHTML='<option value="">Todos</option>';pessoas.forEach(p=>{sel.innerHTML+=`<option value="${p.id}">${p.nome}</option>`;});if(cur)sel.value=cur;}
+function popularFiltroVendedorAnalises(){const sel=document.getElementById('anVendedor');if(!sel)return;const cur=sel.value;
+  if(_papelEquipe()==='vendedor'){sel.innerHTML='<option value="">Meus dados</option>';sel.disabled=true;return;}
+  sel.disabled=false;sel.innerHTML='<option value="">Todos</option>';pessoas.forEach(p=>{sel.innerHTML+=`<option value="${p.id}">${p.nome}</option>`;});if(cur)sel.value=cur;}
 function popularFiltrosParcelas(){const selP=document.getElementById('parcelasPraca');if(selP){const cur=selP.value;selP.innerHTML='<option value="">Todas</option>';pracas.forEach(p=>{selP.innerHTML+=`<option value="${p.name}">${p.name}</option>`;});if(cur)selP.value=cur;}const selV=document.getElementById('parcelasVendedor');if(selV){const cur=selV.value;selV.innerHTML='<option value="">Todos</option>';pessoas.forEach(p=>{selV.innerHTML+=`<option value="${p.id}">${p.nome}</option>`;});if(cur)selV.value=cur;}}
 
 /* ============================================================
@@ -3012,8 +3030,8 @@ function initPivotTable(){
   $("#pivotOutput").pivotUI(data, { rows: ["Vendedor"], cols: ["Status"], vals: ["Valor"], aggregatorName: "Sum", rendererName: "Table" }, true);
 }
 
-async function carregarMetas(){try{const d=await db.collection('configuracoes').doc(currentUser.uid+'_metas').get();if(d.exists){const x=d.data();document.getElementById('anMetaValor').value=x.metaValor||'';document.getElementById('anMetaVendas').value=x.metaVendas||'';const _cp=document.getElementById('anComissaoPct');if(_cp)_cp.value=x.comissaoPct||'';try{localStorage.setItem('crmMetaMesConfig',JSON.stringify({metaValor:x.metaValor||'',metaVendas:x.metaVendas||'',comissaoPct:x.comissaoPct||''}));}catch(e){} if(window.crmFunilMetaAniv)crmFunilMetaAniv.renderMeta();}}catch(e){console.warn(e);}}
-async function salvarMetas(){const mv=parseFloat(document.getElementById('anMetaValor').value)||0,mq=parseInt(document.getElementById('anMetaVendas').value)||0,cp=parseFloat(document.getElementById('anComissaoPct')?.value)||0;try{await db.collection('configuracoes').doc(currentUser.uid+'_metas').set({metaValor:mv,metaVendas:mq,comissaoPct:cp,userId:currentUser.uid,updatedAt:new Date().toISOString()},{merge:true});showToast('Metas salvas!','success');renderMetas();}catch(e){showToast(mensagemErroAmigavel(e),'danger');}}
+async function carregarMetas(){try{const r=await _apiEquipe({action:'metas-analises',modo:'ler'});const x=r.metas||{};document.getElementById('anMetaValor').value=x.metaValor||'';document.getElementById('anMetaVendas').value=x.metaVendas||'';const _cp=document.getElementById('anComissaoPct');if(_cp)_cp.value=x.comissaoPct||'';try{localStorage.setItem('crmMetaMesConfig',JSON.stringify({metaValor:x.metaValor||'',metaVendas:x.metaVendas||'',comissaoPct:x.comissaoPct||''}));}catch(e){} if(window.crmFunilMetaAniv)crmFunilMetaAniv.renderMeta();renderMetas();}catch(e){console.warn(e);}}
+async function salvarMetas(){const mv=parseFloat(document.getElementById('anMetaValor').value)||0,mq=parseInt(document.getElementById('anMetaVendas').value)||0,cp=parseFloat(document.getElementById('anComissaoPct')?.value)||0;try{await _apiEquipe({action:'metas-analises',modo:'salvar',metas:{metaValor:mv,metaVendas:mq,comissaoPct:cp}});showToast('Metas salvas!','success');renderMetas();}catch(e){showToast(mensagemErroAmigavel(e),'danger');}}
 function renderMetas(){const h=new Date(),im=new Date(h.getFullYear(),h.getMonth(),1).toISOString().split('T')[0];const ma=clients.filter(c=>c.data>=im);const vr=ma.reduce((a,c)=>a+_getValorEfetivo(c),0);const vdr=ma.filter(c=>c.status!=='Desistiu').length;const mv=parseFloat(document.getElementById('anMetaValor').value)||0,mq=parseInt(document.getElementById('anMetaVendas').value)||0;const pv=mv>0?Math.min(100,Math.round(vr/mv*100)):0,pq=mq>0?Math.min(100,Math.round(vdr/mq*100)):0;document.getElementById('metaValorBar').style.width=pv+'%';document.getElementById('metaValorPct').innerText=pv+'%';document.getElementById('metaValorReal').innerText=formatarMoeda(vr);document.getElementById('metaValorMeta').innerText=formatarMoeda(mv);document.getElementById('metaVendasBar').style.width=pq+'%';document.getElementById('metaVendasPct').innerText=pq+'%';document.getElementById('metaVendasReal').innerText=vdr;document.getElementById('metaVendasMeta').innerText=mq;}
 function renderComissoes(){const t=document.querySelector('#tabelaComissoes tbody');if(!t)return;const pct=parseFloat(document.getElementById('comissaoPct')?.value)||parseFloat(document.getElementById('anComissaoPct')?.value)||0;const h=new Date(),im=new Date(h.getFullYear(),h.getMonth(),1).toISOString().split('T')[0];const ma=clients.filter(c=>c.data>=im&&c.status!=='Desistiu');const p={};ma.forEach(c=>{const v=c.codigo||'(sem)';if(!p[v])p[v]={vendas:0,vidas:0,valor:0};p[v].vendas++;if(c.status==='Implantado')p[v].vidas+=parseInt(c.qtdVidas)||0;p[v].valor+=_getValorEfetivo(c);});const l=Object.entries(p).sort((a,b)=>b[1].valor-a[1].valor);if(!l.length){t.innerHTML='<tr><td colspan="5" class="text-center text-muted">Nenhuma.</td></tr>';return;}t.innerHTML=l.map(([n,d])=>{const com=d.valor*(pct/100);return `<tr><td><strong>${_esc(n)}</strong></td><td>${d.vendas}</td><td>${d.vidas}</td><td>${formatarMoeda(d.valor)}</td><td><strong style="color:#00b894;">${formatarMoeda(com)}</strong></td></tr>`;}).join('');}
 function renderFluxoCaixa(){const h=new Date(),ms=[];for(let i=5;i>=0;i--){const d=new Date(h.getFullYear(),h.getMonth()-i,1);const k=d.toISOString().substring(0,7);ms.push({k,label:d.toLocaleDateString('pt-BR',{month:'short',year:'2-digit'})});}const dm={};let tp=0,tpe=0,ta=0;clients.forEach(c=>{(c.pagamentos||[]).forEach(p=>{if(!p.data)return;const k=p.data.substring(0,7);if(!dm[k])dm[k]={pago:0,pendente:0,atrasado:0};const v=parseFloat(String(p.valor||'0').replace(/\./g,'').replace(',','.'))||0;if(p.status==='Pago'){dm[k].pago+=v;tp+=v;}else if(p.status==='Atrasado'){dm[k].atrasado+=v;ta+=v;}else{dm[k].pendente+=v;tpe+=v;}});});const ctx=document.getElementById('fluxoCaixaChart')?.getContext('2d');if(!ctx)return;if(charts.fluxoCaixa)charts.fluxoCaixa.destroy();charts.fluxoCaixa=new Chart(ctx,{type:'bar',data:{labels:ms.map(m=>m.label),datasets:[{label:'Recebido',data:ms.map(m=>dm[m.k]?.pago||0),backgroundColor:'#00b894'},{label:'Pendente',data:ms.map(m=>dm[m.k]?.pendente||0),backgroundColor:'#fdcb6e'},{label:'Atraso',data:ms.map(m=>dm[m.k]?.atrasado||0),backgroundColor:'#e17055'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}}}});document.getElementById('fluxoTotalPago').innerText=formatarMoeda(tp);document.getElementById('fluxoTotalPendente').innerText=formatarMoeda(tpe);document.getElementById('fluxoTotalAtrasado').innerText=formatarMoeda(ta);document.getElementById('fluxoSaldoLiquido').innerText=formatarMoeda(tp-ta);}
@@ -3128,11 +3146,11 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="/modules/crm-whatsapp-atendimento.js?v=20261218-seletor3-painel1"></script>
 <script src="/modules/crm-global-search.js?v=20261218-ctrlk1"></script>
 <script src="/modules/crm-painel-conectado.js?v=20261218-painel1"></script>
-<script src="/modules/crm-site-hapvida.js?v=20261216-quiz-rede-quota"></script>
+<script src="/modules/crm-site-hapvida.js?v=20261221-permissoes-abas"></script>
 <script src="/modules/crm-integracoes.js?v=20261218-seletor2"></script>
 <script src="/modules/crm-funil-meta-aniv.js?v=20261218-seletor2"></script>
 <script src="/vendor/qrcode.js?v=1.4.4"></script>
-<script src="/modules/crm-calc-cal-docs.js?v=20261218-nd1vida"></script>
+<script src="/modules/crm-calc-cal-docs.js?v=20261221-permissoes-abas"></script>
 <script src="/modules/crm-meta-venda.js?v=20261216-meta-venda"></script>
 <script src="/modules/crm-melhorias-6.js?v=20261217-ranking-atalhos"></script>
 <script src="/modules/crm-equipe.js?v=20261221-gate-dono"></script>

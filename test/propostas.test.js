@@ -1136,3 +1136,81 @@ test('menores auditoria: sanitizador allowlist barra payloads do regex antigo', 
   sanitizarHtmlProposta('<div class="prop-folha">' + '<script'.repeat(20000) + '</div>');
   assert.ok(Date.now() - t0 < 2000, 'sem ReDoS');
 });
+
+test('permissoes abas: propostas por papel/escopo, pendente sem acesso', async () => {
+  const store = fakeStore();
+  const DONO_UID = 'uid-dono-prop';
+  const perfis = {
+    'uid-vend-a': { role: 'vendedor', status: 'ativo', organizationId: DONO_UID, supervisorId: 'uid-sup' },
+    'uid-vend-b': { role: 'vendedor', status: 'ativo', organizationId: DONO_UID, supervisorId: 'uid-sup' },
+    'uid-sup': { role: 'supervisor', status: 'ativo', organizationId: DONO_UID },
+    'uid-gerente': { role: 'gerente', status: 'ativo', organizationId: DONO_UID },
+    'uid-pend': { role: 'vendedor', status: 'pendente', organizationId: DONO_UID },
+  };
+  let atual = DONO_UID;
+  let seq = 0;
+  // requireMembro simulando o padrao (perfil ativo da org).
+  const { podeAcessarPropostaLink } = await import('../lib/equipe.js');
+  const membroDe = uid => uid === DONO_UID
+    ? { uid, ownerUid: DONO_UID, organizationId: DONO_UID, role: 'gerente', isOwner: true,
+        profile: { role: 'gerente', status: 'ativo', organizationId: DONO_UID } }
+    : { uid, ownerUid: DONO_UID, organizationId: DONO_UID,
+        role: perfis[uid].role, isOwner: false, profile: perfis[uid] };
+  const h = createPropostasHandler({
+    requireMembro: async () => {
+      const p = perfis[atual];
+      if (atual !== DONO_UID && (!p || p.status !== 'ativo')) {
+        const e = new Error('Seu acesso ainda não foi liberado para propostas. Aguarde a aprovação do Leonardo.');
+        e.statusCode = 403; throw e;
+      }
+      return membroDe(atual);
+    },
+    createStore: async () => store,
+    novoToken: () => String(++seq).padStart(32, 'P'),
+  });
+  const criarComo = async uid => {
+    atual = uid;
+    const res = fakeRes();
+    await h({ ...reqBase, method: 'POST', url: '/api/propostas', body: corpo }, res);
+    assert.equal(res.statusCode, 201, uid);
+    return res.body.id;
+  };
+  const idDono = await criarComo(DONO_UID);
+  const idA = await criarComo('uid-vend-a');
+  const idB = await criarComo('uid-vend-b');
+  const listarComo = async uid => {
+    atual = uid;
+    const res = fakeRes();
+    await h({ ...reqBase, method: 'GET', url: '/api/propostas?action=list' }, res);
+    return res;
+  };
+  assert.deepEqual((await listarComo('uid-vend-a')).body.propostas.map(p => p.id), [idA]);
+  assert.deepEqual((await listarComo('uid-vend-b')).body.propostas.map(p => p.id), [idB]);
+  assert.deepEqual((await listarComo('uid-sup')).body.propostas.map(p => p.id).sort(), [idA, idB].sort());
+  for (const uid of ['uid-gerente', DONO_UID]) {
+    assert.equal((await listarComo(uid)).body.total, 3, uid);
+  }
+  const pend = await listarComo('uid-pend');
+  assert.equal(pend.statusCode, 403);
+  assert.equal(JSON.stringify(pend.body).includes('Maria Silva'), false);
+  // Status/editar/excluir fora do escopo = nao encontrada, nada muda.
+  atual = 'uid-vend-a';
+  let res = fakeRes();
+  await h({ ...reqBase, method: 'PATCH', url: '/api/propostas',
+    body: { id: idB, patch: { statusComercial: 'fechada' } } }, res);
+  assert.equal(res.statusCode, 404);
+  res = fakeRes();
+  await h({ ...reqBase, method: 'DELETE', url: '/api/propostas', body: { id: idDono } }, res);
+  assert.equal(res.body.apagadas, 0);
+  // Dentro do escopo funciona.
+  res = fakeRes();
+  await h({ ...reqBase, method: 'PATCH', url: '/api/propostas',
+    body: { id: idA, patch: { statusComercial: 'negociando' } } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.propostas[0].statusComercial, 'negociando');
+  // Legada do dono nao vaza p/ vendedor/supervisor.
+  const legada = { userId: DONO_UID, clienteNome: 'Legada' };
+  assert.equal(podeAcessarPropostaLink({ uid: 'uid-vend-a', profile: perfis['uid-vend-a'], ownerUid: DONO_UID, data: legada }), false);
+  assert.equal(podeAcessarPropostaLink({ uid: 'uid-sup', profile: perfis['uid-sup'], ownerUid: DONO_UID, data: legada }), false);
+  assert.equal(podeAcessarPropostaLink({ uid: 'uid-gerente', profile: perfis['uid-gerente'], ownerUid: DONO_UID, data: legada }), true);
+});

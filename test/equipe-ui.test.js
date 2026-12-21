@@ -374,7 +374,7 @@ test('regressao gate: dono reload /equipe nao perde shell, rota, menu nem dados'
   assert.ok((html.match(/if\(_staleAuth\(\)\)return;/g) || []).length >= 3);
   // Papel do perfil vence o default 'vendedor' (menu Equipe do gerente)
   assert.match(html, /function _ehGerenteEquipe\(\)\{return \['gerente','admin'\]\.includes\(String\(currentProfile\?\.role\|\|userRole\|\|''\)/);
-  assert.match(html, /navEquipeCedo\.style\.display=_ehGerenteEquipe\(\)\?'':'none'/);
+  assert.match(html, /_aplicarPermissoesAbas\(\)/);
   // Restaurando sessao sem formulario (sem login duplicado) e com teto
   assert.match(html, /class="login-screen sessao-verificando" id="loginScreen"/);
   assert.match(html, /id="sessaoVerificandoBox"/);
@@ -395,4 +395,27 @@ test('salvar proposta vai pelo servidor escopado, sem gravacao direta em clients
   const trecho = html.slice(html.indexOf('async function saveClient()'), html.indexOf('function editarCliente'));
   assert.doesNotMatch(trecho, /db\.collection\('clients'\)\.(doc|add)/);
   assert.doesNotMatch(trecho, /criarPosVendaCliente\(/);
+});
+
+test('permissoes de abas: Analises/Propostas p/ todos, Site Hapvida so dono', () => {
+  const siteModulo = fs.readFileSync(new URL('../modules/crm-site-hapvida.js', import.meta.url), 'utf8');
+  const calcModulo = fs.readFileSync(new URL('../modules/crm-calc-cal-docs.js', import.meta.url), 'utf8');
+  // Menu Site Hapvida nasce oculto e so o dono ve.
+  assert.match(html, /id="navSiteHapvida" style="display:none;"/);
+  assert.match(html, /function _ehDonoEquipe\(\)/);
+  assert.match(html, /navSite\.style\.display=_ehDonoEquipe\(\)\?'':'none'/);
+  // Rota direta/atalho: switchTab barra nao-dono com mensagem amigavel.
+  assert.match(html, /id==='siteHapvidaTab'&&_sessaoEquipeResolvida&&!_ehDonoEquipe\(\)/);
+  assert.match(html, /A aba Site Hapvida é só do Leonardo\./);
+  // Modulo do site nem inicializa p/ nao-dono.
+  assert.match(siteModulo, /if \(!ehDono\) return;/);
+  // Analises: metas pelo servidor escopado, sem Firestore direto.
+  assert.match(html, /action:'metas-analises',modo:'ler'/);
+  assert.match(html, /action:'metas-analises',modo:'salvar'/);
+  assert.doesNotMatch(html, /collection\('configuracoes'\)\.doc\(currentUser\.uid\+'_metas'\)/);
+  // Vendedor ve so os dados dele em Analises.
+  assert.match(html, /Meus dados/);
+  // Propostas: cache local por uid e aceite ligado pelo servidor.
+  assert.match(calcModulo, /salvo\.uid===uidAtual/);
+  assert.match(calcModulo, /action: 'salvar-cliente'/);
 });

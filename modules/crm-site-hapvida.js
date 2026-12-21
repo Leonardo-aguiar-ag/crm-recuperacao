@@ -2298,6 +2298,14 @@
   };
 
   window.siteHapvidaInit = function () {
+    // Site Hapvida e so do dono (Leonardo): nao-dono nao inicializa
+    // nem busca dado nenhum (servidor tambem nega com 403).
+    var perfil = window.currentProfile;
+    var usuario = window.currentUser;
+    var ehDono = !!usuario && !!perfil && (perfil.isOwner === true
+      || (perfil.organizationId === usuario.uid
+        && ['gerente', 'admin'].includes(String(perfil.role || '').toLowerCase())));
+    if (!ehDono) return;
     if (!SH.loaded) carregarTudo(false);
     else { renderFunil(); renderLeadsRecentes(); }
   };

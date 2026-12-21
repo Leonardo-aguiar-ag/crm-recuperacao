@@ -1,6 +1,7 @@
 // /api/propostas — link publico da proposta + controle de acesso.
-// POST (dono): salva snapshot e devolve token/link/WhatsApp.
-// GET ?action=list (dono): ultimas propostas com status de acesso.
+// POST (membro ativo): salva snapshot e devolve token/link/WhatsApp.
+// GET ?action=list (membro ativo): propostas no escopo do papel
+// (vendedor so as dele, supervisor equipe dele, gerente/dono org).
 // GET ?token=... (publico): devolve a folha e registra a abertura
 // (contagem + primeiro/ultimo acesso; sem IP, sem user-agent).
 // Armazenamento: Firestore (propostas/{token}, so servidor; regras
@@ -11,7 +12,11 @@
 // meta (validarERegistrar) + 1 escrita (beacon sem indice, salvo delta
 // relevante/throttle). Endpoints publicos tem rate-limit em memoria
 // por IP/token e cache negativo curto p/ token inexistente sair barato.
-import { requireOwner, sendJson } from '../lib/firebase-auth.js';
+import { requireFirebaseUser, sendJson } from '../lib/firebase-auth.js';
+import { createFirestoreClient } from '../lib/firestore-rest.js';
+import {
+  isActive, naOrganizacao, normalizeRole, podeAcessarPropostaLink, supervisorIdFor,
+} from '../lib/equipe.js';
 import { createDefaultPropostasStore } from '../lib/propostas-store.js';
 import {
   gerarToken, tokenValido, validarNovaProposta, validarEdicaoProposta, linkWhatsapp, mensagemWhatsapp,
@@ -127,14 +132,57 @@ function resumoPublico(id, d, req, agoraIso) {
 const MSG_NAO_ENCONTRADA = 'Proposta não encontrada.';
 const MSG_EXPIRADA = 'Esta proposta expirou. Fale com o consultor Leonardo pelo WhatsApp (11) 93415-2666 para receber uma nova.';
 
+const MSG_SEM_ACESSO_PROPOSTAS =
+  'Seu acesso ainda não foi liberado para propostas. Aguarde a aprovação do Leonardo.';
+
+// Membro ativo da organizacao (dono sempre). Pendente/recusado/
+// bloqueado/sem perfil/outra org: 403 amigavel, sem dado nenhum.
+function criarRequireMembroPadrao(env, createDb) {
+  return async function requireMembro(req) {
+    const user = await requireFirebaseUser(req);
+    const ownerUid = env.CRM_LEAD_OWNER_UID || '';
+    if (!ownerUid) {
+      const e = new Error(MSG_SEM_ACESSO_PROPOSTAS); e.statusCode = 403; throw e;
+    }
+    if (user.uid === ownerUid) {
+      return { uid: user.uid, email: user.email, ownerUid, organizationId: ownerUid,
+        role: 'gerente', profile: { role: 'gerente', status: 'ativo', organizationId: ownerUid },
+        isOwner: true };
+    }
+    const db = createDb();
+    const profile = db ? await db.getDoc(`usuarios/${user.uid}`) : null;
+    if (!naOrganizacao(profile, ownerUid) || !isActive(profile)) {
+      const e = new Error(MSG_SEM_ACESSO_PROPOSTAS); e.statusCode = 403; throw e;
+    }
+    return { uid: user.uid, email: user.email, ownerUid, organizationId: ownerUid,
+      role: normalizeRole(profile.role), profile, isOwner: false };
+  };
+}
+
 function createPropostasHandler({
-  requireDono = requireOwner,
+  requireDono = null,
+  requireMembro = null,
+  env = process.env,
+  createDb = createFirestoreClient,
   createStore = createDefaultPropostasStore,
   agora = () => new Date().toISOString(),
   novoToken = gerarToken,
   relogio = () => Date.now(),
   limitesPublicos = LIMITES_PUBLICOS,
 } = {}) {
+  // Compatibilidade: testes antigos injetam requireDono (dono).
+  const exigirMembro = requireMembro || (requireDono
+    ? async req => {
+        const dono = await requireDono(req);
+        return { uid: dono.uid, email: dono.email || null, ownerUid: dono.uid,
+          organizationId: dono.uid, role: 'gerente',
+          profile: { role: 'gerente', status: 'ativo', organizationId: dono.uid },
+          isOwner: true };
+      }
+    : criarRequireMembroPadrao(env, createDb));
+  const noEscopo = (membro, meta) => podeAcessarPropostaLink({
+    uid: membro.uid, profile: membro.profile, ownerUid: membro.ownerUid, data: meta,
+  });
   return async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -219,7 +267,7 @@ function createPropostasHandler({
       const store = await createStore();
 
       if (req.method === 'POST') {
-        const dono = await requireDono(req);
+        const membro = await exigirMembro(req);
         const body = bodyReq;
         const validada = validarNovaProposta(body);
         if (validada.erro) return sendJson(res, 400, { ok: false, error: 'proposta_invalida', message: validada.erro });
@@ -227,11 +275,18 @@ function createPropostasHandler({
         const criadoEm = agora();
         const expiraEm = new Date(new Date(criadoEm).getTime() + validada.resumo.validadeDias * 86400000).toISOString();
         const resumo = {
-          ...validada.resumo, expiraEm, userId: dono.uid, criadoEm,
+          ...validada.resumo, expiraEm, criadoEm,
+          // userId/organizationId = organizacao (indice da lista);
+          // responsavelId = quem criou (escopo do vendedor).
+          userId: membro.organizationId, organizationId: membro.organizationId,
+          responsavelId: membro.uid, criadoPor: membro.uid,
+          supervisorId: supervisorIdFor(membro.uid, membro.profile, membro.ownerUid) || '',
           aberturas: 0, primeiroAcessoEm: null, ultimoAcessoEm: null,
           tempoLeituraSegundos: 0, paginaMaxima: 0, aceite: null,
         };
-        await store.criar(token, { html: validada.html, resumo, criadoEm, userId: dono.uid });
+        await store.criar(token, {
+          html: validada.html, resumo, criadoEm, userId: membro.organizationId,
+        });
         tokensInexistentes.delete(token);
         const link = linkPublico(req, token, resumo);
         return sendJson(res, 201, {
@@ -243,7 +298,13 @@ function createPropostasHandler({
       }
 
       if (req.method === 'PATCH' || req.method === 'DELETE') {
-        const dono = await requireDono(req);
+        const membro = await exigirMembro(req);
+        // Fora do escopo = nao encontrada (nao vaza existencia).
+        const metaNoEscopo = async id => {
+          if (!store.obterMeta) return true;
+          const meta = await store.obterMeta(id);
+          return !!meta && noEscopo(membro, meta);
+        };
         const body = bodyReq;
         const brutos = Array.isArray(body.ids) ? body.ids : [body.id || url.searchParams.get('id') || ''];
         // Sem corte silencioso: lote acima do teto e erro claro.
@@ -260,7 +321,8 @@ function createPropostasHandler({
           let apagadas = 0;
           for (const id of ids) {
             if (!tokenValido(id)) { resultados.push({ id, ok:false, error:'id_invalido' }); continue; }
-            const apagou = await store.apagar(id, dono.uid);
+            const apagou = await metaNoEscopo(id)
+              ? await store.apagar(id, membro.organizationId) : false;
             if (apagou) { apagadas++; tokensInexistentes.delete(id); }
             resultados.push(apagou ? { id, ok:true } : { id, ok:false, error:'proposta_nao_encontrada' });
           }
@@ -274,7 +336,8 @@ function createPropostasHandler({
           const renovadas = [];
           for (const id of ids) {
             if (!tokenValido(id)) { resultados.push({ id, ok:false, error:'id_invalido' }); continue; }
-            const meta = await store.renovar(id, dias, agora(), dono.uid);
+            const meta = await metaNoEscopo(id)
+              ? await store.renovar(id, dias, agora(), membro.organizationId) : null;
             if (meta) {
               tokensInexistentes.delete(id);
               const proposta = resumoPublico(id, meta, req, agora());
@@ -290,7 +353,8 @@ function createPropostasHandler({
         const atualizadas = [];
         for (const id of ids) {
           if (!tokenValido(id)) { resultados.push({ id, ok:false, error:'id_invalido' }); continue; }
-          const meta = await store.atualizarMeta(id, validada.patch, dono.uid, agora());
+          const meta = await metaNoEscopo(id)
+            ? await store.atualizarMeta(id, validada.patch, membro.organizationId, agora()) : null;
           if (meta) {
             const proposta = resumoPublico(id, meta, req, agora());
             atualizadas.push(proposta);
@@ -302,8 +366,11 @@ function createPropostasHandler({
       }
 
       if (req.method === 'GET' && action === 'list') {
-        const dono = await requireDono(req);
-        const rows = await store.listar(100, dono.uid, { force: url.searchParams.get('force') === '1' });
+        const membro = await exigirMembro(req);
+        const todas = await store.listar(100, membro.organizationId,
+          { force: url.searchParams.get('force') === '1' });
+        const rows = todas.filter(r => noEscopo(membro, r.data));
+        rows.parcial = todas.parcial; rows.cota = todas.cota; rows.fonte = todas.fonte;
         const propostas = rows.map(r => resumoPublico(r.id, r.data, req, agora()));
         return sendJson(res, 200, {
           ok: true, propostas, parcial: !!rows.parcial, cota: !!rows.cota, fonte: rows.fonte || '',

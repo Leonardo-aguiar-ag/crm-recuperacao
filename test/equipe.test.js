@@ -826,3 +826,31 @@ test('salvar-cliente: supervisor equipe dele, gerente e dono organizacao', async
   const invalida = await chamar(h, DONO, { action: 'salvar-cliente', data: { status: 'x' } });
   assert.equal(invalida.statusCode, 400);
 });
+
+// ---------- permissoes de abas: Analises p/ todo membro ativo ----------
+test('metas-analises: vendedor/supervisor/gerente/dono leem e salvam as proprias; pendente 403', async () => {
+  const db = dbDados();
+  const h = handlerCom(db);
+  for (const uid of ['uid-vend-a', 'uid-sup', 'uid-gerente', DONO]) {
+    const salvo = await chamar(h, uid, {
+      action: 'metas-analises', modo: 'salvar',
+      metas: { metaValor: 10000, metaVendas: 5, comissaoPct: 10 },
+    });
+    assert.equal(salvo.statusCode, 200, uid);
+    assert.deepEqual(salvo.body.metas, { metaValor: 10000, metaVendas: 5, comissaoPct: 10 });
+    assert.equal(db.store.get(`configuracoes/${uid}_metas`).userId, uid);
+    const lido = await chamar(h, uid, { action: 'metas-analises', modo: 'ler' });
+    assert.equal(lido.body.metas.metaValor, 10000);
+  }
+  // Metas de um nao vazam para outro.
+  await chamar(h, 'uid-vend-a', {
+    action: 'metas-analises', modo: 'salvar', metas: { metaValor: 777, metaVendas: 1, comissaoPct: 1 },
+  });
+  const deB = await chamar(h, 'uid-vend-b', { action: 'metas-analises', modo: 'ler' });
+  assert.equal(deB.body.metas.metaValor, 0);
+  for (const uid of ['uid-pend', 'uid-bloq', 'uid-sem-perfil', 'uid-outra-org']) {
+    const res = await chamar(h, uid, { action: 'metas-analises', modo: 'ler' });
+    assert.equal(res.statusCode, 403, uid);
+    assert.equal(res.body.metas, undefined);
+  }
+});
