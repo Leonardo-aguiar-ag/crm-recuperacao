@@ -131,8 +131,6 @@ service cloud.firestore {
       let c = ctx();
       return gerenteOrgRecordC(data, c)
         || (activeOf(c)
-          && data.keys().hasAny(['organizationId'])
-          && data.organizationId == orgOf(c)
           && ((data.keys().hasAny(['userId']) && data.userId == uid())
             || (data.keys().hasAny(['responsavelId'])
                 && data.responsavelId == uid())
@@ -207,8 +205,6 @@ service cloud.firestore {
       let c = ctx();
       return (gerenteOrgRecordC(existing, c)
           || (activeOf(c)
-            && existing.keys().hasAny(['organizationId'])
-            && existing.organizationId == orgOf(c)
             && ((existing.keys().hasAny(['userId']) && existing.userId == uid())
               || (existing.keys().hasAny(['responsavelId'])
                   && existing.responsavelId == uid())
