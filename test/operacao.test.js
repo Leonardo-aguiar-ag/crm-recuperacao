@@ -75,3 +75,17 @@ test('21-27 quente/resumo/sugestão/comparador/docs/agenda/rede', () => {
   assert.equal(op.redePorCepOuCidade([{name:'H',city:'São Paulo - SP',cep:'01310-100',address:'Av Paulista'}], '01310').length, 1);
   assert.equal(op.redePorCepOuCidade([{name:'H',city:'Rio - RJ',cep:'20000-000'}], '01310').length, 0);
 });
+
+test('correções live: código em observacoes/etiquetas e linhas SM1/OF1/LEAD1 sem gasto', () => {
+  assert.equal(op.codigoLead({ observacoes: 'Campanha: SM1' }), 'SM1');
+  assert.equal(op.codigoLead({ etiquetas: ['Cliente Tráfego pago', 'OF1'] }), 'OF1');
+  const r = op.custoPorCodigo([{ observacoes: 'LEAD1' }], {});
+  assert.equal(r.map(x => x.codigo).sort().join(','), 'LEAD1,OF1,SM1');
+  assert.ok(r.every(x => x.gasto === null));
+});
+test('correções live: origem/meta/pivot no enhancements', () => {
+  const enh = fs.readFileSync(new URL('../modules/crm-enhancements.js', import.meta.url), 'utf8');
+  assert.match(enh, /origemDe\(l\)/); assert.match(enh, /observacoes/);
+  assert.match(enh, /metaSuspeita/); assert.match(enh, /parseValorBR\(value\)/);
+  assert.match(enh, /Vendedor: nomeVendedor\(c\)/);
+});

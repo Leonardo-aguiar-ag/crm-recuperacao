@@ -62,14 +62,14 @@
 
   /* 7 — custo por triagem/proposta por código; gasto informado/importado, nunca inventado */
   function codigoLead(l) {
-    const fontes = [l.codigo, l.codigoAnuncio, l.campanha, l.origem, l.fonte, l.obs, l.quiz && l.quiz.codigo];
-    for (const f of fontes) { const m = String(f || '').toUpperCase().match(/\b(SM1|OF1|LEAD1|SITE1)\b/); if (m) return m[1]; }
+    const fontes = [l.codigo, l.codigoAnuncio, l.campanha, l.origem, l.fonte, l.fonteVenda, l.obs, l.observacoes, l.observacao, l.etiquetas, l.labels, l.quiz && l.quiz.codigo, l.quiz && l.quiz.origem];
+    for (const f of fontes) for (const t of (Array.isArray(f) ? f : [f])) { const m = String(t || '').toUpperCase().match(/\b(SM1|OF1|LEAD1|SITE1)\b/); if (m) return m[1]; }
     return 'SEM_CODIGO';
   }
   function triagemCompleta(l) { return !!(l.cidade && (l.idades || (l.quiz && l.quiz.idades) || /idade|cnpj|mei/i.test(String(l.obs || '')))); }
   function temProposta(l) { return /negocia|proposta|convertido|implantado/i.test(String(l.status || '')) || Number(l.valorProposta || 0) > 0; }
   function custoPorCodigo(leads, gastos) {
-    const out = {};
+    const out = {}; ['SM1','OF1','LEAD1'].forEach(c => { out[c] = { codigo: c, leads: 0, triagens: 0, propostas: 0, vendas: 0 }; });
     (leads || []).forEach(l => { const c = codigoLead(l); out[c] = out[c] || { codigo: c, leads: 0, triagens: 0, propostas: 0, vendas: 0 };
       out[c].leads++; if (triagemCompleta(l)) out[c].triagens++; if (temProposta(l)) out[c].propostas++;
       if (/convertido|implantado|vendido/i.test(String(l.status || ''))) out[c].vendas++; });

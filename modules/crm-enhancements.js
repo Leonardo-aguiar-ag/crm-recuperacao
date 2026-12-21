@@ -97,12 +97,21 @@
     return card;
   };
 
+
+  const codigoCampanha = (x) => { const q = (x && x.quiz) || {}; const fontes = [x?.codigo, x?.codigoAnuncio, x?.campanha, x?.origem, x?.fonte, x?.fonteVenda, x?.obs, x?.observacoes, x?.observacao, x?.etiquetas, x?.labels, q.codigo, q.origem];
+    for (const f of fontes) for (const t of (Array.isArray(f) ? f : [f])) { const m = String(t || '').toUpperCase().match(/\b(SM1|OF1|LEAD1|SITE1)\b/); if (m) return m[1]; } return ''; };
+  const origemDe = (x) => codigoCampanha(x) || x?.fonteVenda || x?.fonte || x?.source || x?.origem || 'Não informado';
+  const nomeVendedor = (x) => { const id = x?.vendedorId || x?.responsavelId || x?.codigo; const p = (window.pessoas || []).find(p => p.id === id || p.codigo === id);
+    return p?.nome || x?.vendedorNome || x?.responsavelNome || x?.vendedor_nome || (id && !/^[A-Za-z0-9_-]{16,}$/.test(String(id)) ? id : 'Não Atribuído'); };
+  const parseValorBR = (v) => { const t = String(v ?? '').trim().replace(/R\$\s*/i, ''); if (!t) return 0;
+    return Math.max(0, Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : (/^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '') : t)) || 0); };
+
   function renderSourceDashboard() {
     const clients = filteredClients();
     const leads = filteredLeads();
     const rows = {};
-    leads.forEach(l => { const k = l.fonteVenda || l.fonte || l.source || 'Não informado'; rows[k] ||= { leads: 0, propostas: 0, vendas: 0, valor: 0 }; rows[k].leads++; });
-    clients.forEach(c => { const k = c.fonteVenda || c.fonte || c.source || 'Não informado'; rows[k] ||= { leads: 0, propostas: 0, vendas: 0, valor: 0 }; rows[k].propostas++; if (c.status === 'Implantado' || c.status === 'Vendido') rows[k].vendas++; rows[k].valor += valueOf(c); });
+    leads.forEach(l => { const k = origemDe(l); rows[k] ||= { leads: 0, propostas: 0, vendas: 0, valor: 0 }; rows[k].leads++; });
+    clients.forEach(c => { const k = origemDe(c); rows[k] ||= { leads: 0, propostas: 0, vendas: 0, valor: 0 }; rows[k].propostas++; if (c.status === 'Implantado' || c.status === 'Vendido') rows[k].vendas++; rows[k].valor += valueOf(c); });
     const body = Object.entries(rows).sort((a, b) => b[1].valor - a[1].valor).map(([name, x]) => `<tr><td>${esc(name)}</td><td>${x.leads}</td><td>${x.propostas}</td><td>${x.vendas}</td><td>${x.propostas ? Math.round(x.vendas / x.propostas * 100) : 0}%</td><td>${money(x.valor)}</td></tr>`).join('') || '<tr><td colspan="6" class="text-muted">Sem dados no período.</td></tr>';
     installCard('crmOrigemDashboard', `Origem e retorno comercial <span class="small text-muted fw-normal">(${clients.length} propostas · ${leads.length} leads)</span>`, `<div class="table-responsive"><table class="table table-sm"><thead><tr><th>Origem</th><th>Leads</th><th>Propostas</th><th>Vendas</th><th>Conversão</th><th>Valor</th></tr></thead><tbody>${body}</tbody></table></div>`);
   }
@@ -113,9 +122,9 @@
     const by = {};
     data.forEach(c => { const key = c.vendedorId || c.codigo || '(sem vendedor)'; by[key] ||= { value: 0, sales: 0, people: 0 }; by[key].value += valueOf(c); if (c.status !== 'Desistiu') by[key].sales++; });
     const body = people.map(p => {
-      const key = p.id || p.codigo; const actual = by[key] || by[p.codigo] || { value: 0, sales: 0 }; const goalValue = Number(p.metaValor || 0); const goalSales = Number(p.metaVendas || 0); const pctV = goalValue ? Math.round(actual.value / goalValue * 100) : 0; const pctS = goalSales ? Math.round(actual.sales / goalSales * 100) : 0;
+      const key = p.id || p.codigo; const actual = by[key] || by[p.codigo] || { value: 0, sales: 0 }; const goalValue = Number(p.metaValor || 0); const goalSales = Number(p.metaVendas || 0); const metaSuspeita = goalValue > 0 && goalValue < 100; const pctV = goalValue && !metaSuspeita ? Math.round(actual.value / goalValue * 100) : null; const pctS = goalSales ? Math.round(actual.sales / goalSales * 100) : 0;
       const action = ['admin','gerente','supervisor'].includes(String(window.userRole||'').toLowerCase()) ? `<button class="btn btn-sm btn-outline-primary" type="button" onclick="crmEditSellerGoal('${esc(p.id)}')">Editar</button>` : '<span class="text-muted">—</span>';
-      return `<tr><td>${esc(p.nome || p.codigo || 'Vendedor')}</td><td>${actual.sales}</td><td>${goalSales}</td><td>${pctS}%</td><td>${money(actual.value)}</td><td>${money(goalValue)}</td><td>${pctV}%</td><td>${action}</td></tr>`;
+      return `<tr><td>${esc(p.nome || p.codigo || 'Vendedor')}</td><td>${actual.sales}</td><td>${goalSales}</td><td>${pctS}%</td><td>${money(actual.value)}</td><td>${money(goalValue)}${metaSuspeita ? ' <span class="text-warning" title="Valor muito baixo para meta mensal — confira se faltaram zeros (ex.: 6.000)">⚠ confira</span>' : ''}</td><td>${pctV === null ? '—' : pctV + '%'}</td><td>${action}</td></tr>`;
     }).join('') || '<tr><td colspan="7" class="text-muted">Cadastre vendedores para acompanhar metas.</td></tr>';
     installCard('crmMetasVendedores', 'Metas por vendedor', `<p class="small text-muted">As metas configuradas no cadastro de cada vendedor são comparadas com o período selecionado. Administradores podem editar as metas diretamente aqui.</p><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Vendedor</th><th>Vendas</th><th>Meta</th><th>%</th><th>Valor</th><th>Meta R$</th><th>%</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`);
   }
@@ -126,7 +135,7 @@
     if (sales === null) return;
     const value = prompt(`Meta em R$ para ${name}:`, String((window.pessoas || []).find(p => p.id === id)?.metaValor || 0));
     if (value === null) return;
-    try { await window.db.collection('pessoas').doc(id).update({ metaVendas: Math.max(0, parseInt(sales, 10) || 0), metaValor: Math.max(0, Number(String(value).replace(',', '.')) || 0), metaAtualizadaEm: new Date().toISOString() }); const p = (window.pessoas || []).find(x => x.id === id); if (p) { p.metaVendas = parseInt(sales, 10) || 0; p.metaValor = Number(String(value).replace(',', '.')) || 0; } renderSalesGoals(); window.showToast?.('Meta atualizada.', 'success'); } catch (error) { window.showToast?.('Não foi possível atualizar a meta: ' +mensagemErroAmigavel(error), 'danger'); }
+    try { await window.db.collection('pessoas').doc(id).update({ metaVendas: Math.max(0, parseInt(sales, 10) || 0), metaValor: parseValorBR(value), metaAtualizadaEm: new Date().toISOString() }); const p = (window.pessoas || []).find(x => x.id === id); if (p) { p.metaVendas = parseInt(sales, 10) || 0; p.metaValor = parseValorBR(value); } renderSalesGoals(); window.showToast?.('Meta atualizada.', 'success'); } catch (error) { window.showToast?.('Não foi possível atualizar a meta: ' +mensagemErroAmigavel(error), 'danger'); }
   };
 
   function renderPostSaleAndFinance() {
@@ -170,7 +179,7 @@
 
   function renderFilteredPivot() {
     const target = document.getElementById('pivotOutput'); if (!target || !window.$ || typeof $.fn.pivotUI !== 'function') return;
-    const data = filteredClients().map(c => ({ Vendedor: c.vendedorId || c.codigo || 'Não Atribuído', Praça: c.praca || 'N/A', Status: c.status || 'Sem status', Produto: c.produto || 'Saúde', Origem: c.fonteVenda || 'Não informado', Valor: valueOf(c) }));
+    const data = filteredClients().map(c => ({ Vendedor: nomeVendedor(c), Praça: c.praca || 'N/A', Status: c.status || 'Sem status', Produto: c.produto || 'Saúde', Origem: origemDe(c), Valor: valueOf(c) }));
     $(target).empty().pivotUI(data, { rows: ['Vendedor'], cols: ['Status'], vals: ['Valor'], aggregatorName: 'Sum', rendererName: 'Table' }, true);
   }
 
