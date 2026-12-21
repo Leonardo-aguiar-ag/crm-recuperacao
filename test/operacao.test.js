@@ -8,7 +8,7 @@ sandbox.globalThis = sandbox; vm.runInNewContext(src, sandbox);
 const op = sandbox.module.exports;
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-const ci = fs.readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+const ci = fs.readFileSync(new URL('../scripts/run-tests.sh', import.meta.url), 'utf8') + fs.readFileSync(new URL('../scripts/test-emulator.sh', import.meta.url), 'utf8');
 
 test('4 duplicados por telefone com/sem 55 e plano de mescla', () => {
   const leads = [{id:'1',nome:'Maria',telefone:'+55 11 99999-0001',obs:'a',historicoStatus:[{para:'Novo'}]},

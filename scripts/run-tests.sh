@@ -4,6 +4,7 @@ node --test test/security.test.js test/parcelas.test.js test/site-lead.test.js t
 code=$?
 cat /tmp/tests-ci.log
 if [ "$code" -ne 0 ]; then
+  echo "::error::Alertar falha do CI"
   grep -a -m 8 -E "not ok|evaluation error" /tmp/tests-ci.log | while IFS= read -r line; do echo "::error::$line"; done
 fi
 exit $code
