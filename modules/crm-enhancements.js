@@ -114,13 +114,13 @@
     data.forEach(c => { const key = c.vendedorId || c.codigo || '(sem vendedor)'; by[key] ||= { value: 0, sales: 0, people: 0 }; by[key].value += valueOf(c); if (c.status !== 'Desistiu') by[key].sales++; });
     const body = people.map(p => {
       const key = p.id || p.codigo; const actual = by[key] || by[p.codigo] || { value: 0, sales: 0 }; const goalValue = Number(p.metaValor || 0); const goalSales = Number(p.metaVendas || 0); const pctV = goalValue ? Math.round(actual.value / goalValue * 100) : 0; const pctS = goalSales ? Math.round(actual.sales / goalSales * 100) : 0;
-      const action = ['admin','gerente','supervisor'].includes(String(window.userRole||'').toLowerCase()) ? `<button class="btn btn-sm btn-outline-primary" type="button" onclick="crmEditSellerGoal('${esc(p.id)}','${esc(p.nome || p.codigo || 'Vendedor')}')">Editar</button>` : '<span class="text-muted">—</span>';
+      const action = ['admin','gerente','supervisor'].includes(String(window.userRole||'').toLowerCase()) ? `<button class="btn btn-sm btn-outline-primary" type="button" onclick="crmEditSellerGoal('${esc(p.id)}')">Editar</button>` : '<span class="text-muted">—</span>';
       return `<tr><td>${esc(p.nome || p.codigo || 'Vendedor')}</td><td>${actual.sales}</td><td>${goalSales}</td><td>${pctS}%</td><td>${money(actual.value)}</td><td>${money(goalValue)}</td><td>${pctV}%</td><td>${action}</td></tr>`;
     }).join('') || '<tr><td colspan="7" class="text-muted">Cadastre vendedores para acompanhar metas.</td></tr>';
     installCard('crmMetasVendedores', 'Metas por vendedor', `<p class="small text-muted">As metas configuradas no cadastro de cada vendedor são comparadas com o período selecionado. Administradores podem editar as metas diretamente aqui.</p><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Vendedor</th><th>Vendas</th><th>Meta</th><th>%</th><th>Valor</th><th>Meta R$</th><th>%</th><th></th></tr></thead><tbody>${body}</tbody></table></div>`);
   }
 
-  window.crmEditSellerGoal = async function (id, name) {
+  window.crmEditSellerGoal = async function (id) { const name = ((window.pessoas || []).find(p => p.id === id) || {}).nome || 'Vendedor';
     if (!['admin','gerente','supervisor'].includes(String(window.userRole||'').toLowerCase()) || !id || !window.db) return window.showToast?.('Apenas gerente/supervisor pode editar metas.', 'warning');
     const sales = prompt(`Meta de vendas para ${name}:`, String((window.pessoas || []).find(p => p.id === id)?.metaVendas || 0));
     if (sales === null) return;

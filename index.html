@@ -47,10 +47,10 @@
       <input type="text" id="cadastroNome" name="name" autocomplete="name" class="form-control mb-3" placeholder="Nome completo" />
     </div>
     <label for="loginEmail">E-mail</label>
-    <input type="email" id="loginEmail" name="email" autocomplete="email" class="form-control mb-3" placeholder="Seu email" />
+    <input type="email" id="loginEmail" onkeydown="if(event.key==='Enter')login()" name="email" autocomplete="email" class="form-control mb-3" placeholder="Seu email" />
     <label for="loginPassword">Senha</label>
     <div class="input-group mb-3">
-      <input type="password" id="loginPassword" name="password" autocomplete="current-password" class="form-control" placeholder="Senha" />
+      <input type="password" id="loginPassword" onkeydown="if(event.key==='Enter')login()" name="password" autocomplete="current-password" class="form-control" placeholder="Senha" />
       <button class="btn btn-outline-secondary" type="button" id="btnMostrarSenha" aria-label="Mostrar senha" aria-pressed="false" onclick="togglePassword()"><i class="bi bi-eye" aria-hidden="true"></i></button>
     </div>
     <div id="recaptcha-container" class="mb-3 d-flex justify-content-center"></div>
@@ -2199,7 +2199,7 @@ function recoverPassword(){const e=document.getElementById('loginEmail').value.t
 function togglePassword(){const i=document.getElementById('loginPassword');const mostrar=i.type==='password';i.type=mostrar?'text':'password';const b=document.getElementById('btnMostrarSenha');if(b){b.setAttribute('aria-label',mostrar?'Ocultar senha':'Mostrar senha');b.setAttribute('aria-pressed',String(mostrar));}}
 function logout(){_limparEstadoConta();const tela=document.getElementById('loginScreen');tela.classList.remove('gate-ativo','sessao-verificando');tela.style.display='flex';auth.signOut();}
 function toggleMobileSidebar(){document.getElementById('sidebar').classList.toggle('mobile-open');}
-function toggleTheme(){setTheme(document.body.classList.contains('dark-mode')?'light':'dark');}
+function toggleTheme(){const atual=localStorage.getItem('theme')||'light';setTheme(atual==='light'?'dark':atual==='dark'?'oled':'light');}
 function toggleModoApresentacao(){document.body.classList.toggle('modo-apresentacao');const ativo=document.body.classList.contains('modo-apresentacao');showToast(ativo?'Modo apresentação ATIVO (ESC para sair)':'Desativado','info',3000);localStorage.setItem('modoApresentacao',ativo?'1':'0');}
 
 const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'},calculadoraTab:{route:'/calculadora',title:'Calculadora'},propostasTab:{route:'/propostas',title:'Propostas'},boletosTab:{route:'/boletos',title:'Boletos'},redeTab:{route:'/rede',title:'Rede de Atendimento'},equipeTab:{route:'/equipe',title:'Equipe'}};
@@ -2225,6 +2225,7 @@ window.addEventListener('focus',_revalidarAcessoEquipe);
 
 function switchTab(id,opts={}){
   if(!_acessoEquipeAtivo())return false;
+  if(!CRM_PAGES[id])id='dashboardTab';
   if(id==='equipeTab'&&_sessaoEquipeResolvida&&!_ehGerenteEquipe())id='dashboardTab';
   if(id==='siteHapvidaTab'&&_sessaoEquipeResolvida&&!_ehDonoEquipe()){
     showToast('A aba Site Hapvida é só do Leonardo.','warning');
@@ -3176,8 +3177,8 @@ async function toggleConcluirTarefa(id){const t=tarefas.find(x=>x.id===id);if(!t
 async function excluirTarefa(id){const t=tarefas.find(x=>x.id===id);if(!t||!currentUser)return;if(!confirm(`Excluir a tarefa "${t.titulo||''}"?`))return;try{await db.collection('tarefas').doc(id).delete();tarefas=tarefas.filter(x=>x.id!==id);_atualizarTelasTarefa();showToast('Tarefa excluída.','success');await logAuditoria('DELETE_TASK',{id});}catch(e){console.error('excluirTarefa:',e);showToast('Erro ao excluir tarefa: '+mensagemErroAmigavel(e),'danger');}}
 function gerarICS(id){const t=tarefas.find(x=>x.id===id);if(!t||!t.data)return showToast('Tarefa sem data.','warning');const p=n=>String(n).padStart(2,'0');const [y,m,d]=t.data.split('-').map(Number);const [hh,mm]=(t.hora||'09:00').split(':').map(Number);const ini=new Date(y,m-1,d,hh||0,mm||0),fim=new Date(ini.getTime()+30*60000);const f=x=>`${x.getUTCFullYear()}${p(x.getUTCMonth()+1)}${p(x.getUTCDate())}T${p(x.getUTCHours())}${p(x.getUTCMinutes())}00Z`;const esc=v=>String(v||'').replace(/\\/g,'\\\\').replace(/[,;]/g,m=>'\\'+m).replace(/\r?\n/g,'\\n');const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//CRM Recupera//PT-BR','BEGIN:VEVENT',`UID:${t.id}@crm-recupera`,`DTSTAMP:${f(new Date())}`,`DTSTART:${f(ini)}`,`DTEND:${f(fim)}`,`SUMMARY:${esc(t.titulo)}`,`DESCRIPTION:${esc([t.tipo,t.leadNome,t.descricao].filter(Boolean).join(' - '))}`,'BEGIN:VALARM','TRIGGER:-PT15M','ACTION:DISPLAY','DESCRIPTION:Lembrete','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');const url=URL.createObjectURL(new Blob([ics],{type:'text/calendar;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=`tarefa-${(t.titulo||'crm').replace(/[^\w-]+/g,'_').slice(0,40)}.ics`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);showToast('Arquivo de agenda baixado. Abra-o para adicionar ao calendário.','success');}
 async function salvarTarefa(){const id=document.getElementById('tarefaId').value,tit=document.getElementById('tarefaTitulo').value.trim();if(!tit)return showToast('Título obrigatório','warning');const d=document.getElementById('tarefaData').value;if(!d)return showToast('Data obrigatória','warning');const lid=document.getElementById('tarefaLeadId').value,ln=lid?(leadsData.find(l=>l.id===lid)?.nome||''):'';const concluida=document.getElementById('tarefaConcluida').checked,old=id?tarefas.find(t=>t.id===id):null;const now=_nowIso();const o={titulo:tit,searchTitulo:crmNormalizeSearch(tit),tipo:document.getElementById('tarefaTipo').value,data:d,hora:document.getElementById('tarefaHora').value,urgencia:document.getElementById('tarefaUrgencia').value,descricao:document.getElementById('tarefaDesc').value,concluida,status:concluida?'concluida':'aberta',leadId:lid,leadNome:ln,userId:_organizationId(),organizationId:_organizationId(),responsavelId:old?.responsavelId||currentUser.uid,supervisorId:old?.supervisorId??currentProfile?.supervisorId??null,updatedAt:now,updatedAtTs:_serverNow(),updatedBy:currentUser.uid,completedAt:concluida?(old?.completedAt||now):null,completedBy:concluida?(old?.completedBy||currentUser.uid):null};try{if(id){await db.collection('tarefas').doc(id).update(_stripUndefined(o));const i=tarefas.findIndex(x=>x.id===id);if(i!==-1)tarefas[i]={...tarefas[i],...o};}else{o.createdAt=now;o.createdAtTs=_serverNow();const r=await db.collection('tarefas').add(_stripUndefined(o));tarefas.push({id:r.id,...o});}bootstrap.Modal.getInstance(document.getElementById('modalTarefa')).hide();renderTarefasPaginadas();renderCalendarioTarefa();renderDashboardTarefas();carregarNotificacoes();showToast('Tarefa salva!','success');await logAuditoria(id?'UPDATE_TASK':'CREATE_TASK',{taskId:id||'new',leadId:lid});}catch(e){showToast(mensagemErroAmigavel(e),'danger');}}
-function buscarLeadsParaTarefa(termo){const r=document.getElementById('tarefaLeadResultados');if(!r)return;if(!termo.trim()){r.style.display='none';return;}const f=leadsData.filter(l=>(l.nome||'').toLowerCase().includes(termo.toLowerCase())).slice(0,5);if(!f.length){r.innerHTML='<div class="dropdown-item text-muted">Nenhum lead.</div>';r.style.display='block';return;}r.innerHTML=f.map(l=>`<div class="dropdown-item" style="cursor:pointer;" onclick="selecionarLeadTarefa('${l.id}','${l.nome}')">${l.nome} ${l.telefone?'- '+l.telefone:''}</div>`).join('');r.style.display='block';}
-function selecionarLeadTarefa(id,nome){document.getElementById('tarefaLeadId').value=id;document.getElementById('tarefaLeadSelecionado').innerHTML=`<span class="badge bg-info">🔗 ${nome}</span>`;document.getElementById('tarefaLeadBusca').value='';document.getElementById('tarefaLeadResultados').style.display='none';}
+function buscarLeadsParaTarefa(termo){const r=document.getElementById('tarefaLeadResultados');if(!r)return;if(!termo.trim()){r.style.display='none';return;}const f=leadsData.filter(l=>(l.nome||'').toLowerCase().includes(termo.toLowerCase())).slice(0,5);if(!f.length){r.innerHTML='<div class="dropdown-item text-muted">Nenhum lead.</div>';r.style.display='block';return;}r.innerHTML=f.map(l=>`<div class="dropdown-item" style="cursor:pointer;" onclick="selecionarLeadTarefa('${_esc(l.id)}')">${_esc(l.nome||'')} ${l.telefone?'- '+_esc(l.telefone):''}</div>`).join('');r.style.display='block';}
+function selecionarLeadTarefa(id){const nome=(leadsData.find(l=>l.id===id)||{}).nome||'';document.getElementById('tarefaLeadId').value=id;document.getElementById('tarefaLeadSelecionado').innerHTML=`<span class="badge bg-info">🔗 ${_esc(nome)}</span>`;document.getElementById('tarefaLeadBusca').value='';document.getElementById('tarefaLeadResultados').style.display='none';}
 
 function gerarNotificacoes(){const hoje=new Date().toISOString().split('T')[0];const ns=[];tarefas.filter(t=>!t.concluida&&t.data&&t.data<hoje).forEach(t=>{ns.push({id:'tar-venc-'+t.id,tipo:'tarefa-vencida',icone:'bi-exclamation-triangle-fill',cor:'danger',titulo:'Tarefa vencida',texto:t.titulo+(t.leadNome?' — '+t.leadNome:''),data:t.data,acao:()=>switchTab('tarefasTab')});});tarefas.filter(t=>!t.concluida&&t.data===hoje).forEach(t=>{ns.push({id:'tar-hoje-'+t.id,tipo:'tarefa-hoje',icone:'bi-calendar-check-fill',cor:'primary',titulo:'Tarefa hoje',texto:t.titulo+(t.hora?' às '+t.hora:''),data:t.data,acao:()=>switchTab('tarefasTab')});});clients.forEach(c=>{(c.pagamentos||[]).forEach(p=>{if(p.status==='Atrasado'){ns.push({id:'inad-'+c.id+'-'+(p.data||''),tipo:'inadimplente',icone:'bi-cash-coin',cor:'danger',titulo:'Pagamento em atraso',texto:c.nomeTitular+' — '+formatarMoeda(_normalizarValor(p.valor)),data:p.data,acao:()=>editarCliente(c.id)});}});});const t3=new Date();t3.setDate(t3.getDate()-3);const t3s=t3.toISOString().split('T')[0];clients.filter(c=>c.status==='Implantado'&&c.data>=t3s).forEach(c=>{ns.push({id:'venda-'+c.id,tipo:'venda',icone:'bi-trophy-fill',cor:'success',titulo:'🎉 Nova venda',texto:c.nomeTitular+' — '+(c.qtdVidas||0)+' vida(s)',data:c.data,acao:()=>editarCliente(c.id)});});const t2=new Date();t2.setDate(t2.getDate()-2);leadsData.filter(l=>l.abertura&&new Date(l.abertura)>=t2).forEach(l=>{ns.push({id:'lead-'+l.id,tipo:'lead',icone:'bi-person-plus-fill',cor:'info',titulo:'Novo lead',texto:l.nome+(l.telefone?' — '+l.telefone:''),data:l.abertura?.split('T')[0],acao:()=>switchTab('leadsTab')});});clients.forEach(c=>{const it=c.interacoes||[];let ult=null;it.forEach(i=>{if(i.data){const d=new Date(i.data);if(!ult||d>ult)ult=d;}});if(ult){const dd=Math.floor((new Date()-ult)/86400000);if(dd>=15&&c.status!=='Implantado'&&c.status!=='Desistiu'){ns.push({id:'contato-'+c.id,tipo:'sem-contato',icone:'bi-telephone-x',cor:'warning',titulo:'Sem contato há '+dd+' dias',texto:'Há uma proposta sem contato recente',data:ult.toISOString().split('T')[0],acao:()=>editarCliente(c.id)});}}});leadsData.forEach(l=>{if(!l.followUpDate)return;const fu=new Date(l.followUpDate+'T12:00:00');const hh=new Date();hh.setHours(0,0,0,0);if(fu<hh){ns.push({id:'fup-atr-'+l.id,tipo:'followup',icone:'bi-calendar-x',cor:'danger',titulo:'Follow-up Atrasado',texto:(l.nome||'Lead')+' — '+(l.telefone||''),data:l.followUpDate,acao:()=>editarLead(l.id)});}else if(fu.getTime()===hh.getTime()){ns.push({id:'fup-hoje-'+l.id,tipo:'followup',icone:'bi-calendar-check',cor:'warning',titulo:'Follow-up Hoje',texto:(l.nome||'Lead')+' — '+(l.telefone||''),data:l.followUpDate,acao:()=>editarLead(l.id)});}});ns.sort((a,b)=>(b.data||'').localeCompare(a.data||''));return ns;}
 async function carregarNotificacoes(){notificacoesCache=gerarNotificacoes();const b=document.getElementById('notificacaoBadge');if(!b)return;const read=getNotifRead();const n=notificacoesCache.filter(x=>!read.includes(x.id)).length;if(n>0){b.style.display='inline';b.innerText=n>99?'99+':n;}else{b.style.display='none';}}
@@ -3261,14 +3262,22 @@ if('serviceWorker' in navigator){const _swControladorAntes=!!navigator.serviceWo
 let lastKey = '';
 document.addEventListener('keydown',(e)=>{
   if(!_acessoEquipeAtivo())return;
-  if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName))return;
+  if(['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)||e.target.isContentEditable)return;
+  if(e.key!=='Escape'&&document.querySelector('.modal.show'))return;
   if(e.key==='Escape'){if(document.body.classList.contains('modo-apresentacao')){toggleModoApresentacao();return;}document.querySelectorAll('.modal.show').forEach(m=>{const inst=bootstrap.Modal.getInstance(m);if(inst)inst.hide();});const dd=document.getElementById('notifDropdown');if(dd)dd.style.display='none';const rb=document.getElementById('resultadosBuscaGlobal');if(rb)rb.style.display='none';}
   if(e.key==='/'){e.preventDefault();document.getElementById('buscaGlobal')?.focus();}
   if(e.key.toLowerCase()==='g'){lastKey='g';setTimeout(()=>lastKey='',1000);return;}
   if(lastKey==='g'){if(e.key.toLowerCase()==='d'){switchTab('dashboardTab');lastKey='';}if(e.key.toLowerCase()==='l'){switchTab('leadsTab');lastKey='';}if(e.key.toLowerCase()==='t'){switchTab('tarefasTab');lastKey='';}}
-  if(e.key.toLowerCase()==='n'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();abrirModalNovoLead();}
 });
 
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||e.target.tagName==='TEXTAREA'||e.target.tagName==='SELECT')return;
+  const modal=e.target.closest&&e.target.closest('#modalNovoLead,#modalTarefa');
+  if(!modal)return;
+  e.preventDefault();
+  const btn=modal.id==='modalNovoLead'?document.getElementById('btnSalvarNovoLead'):modal.querySelector('button[onclick*="salvarTarefa"]');
+  if(btn&&!btn.disabled)btn.click();
+});
 document.addEventListener('DOMContentLoaded',function(){
   carregarPreferencias();
   document.querySelectorAll('.sidebar .nav-link').forEach(el=>{el.addEventListener('click',function(e){const id=this.getAttribute('data-tab');if(id){e.preventDefault();switchTab(id);}});});
@@ -3320,13 +3329,13 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="/modules/crm-whatsapp-atendimento.js?v=20261218-seletor3-painel1"></script>
 <script src="/modules/crm-global-search.js?v=20261221-botoes-busca"></script>
 <script src="/modules/crm-painel-conectado.js?v=20261218-painel1"></script>
-<script src="/modules/crm-site-hapvida.js?v=20261221-permissoes-abas"></script>
+<script src="/modules/crm-site-hapvida.js?v=20261221-botoes-busca"></script>
 <script src="/modules/crm-integracoes.js?v=20261218-seletor2"></script>
 <script src="/modules/crm-funil-meta-aniv.js?v=20261218-seletor2"></script>
 <script src="/vendor/qrcode.js?v=1.4.4"></script>
 <script src="/modules/crm-calc-cal-docs.js?v=20261221-botoes-busca"></script>
 <script src="/modules/crm-meta-venda.js?v=20261216-meta-venda"></script>
-<script src="/modules/crm-melhorias-6.js?v=20261217-ranking-atalhos"></script>
+<script src="/modules/crm-melhorias-6.js?v=20261221-botoes-busca"></script>
 <script src="/modules/crm-equipe.js?v=20261221-botoes-busca"></script>
 </body>
 </html>

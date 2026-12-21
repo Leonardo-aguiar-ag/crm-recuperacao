@@ -20,7 +20,7 @@ test('ranking resultado sem codigo explicito e OF1 reconhecido',()=>{
 });
 test('atalhos N T P barra sem disparar digitando',()=>{
  assert.match(mod,/abrirModalNovoLead/); assert.match(mod,/abrirModalTarefa/);
- assert.match(mod,/switchTab\?\.\('propostasTab'\)/); assert.match(mod,/e\.key === '\/'/);
+ assert.match(mod,/switchTab\?\.\('propostasTab'\)/); assert.doesNotMatch(mod,/e\.key === '\/'/); // barra/Ctrl+K: dono unico busca global topbar
  assert.match(mod,/INPUT\|TEXTAREA\|SELECT/); assert.match(mod,/isContentEditable/);
  assert.match(mod,/crmAtalhosAjuda/); assert.match(css,/crm-atalhos-ajuda/);
 });

@@ -88,9 +88,8 @@
       : '<div class="crm-ctrlk-vazio">Nada encontrado. Tente outro nome, telefone ou número da proposta.</div>';
     el.querySelectorAll('.crm-ctrlk-item').forEach((b, ix) => b.addEventListener('click', () => { fecharBusca(); achados[ix].abrir(); }));
   }
-  document.addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); abrirBusca(); }
-  });
+  // Ctrl+K e / pertencem a busca global da topbar (crm-global-search);
+  // este modal segue disponivel via window.crmMelhorias6.abrirBusca.
 
   /* ---------- 2. Dashboard de vendas por origem/código ---------- */
   const FECHADO = /implantado|vendido|convertido|processado|aguardando pagamento/i;
@@ -240,7 +239,6 @@
     if (k === 'n') { e.preventDefault(); window.abrirModalNovoLead?.(); }
     else if (k === 't') { e.preventDefault(); window.abrirModalTarefa?.(); }
     else if (k === 'p') { e.preventDefault(); window.switchTab?.('propostasTab'); }
-    else if (e.key === '/') { e.preventDefault(); abrirBusca(); }
   });
 
   function init() {

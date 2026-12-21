@@ -240,7 +240,8 @@
     });
   }
 
-  var ACOES_ESCRITA = ['saveDraft', 'publish', 'restore', 'resetMetrics', 'saveMetaAlertThresholds'];
+  var ACOES_ESCRITA = ['saveDraft', 'publish', 'restore', 'resetMetrics', 'saveMetaAlertThresholds', 'saveAutomation'];
+  var automacaoCache = null;
 
   async function tokenAppCheck(forcarRenovar) {
     try {
@@ -687,9 +688,40 @@
        '<div class="col-md-6"><strong>Lead por cidade</strong><br>'+lista(x.leadCities)+'</div></div>'+
        '<div class="row g-2 mt-2"><div class="col-md-8"><strong>Mapa de cliques:</strong> '+lista(x.heatmap)+'<br><strong>Erros formulário:</strong> '+lista(x.formErrors)+' · Abandonos: '+(x.formAbandon||0)+'<br><strong>Rolagem:</strong> '+lista(x.scroll)+' · Prova/benefícios vistos: '+(x.proofViews||0)+'<br><strong>A/B headline:</strong> visitas '+lista(x.ab&&x.ab.views)+' · envios '+lista(x.ab&&x.ab.submits)+'<br><strong>Aparelhos:</strong> '+((x.devices||[]).map(function(d){return d.device+' '+d.submits+'/'+d.visits;}).join(' · '))+'</div>'+
        '<div class="col-12"><strong>Velocidade média:</strong> '+((x.speed&&x.speed.avgMs)||'—')+' ms ('+((x.speed&&x.speed.samples)||0)+' amostras) · <strong>Origem detalhada lead:</strong> '+lista(x.leadReferrers)+' · UTM: '+lista(x.leadUtm)+'<br><strong>Leads duplicados no período:</strong> '+duplicateLeads+' · <strong>GA4:</strong> coleta só com consentimento (se configurado no site) · <strong>Search Console:</strong> preparado, aguardando credencial/conexão do Google para exibir consultas reais.<br><span class="text-muted">Previsão de gasto, meta de custo e sugestão de verba ficam na aba Campanhas Meta, somente leitura, sem escrever no Meta.</span></div>'+
-       '<div class="col-md-4"><strong>Automações (desligadas por padrão)</strong><br><label><input type="checkbox" id="shAutoLead"> Alerta de lead novo</label><br><label><input type="checkbox" id="shAutoFollow"> Follow-up configurável</label> <select id="shAutoHours"><option>2</option><option>6</option><option>12</option><option selected>24</option><option>48</option></select>h<br><label><input type="checkbox" id="shAutoDaily"> Resumo diário 9h</label><br><label><input type="checkbox" id="shAutoWeekly"> Relatório semanal seg 9h</label><br><label><input type="checkbox" id="shAutoAB" checked> Teste A/B headline</label><br><button class="btn btn-sm btn-primary mt-1" id="shAutoSave">Salvar automações</button><div class="text-muted" id="shAutoMsg">Salvar não dispara mensagens; envio depende de segredo/infraestrutura.</div></div></div>'+
+       '<div class="col-md-4"><strong>Automações (desligadas por padrão)</strong><br><label><input type="checkbox" id="shAutoLead"' + (automacaoCache && automacaoCache.leadAlert ? ' checked' : '') + '> Alerta de lead novo</label><br><label><input type="checkbox" id="shAutoFollow"' + (automacaoCache && automacaoCache.followup ? ' checked' : '') + '> Follow-up configurável</label> <select id="shAutoHours"><option' + (automacaoCache && automacaoCache.followupHours === 2 ? ' selected' : '') + '>2</option><option' + (automacaoCache && automacaoCache.followupHours === 6 ? ' selected' : '') + '>6</option><option' + (automacaoCache && automacaoCache.followupHours === 12 ? ' selected' : '') + '>12</option><option' + (!automacaoCache || automacaoCache.followupHours === 24 ? ' selected' : '') + '>24</option><option' + (automacaoCache && automacaoCache.followupHours === 48 ? ' selected' : '') + '>48</option></select>h<br><label><input type="checkbox" id="shAutoDaily"' + (automacaoCache && automacaoCache.dailySummary ? ' checked' : '') + '> Resumo diário 9h</label><br><label><input type="checkbox" id="shAutoWeekly"' + (automacaoCache && automacaoCache.weeklyReport ? ' checked' : '') + '> Relatório semanal seg 9h</label><br><label><input type="checkbox" id="shAutoAB"' + (!automacaoCache || automacaoCache.abEnabled !== false ? ' checked' : '') + '> Teste A/B headline</label><br><button class="btn btn-sm btn-primary mt-1" id="shAutoSave">Salvar automações</button><div class="text-muted" id="shAutoMsg">Salvar não dispara mensagens; envio depende de segredo/infraestrutura.</div></div></div>'+
        '<p class="small text-muted mt-2 mb-0">Clique Meta → visita, lead → conversa/proposta/venda e custo por proposta/venda ficam na aba Campanhas Meta. Novas métricas contam a partir da publicação.</p>';
+      ligarAutomacoes();
     }
+  }
+  function ligarAutomacoes() {
+    var btn = el('shAutoSave');
+    if (!btn || btn.getAttribute('data-ligado') === '1') return;
+    btn.setAttribute('data-ligado', '1');
+    if (!automacaoCache) {
+      apiAdmin({ action: 'getAutomation' }).then(function (dados) {
+        automacaoCache = dados.automation || {};
+        var mapa = { shAutoLead: 'leadAlert', shAutoFollow: 'followup', shAutoDaily: 'dailySummary', shAutoWeekly: 'weeklyReport', shAutoAB: 'abEnabled' };
+        Object.keys(mapa).forEach(function (id) { var c = el(id); if (c) c.checked = automacaoCache[mapa[id]] === true; });
+        var horas = el('shAutoHours'); if (horas && automacaoCache.followupHours) horas.value = String(automacaoCache.followupHours);
+      }).catch(function (e) { var m = el('shAutoMsg'); if (m) m.textContent = 'Não consegui carregar as automações salvas: ' + e.message; });
+    }
+    btn.addEventListener('click', function () {
+      var automation = {
+        leadAlert: !!(el('shAutoLead') || {}).checked,
+        followup: !!(el('shAutoFollow') || {}).checked,
+        followupHours: parseInt((el('shAutoHours') || {}).value, 10) || 24,
+        dailySummary: !!(el('shAutoDaily') || {}).checked,
+        weeklyReport: !!(el('shAutoWeekly') || {}).checked,
+        abEnabled: !!(el('shAutoAB') || {}).checked,
+      };
+      btn.disabled = true;
+      apiAdmin({ action: 'saveAutomation', automation: automation }).then(function (dados) {
+        automacaoCache = dados.automation || automation;
+        var m = el('shAutoMsg'); if (m) m.textContent = dados.note || 'Automações salvas.';
+      }).catch(function (e) {
+        var m = el('shAutoMsg'); if (m) m.textContent = 'Não foi possível salvar: ' + e.message;
+      }).then(function () { btn.disabled = false; });
+    });
   }
 
   // ---------- visão estilo Vercel Analytics ----------
