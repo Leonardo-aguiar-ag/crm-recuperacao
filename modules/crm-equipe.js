@@ -297,7 +297,7 @@
       + '<div class="col-md-4"><label class="form-label small" for="equipeConviteSupervisor">Supervisor</label>'
       + '<select class="form-select" id="equipeConviteSupervisor">' + opcoesSupervisor('') + '</select></div>'
       + '<div class="col-md-4"><label class="form-label small" for="equipeConviteValidade">Validade (dias)</label>'
-      + '<input type="number" class="form-control" id="equipeConviteValidade" value="7" min="1" max="90"></div>'
+      + '<input type="number" class="form-control" id="equipeConviteValidade" value="7" min="1" max="30"></div>'
       + '</div>'
       + '<button type="button" class="btn btn-primary btn-sm mt-3" data-equipe-acao="invite-create">Criar convite</button>'
       + (estado.linkConvite
