@@ -28,7 +28,7 @@
 <script src="https://cdn.jsdelivr.net/npm/jquery-ui@1.13.2/dist/jquery-ui.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pivottable@2.23.0/dist/pivot.min.js"></script>
 <script type="module" src="/botid-client.js"></script>
-<link rel="stylesheet" href="/styles.css?v=20261221-busca-lead" />
+<link rel="stylesheet" href="/styles.css?v=20261221-foto-perfil" />
 </head>
 <body>
 
@@ -1983,11 +1983,11 @@ auth.onAuthStateChanged(async user=>{ const _seqAuth=++_authEmissaoSeq; const _s
       document.body.classList.add('crm-acesso-ativo');
       userRole=currentProfile.role||'vendedor';
       _aplicarPermissoesAbas();
-      const nome=currentProfile.nome||d.nome||user.displayName||'Usuário',email=user.email||currentProfile.email||'',foto=d.fotoURL||null,fotoPathname=d.fotoPathname||null;
+      const nome=currentProfile.nome||d.nome||user.displayName||'Usuário',email=user.email||currentProfile.email||'',foto=d.fotoURL||null,fotoPathname=d.fotoPathname||null,fotoDataUrl=(typeof d.fotoDataUrl==='string'&&d.fotoDataUrl.startsWith('data:image/'))?d.fotoDataUrl:null;
       const membro=user.metadata.creationTime?new Date(user.metadata.creationTime).toLocaleDateString('pt-BR'):'---';
       document.getElementById('userName').innerText=nome;document.getElementById('userEmail').innerText=email;
       document.getElementById('userAvatarTexto').innerText=(nome[0]||'U').toUpperCase();
-      if(fotoPathname){baixarArquivoBlob(fotoPathname).then(blob=>mostrarFotoPerfil(URL.createObjectURL(blob))).catch(e=>console.warn('Foto de perfil:',e));}else if(foto){document.getElementById('userAvatarImg').src=foto;document.getElementById('userAvatarImg').style.display='block';document.getElementById('userAvatarTexto').style.display='none';document.getElementById('perfilAvatarImg').src=foto;document.getElementById('perfilAvatarImg').style.display='block';document.getElementById('perfilAvatarTexto').style.display='none';}
+      if(fotoDataUrl){mostrarFotoPerfil(fotoDataUrl);}else if(fotoPathname){baixarArquivoBlob(fotoPathname).then(blob=>mostrarFotoPerfil(URL.createObjectURL(blob))).catch(e=>console.warn('Foto de perfil:',e));}else if(foto){document.getElementById('userAvatarImg').src=foto;document.getElementById('userAvatarImg').style.display='block';document.getElementById('userAvatarTexto').style.display='none';document.getElementById('perfilAvatarImg').src=foto;document.getElementById('perfilAvatarImg').style.display='block';document.getElementById('perfilAvatarTexto').style.display='none';}
       document.getElementById('userRole').innerText=userRole.toUpperCase();document.getElementById('sistemaPermissao').innerText=userRole.toUpperCase();
       document.getElementById('perfilNome').value=nome;document.getElementById('perfilTelefone').value=d.telefone||'';document.getElementById('perfilCidade').value=d.cidade||'';document.getElementById('perfilInstagram').value=d.instagram||'';document.getElementById('perfilEmailAtual').value=email;document.getElementById('sistemaEmail').innerText=email;document.getElementById('sistemaMembro').innerText=membro;document.getElementById('sistemaServico').value=d.servico||"Amel's Conceito";
       _aplicarPermissoesAbas();
@@ -2627,8 +2627,8 @@ async function enviarArquivoBlob(arquivo,filename,kind,contentType){
     body:arquivo
   }),60000,'O envio demorou mais de 60 segundos. Verifique sua conexão e tente novamente.');
   let result={};try{result=await response.json();}catch(_){result={};}
-  if(!response.ok)throw new Error(result.error||`Falha no upload (${response.status}).`);
-  if(!result.pathname)throw new Error('O Vercel Blob não retornou o caminho do arquivo.');
+  if(!response.ok){const e=new Error(result.error||`Falha no upload (${response.status}).`);e.diag=result.diag||'';e.status=response.status;throw e;}
+  if(!result.pathname&&!result.fotoDataUrl)throw new Error('O servidor não confirmou o envio do arquivo. Tente de novo.');
   return result;
 }
 async function baixarArquivoBlob(pathname){
@@ -2686,7 +2686,7 @@ async function enviarAnexoCliente(clientId,item,index,total){
   const result=await enviarArquivoBlob(arquivoEnvio,nomeSeguroAnexo(arquivoEnvio),'anexo',tipoMimeAnexo(arquivoEnvio));
   return {nome:String(arquivoEnvio.name||nomeSeguroAnexo(arquivoEnvio)),url:result.url,pathname:result.pathname,contentType:result.contentType||tipoMimeAnexo(arquivoEnvio),size:result.size||arquivoEnvio.size,storage:'vercel-blob'};
 }
-async function uploadFotoPerfil(event){const input=event&&event.target;const file=input&&input.files&&input.files[0];if(input)input.value='';if(!file)return;if(!currentUser)return showToast('Faça login para alterar a foto.','warning');if(!ehImagemUpload(file))return showToast('Escolha uma imagem JPG, PNG, WebP ou SVG.','warning');try{showToast('Enviando foto...','info',1500);const convertida=await recriarImagemRaster(file,1024);const ext=convertida.type==='image/jpeg'?'jpg':'png';const result=await enviarArquivoBlob(convertida,`foto_${Date.now()}.${ext}`,'foto',convertida.type);await db.collection('usuarios').doc(currentUser.uid).set({fotoPathname:result.pathname,fotoURL:''},{merge:true});mostrarFotoPerfil(URL.createObjectURL(convertida));showToast('Foto atualizada!','success');}catch(e){console.error('uploadFotoPerfil:',e);showToast(mensagemErroUpload(e),'danger',6000);}}
+async function uploadFotoPerfil(event){const input=event&&event.target;const file=input&&input.files&&input.files[0];if(input)input.value='';if(!file)return;if(!currentUser)return showToast('Faça login para alterar a foto.','warning');if(!ehImagemUpload(file))return showToast('Escolha uma imagem JPG, PNG, WebP ou SVG.','warning');try{showToast('Enviando foto...','info',1500);const convertida=await recriarImagemRaster(file,512);const ext=convertida.type==='image/jpeg'?'jpg':'png';const result=await enviarArquivoBlob(convertida,`foto_${Date.now()}.${ext}`,'foto',convertida.type);if(!result.fotoDataUrl){try{await db.collection('usuarios').doc(currentUser.uid).set({fotoPathname:result.pathname,fotoURL:'',fotoDataUrl:''},{merge:true});}catch(e){throw new Error('A foto subiu, mas não foi possível salvar no perfil. Atualize a página e tente de novo.');}}mostrarFotoPerfil(URL.createObjectURL(convertida));showToast('Foto atualizada!','success');}catch(e){console.error('uploadFotoPerfil:',e);showToast(mensagemErroUpload(e),'danger',6000);}}
 function mensagemErroUpload(e){const c=e&&e.code||'';if(c==='storage/unauthenticated')return 'Sessão expirada. Entre novamente.';if(c==='crm/timeout')return e.message||'O Vercel Blob não respondeu no tempo esperado.';return 'Erro no envio: '+mensagemErroAmigavel(e);}
 function crmNormalizeSearch(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim().replace(/\s+/g,' ');}
 function crmSearchDigits(value){return String(value||'').replace(/\D/g,'');}
@@ -3163,7 +3163,7 @@ function formatarValorInput(el){
 }
 function formatarDataBr(d){if(!d)return '-';return new Date(d).toLocaleDateString('pt-BR');}
 
-function gerarRelatorio(){const agora=new Date();const praca=document.getElementById('filtroPraca')?.value||'';let base=clients.slice();if(praca)base=base.filter(c=>c.praca===praca);const totalProp=base.length,desistiu=base.filter(c=>c.status==='Desistiu').length,implantados=base.filter(c=>c.status==='Implantado').length;const vidas=base.filter(c=>c.status==='Implantado').reduce((a,c)=>a+(parseInt(c.qtdVidas)||0),0);const valorTotal=base.reduce((a,c)=>a+_getValorEfetivo(c),0);const ticket=(totalProp-desistiu)>0?valorTotal/(totalProp-desistiu):0;const ps={};base.forEach(c=>{const s=c.status||'(sem)';ps[s]=(ps[s]||0)+1;});const pp={};base.forEach(c=>{const p=c.praca||'(sem)';pp[p]=(pp[p]||0)+1;});const win=window.open('','_blank');if(!win)return showToast('Permita pop-ups para gerar o relatório.','warning');win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Relatório ${agora.toLocaleDateString('pt-BR')}</title><link rel="stylesheet" href="${'/styles.css?v=20261221-busca-lead'}"></head><body class="report-page"><h1>📊 Relatório CRM</h1><p><strong>Data:</strong> ${agora.toLocaleString('pt-BR')} | <strong>Usuário:</strong> ${_esc(currentUser?.email||'-')} | <strong>Praça:</strong> ${_esc(praca||'Todas')}</p><h2>Resumo</h2><div class="kpi"><div><strong>${totalProp}</strong>Propostas</div><div><strong>${implantados}</strong>Implantados</div><div><strong>${desistiu}</strong>Desistiu</div><div><strong>${vidas}</strong>Vidas</div><div><strong>${formatarMoeda(valorTotal)}</strong>Valor</div><div><strong>${formatarMoeda(ticket)}</strong>Ticket</div></div><h2>Por Status</h2><table><thead><tr><th>Status</th><th>Qtd</th></tr></thead><tbody>${Object.entries(ps).map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table><h2>Por Praça</h2><table><thead><tr><th>Praça</th><th>Qtd</th></tr></thead><tbody>${Object.entries(pp).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table><div class="footer">Gerado em ${agora.toLocaleString('pt-BR')}</div></body></html>`);win.document.close();setTimeout(()=>{win.focus();win.print();},500);}
+function gerarRelatorio(){const agora=new Date();const praca=document.getElementById('filtroPraca')?.value||'';let base=clients.slice();if(praca)base=base.filter(c=>c.praca===praca);const totalProp=base.length,desistiu=base.filter(c=>c.status==='Desistiu').length,implantados=base.filter(c=>c.status==='Implantado').length;const vidas=base.filter(c=>c.status==='Implantado').reduce((a,c)=>a+(parseInt(c.qtdVidas)||0),0);const valorTotal=base.reduce((a,c)=>a+_getValorEfetivo(c),0);const ticket=(totalProp-desistiu)>0?valorTotal/(totalProp-desistiu):0;const ps={};base.forEach(c=>{const s=c.status||'(sem)';ps[s]=(ps[s]||0)+1;});const pp={};base.forEach(c=>{const p=c.praca||'(sem)';pp[p]=(pp[p]||0)+1;});const win=window.open('','_blank');if(!win)return showToast('Permita pop-ups para gerar o relatório.','warning');win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Relatório ${agora.toLocaleDateString('pt-BR')}</title><link rel="stylesheet" href="${'/styles.css?v=20261221-foto-perfil'}"></head><body class="report-page"><h1>📊 Relatório CRM</h1><p><strong>Data:</strong> ${agora.toLocaleString('pt-BR')} | <strong>Usuário:</strong> ${_esc(currentUser?.email||'-')} | <strong>Praça:</strong> ${_esc(praca||'Todas')}</p><h2>Resumo</h2><div class="kpi"><div><strong>${totalProp}</strong>Propostas</div><div><strong>${implantados}</strong>Implantados</div><div><strong>${desistiu}</strong>Desistiu</div><div><strong>${vidas}</strong>Vidas</div><div><strong>${formatarMoeda(valorTotal)}</strong>Valor</div><div><strong>${formatarMoeda(ticket)}</strong>Ticket</div></div><h2>Por Status</h2><table><thead><tr><th>Status</th><th>Qtd</th></tr></thead><tbody>${Object.entries(ps).map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table><h2>Por Praça</h2><table><thead><tr><th>Praça</th><th>Qtd</th></tr></thead><tbody>${Object.entries(pp).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table><div class="footer">Gerado em ${agora.toLocaleString('pt-BR')}</div></body></html>`);win.document.close();setTimeout(()=>{win.focus();win.print();},500);}
 
 function switchTarefaView(v){tarefaView=v;document.querySelectorAll('#tarefaSubTabs .nav-link').forEach(b=>b.classList.toggle('active',b.dataset.view===v));document.querySelectorAll('.tarefa-view').forEach(el=>el.style.display='none');if(v==='lista'){document.getElementById('tarefaListView').style.display='block';renderTarefasPaginadas();}else if(v==='calendario'){document.getElementById('tarefaCalendarioView').style.display='block';renderCalendarioTarefa();}else if(v==='dashboard'){document.getElementById('tarefaDashboardView').style.display='block';renderDashboardTarefas();}}
 function renderCalendarioTarefa(){const mes=calendarioMesTarefa,ano=calendarioAnoTarefa;const tit=document.getElementById('calendarioTarefaTitulo');if(tit)tit.innerText=new Date(ano,mes).toLocaleString('pt-BR',{month:'long',year:'numeric'});const c=document.getElementById('calendarioTarefaContainer');if(!c)return;const pd=new Date(ano,mes,1).getDay(),dm=new Date(ano,mes+1,0).getDate();let h='<div class="mini-calendar">';const ds=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];ds.forEach(d=>h+=`<div class="fw-bold text-center">${d}</div>`);for(let i=0;i<pd;i++)h+='<div></div>';for(let d=1;d<=dm;d++){const dstr=`${ano}-${String(mes+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;const hoje=new Date().toISOString().split('T')[0];const he=tarefas.some(t=>t.data===dstr);const sel=dstr===diaSelecionadoTarefa?'selected':'';const td=dstr===hoje?'today':'';h+=`<div class="day ${td} ${sel} ${he?'has-event':''}" onclick="selecionarDiaTarefa('${dstr}')">${d}</div>`;}h+='</div>';c.innerHTML=h;document.getElementById('tarefaDiaSelecionadoLabel').innerText=diaSelecionadoTarefa;const l=document.getElementById('tarefasDoDiaLista');if(!l)return;const td=tarefas.filter(t=>t.data===diaSelecionadoTarefa);if(!td.length){l.innerHTML='<p class="text-muted">Nenhuma.</p>';return;}l.innerHTML=td.map(t=>`<div class="tarefa-card"><div><strong>${t.titulo}</strong> ${t.hora?'- '+t.hora:''} <span class="badge ${t.concluida?'bg-success':'bg-primary'}">${t.concluida?'✅':'⏳'}</span></div><div><button class="btn btn-sm btn-outline-primary" onclick="editarTarefa('${t.id}')"><i class="bi bi-pencil"></i></button> <button class="btn btn-sm btn-outline-success" onclick="toggleConcluirTarefa('${t.id}')"><i class="bi ${t.concluida?'bi-arrow-counterclockwise':'bi-check'}"></i></button></div></div>`).join('');}
@@ -3323,19 +3323,19 @@ document.addEventListener('DOMContentLoaded',function(){
 });
 </script>
 <script src="/modules/crm-periodos.js?v=20261216-periodos"></script>
-<script src="/modules/crm-enhancements.js?v=20261221-busca-lead"></script>
+<script src="/modules/crm-enhancements.js?v=20261221-foto-perfil"></script>
 <script src="/modules/crm-parcelas.js?v=20261216-periodos"></script>
 <script src="/modules/crm-tags.js?v=20261215-auditoria"></script>
 <script src="/modules/crm-whatsapp-atendimento.js?v=20261218-seletor3-painel1"></script>
-<script src="/modules/crm-global-search.js?v=20261221-busca-lead"></script>
+<script src="/modules/crm-global-search.js?v=20261221-foto-perfil"></script>
 <script src="/modules/crm-painel-conectado.js?v=20261218-painel1"></script>
-<script src="/modules/crm-site-hapvida.js?v=20261221-busca-lead"></script>
+<script src="/modules/crm-site-hapvida.js?v=20261221-foto-perfil"></script>
 <script src="/modules/crm-integracoes.js?v=20261218-seletor2"></script>
 <script src="/modules/crm-funil-meta-aniv.js?v=20261218-seletor2"></script>
 <script src="/vendor/qrcode.js?v=1.4.4"></script>
-<script src="/modules/crm-calc-cal-docs.js?v=20261221-busca-lead"></script>
+<script src="/modules/crm-calc-cal-docs.js?v=20261221-foto-perfil"></script>
 <script src="/modules/crm-meta-venda.js?v=20261216-meta-venda"></script>
-<script src="/modules/crm-melhorias-6.js?v=20261221-busca-lead"></script>
-<script src="/modules/crm-equipe.js?v=20261221-busca-lead"></script>
+<script src="/modules/crm-melhorias-6.js?v=20261221-foto-perfil"></script>
+<script src="/modules/crm-equipe.js?v=20261221-foto-perfil"></script>
 </body>
 </html>

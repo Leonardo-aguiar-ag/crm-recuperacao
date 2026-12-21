@@ -180,7 +180,7 @@ test('nome seguro força extensão do tipo detectado', () => {
 
 test('cliente: canvas recria imagem (SVG vira PNG) e rotas usam a lib', () => {
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(index, /recriarImagemRaster\(file,1024\)/); // foto
+  assert.match(index, /recriarImagemRaster\(file,512\)/); // foto
   assert.match(index, /recriarImagemRaster\(file,2560\)/); // anexo imagem
   assert.match(index, /canvas\.toBlob/);
   const upload = readFileSync(new URL('../api/blob-upload.js', import.meta.url), 'utf8');
