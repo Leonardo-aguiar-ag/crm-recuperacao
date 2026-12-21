@@ -240,7 +240,7 @@ test('supervisor lista supervisorId e os proprios; nao reatribui nem apaga da eq
   const equipe = await assertSucceeds(getDocs(query(collection(db, 'leads'), where('supervisorId', '==', 'supervisor-a'))));
   assert.equal(equipe.size, 5); // equipe + lead proprio do supervisor
   const proprios = await assertSucceeds(getDocs(query(collection(db, 'leads'), where('responsavelId', '==', 'supervisor-a'))));
-  assert.equal(proprios.size, 2); // seed + audit-novo
+  assert.equal(proprios.size, 1); // so lead-supervisor no seed
   await assertSucceeds(getDoc(doc(db, 'leads/lead-vendedor-a')));
   await assertFails(getDoc(doc(db, 'leads/lead-legado')));
   await assertFails(getDocs(query(collection(db, 'leads'), where('userId', '==', 'gerente-a'))));
