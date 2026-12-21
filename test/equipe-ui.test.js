@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const modulo = fs.readFileSync(new URL('../modules/crm-equipe.js', import.meta.url), 'utf8');
@@ -133,4 +134,53 @@ test('assign atualiza local e re-renderiza; select nos cards sem duplicar', () =
   assert.match(css, /\.equipe-assign-wrap/);
   assert.match(css, /\.equipe-resumo/);
   assert.match(css, /@media \(max-width:640px\)/);
+});
+
+
+test('Equipe carrega automaticamente sem mostrar zero/vazio antes da resposta', async () => {
+  let resolverLista;
+  const container = { innerHTML: '', querySelectorAll: () => [], querySelector: () => null };
+  const sandbox = {
+    console,
+    setInterval: () => 1,
+    clearInterval: () => {},
+    setTimeout: () => 1,
+    document: {
+      readyState: 'complete',
+      body: {},
+      getElementById: (id) => (id === 'equipeContainer' ? container : null),
+      querySelectorAll: () => [],
+      addEventListener: () => {},
+    },
+  };
+  sandbox.window = sandbox;
+  sandbox.currentUser = { uid: 'gerente-1', email: 'gerente@example.com' };
+  sandbox.currentProfile = { role: 'gerente', nome: 'Leonardo' };
+  sandbox.location = { origin: 'https://crm-recuperacao.vercel.app' };
+  sandbox.crmEquipeApi = (payload) => {
+    if (payload.action === 'members') return Promise.resolve({ members: [{ uid: 'gerente-1', nome: 'Leonardo', role: 'gerente', status: 'ativo' }] });
+    if (payload.action === 'list') return new Promise((resolve) => { resolverLista = resolve; });
+    return Promise.reject(new Error('ação inesperada'));
+  };
+
+  vm.runInNewContext(modulo, sandbox);
+  sandbox.crmEquipe.render();
+
+  assert.match(container.innerHTML, /Carregando usuários, convites e distribuição/);
+  assert.match(container.innerHTML, /<span>Ativos<\/span><strong>—<\/strong>/);
+  assert.doesNotMatch(container.innerHTML, /<span>Ativos<\/span><strong>0<\/strong>/);
+  assert.doesNotMatch(container.innerHTML, /Nenhum usuário encontrado/);
+  assert.match(container.innerHTML, /Atualizando…/);
+
+  resolverLista({
+    users: [{ uid: 'gerente-1', nome: 'Leonardo', email: 'gerente@example.com', role: 'gerente', status: 'ativo' }],
+    invites: [],
+    config: { autoAssignEnabled: false, memberUids: [] },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.match(container.innerHTML, /Leonardo/);
+  assert.match(container.innerHTML, /<span>Ativos<\/span><strong>1<\/strong>/);
+  assert.doesNotMatch(container.innerHTML, /Carregando usuários/);
 });

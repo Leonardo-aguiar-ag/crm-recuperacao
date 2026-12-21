@@ -262,6 +262,11 @@
       + '</tbody></table></div>';
   }
 
+  function htmlCarregando(texto) {
+    return '<div class="d-flex align-items-center gap-2 text-muted small" role="status" aria-live="polite">'
+      + '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span><span>' + esc(texto) + '</span></div>';
+  }
+
   function pintar() {
     var cont = document.getElementById('equipeContainer');
     if (!cont) return;
@@ -269,13 +274,20 @@
       cont.innerHTML = '<div class="alert alert-warning">A aba Equipe é só do gerente.</div>';
       return;
     }
-    var ativos = estado.users.filter(function (u) { return String(u.status || '').toLowerCase() === 'ativo'; }).length;
-    var pendentes = estado.users.filter(function (u) { return String(u.status || '').toLowerCase() === 'pendente'; }).length;
-    var bloqueados = estado.users.filter(function (u) { return String(u.status || '').toLowerCase() === 'bloqueado'; }).length;
+    var semDados = !estado.carregado;
+    var carregandoInicial = semDados && !estado.erro;
+    var placeholder = carregandoInicial
+      ? htmlCarregando('Carregando equipe…')
+      : '<p class="text-muted small mb-0">Dados ainda não carregados. Clique em Atualizar para tentar novamente.</p>';
+    var ativos = semDados ? '—' : estado.users.filter(function (u) { return String(u.status || '').toLowerCase() === 'ativo'; }).length;
+    var pendentes = semDados ? '—' : estado.users.filter(function (u) { return String(u.status || '').toLowerCase() === 'pendente'; }).length;
+    var bloqueados = semDados ? '—' : estado.users.filter(function (u) { return String(u.status || '').toLowerCase() === 'bloqueado'; }).length;
     cont.innerHTML =
       '<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">'
       + '<h5 class="fw-bold m-0"><i class="bi bi-people me-2"></i>Equipe</h5>'
-      + '<button type="button" class="btn btn-outline-primary btn-sm" data-equipe-acao="refresh"><i class="bi bi-arrow-clockwise me-1"></i>Atualizar</button></div>'
+      + '<button type="button" class="btn btn-outline-primary btn-sm" data-equipe-acao="refresh"' + (estado.carregando ? ' disabled aria-disabled="true"' : '') + '><i class="bi bi-arrow-clockwise me-1"></i>' + (estado.carregando ? 'Atualizando…' : 'Atualizar') + '</button></div>'
+      + (carregandoInicial ? '<div class="alert alert-light border">' + htmlCarregando('Carregando usuários, convites e distribuição…') + '</div>' : '')
+      + (estado.carregando && estado.carregado ? '<div class="alert alert-light border">' + htmlCarregando('Atualizando equipe…') + '</div>' : '')
       + (estado.erro ? '<div class="alert alert-danger">' + esc(estado.erro) + '</div>' : '')
       + (estado.aviso ? '<div class="alert alert-success">' + esc(estado.aviso) + '</div>' : '')
       + (estado.authUnavailable ? '<div class="alert alert-warning">Não foi possível listar as contas de login agora; mostrando só quem já tem perfil no CRM.</div>' : '')
@@ -285,7 +297,7 @@
       + '<div class="equipe-card-resumo"><span>Bloqueados</span><strong>' + bloqueados + '</strong></div>'
       + '</div>'
       + '<div class="card card-custom mb-3"><h6 class="fw-bold">Usuários</h6>'
-      + (estado.carregando && !estado.carregado ? '<p class="text-muted small mb-0">Carregando equipe…</p>' : htmlUsuarios())
+      + (semDados ? placeholder : htmlUsuarios())
       + '</div>'
       + '<div class="row g-3">'
       + '<div class="col-lg-6"><div class="card card-custom h-100"><h6 class="fw-bold">Convidar para a equipe</h6>'
@@ -299,27 +311,29 @@
       + '<div class="col-md-4"><label class="form-label small" for="equipeConviteValidade">Validade (dias)</label>'
       + '<input type="number" class="form-control" id="equipeConviteValidade" value="7" min="1" max="30"></div>'
       + '</div>'
-      + '<button type="button" class="btn btn-primary btn-sm mt-3" data-equipe-acao="invite-create">Criar convite</button>'
+      + '<button type="button" class="btn btn-primary btn-sm mt-3" data-equipe-acao="invite-create"' + (semDados ? ' disabled aria-disabled="true"' : '') + '>Criar convite</button>'
       + (estado.linkConvite
         ? '<div class="input-group mt-3"><input type="text" class="form-control" id="equipeLinkConvite" readonly value="' + esc(estado.linkConvite) + '">'
           + '<button type="button" class="btn btn-outline-primary" data-equipe-acao="copy-link">Copiar link</button></div>'
           + '<p class="small text-muted mt-1 mb-0">Envie este link para a pessoa entrar ou criar a conta. Ele vale uma vez.</p>'
         : '')
-      + '<h6 class="fw-bold mt-4">Convites pendentes</h6>' + htmlConvites()
+      + '<h6 class="fw-bold mt-4">Convites pendentes</h6>' + (semDados ? placeholder : htmlConvites())
       + '</div></div>'
       + '<div class="col-lg-6"><div class="card card-custom h-100"><h6 class="fw-bold">Distribuição automática</h6>'
-      + htmlRodizio() + '</div></div>'
+      + (semDados ? placeholder : htmlRodizio()) + '</div></div>'
       + '</div>'
-      + '<div class="card card-custom mt-3"><h6 class="fw-bold">Painel por vendedor</h6>' + htmlPainel() + '</div>'
+      + '<div class="card card-custom mt-3"><h6 class="fw-bold">Painel por vendedor</h6>' + (semDados ? placeholder : htmlPainel()) + '</div>'
       + '<div class="card card-custom mt-3"><h6 class="fw-bold">Fila de distribuição de leads</h6>'
-      + '<input type="search" class="form-control mb-3" id="equipeBuscaFila" placeholder="Buscar lead por nome, telefone, e-mail ou cidade…" value="' + esc(estado.buscaFila) + '">'
-      + '<div id="equipeFilaLista">' + htmlFila() + '</div></div>';
+      + '<input type="search" class="form-control mb-3" id="equipeBuscaFila" placeholder="Buscar lead por nome, telefone, e-mail ou cidade…" value="' + esc(estado.buscaFila) + '"' + (semDados ? ' disabled' : '') + '>'
+      + '<div id="equipeFilaLista">' + (semDados ? placeholder : htmlFila()) + '</div></div>';
     ligarEventos(cont);
   }
 
   function carregar() {
-    if (!ehGerente() || estado.carregando) return Promise.resolve();
+    if (!ehGerente()) return Promise.resolve();
+    if (estado.carregando) { pintar(); return Promise.resolve(); }
     estado.carregando = true;
+    pintar();
     return api({ action: 'list' }).then(function (dados) {
       estado.users = Array.isArray(dados.users) ? dados.users : [];
       estado.invites = Array.isArray(dados.invites) ? dados.invites : [];
@@ -342,8 +356,8 @@
   function render(forcar) {
     if (!document.getElementById('equipeContainer')) return;
     if (!ehGerente()) { pintar(); return; }
-    pintar();
     if (forcar || !estado.carregado) carregar();
+    else pintar();
   }
 
   /* ---------- ações ---------- */
@@ -402,7 +416,7 @@
       btn.addEventListener('click', function () {
         var acao = btn.getAttribute('data-equipe-acao');
         var uid = btn.getAttribute('data-uid');
-        if (acao === 'refresh') { estado.carregado = false; carregar(); }
+        if (acao === 'refresh') { carregar(); }
         else if (acao === 'approve' && uid) {
           var ps = papelSupervisorDaLinha(uid);
           executar({ action: 'approve', uid: uid, role: ps.role, supervisorId: ps.supervisorId, nome: ps.nome, email: ps.email }, 'Acesso aprovado.');
@@ -542,6 +556,10 @@
     if (uid !== estado.uidAtual) {
       estado.uidAtual = uid;
       estado.carregado = false;
+      estado.carregando = false;
+      estado.erro = '';
+      estado.aviso = '';
+      estado.linkConvite = '';
       estado.members = [];
       estado.membersUid = null;
       estado.users = [];
