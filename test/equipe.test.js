@@ -374,6 +374,53 @@ test('assign: gerente atribui qualquer; histórico limitado e campos atualizados
   assert.equal(db.store.get('leads/lead-1').supervisorId, '');
 });
 
+test('assign: lead legado transferido aparece p/ vendedor em dados; outro vendedor e pendente nao', async () => {
+  const db = fakeDb({
+    [`usuarios/${DONO}`]: perfil({ role: 'gerente' }),
+    'usuarios/uid-teste': perfil({ nome: 'Leonardo teste', email: 'leonardo.moreira.hapvida@gmail.com' }),
+    'usuarios/uid-outro': perfil(),
+    'usuarios/uid-pend': perfil({ status: 'pendente' }),
+    // Legado: sem organizationId, so userId do dono (transferencia real).
+    'leads/lead-legado': { nome: 'Lead transferido', userId: DONO, responsavelId: DONO, vendedorId: DONO },
+    'leads/lead-dono': { nome: 'Lead do dono', userId: DONO, organizationId: DONO, responsavelId: DONO },
+  });
+  const h = handlerCom(db);
+  const res = await chamar(h, DONO, {
+    action: 'assign', collection: 'leads', id: 'lead-legado', responsavelId: 'uid-teste',
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.assignment.organizationId, DONO);
+  const lead = db.store.get('leads/lead-legado');
+  assert.equal(lead.organizationId, DONO);
+  assert.equal(lead.userId, DONO);
+  assert.equal(lead.responsavelId, 'uid-teste');
+  assert.equal(lead.vendedorId, 'uid-teste');
+  assert.equal(lead.historicoAtribuicao.at(-1).para, 'uid-teste');
+  // Vendedor destino ve so o transferido; outro vendedor nao ve nenhum.
+  const dadosTeste = await chamar(h, 'uid-teste', { action: 'dados' });
+  assert.equal(dadosTeste.statusCode, 200);
+  assert.deepEqual(dadosTeste.body.dados.leads.map(l => l.id), ['lead-legado']);
+  const dadosOutro = await chamar(h, 'uid-outro', { action: 'dados' });
+  assert.deepEqual(dadosOutro.body.dados.leads, []);
+  // Pendente nao recebe transferencia nem dados.
+  const pPendente = await chamar(h, DONO, {
+    action: 'assign', collection: 'leads', id: 'lead-dono', responsavelId: 'uid-pend',
+  });
+  assert.equal(pPendente.statusCode, 400);
+  assert.equal(db.store.get('leads/lead-dono').responsavelId, DONO);
+  assert.equal((await chamar(h, 'uid-pend', { action: 'dados' })).statusCode, 403);
+  // Redistribuir p/ outro vendedor move a visibilidade sem duplicar.
+  const redist = await chamar(h, DONO, {
+    action: 'assign', collection: 'leads', id: 'lead-legado', responsavelId: 'uid-outro',
+  });
+  assert.equal(redist.statusCode, 200);
+  assert.deepEqual((await chamar(h, 'uid-teste', { action: 'dados' })).body.dados.leads, []);
+  assert.deepEqual(
+    (await chamar(h, 'uid-outro', { action: 'dados' })).body.dados.leads.map(l => l.id),
+    ['lead-legado'],
+  );
+});
+
 test('assign: fronteiras do supervisor e documento de outra organização', async () => {
   const db = fakeDb({
     'usuarios/uid-sup': perfil({ role: 'supervisor' }),

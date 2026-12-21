@@ -127,13 +127,20 @@ test('módulo da equipe: usuários, convites, rodízio, painel e fila', () => {
 });
 
 test('assign atualiza local e re-renderiza; select nos cards sem duplicar', () => {
-  assert.match(modulo, /item\.responsavelId = responsavelId \|\| null/);
+  assert.match(modulo, /item\.responsavelId = atribuicao\.responsavelId \|\| responsavelId \|\| null/);
   assert.match(modulo, /window\.renderLeads\(\)/);
   assert.match(modulo, /window\.renderPipeline\(\)/);
   assert.match(modulo, /\.lead-card\[data-lead-id\]/);
   assert.match(modulo, /equipe-assign-wrap/);
   assert.match(modulo, /MutationObserver/);
   assert.match(modulo, /ehGerente\(\) \|\| ehSupervisor\(\)/);
+  assert.match(modulo, /item\.vendedorId = atribuicao\.vendedorId/);
+  assert.match(modulo, /item\.organizationId = atribuicao\.organizationId/);
+  // Nao-dono le pelo servidor com refresh; listener direto nao apaga lista
+  assert.match(html, /if\(!_ehDonoEquipe\(\)\)\{_pararListenerLeads\(\);return Promise\.resolve\(\);\}/);
+  assert.match(html, /function _aplicarDadosServidor\(resp,uidCarga\)/);
+  assert.match(html, /_agendarRefreshDadosServidor\(\);return;/);
+  assert.match(html, /Lead novo para você:/);
   assert.match(css, /\.equipe-assign-wrap/);
   assert.match(css, /\.equipe-resumo/);
   assert.match(css, /@media \(max-width:640px\)/);
@@ -299,7 +306,7 @@ test('convite sem validade e revogações com rótulos claros', () => {
   assert.match(modulo, />Revogar acesso<\/button>/);
   assert.match(modulo, />Reativar acesso<\/button>/);
   assert.match(modulo, /Confirmar revogação\? Leads ficam salvos/);
-  assert.match(html, /crm-equipe\.js\?v=20261221-gate-dono/);
+  assert.match(html, /crm-equipe\.js\?v=20261221-transferencia-lead/);
 });
 
 
@@ -320,7 +327,7 @@ test('isolamento: troca de conta limpa estado/cache e recarrega; logout limpa; c
   assert.match(html, /status:docData\.status\|\|'pendente'/);
   // Fallback de dados escopado pelo servidor, conferindo uid/org
   assert.match(html, /_apiEquipe\(\{action:'dados'\}\)/);
-  assert.match(html, /resp\.uid===uidCarga&&resp\.organizationId===_organizationId\(\)/);
+  assert.match(html, /resp\.uid!==uidCarga\|\|resp\.organizationId!==_organizationId\(\)/);
   // Rascunho local so da mesma conta
   assert.match(html, /data\.uid!==currentUser\.uid/);
 });

@@ -464,13 +464,16 @@
 
   function assign(collection, id, responsavelId) {
     return api({ action: 'assign', collection: collection, id: id, responsavelId: responsavelId || null })
-      .then(function () {
+      .then(function (resp) {
+        var atribuicao = (resp && resp.assignment) || {};
         var membro = membrosAtribuiveis().find(function (u) { return u.uid === responsavelId; });
         var lista = collection === 'clients' ? window.clients : window.leadsData;
         var item = Array.isArray(lista) ? lista.find(function (x) { return x.id === id; }) : null;
         if (item) {
-          item.responsavelId = responsavelId || null;
-          item.supervisorId = membro ? (membro.supervisorId || null) : null;
+          item.responsavelId = atribuicao.responsavelId || responsavelId || null;
+          item.vendedorId = atribuicao.vendedorId || responsavelId || null;
+          item.organizationId = atribuicao.organizationId || item.organizationId || null;
+          item.supervisorId = atribuicao.supervisorId || (membro ? (membro.supervisorId || null) : null);
         }
         toast(responsavelId ? ('Atribuído para ' + nomeMembro(responsavelId) + '.') : 'Responsável removido.', 'success');
         if (typeof window.renderLeads === 'function') window.renderLeads();
@@ -481,6 +484,8 @@
       })
       .catch(function (e) {
         toast('Não foi possível atribuir: ' + (e.message || e), 'danger');
+        var pane = document.getElementById('equipeTab');
+        if (pane && pane.classList.contains('active')) pintar();
         injetarSelectsCards(true);
         throw e;
       });

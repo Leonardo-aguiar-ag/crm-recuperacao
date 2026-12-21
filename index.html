@@ -1310,13 +1310,13 @@ const AUTOSAVE_KEY='rascunhoFichaCliente';let autosaveInterval=null;
    antiga (loadAll limpa a colecao recusada). */
 let _geracaoSessao=0;
 let _acessoEquipeAtual='verificando';
-let _authEmissaoSeq=0,_uidSessaoAtiva='',_dadosUidCarregado='',_loadAllPendente=false,_ultimaTentativaLoadAll=0;
+let _authEmissaoSeq=0,_uidSessaoAtiva='',_dadosUidCarregado='',_loadAllPendente=false,_ultimaTentativaLoadAll=0,_dadosServidorUid='',_refreshDadosTimer=null;
 function _acessoEquipeAtivo(){return _acessoEquipeAtual==='ativo'&&!!currentUser&&!!currentProfile&&String(currentProfile.status||'').toLowerCase()==='ativo';}
 const _CHAVES_LOCAIS_SENSIVEIS=['rascunhoFichaCliente','notifRead','crmMetaMesConfig','crm_site_hapvida_funil_bom','crmPainelUltimoWhatsApp','crmCotacoesSalvasV1','crmPropostasUltimaLista','crmPropostasApagarFila','crmPropFiltros','lastBackupTime','lastBackupAutoMs','backupAutoLockMs'];
 function _limparEstadoConta(){
   _geracaoSessao++;
   _acessoEquipeAtual='verificando';_uidSessaoAtiva='';_dadosUidCarregado='';try{document.body.classList.remove('crm-acesso-ativo');}catch(_){}
-  try{_pararListenerLeads();}catch(_){}
+  try{_pararListenerLeads();}catch(_){} if(_refreshDadosTimer){clearTimeout(_refreshDadosTimer);_refreshDadosTimer=null;}_dadosServidorUid='';
   if(notificationTimer){clearInterval(notificationTimer);notificationTimer=null;}
   try{pararBackupAutomatico();}catch(_){}
   if(autosaveInterval){clearInterval(autosaveInterval);autosaveInterval=null;}
@@ -2234,6 +2234,10 @@ function _pararListenerLeads(){
 }
 function iniciarListenerLeads(){
   if(!currentUser)return Promise.resolve();
+  // Nao-dono le pelo servidor escopado (action=dados): o listener
+  // direto e recusado pelas regras dono-only e o snapshot vazio do
+  // erro apagava os leads transferidos que o servidor entregou.
+  if(!_ehDonoEquipe()){_pararListenerLeads();return Promise.resolve();}
   if(_leadsListenerUid===currentUser.uid&&_leadsPrimeiraPromise)return _leadsPrimeiraPromise;
   _pararListenerLeads();
   _leadsListenerUid=currentUser.uid;
@@ -2279,12 +2283,59 @@ function iniciarListenerLeads(){
   });
   return _leadsPrimeiraPromise;
 }
+function _aplicarDadosServidor(resp,uidCarga){
+  if(!resp||resp.uid!==uidCarga||resp.organizationId!==_organizationId()||!resp.dados)return false;
+  const d=resp.dados,lista=n=>Array.isArray(d[n])?d[n]:[];
+  const idsAntes=_dadosServidorUid===uidCarga?new Set(leadsData.map(l=>l.id)):null;
+  clients=lista('clients');tarefas=lista('tarefas');leadsData=lista('leads');window.leadsData=leadsData;
+  pessoas=lista('pessoas');filtrosSalvos=lista('filtrosSalvos');
+  statuses=lista('statuses').map(x=>({id:x.id,name:x.name||'Status'}));
+  leadStatuses=lista('leadStatuses').map(x=>({id:x.id,name:x.name||'Status'}));
+  pracas=lista('pracas').map(x=>({id:x.id,name:x.name||'Praça'}));
+  administradoras=lista('administradoras').map(x=>({id:x.id,name:x.name||'Admin'}));
+  acomodacoes=lista('acomodacoes').map(x=>({id:x.id,name:x.name||'Acomodação'}));
+  coparticipacoes=lista('coparticipacoes').map(x=>({id:x.id,name:x.name||'Coop'}));
+  modalidades=lista('modalidades').map(x=>({id:x.id,name:x.name||'Modalidade'}));
+  fontesVenda=lista('fontesVenda').map(x=>({id:x.id,name:x.name||'Fonte'}));
+  _dadosServidorUid=uidCarga;
+  if(idsAntes){const novos=leadsData.filter(l=>!idsAntes.has(l.id));if(novos.length)showToast(`Lead novo para você: ${novos[0].nome||'sem nome'}${novos[0].cidade?' · '+novos[0].cidade:''}`,'success',8000);}
+  return true;
+}
+function _renderizarDadosCarregados(){
+  if(clients.length&&!clientesPaginacao.currentDocs.length){clientesPaginacao.currentDocs=[...clients].sort((a,b)=>String(b.updatedAt||b.data||'').localeCompare(String(a.updatedAt||a.data||''))).slice(0,clientesPorPagina);clientesPaginacao.hasMore=clients.length>clientesPorPagina;clientesPaginacao.semeada=true;}
+  popularFiltroPraca();preencherSelectsFicha();popularFiltroCodigo();
+  renderTable();updateDashboard();renderTarefasPaginadas();renderCalendarioTarefa();renderDashboardTarefas();renderLeads();renderFiltrosSalvos();carregarVendedoresSelect();carregarNotificacoes();if(notificationTimer)clearInterval(notificationTimer);notificationTimer=setInterval(carregarNotificacoes,60000);
+  setTimeout(()=>{try{updateDashboard()}catch(e){console.warn(e)}},400);
+}
+function _agendarRefreshDadosServidor(){
+  if(_refreshDadosTimer)clearTimeout(_refreshDadosTimer);
+  _refreshDadosTimer=setTimeout(()=>{_refreshDadosTimer=null;if(_acessoEquipeAtivo()&&currentUser&&!_ehDonoEquipe()&&!isLoading)loadAll().catch(e=>console.warn('refresh dados:',e));},30000);
+}
 async function loadAll(){
   if(!_acessoEquipeAtivo()){_loadAllPendente=true;return;}
   if(isLoading){_loadAllPendente=true;return;}isLoading=true;_loadAllPendente=false;_ultimaTentativaLoadAll=Date.now();
   const geracao=_geracaoSessao,uidCarga=currentUser?currentUser.uid:null;
   const sessaoVale=()=>geracao===_geracaoSessao&&currentUser&&currentUser.uid===uidCarga;
   try {
+    // Nao-dono (vendedor/supervisor/gerente da equipe): leitura pelo
+    // servidor escopado, sem consulta direta recusada e sem listener
+    // apagando a lista. Refresh de 30s traz lead transferido com a
+    // aba aberta, sem precisar recarregar.
+    if(!_ehDonoEquipe()){
+      try{
+        const resp=await _apiEquipe({action:'dados'});
+        if(sessaoVale()&&_aplicarDadosServidor(resp,uidCarga)){
+          _renderizarDadosCarregados();_dadosUidCarregado=uidCarga;_agendarRefreshDadosServidor();return;
+        }
+        throw new Error('resposta_invalida');
+      }catch(e){
+        console.warn('dados servidor escopado:',e);
+        const acessoNegado=e?.dados?.access;
+        if(sessaoVale()&&acessoNegado&&acessoNegado!=='ativo'){_mostrarAcessoEquipe(acessoNegado,_MSG_ACESSO_EQUIPE[acessoNegado],e.dados.profile||currentProfile);return;}
+        if(sessaoVale()){showToast('Não foi possível carregar seus dados agora. Tentando de novo em instantes.','danger',12000);_agendarRefreshDadosServidor();}
+        return;
+      }
+    }
     // Token App Check valido ANTES das leituras: enforcement recusa as
     // cargas com permission-denied quando o token ainda nao existe.
     await garantirAppCheckComRetry();
@@ -2324,31 +2375,17 @@ async function loadAll(){
     if(fails.length&&sessaoVale()&&resultados.some(r=>r&&r[2]&&r[2].code==='permission-denied')){
       try{
         const resp=await _apiEquipe({action:'dados'});
-        if(resp&&resp.uid===uidCarga&&resp.organizationId===_organizationId()&&resp.dados&&sessaoVale()){
-          const d=resp.dados,lista=n=>Array.isArray(d[n])?d[n]:[];
-          clients=lista('clients');tarefas=lista('tarefas');leadsData=lista('leads');window.leadsData=leadsData;
-          pessoas=lista('pessoas');filtrosSalvos=lista('filtrosSalvos');
-          statuses=lista('statuses').map(x=>({id:x.id,name:x.name||'Status'}));
-          leadStatuses=lista('leadStatuses').map(x=>({id:x.id,name:x.name||'Status'}));
-          pracas=lista('pracas').map(x=>({id:x.id,name:x.name||'Praça'}));
-          administradoras=lista('administradoras').map(x=>({id:x.id,name:x.name||'Admin'}));
-          acomodacoes=lista('acomodacoes').map(x=>({id:x.id,name:x.name||'Acomodação'}));
-          coparticipacoes=lista('coparticipacoes').map(x=>({id:x.id,name:x.name||'Coop'}));
-          modalidades=lista('modalidades').map(x=>({id:x.id,name:x.name||'Modalidade'}));
-          fontesVenda=lista('fontesVenda').map(x=>({id:x.id,name:x.name||'Fonte'}));
+        if(sessaoVale()&&_aplicarDadosServidor(resp,uidCarga)){
           showToast('Dados carregados pelo servidor no seu escopo de acesso. Salvar proposta já funciona pelo servidor.','warning',12000);
           fails=[];
         }
       }catch(e){console.warn('fallback servidor escopado:',e);const acessoNegado=e?.dados?.access;if(acessoNegado&&acessoNegado!=='ativo'){_mostrarAcessoEquipe(acessoNegado,_MSG_ACESSO_EQUIPE[acessoNegado],e.dados.profile||currentProfile);return;}}
     }
     if (fails.length){showToast([...new Set(fails)][0]||'Não foi possível carregar os dados agora. Tente de novo em instantes.', 'danger', 12000);}
-    if(clients.length&&!clientesPaginacao.currentDocs.length){clientesPaginacao.currentDocs=[...clients].sort((a,b)=>String(b.updatedAt||b.data||'').localeCompare(String(a.updatedAt||a.data||''))).slice(0,clientesPorPagina);clientesPaginacao.hasMore=clients.length>clientesPorPagina;clientesPaginacao.semeada=true;}
-    popularFiltroPraca();preencherSelectsFicha();popularFiltroCodigo();
-    renderTable();updateDashboard();renderTarefasPaginadas();renderCalendarioTarefa();renderDashboardTarefas();renderLeads();renderFiltrosSalvos();carregarVendedoresSelect();carregarNotificacoes();if(notificationTimer)clearInterval(notificationTimer);notificationTimer=setInterval(carregarNotificacoes,60000);
-    setTimeout(()=>{try{updateDashboard()}catch(e){console.warn(e)}},400);
+    _renderizarDadosCarregados();
     if(sessaoVale()&&!fails.length)_dadosUidCarregado=uidCarga;
   }catch(e){console.error('Erro pós-load:',e);}
-  finally{isLoading=false;if(sessaoVale()){iniciarAutosave();iniciarListenerLeads();}if(_loadAllPendente&&_acessoEquipeAtivo()&&_dadosUidCarregado!==currentUser?.uid){_loadAllPendente=false;loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true})).catch(e=>console.warn('loadAll:',e));}}
+  finally{isLoading=false;if(sessaoVale()){iniciarAutosave();if(_ehDonoEquipe())iniciarListenerLeads();}if(_loadAllPendente&&_acessoEquipeAtivo()&&_dadosUidCarregado!==currentUser?.uid){_loadAllPendente=false;loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true})).catch(e=>console.warn('loadAll:',e));}}
 }
 async function loadStatuses(){if(!currentUser)return;const s=await db.collection('statuses').where('userId','==',_organizationId()).get();statuses=s.docs.map(d=>({id:d.id,name:d.data().name||'Status'}));}
 async function loadPracas(){if(!currentUser)return;const s=await db.collection('pracas').where('userId','==',_organizationId()).get();pracas=s.docs.map(d=>({id:d.id,name:d.data().name||'Praça'}));}
@@ -3153,6 +3190,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="/modules/crm-calc-cal-docs.js?v=20261221-permissoes-abas"></script>
 <script src="/modules/crm-meta-venda.js?v=20261216-meta-venda"></script>
 <script src="/modules/crm-melhorias-6.js?v=20261217-ranking-atalhos"></script>
-<script src="/modules/crm-equipe.js?v=20261221-gate-dono"></script>
+<script src="/modules/crm-equipe.js?v=20261221-transferencia-lead"></script>
 </body>
 </html>
