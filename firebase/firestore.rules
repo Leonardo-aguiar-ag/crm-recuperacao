@@ -69,6 +69,39 @@ service cloud.firestore {
       return isActiveMember() && role() == 'supervisor';
     }
 
+    // Contexto do membro resolvido com UMA leitura do perfil.
+    // Antes, organizationId()/role()/isActiveMember()/isGerente()
+    // chamavam profile(uid()) repetidamente na mesma avaliacao,
+    // estourando o limite de acessos (get/exists) das regras em
+    // consultas de lista. ctx() preserva exatamente a mesma
+    // semantica: org/role legados, status ausente so ativo no perfil
+    // legado do dono, gerente/admin legado e supervisor.
+    function ctx() {
+      let has = signedIn() && hasProfile(uid());
+      let p = has ? profile(uid()) : {};
+      let org = has && p.keys().hasAny(['organizationId'])
+        ? p.organizationId
+        : (signedIn() ? uid() : '');
+      let r = has && p.keys().hasAny(['role']) ? p.role : 'vendedor';
+      let active = has
+        && ((('status' in p) && p.status == 'ativo')
+            || (!('status' in p)
+              && (!('organizationId' in p)
+                || p.organizationId == uid())));
+      let gerente = active
+        && (r in ['gerente', 'admin']
+          || (!('role' in p) && org == uid()));
+      return {
+        'hasProfile': has,
+        'profile': p,
+        'org': org,
+        'role': r,
+        'active': active,
+        'gerente': gerente,
+        'supervisor': active && r == 'supervisor'
+      };
+    }
+
     // Mantido para compatibilidade com testes estaticos; as regras de
     // equipe usam isGerente()/isSupervisor() (membro ativo).
     function isManager() {
@@ -95,12 +128,16 @@ service cloud.firestore {
     // Registro da organizacao para o gerente: organizationId == org ou
     // userId == org (legado do Leonardo pode nao ter organizationId ou
     // ter um divergente, mas userId e o uid dele = org).
-    function gerenteOrgRecord(data) {
-      return isGerente()
+    function gerenteOrgRecordC(data, c) {
+      return c.gerente
         && ((data.keys().hasAny(['organizationId'])
-              && data.organizationId == organizationId())
+              && data.organizationId == c.org)
             || (data.keys().hasAny(['userId'])
-              && data.userId == organizationId()));
+              && data.userId == c.org));
+    }
+
+    function gerenteOrgRecord(data) {
+      return gerenteOrgRecordC(data, ctx());
     }
 
     // leads/clients/tarefas de equipe: userId = organizationId (uid do
@@ -119,10 +156,11 @@ service cloud.firestore {
     // vaza. Gerente le a org dele (userId == org ou organizationId
     // == org). Tarefa pessoal: userId == uid dentro da org.
     function canReadTeamRecord(data) {
-      return gerenteOrgRecord(data)
-        || (isActiveMember()
+      let c = ctx();
+      return gerenteOrgRecordC(data, c)
+        || (c.active
           && data.keys().hasAny(['organizationId'])
-          && data.organizationId == organizationId()
+          && data.organizationId == c.org
           && ((data.keys().hasAny(['userId']) && data.userId == uid())
             || (data.keys().hasAny(['responsavelId'])
                 && data.responsavelId == uid())
