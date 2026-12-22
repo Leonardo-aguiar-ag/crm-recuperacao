@@ -50,25 +50,6 @@ service cloud.firestore {
     // organizationId, organizationId == proprio uid, ou role
     // gerente/admin legado); perfil de membro criado pelo servidor
     // sempre tem status, entao membro sem status nao entra.
-    function isActiveMember() {
-      return signedIn() && hasProfile(uid())
-        && (('status' in profile(uid()))
-              && profile(uid()).status == 'ativo')
-            || (!('status' in profile(uid()))
-              && (!('organizationId' in profile(uid()))
-                || profile(uid()).organizationId == uid())));
-    }
-
-    function isGerente() {
-      return isActiveMember()
-        && (role() in ['gerente', 'admin']
-          || (!('role' in profile(uid())) && organizationId() == uid()));
-    }
-
-    function isSupervisor() {
-      return isActiveMember() && role() == 'supervisor';
-    }
-
     // Contexto do membro resolvido com UMA leitura do perfil.
     // Antes, organizationId()/role()/isActiveMember()/isGerente()
     // chamavam profile(uid()) repetidamente na mesma avaliacao,
@@ -101,6 +82,21 @@ service cloud.firestore {
         'supervisor': active && r == 'supervisor'
       };
     }
+
+    function isActiveMember() {
+      return ctx().active;
+    }
+
+    function isGerente() {
+      return isActiveMember()
+        && (role() in ['gerente', 'admin']
+          || (!('role' in profile(uid())) && organizationId() == uid()));
+    }
+
+    function isSupervisor() {
+      return isActiveMember() && role() == 'supervisor';
+    }
+
 
     // Mantido para compatibilidade com testes estaticos; as regras de
     // equipe usam isGerente()/isSupervisor() (membro ativo).
