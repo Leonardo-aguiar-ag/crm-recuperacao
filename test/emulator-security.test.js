@@ -380,7 +380,7 @@ test('audit append-only proprio/gerente org; import_jobs proprio ou gerente org'
     timestamp: '2026-12-21T00:00:00.000Z', senha: 'nunca'
   }));
   const proprios = await assertSucceeds(getDocs(query(collection(vendedor, 'audit_events'), where('userId', '==', 'vendedor-a'))));
-  assert.equal(proprios.size, 1); // so o lead-supervisor do seed
+  assert.equal(proprios.size, 2); // seed + audit-novo
   const daOrg = await assertSucceeds(getDocs(query(collection(as('gerente-a'), 'audit_events'), where('organizationId', '==', 'gerente-a'))));
   assert.equal(daOrg.size, 2);
   await assertFails(updateDoc(doc(as('gerente-a'), 'audit_events/audit-vendedor-a'), { acao: 'ALTERADO' }));
