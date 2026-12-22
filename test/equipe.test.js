@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createEquipeHandler } from '../lib/equipe-handler.js';
+import { createEquipeHandler, limparCacheConfigOrg } from '../lib/equipe-handler.js';
 import {
   normalizeRole, normalizeStatus, chooseRoundRobin, hashInviteToken,
   aplicarRodizioSiteLead, mapAuthUser,
@@ -640,6 +640,7 @@ test('convite sem validade: não expira, uso único, revogado é recusado', asyn
 
 // ---------- dados: isolamento entre bases (A nao ve base de B) ----------
 function dbDados() {
+  limparCacheConfigOrg(); // cache de config e do processo; cada fake e uma base
   return fakeDb({
     [`usuarios/${DONO}`]: perfil({ role: 'gerente', nome: 'Léo' }),
     'usuarios/uid-vend-a': perfil({ supervisorId: 'uid-sup' }),

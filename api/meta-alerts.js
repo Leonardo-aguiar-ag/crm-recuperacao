@@ -11,7 +11,8 @@ import { requireFirebaseUser, requireOwner, sendJson } from '../lib/firebase-aut
 import { sendPurchaseToMeta } from '../lib/meta-sale.js';
 import { createFirestoreClient } from '../lib/firestore-rest.js';
 import { hasValidServerSecret, hasValidPainelSecret } from '../lib/server-secret.js';
-import { validarEvento, montarUpsertLead, acharLeadPorTelefone } from '../lib/painel-sync.js';
+import { validarEvento, montarUpsertLead, acharLeadPorTelefone, origemComprovada } from '../lib/painel-sync.js';
+import { validarAcaoPainel, consultasBusca, resumirRegistro, montarLeadManual } from '../lib/painel-crm.js';
 import {
   aggregateMetaInsights, evaluateMetaAlerts, metaAccountsFromEnv,
   metaErrorMessage, metaInsightsUrl, metaAccountUrl,
@@ -156,10 +157,17 @@ function createMetaAlertsHandler({
       if (!db) return sendJson(res, 503, { ok: false, error: 'not_configured' });
       try {
         const evento = validado.evento;
+        // Busca escopada por telefone (conserto de quota): nao le 500
+        // leads a cada evento do painel.
         const rows = await db.query('leads', {
-          where: { field: 'userId', op: 'EQUAL', value: ownerUid }, limit: 500,
+          where: { field: 'searchTelefone', op: 'EQUAL', value: evento.phone }, limit: 5,
         });
         const existente = acharLeadPorTelefone(rows, evento.phone);
+        if (!existente && !origemComprovada(evento)) {
+          // Sem codigo/etiqueta de trafego pago nao cria lead
+          // automatico (CRM so trafego pago): sugestao manual.
+          return sendJson(res, 200, { ok: true, created: false, sugestaoCadastro: true });
+        }
         const { criar, campos } = montarUpsertLead(
           existente ? existente.data : null, evento, ownerUid, now());
         // ID determinístico na criação: reenvio do mesmo evento não duplica.
@@ -173,6 +181,142 @@ function createMetaAlertsHandler({
       } catch (error) {
         console.error('painel-sync:', error.message);
         return sendJson(res, 502, { ok: false, error: 'painel_sync_failed' });
+      }
+    }
+
+    // /api/painel-crm (rewrite -> ?action=painel-crm): aba CRM do
+    // Painel Multi-WhatsApp sobre a base central (mesmas colecoes do
+    // CRM Web). Mesmo segredo/fail-closed do painel-sync; resposta
+    // enxuta sem CPF/e-mail; nenhum envio a cliente.
+    if ((req.query || {}).action === 'painel-crm') {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+      if (responderSeLimitado(res, limitePainelGeral.consumir(chaveIp(req, 'painel-crm')), sendJson)) {
+        logSeguranca({ evento: 'rate_limit', endpoint: 'painel-crm', status: 429, motivo: 'geral' });
+        return;
+      }
+      if (!hasValidPainelSecret(req, env)) return falhaAuth(req, res, 'painel-crm');
+      let body = req.body;
+      if (typeof body === 'string') {
+        if (body.length > 16384) return sendJson(res, 413, { ok: false, error: 'payload_too_large' });
+        try { body = JSON.parse(body); } catch { return sendJson(res, 400, { ok: false, error: 'invalid_json' }); }
+      }
+      if (body && typeof body === 'object' && JSON.stringify(body).length > 16384) {
+        return sendJson(res, 413, { ok: false, error: 'payload_too_large' });
+      }
+      const validado = validarAcaoPainel(body);
+      if (!validado.ok) return sendJson(res, 400, { ok: false, error: validado.error });
+      const ownerUid = env.CRM_LEAD_OWNER_UID || '';
+      if (!ownerUid) return sendJson(res, 503, { ok: false, error: 'not_configured' });
+      const db = createDb();
+      if (!db) return sendJson(res, 503, { ok: false, error: 'not_configured' });
+      const acao = validado.acao;
+      const colecaoDe = tipo => (tipo === 'cliente' ? 'clients' : 'leads');
+      const daOrg = data => data && (data.organizationId === ownerUid
+        || (!data.organizationId && data.userId === ownerUid));
+      try {
+        if (acao.action === 'buscar') {
+          const where = consultasBusca(acao.q);
+          const [leads, clientes] = await Promise.all([
+            db.query('leads', { where, limit: 20 }),
+            db.query('clients', { where, limit: 20 }),
+          ]);
+          const resultados = [
+            ...leads.filter(r => daOrg(r.data)).map(r => resumirRegistro(r, 'lead')),
+            ...clientes.filter(r => daOrg(r.data)).map(r => resumirRegistro(r, 'cliente')),
+          ].slice(0, 30).map(({ historico, obs, ...resto }) => resto);
+          return sendJson(res, 200, { ok: true, resultados });
+        }
+        if (acao.action === 'ficha') {
+          if (acao.phone) {
+            const [leads, clientes] = await Promise.all([
+              db.query('leads', { where: { field: 'searchTelefone', op: 'EQUAL', value: acao.phone }, limit: 5 }),
+              db.query('clients', { where: { field: 'searchTelefone', op: 'EQUAL', value: acao.phone }, limit: 5 }),
+            ]);
+            const lead = leads.find(r => daOrg(r.data));
+            if (lead) return sendJson(res, 200, { ok: true, ficha: resumirRegistro(lead, 'lead') });
+            const cliente = clientes.find(r => daOrg(r.data));
+            if (cliente) return sendJson(res, 200, { ok: true, ficha: resumirRegistro(cliente, 'cliente') });
+            return sendJson(res, 200, { ok: true, ficha: null });
+          }
+          const doc = await db.getDoc(`${colecaoDe(acao.tipo)}/${acao.id}`).catch(() => null);
+          if (!doc || !daOrg(doc)) return sendJson(res, 200, { ok: true, ficha: null });
+          return sendJson(res, 200, {
+            ok: true, ficha: resumirRegistro({ id: acao.id, data: doc }, acao.tipo),
+          });
+        }
+        if (acao.action === 'criar') {
+          const rows = await db.query('leads', {
+            where: { field: 'searchTelefone', op: 'EQUAL', value: acao.telefone }, limit: 5,
+          });
+          const existente = rows.find(r => daOrg(r.data));
+          if (existente) {
+            return sendJson(res, 200, { ok: true, id: existente.id, created: false });
+          }
+          const id = `painel_${acao.telefone}`;
+          await db.commit([{ path: `leads/${id}`, data: montarLeadManual(acao, ownerUid, now()) }]);
+          return sendJson(res, 200, { ok: true, id, created: true });
+        }
+        // status / nota / tarefa sobre registro existente da org.
+        const colecao = colecaoDe(acao.tipo);
+        const doc = await db.getDoc(`${colecao}/${acao.id}`).catch(() => null);
+        if (!doc || !daOrg(doc)) return sendJson(res, 404, { ok: false, error: 'not_found' });
+        const tsIso = now().toISOString();
+        if (acao.action === 'status') {
+          const historicoStatus = [...(Array.isArray(doc.historicoStatus) ? doc.historicoStatus : []), {
+            de: doc.status || null, para: acao.status, em: tsIso,
+            por: 'painel-multisessao', motivo: acao.motivo || '',
+          }].slice(-50);
+          const historico = [...(Array.isArray(doc.historico) ? doc.historico : []), {
+            em: tsIso, tipo: 'painel:status', texto: `Status: ${acao.status}`, sessao: '',
+          }].slice(-100);
+          await db.commit([{
+            path: `${colecao}/${acao.id}`,
+            data: { status: acao.status, historicoStatus, historico, updatedAt: tsIso },
+            updateMask: ['status', 'historicoStatus', 'historico', 'updatedAt'],
+          }]);
+          return sendJson(res, 200, { ok: true, status: acao.status });
+        }
+        if (acao.action === 'nota') {
+          const historico = [...(Array.isArray(doc.historico) ? doc.historico : []), {
+            em: tsIso, tipo: 'painel:nota', texto: acao.texto, sessao: '',
+          }].slice(-100);
+          await db.commit([{
+            path: `${colecao}/${acao.id}`,
+            data: { historico, updatedAt: tsIso },
+            updateMask: ['historico', 'updatedAt'],
+          }]);
+          return sendJson(res, 200, { ok: true });
+        }
+        // tarefa / proxima acao
+        const tarefaId = `painel_${acao.id}_${Date.now().toString(36)}`;
+        await db.commit([
+          {
+            path: `tarefas/${tarefaId}`,
+            data: {
+              titulo: acao.titulo, tipo: 'Follow-up', data: acao.data || '',
+              hora: '', urgencia: 'Normal', descricao: 'Criada pelo Painel Multi-WhatsApp.',
+              concluida: false, leadId: acao.tipo === 'lead' ? acao.id : '',
+              leadNome: doc.nome || doc.nomeTitular || '',
+              userId: ownerUid, organizationId: ownerUid,
+              responsavelId: ownerUid, supervisorId: null, createdAt: tsIso,
+            },
+          },
+          {
+            path: `${colecao}/${acao.id}`,
+            data: {
+              proximaAcao: acao.titulo,
+              ...(acao.data ? { dataRetorno: acao.data } : {}),
+              updatedAt: tsIso,
+            },
+            updateMask: acao.data
+              ? ['proximaAcao', 'dataRetorno', 'updatedAt']
+              : ['proximaAcao', 'updatedAt'],
+          },
+        ]);
+        return sendJson(res, 200, { ok: true, tarefaId });
+      } catch (error) {
+        console.error('painel-crm:', error.message);
+        return sendJson(res, 502, { ok: false, error: 'painel_crm_failed' });
       }
     }
     if (!['GET', 'POST'].includes(req.method)) {

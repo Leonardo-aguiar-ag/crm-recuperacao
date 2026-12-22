@@ -21,6 +21,10 @@
       "destination": "/api/meta-alerts?action=painel-sync"
     },
     {
+      "source": "/api/painel-crm",
+      "destination": "/api/meta-alerts?action=painel-crm"
+    },
+    {
       "source": "/dashboard",
       "destination": "/index.html"
     },

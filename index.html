@@ -2390,7 +2390,11 @@ function _renderizarDadosCarregados(){
 }
 function _agendarRefreshDadosServidor(ms){
   if(_refreshDadosTimer)clearTimeout(_refreshDadosTimer);
-  _refreshDadosTimer=setTimeout(()=>{_refreshDadosTimer=null;if(_acessoEquipeAtivo()&&currentUser&&!_ehDonoEquipe()&&!isLoading)loadAll().catch(e=>console.warn('refresh dados:',e));},ms||30000);
+  // Conserto de quota (22/12/2026): aba oculta nao recarrega (o
+  // visibilitychange/focus ja atualiza ao voltar); refresh padrao de
+  // 60s com consulta escopada no servidor mantem transferencia/status
+  // chegando sem queimar a quota gratuita de leituras.
+  _refreshDadosTimer=setTimeout(()=>{_refreshDadosTimer=null;if(document.hidden){_agendarRefreshDadosServidor(60000);return;}if(_acessoEquipeAtivo()&&currentUser&&!_ehDonoEquipe()&&!isLoading)loadAll().catch(e=>console.warn('refresh dados:',e));},ms||60000);
 }
 function _refreshDadosSeVelho(){
   if(_acessoEquipeAtivo()&&currentUser&&!_ehDonoEquipe()&&!isLoading&&Date.now()-_ultimoDadosServidorEm>15000)loadAll().catch(e=>console.warn('refresh dados:',e));

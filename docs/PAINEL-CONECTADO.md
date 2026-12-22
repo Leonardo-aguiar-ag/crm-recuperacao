@@ -80,3 +80,30 @@ Comportamento no servidor (`lib/painel-sync.js`):
 - Relatório CSV de leads por status/campanha (contagens + linhas).
 - Ctrl+K na busca global: ações diretas por lead (WhatsApp pelo painel,
   mudar status, ver ficha/proposta).
+
+## Base central + aba CRM no painel (22/12/2026)
+
+Banco central único: site/quiz, CRM Web e Painel Multi-WhatsApp usam as
+mesmas coleções Firestore (`leads`, `clients`, `tarefas`). O painel não
+acessa o banco direto: chama `POST /api/painel-crm` (rewrite para
+`meta-alerts?action=painel-crm`) com o mesmo `x-painel-secret`
+(`PAINEL_SYNC_SECRET`, fail-closed). Ações: `buscar`, `ficha`, `status`,
+`nota`, `tarefa`, `criar` (dedupe por telefone). Resposta sem CPF/e-mail.
+
+Regra de criação automática: evento do painel só cria lead novo com
+origem comprovada de tráfego pago (código SM1/OF1/LEAD1/SITE1 ou
+etiqueta "Cliente Tráfego pago"); sem isso retorna
+`sugestaoCadastro:true` e nada é gravado — cadastro manual na aba CRM
+do painel, sem inventar origem.
+
+Conserto de quota (22/12/2026): ação `dados` da equipe consulta escopada
+por responsável/supervisor dentro da organização (antes lia
+clients/leads/tarefas em dobro até 5.000 e filtrava depois);
+configurações da org com cache de 5 min no servidor; refresh do
+vendedor/supervisor a cada 60s e nunca com a aba oculta; eventos do
+painel buscam lead por `searchTelefone`, não leem 500 leads.
+
+Passo manual (Leonardo, nunca pelo chat): colar o mesmo segredo de 32+
+caracteres na Vercel (`PAINEL_SYNC_SECRET`, projeto crm-recuperacao,
+Production) e no painel em Configurações → Integração CRM, redeploy do
+CRM se a variável for nova, atualizar o painel e testar a aba CRM.
