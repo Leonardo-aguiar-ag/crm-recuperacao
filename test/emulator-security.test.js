@@ -56,6 +56,8 @@ async function seed() {
     await setDoc(doc(db, 'usuarios/gerente-b'), { organizationId: 'gerente-b', role: 'gerente', status: 'ativo', nome: 'Gerente B' });
     await setDoc(doc(db, 'usuarios/vendedor-b'), { organizationId: 'gerente-b', role: 'vendedor', status: 'ativo', supervisorId: 'gerente-b', nome: 'Vendedor B' });
 
+    await setDoc(doc(db, 'duplicados_snapshots/snap-1'), { organizationId: org, registros: [] });
+    await setDoc(doc(db, 'colecao_desconhecida/doc-1'), { userId: 'vendedor-a', organizationId: org });
     // Leads da equipe.
     await setDoc(doc(db, 'leads/lead-vendedor-a'), {
       userId: org, organizationId: org, responsavelId: 'vendedor-a', vendedorId: 'vendedor-a',
@@ -240,7 +242,7 @@ test('supervisor lista supervisorId e os proprios; nao reatribui nem apaga da eq
   const equipe = await assertSucceeds(getDocs(query(collection(db, 'leads'), where('supervisorId', '==', 'supervisor-a'))));
   assert.equal(equipe.size, 5); // equipe + lead proprio do supervisor
   const proprios = await assertSucceeds(getDocs(query(collection(db, 'leads'), where('responsavelId', '==', 'supervisor-a'))));
-  assert.equal(proprios.size, 1); // so lead-supervisor no seed
+  assert.equal(proprios.size, 1); // so o lead-supervisor do seed
   await assertSucceeds(getDoc(doc(db, 'leads/lead-vendedor-a')));
   await assertFails(getDoc(doc(db, 'leads/lead-legado')));
   await assertFails(getDocs(query(collection(db, 'leads'), where('userId', '==', 'gerente-a'))));
@@ -378,7 +380,7 @@ test('audit append-only proprio/gerente org; import_jobs proprio ou gerente org'
     timestamp: '2026-12-21T00:00:00.000Z', senha: 'nunca'
   }));
   const proprios = await assertSucceeds(getDocs(query(collection(vendedor, 'audit_events'), where('userId', '==', 'vendedor-a'))));
-  assert.equal(proprios.size, 2); // seed + audit-novo
+  assert.equal(proprios.size, 1); // so o lead-supervisor do seed
   const daOrg = await assertSucceeds(getDocs(query(collection(as('gerente-a'), 'audit_events'), where('organizationId', '==', 'gerente-a'))));
   assert.equal(daOrg.size, 2);
   await assertFails(updateDoc(doc(as('gerente-a'), 'audit_events/audit-vendedor-a'), { acao: 'ALTERADO' }));
@@ -426,5 +428,34 @@ test('Storage exige App Check e bloqueia metadata inválida ou arquivo grande', 
   const invalidType = storage.ref('clientes/client-vendedor-a/anexos/script.exe');
   await assertFails(invalidType.put(new Uint8Array([1]), {
     contentType: 'application/x-msdownload', customMetadata: { organizationId: 'gerente-a', clientId: 'client-vendedor-a' }
+  }));
+});
+
+test('fotoDataUrl: enxuta ok, grande/invalida negada nas regras (item 5)', async () => {
+  const db = as('vendedor-a');
+  await assertSucceeds(updateDoc(doc(db, 'usuarios/vendedor-a'), {
+    fotoDataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+  }));
+  await assertFails(updateDoc(doc(db, 'usuarios/vendedor-a'), {
+    fotoDataUrl: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+  }));
+  await assertFails(updateDoc(doc(db, 'usuarios/vendedor-a'), {
+    fotoDataUrl: `data:image/jpeg;base64,${'A'.repeat(280001)}`,
+  }));
+});
+
+test('generico e allowlist: lixeira/csv ok, desconhecida e snapshot negados (itens 1/4)', async () => {
+  const vendedor = as('vendedor-a');
+  await assertSucceeds(setDoc(doc(vendedor, 'csv_mappings/mapa-1'), {
+    userId: 'vendedor-a', organizationId: 'gerente-a', colunas: {},
+  }));
+  await assertFails(getDoc(doc(vendedor, 'colecao_desconhecida/doc-1')));
+  await assertFails(setDoc(doc(vendedor, 'colecao_desconhecida/doc-2'), {
+    userId: 'vendedor-a', organizationId: 'gerente-a',
+  }));
+  const gerente = as('gerente-a');
+  await assertFails(getDoc(doc(gerente, 'duplicados_snapshots/snap-1')));
+  await assertFails(setDoc(doc(gerente, 'duplicados_snapshots/snap-2'), {
+    organizationId: 'gerente-a', registros: [],
   }));
 });

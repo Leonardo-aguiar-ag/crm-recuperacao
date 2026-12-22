@@ -140,8 +140,9 @@ Gerar valores novos longos (32+ caracteres) e colar direto na Vercel
   `META_CAPI_ACCESS_TOKEN` (gerar novos no Meta; o token que um dia
   foi colado no chat precisa estar anulado — confirmar)
 - `BLOB_READ_WRITE_TOKEN` (integração Vercel Blob)
-- Pendência antiga conhecida: remover variáveis `ADMIN_PANEL_*` se
-  ainda existirem na Vercel (não são lidas pelo código atual).
+- Variáveis antigas de painel administrativo: conferido em 22/12/2026
+  que nenhum código as lê (referências removidas). Se ainda existirem
+  na Vercel, a remoção é manual do Leonardo — não tocar variáveis vivas.
 
 Não são segredos (não precisa girar): `CRM_LEAD_OWNER_UID`,
 `CRM_LEAD_ORGANIZATION_ID`, `FIREBASE_PROJECT_ID`,

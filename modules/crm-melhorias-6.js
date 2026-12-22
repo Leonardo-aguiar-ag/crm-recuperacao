@@ -95,10 +95,13 @@
   const FECHADO = /implantado|vendido|convertido|processado|aguardando pagamento/i;
   function origemDe(x) {
     const q = x.quiz || {};
-    const codigo = String(q.codigo || x.codigoAnuncio || x.codigoOrigem || '').trim();
-    if (codigo) return codigo.toUpperCase();
+    // Estruturado primeiro (item 11), legado como fallback.
+    const codigo = String(x.codigoOrigem || x.campanha || q.codigo || x.codigoAnuncio || '').trim().toUpperCase();
+    if (/^(SM1|OF1|LEAD1|SITE1|RMKT1)$/.test(codigo)) return codigo;
+    if (x.origem) return String(x.origem);
     const fonte = String(x.fonte || x.fonteVenda || q.origem || '').trim();
-    if (x.quiz || /site|hapvida-saude|simule/i.test(fonte)) return 'Site Hapvida';
+    if (x.origin === 'site-hapvida' || x.createdBy === 'site-hapvida'
+      || x.quiz || /site|hapvida-saude|simule/i.test(fonte)) return 'Site Hapvida';
     if (x.origin || x.import_job_id) return 'Importação';
     return fonte || 'Não informada';
   }

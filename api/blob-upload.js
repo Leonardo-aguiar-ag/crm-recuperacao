@@ -51,7 +51,7 @@ async function lerCorpoComLimite(req, maxBytes) {
 // nao pode depender dele: se o put recusar, a foto (ja validada por
 // magic bytes e reduzida no cliente) grava como data URL no proprio
 // usuarios/{uid} pelo servidor. Teto p/ caber no doc de 1 MiB.
-const FOTO_FALLBACK_MAX_BYTES = 600 * 1024;
+const FOTO_FALLBACK_MAX_BYTES = 200 * 1024; // item 5: dataUrl enxuta (~267k chars)
 
 function diagBlob(error) {
   const texto = String(error?.message || error || '');
@@ -67,9 +67,9 @@ function mensagemBlob(diag, kindNome) {
   return 'O armazenamento de arquivos recusou o envio. Tente de novo em instantes.';
 }
 
-async function salvarFotoNoPerfil(user, buffer, contentType) {
+async function salvarFotoNoPerfil(user, buffer, contentType, createDb = createFirestoreClient) {
   if (buffer.length > FOTO_FALLBACK_MAX_BYTES) return false;
-  const db = createFirestoreClient();
+  const db = createDb();
   if (!db) return false;
   const fotoDataUrl = `data:${contentType};base64,${buffer.toString('base64')}`;
   await db.patchDoc(`usuarios/${user.uid}`, {
@@ -78,13 +78,18 @@ async function salvarFotoNoPerfil(user, buffer, contentType) {
   return true;
 }
 
-export default async function handler(req, res) {
+function createBlobUploadHandler({
+  putImpl = put, createDb = createFirestoreClient,
+  requireUser = (req, res) => requireActiveMemberHuman(req, res, sendJson, requireActiveMember),
+  now = () => new Date(),
+} = {}) {
+  return async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'Método não permitido.' });
 
   try {
     // Membro ativo autenticado nao e barrado por falso positivo do
     // BotID (Brave); sem prova de membro ativo, anti-robo vale.
-    const user = await requireActiveMemberHuman(req, res, sendJson, requireActiveMember);
+    const user = await requireUser(req, res);
     if (!user) return;
     const kindNome = String(req.query.kind || 'anexo');
     const kind = KINDS[kindNome];
@@ -111,10 +116,10 @@ export default async function handler(req, res) {
     // Anexo nasce na pasta da organizacao p/ a equipe escopada abrir;
     // foto/teste/backup na pasta do proprio usuario.
     const donoPasta = kindNome === 'anexo' ? user.ownerUid : user.uid;
-    const pathname = `${kind.prefix(donoPasta)}${Date.now()}-${filename}`;
+    const pathname = `${kind.prefix(donoPasta)}${now().getTime()}-${filename}`;
     let blob;
     try {
-      blob = await put(pathname, buffer, {
+      blob = await putImpl(pathname, buffer, {
         access: 'private',
         contentType: validado.contentType,
         addRandomSuffix: true,
@@ -124,7 +129,7 @@ export default async function handler(req, res) {
       console.error('blob-upload: put recusado', diag, blobError.message);
       if (kindNome === 'foto') {
         try {
-          if (await salvarFotoNoPerfil(user, buffer, validado.contentType)) {
+          if (await salvarFotoNoPerfil(user, buffer, validado.contentType, createDb)) {
             return sendJson(res, 200, {
               pathname: '', fotoDataUrl: true, storage: 'firestore',
               contentType: validado.contentType, size: buffer.length, nome: filename, diag,
@@ -142,9 +147,29 @@ export default async function handler(req, res) {
       throw e;
     }
 
+    // Foto no Blob confirmado: servidor grava o pathname e SO ENTAO
+    // limpa a fotoDataUrl antiga (migracao oportunista, item 5) — se a
+    // gravacao falhar, a dataUrl continua valendo e o cliente tenta.
+    let perfilAtualizado = false;
+    if (kindNome === 'foto') {
+      try {
+        const db = createDb();
+        if (db) {
+          await db.patchDoc(`usuarios/${user.uid}`, {
+            fotoPathname: blob.pathname, fotoDataUrl: '', fotoURL: '',
+            updatedAt: now().toISOString(),
+          });
+          perfilAtualizado = true;
+        }
+      } catch (perfilError) {
+        console.error('blob-upload: perfil foto falhou', perfilError.message);
+      }
+    }
     return sendJson(res, 200, {
       url: blob.url,
       pathname: blob.pathname,
+      storage: 'blob',
+      ...(kindNome === 'foto' ? { perfilAtualizado } : {}),
       contentType: validado.contentType,
       size: buffer.length,
       nome: filename,
@@ -153,4 +178,8 @@ export default async function handler(req, res) {
     console.error('blob-upload:', error.message);
     return sendJson(res, error.statusCode || 500, { error: error.message || 'Falha no upload.', ...(error.diag ? { diag: error.diag } : {}) });
   }
-};
+  };
+}
+
+export { createBlobUploadHandler, FOTO_FALLBACK_MAX_BYTES };
+export default createBlobUploadHandler();

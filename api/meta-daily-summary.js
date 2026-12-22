@@ -14,6 +14,7 @@ import {
   validateAlertThresholds, DEFAULT_ALERT_THRESHOLDS,
 } from '../lib/meta-ads.js';
 import { budgetSuggestions, costGoalStatus } from '../lib/meta-operations.js';
+import { lerLeadsPeriodo, LIMITE_LEADS_DIA } from '../lib/leads-resumo.js';
 import {
   diaAnteriorFortaleza, deslocarDia, whatsappDailySummaryMessage,
 } from '../lib/meta-alerts-whatsapp.js';
@@ -107,8 +108,11 @@ function createMetaDailySummaryHandler({
       const [thresholdsDoc, estado, leadsRows] = await Promise.all([
         db.getDoc('site_meta/meta_alerts').catch(() => null),
         db.getDoc(STATE_DOC).catch(() => null),
+        // Quota (item 3): so os leads do dia resumido, projecao enxuta
+        // (antes: ate 5.000 leads inteiros por chamada).
         ownerUid
-          ? db.query('leads', { where: { field: 'userId', op: 'EQUAL', value: ownerUid }, limit: 5000 }).catch(() => null)
+          ? lerLeadsPeriodo(db, { ownerUid, since: date, until: date, limite: LIMITE_LEADS_DIA })
+            .then(r => r.rows).catch(() => null)
           : Promise.resolve(null),
       ]);
       if (!preview && estado?.lastPreparedDate === date) {

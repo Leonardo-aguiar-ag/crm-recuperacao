@@ -62,8 +62,8 @@
 
   /* 7 — custo por triagem/proposta por código; gasto informado/importado, nunca inventado */
   function codigoLead(l) {
-    const fontes = [l.codigo, l.codigoAnuncio, l.campanha, l.origem, l.fonte, l.fonteVenda, l.obs, l.observacoes, l.observacao, l.etiquetas, l.labels, l.quiz && l.quiz.codigo, l.quiz && l.quiz.origem];
-    for (const f of fontes) for (const t of (Array.isArray(f) ? f : [f])) { const m = String(t || '').toUpperCase().match(/\b(SM1|OF1|LEAD1|SITE1)\b/); if (m) return m[1]; }
+    const fontes = [l.codigoOrigem, l.campanha, l.codigo, l.codigoAnuncio, l.origem, l.fonte, l.fonteVenda, l.obs, l.observacoes, l.observacao, l.etiquetas, l.labels, l.quiz && l.quiz.codigo, l.quiz && l.quiz.origem];
+    for (const f of fontes) for (const t of (Array.isArray(f) ? f : [f])) { const m = String(t || '').toUpperCase().match(/\b(SM1|OF1|LEAD1|SITE1|RMKT1)\b/); if (m) return m[1]; }
     return 'SEM_CODIGO';
   }
   function triagemCompleta(l) { return !!(l.cidade && (l.idades || (l.quiz && l.quiz.idades) || /idade|cnpj|mei/i.test(String(l.obs || '')))); }
@@ -239,15 +239,22 @@
   }
   async function mesclar(grupo) {
     if (!grupo) return;
-    const { principal, outros, historicoStatus, obs } = planoMescla(grupo.leads);
-    if (!confirm('Mesclar em "' + (principal.nome || 'lead') + '"? Os outros ' + outros.length + ' card(s) vão para a lixeira (recuperável) e o histórico é juntado.')) return;
+    // Mescla segura no servidor (item 4): dry-run, snapshot antes,
+    // status mais avancado, historico preservado, duplicados na
+    // lixeira com ponteiro (restauravel). So gerente; nada e apagado
+    // por chute — ids explicitos do grupo confirmado aqui.
+    if (global._ehGerenteEquipe && !global._ehGerenteEquipe()) {
+      toast('Mesclar duplicados é só do gerente.', 'warning'); return;
+    }
+    const ids = grupo.leads.map(l => l.id).filter(Boolean);
+    const nomes = grupo.leads.map(l => l.nome || 'Lead').join(' + ');
+    if (!confirm('Mesclar os cards de "' + nomes + '" em um só? O servidor guarda um snapshot antes, preserva histórico/status mais avançado e manda os repetidos para a lixeira (restaurável).')) return;
     try {
-      await global.db.collection('leads').doc(principal.id).update({ historicoStatus, obs, updatedAt: new Date().toISOString() });
-      for (const o of outros) await global._apiEquipe({ action: 'registro', op: 'lixeira-mover', colecao: 'leads', id: o.id });
-      global.leadsData = leads().filter(l => !outros.some(o => o.id === l.id));
-      if (global.logAuditoria) await global.logAuditoria('MERGE_LEADS', { principal: principal.id, mesclados: outros.map(o => o.id) });
+      const r = await global._apiEquipe({ action: 'duplicados', colecao: 'leads', confirmar: true, ids });
+      const mesclados = (r && r.idsMesclados) || [];
+      global.leadsData = leads().filter(l => !mesclados.includes(l.id));
       global.renderLeads && global.renderLeads(); global.renderPipeline && global.renderPipeline(); renderPainel();
-      toast('Leads mesclados. Cards repetidos foram para a lixeira.', 'success');
+      toast('Leads mesclados. Cards repetidos foram para a lixeira (restaurável).', 'success');
     } catch (e) { toast('Não consegui mesclar: ' + (global.mensagemErroAmigavel ? global.mensagemErroAmigavel(e) : e.message), 'danger'); }
   }
 

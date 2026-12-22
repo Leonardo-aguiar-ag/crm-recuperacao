@@ -397,6 +397,20 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "leads",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "userId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "abertura",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []

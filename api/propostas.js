@@ -266,6 +266,25 @@ function createPropostasHandler({
 
       const store = await createStore();
 
+      // Migracao das propostas antigas do Blob (item 6): so o dono,
+      // dry-run por padrao; executar exige {confirmar:true} no corpo.
+      // Pronta p/ 14/01/2027 (limite do Blob); nao apaga nada do Blob
+      // e o relatorio traz so contagens, sem token/link.
+      if (req.method === 'POST' && action === 'migrar-legadas') {
+        const membro = await exigirMembro(req);
+        if (!membro.isOwner) {
+          return sendJson(res, 403, { ok:false, error:'forbidden', message:'Migração das propostas antigas é só do dono do CRM.' });
+        }
+        if (!store.migrarLegadasBlob) {
+          return sendJson(res, 503, { ok:false, error:'migracao_indisponivel', message:'Migração indisponível agora.' });
+        }
+        const relatorio = await store.migrarLegadasBlob({
+          ownerUid: membro.organizationId,
+          dryRun: !(bodyReq && bodyReq.confirmar === true),
+        });
+        return sendJson(res, 200, { ok:true, ...relatorio });
+      }
+
       if (req.method === 'POST') {
         const membro = await exigirMembro(req);
         const body = bodyReq;

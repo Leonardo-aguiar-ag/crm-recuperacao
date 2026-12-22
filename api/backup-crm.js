@@ -54,7 +54,10 @@ function createBackupHandler({
         // Dry-run: coleta e simula a restauração sem gravar nada.
         const { backup } = await collectBackup(db, ownerUid, { now: now() });
         const result = await restoreBackupData(backup, { db, ownerUid, dryRun: true });
-        return sendJson(res, 200, { ok: true, dryRun: true, totalWrites: result.totalWrites, counts: result.counts });
+        return sendJson(res, 200, {
+          ok: true, dryRun: true, totalWrites: result.totalWrites, counts: result.counts,
+          integridadeHash: result.integridade.hash, integridadeOk: result.integridadeOk,
+        });
       }
       if (action === 'run') {
         const result = await runBackup({ db, blob, ownerUid, now: now() });

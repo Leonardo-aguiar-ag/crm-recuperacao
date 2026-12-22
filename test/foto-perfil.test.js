@@ -10,15 +10,17 @@ test('foto: Blob no limite cai para fotoDataUrl no usuarios pelo servidor', () =
   assert.match(upload, /salvarFotoNoPerfil/);
   assert.match(upload, /fotoDataUrl: true, storage: 'firestore'/);
   assert.match(upload, /blob_limite/);
-  assert.match(upload, /FOTO_FALLBACK_MAX_BYTES = 600 \* 1024/);
+  assert.match(upload, /FOTO_FALLBACK_MAX_BYTES = 200 \* 1024/);
   // fallback so depois de autenticar e validar magic bytes
   assert.ok(upload.indexOf('requireActiveMemberHuman') < upload.indexOf('salvarFotoNoPerfil(user'));
   assert.ok(upload.indexOf('validarUpload') < upload.indexOf('salvarFotoNoPerfil(user'));
 });
 
-test('foto: cliente reduz p/ 512, aceita fallback e exibe fotoDataUrl', () => {
-  assert.match(index, /recriarImagemRaster\(file,512\)/);
-  assert.match(index, /if\(!result\.fotoDataUrl\)/);
+test('foto: cliente comprime p/ 384 JPEG ~180KB, aceita fallback e exibe fotoDataUrl', () => {
+  assert.match(index, /comprimirFotoPerfil/);
+  assert.match(index, /recriarImagemRaster\(file,384\)/);
+  assert.match(index, /migrarFotoDataUrl/);
+  assert.match(index, /if\(!result\.fotoDataUrl&&result\.perfilAtualizado!==true\)/);
   assert.match(index, /fotoDataUrl.*startsWith\('data:image\/'\)/);
   assert.match(index, /mostrarFotoPerfil\(fotoDataUrl\)/);
 });
@@ -32,5 +34,5 @@ test('foto: erro do servidor e especifico, nao generico', () => {
 test('equipe: registro usuarios aceita fotoDataUrl validada e limitada', () => {
   assert.match(equipe, /'fotoDataUrl'/);
   assert.match(equipe, /foto_invalida/);
-  assert.match(equipe, /850000/);
+  assert.match(equipe, /280000/);
 });

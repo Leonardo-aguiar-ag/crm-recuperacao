@@ -18,6 +18,7 @@ import {
 } from '../lib/site-config.js';
 import { aggregateCities, aggregateHours, hotLeads, buildCodeInsights, aggregateExtraMetrics } from '../lib/site-insights.js';
 import { budgetSuggestions, leadQualityByCode, firstResponseStats } from '../lib/meta-operations.js';
+import { lerLeadsPeriodo } from '../lib/leads-resumo.js';
 import {
   aggregateMetaAds, aggregateMetaInsights, buildFullFunnel, compareMetaTotals,
   creativeThumbnail, crmCountsByCode, evaluateMetaAlerts, metaAccountsFromEnv,
@@ -44,6 +45,12 @@ const LEITURA_TTL_MS = 60 * 1000;
 const LEITURA_PESADA_TTL_MS = 15 * 60 * 1000;
 const META_CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_ENTRADAS_CACHE = 200;
+// Projecao dos eventos: relatorio nao precisa do documento inteiro.
+const CAMPOS_EVENTO_RAW = ['ts', 'date', 'type', 'code', 'page', 'referrer', 'utm',
+  'device', 'browser', 'os', 'country', 'city', 'uf', 'vidHash', 'sidHash',
+  'button', 'elapsedSec', 'returning', 'variant', 'bucket', 'field', 'depth', 'loadMs'];
+const CAMPOS_EVENTO_DAILY = ['date', 'code', 'pageview', 'simulation', 'whatsapp_click'];
+const LIMITE_RAW_META = 5000; // antes 20.000 por chamada fria do metaAds
 const leituraCacheModulo = new Map();
 const metaAdsCacheModulo = new Map(); // por período/contas, sem token na chave nem no valor
 
@@ -177,15 +184,15 @@ function createSiteAdminHandler({
         const desdeTs = new Date(estado.fetchedAt - 2 * 60 * 1000).toISOString();
         const desdeData = desdeTs.slice(0, 10);
         [dailyRows, rawRows] = await Promise.all([
-          db.query('site_events_daily', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: desdeData }, limit: 50 }),
-          db.query('site_events_raw', { where: { field: 'ts', op: 'GREATER_THAN_OR_EQUAL', value: desdeTs }, limit: 1000 }),
+          db.query('site_events_daily', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: desdeData }, limit: 50, select: CAMPOS_EVENTO_DAILY }),
+          db.query('site_events_raw', { where: { field: 'ts', op: 'GREATER_THAN_OR_EQUAL', value: desdeTs }, limit: 1000, select: CAMPOS_EVENTO_RAW }),
         ]);
         dailyRows = mesclarPorId(estado.dailyRows, dailyRows);
         rawRows = mesclarPorId(estado.rawRows, rawRows);
       } else {
         [dailyRows, rawRows] = await Promise.all([
-          db.query('site_events_daily', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: queryFromDate }, limit: 400 }),
-          db.query('site_events_raw', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: queryFromDate }, limit: 5000 }),
+          db.query('site_events_daily', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: queryFromDate }, limit: 400, select: CAMPOS_EVENTO_DAILY }),
+          db.query('site_events_raw', { where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: queryFromDate }, limit: 5000, select: CAMPOS_EVENTO_RAW }),
         ]);
       }
       const novoEstado = { dailyRows, rawRows, eventsVersion: versao, fetchedAt: agoraMs };
@@ -463,19 +470,34 @@ function createSiteAdminHandler({
       const [metaSettled, thresholdsSettled, rawSettled, leadsSettled] = await Promise.allSettled([
         ler('metaAds:meta', () => db.getDoc('site_meta/events')),
         ler('metaAds:thresholds', () => db.getDoc('site_meta/meta_alerts')),
-        ler(`metaAds:raw:${previousRange?.since || 'todos'}:fv${versaoFunil(metaFresh)}`, () => db.query('site_events_raw', {
-          where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: [previousRange?.since || '0000-01-01', metaFresh?.metricsResetAt?.slice(0,10) || '0000-01-01'].sort().pop() }, limit: 20000,
-        }), LEITURA_PESADA_TTL_MS),
-        ler(`metaAds:leads:${donoUid}`, () => db.query('leads', { where: { field: 'userId', op: 'EQUAL', value: donoUid }, limit: 5000 }), LEITURA_PESADA_TTL_MS),
+        // Quota (item 3): raw com teto 5.000 + projecao (antes 20.000
+        // inteiros) e leads so do periodo, projecao enxuta (antes 5.000
+        // de qualquer data). Truncamento vira parcial sinalizado, nunca
+        // numero silenciosamente menor.
+        ler(`metaAds:raw:${previousRange?.since || 'todos'}:fv${versaoFunil(metaFresh)}`, async () => {
+          const rows = await db.query('site_events_raw', {
+            where: { field: 'date', op: 'GREATER_THAN_OR_EQUAL', value: [previousRange?.since || '0000-01-01', metaFresh?.metricsResetAt?.slice(0,10) || '0000-01-01'].sort().pop() },
+            limit: LIMITE_RAW_META + 1, select: CAMPOS_EVENTO_RAW,
+            orderBy: { field: 'date', direction: 'DESCENDING' },
+          });
+          return { rows: rows.slice(0, LIMITE_RAW_META), truncou: rows.length > LIMITE_RAW_META };
+        }, LEITURA_PESADA_TTL_MS),
+        ler(`metaAds:leads:${donoUid}:${previousRange?.since || range.since || 'todos'}`, () =>
+          lerLeadsPeriodo(db, { ownerUid: donoUid, since: previousRange?.since || range.since || null, until: range.until }),
+          LEITURA_PESADA_TTL_MS),
       ]);
       const metaDoc = metaSettled.status === 'fulfilled' ? metaSettled.value.value : null;
       const thresholdsDoc = thresholdsSettled.status === 'fulfilled' ? thresholdsSettled.value.value : null;
       const metricsResetAt = metricsResetCutoff(metaDoc);
       const thresholdsValid = validateAlertThresholds(thresholdsDoc?.thresholds || {});
       const thresholds = thresholdsValid.error ? { ...DEFAULT_ALERT_THRESHOLDS } : thresholdsValid.thresholds;
-      const rawDocs = rawSettled.status === 'fulfilled' ? rawSettled.value.value.map(r => r.data) : [];
+      const rawValor = rawSettled.status === 'fulfilled' ? rawSettled.value.value : null;
+      const rawDocs = (Array.isArray(rawValor) ? rawValor : rawValor?.rows || []).map(r => r.data);
+      const siteParcial = !!rawValor?.truncou;
       const siteUnavailable = rawSettled.status === 'rejected' || rawSettled.value.stale;
-      const crmLeads = leadsSettled.status === 'fulfilled' ? leadsSettled.value.value.map(r => r.data) : [];
+      const leadsValor = leadsSettled.status === 'fulfilled' ? leadsSettled.value.value : null;
+      const crmLeads = (Array.isArray(leadsValor) ? leadsValor : leadsValor?.rows || []).map(r => r.data);
+      const crmParcial = !!leadsValor?.truncou;
       const crmUnavailable = leadsSettled.status === 'rejected' || leadsSettled.value.stale;
       if (siteUnavailable || crmUnavailable) {
         console.error('meta-ads funil (degradado):',
@@ -683,9 +705,9 @@ function createSiteAdminHandler({
           active: false,
           activation: 'Depende de CRM_ALERTS_SECRET na Vercel e do agendamento ativado; o painel só prepara/pré-visualiza, não envia WhatsApp.',
         },
-        siteUnavailable, crmUnavailable,
+        siteUnavailable, crmUnavailable, siteParcial, crmParcial,
       };
-      const degradado = siteUnavailable || crmUnavailable
+      const degradado = siteUnavailable || crmUnavailable || siteParcial || crmParcial
         || results.some(a => a.configured && a.error);
       if (!degradado) {
         cacheMeta.set(cacheKey, { value: body, exp: agora() + META_CACHE_TTL_MS });

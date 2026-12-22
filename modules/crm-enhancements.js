@@ -98,9 +98,9 @@
   };
 
 
-  const codigoCampanha = (x) => { const q = (x && x.quiz) || {}; const fontes = [x?.codigo, x?.codigoAnuncio, x?.campanha, x?.origem, x?.fonte, x?.fonteVenda, x?.obs, x?.observacoes, x?.observacao, x?.etiquetas, x?.labels, q.codigo, q.origem];
-    for (const f of fontes) for (const t of (Array.isArray(f) ? f : [f])) { const m = String(t || '').toUpperCase().match(/\b(SM1|OF1|LEAD1|SITE1)\b/); if (m) return m[1]; } return ''; };
-  const origemDe = (x) => codigoCampanha(x) || x?.fonteVenda || x?.fonte || x?.source || x?.origem || 'Não informado';
+  const codigoCampanha = (x) => { const q = (x && x.quiz) || {}; const fontes = [x?.codigoOrigem, x?.campanha, x?.codigo, x?.codigoAnuncio, x?.origem, x?.fonte, x?.fonteVenda, x?.obs, x?.observacoes, x?.observacao, x?.etiquetas, x?.labels, q.codigo, q.origem];
+    for (const f of fontes) for (const t of (Array.isArray(f) ? f : [f])) { const m = String(t || '').toUpperCase().match(/\b(SM1|OF1|LEAD1|SITE1|RMKT1)\b/); if (m) return m[1]; } return ''; };
+  const origemDe = (x) => codigoCampanha(x) || x?.origem || x?.fonteVenda || x?.fonte || x?.source || 'Não informado';
   const nomeVendedor = (x) => { const id = x?.vendedorId || x?.responsavelId || x?.codigo; const p = (window.pessoas || []).find(p => p.id === id || p.codigo === id);
     return p?.nome || x?.vendedorNome || x?.responsavelNome || x?.vendedor_nome || (id && !/^[A-Za-z0-9_-]{16,}$/.test(String(id)) ? id : 'Não Atribuído'); };
   const parseValorBR = (v) => { const t = String(v ?? '').trim().replace(/R\$\s*/i, ''); if (!t) return 0;
