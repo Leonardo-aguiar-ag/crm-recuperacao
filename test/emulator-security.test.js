@@ -183,11 +183,11 @@ test('gerente cria atribuido, reatribui responsavel e tenant permanece imutavel'
 
 test('vendedor lista so os atribuidos; nao le alheio nem lista userId==org', async () => {
   const db = as('vendedor-a');
-  const leads = await assertSucceeds(getDocs(query(collection(db, 'leads'), where('responsavelId', '==', 'vendedor-a'))));
+  const leads = await assertSucceeds(getDocs(query(collection(db, 'leads'), where('organizationId', '==', 'gerente-a'), where('responsavelId', '==', 'vendedor-a'))));
   assert.equal(leads.size, 2);
-  const clients = await assertSucceeds(getDocs(query(collection(db, 'clients'), where('responsavelId', '==', 'vendedor-a'))));
+  const clients = await assertSucceeds(getDocs(query(collection(db, 'clients'), where('organizationId', '==', 'gerente-a'), where('responsavelId', '==', 'vendedor-a'))));
   assert.equal(clients.size, 1);
-  const tarefas = await assertSucceeds(getDocs(query(collection(db, 'tarefas'), where('responsavelId', '==', 'vendedor-a'))));
+  const tarefas = await assertSucceeds(getDocs(query(collection(db, 'tarefas'), where('organizationId', '==', 'gerente-a'), where('responsavelId', '==', 'vendedor-a'))));
   assert.equal(tarefas.size, 1);
   const pessoais = await assertSucceeds(getDocs(query(collection(db, 'tarefas'), where('userId', '==', 'vendedor-a'))));
   assert.equal(pessoais.size, 1);
