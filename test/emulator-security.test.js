@@ -189,7 +189,7 @@ test('vendedor lista so os atribuidos; nao le alheio nem lista userId==org', asy
   assert.equal(clients.size, 1);
   const tarefas = await assertSucceeds(getDocs(query(collection(db, 'tarefas'), where('organizationId', '==', 'gerente-a'), where('responsavelId', '==', 'vendedor-a'))));
   assert.equal(tarefas.size, 1);
-  const pessoais = await assertSucceeds(getDocs(query(collection(db, 'tarefas'), where('userId', '==', 'vendedor-a'))));
+  const pessoais = await assertSucceeds(getDocs(query(collection(db, 'tarefas'), where('organizationId', '==', 'gerente-a'), where('userId', '==', 'vendedor-a'))));
   assert.equal(pessoais.size, 1);
   await assertSucceeds(getDoc(doc(db, 'leads/lead-vendedor-a')));
   // Alheio e listagens nao provaveis para ele: recusado inteiro.
