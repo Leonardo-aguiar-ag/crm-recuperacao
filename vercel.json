@@ -25,6 +25,10 @@
       "destination": "/api/meta-alerts?action=painel-crm"
     },
     {
+      "source": "/api/push",
+      "destination": "/api/meta-alerts?action=push"
+    },
+    {
       "source": "/dashboard",
       "destination": "/index.html"
     },

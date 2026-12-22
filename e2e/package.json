@@ -1,0 +1,13 @@
+{
+  "name": "crm-recupera-e2e",
+  "private": true,
+  "version": "0.1.0",
+  "description": "E2E Playwright local do CRM Recupera AI (mocks/fixtures fictícias, sem produção)",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}

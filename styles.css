@@ -1436,3 +1436,45 @@ body.dark-mode .lead-filtros{background:var(--card,#1a2a38)}
 .equipe-assign-opcao .equipe-assign-papel{font-size:.72rem;font-weight:700;color:#0057b8;background:#e3eefb;border-radius:999px;padding:.12rem .5rem;white-space:nowrap}
 body.dark-mode .equipe-assign-opcao:hover,body.dark-mode .equipe-assign-opcao.ativa{background:#24384c}
 .lead-assign-cell{min-width:190px}
+
+/* ===== Item 2 (22/12/2026): tela menos densa, fonte maior, ações claras =====
+   Metadado mínimo ~12-13px, ação 14px+, alvo de toque >=40px, busca 16px
+   no mobile (sem zoom automático do iOS). Só escala/espaçamento: nenhuma
+   regra de negócio, dado ou cor de marca muda aqui. */
+body{font-size:15px}
+.sidebar .nav-items .nav-link{font-size:.95rem;padding:.8rem 1rem;min-height:44px}
+.topbar .btn{min-height:40px}
+.busca-global-input{min-height:44px;font-size:1rem}
+.lead-filtro label{font-size:.9rem}
+.lead-filtro .form-control,.lead-filtro .form-select{font-size:1rem}
+.pipeline-column h6{font-size:.8rem}
+.pipeline-card,#pipelineContainer .lead-card{padding:.85rem .95rem}
+.pipeline-card .p-name,#pipelineContainer .lead-card .p-name{font-size:1rem;line-height:1.3}
+.pipeline-card .p-detail,#pipelineContainer .lead-card .p-detail{font-size:.85rem;line-height:1.45}
+.pipeline-card .btn,.lead-card .btn{font-size:.9rem;font-weight:600}
+.table{font-size:.95rem}
+.table td,.table th{padding:.65rem .6rem;vertical-align:middle}
+.small,small{font-size:.85rem}
+.badge{font-size:.78rem;padding:.35em .6em}
+.equipe-assign-btn{min-height:44px;font-size:.95rem}
+.equipe-assign-rotulo{font-size:.78rem}
+.crm-fila-lista{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
+.crm-fila-item{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;width:100%;min-height:48px;
+  text-align:left;padding:.65rem .8rem;border:1.5px solid var(--border,#cfdbe8);border-radius:12px;
+  background:var(--card,#fff);color:var(--text,#243447);cursor:pointer;font-size:.95rem}
+.crm-fila-item:hover,.crm-fila-item:focus-visible{border-color:#7db8f0;outline:none;box-shadow:0 0 0 3px rgba(0,87,184,.14)}
+.crm-fila-nome{font-weight:800}
+.crm-qualidade-card{border:1px solid var(--border,#d7e0ea);border-radius:12px;padding:.7rem .8rem;height:100%}
+.crm-qualidade-card span{display:block;font-size:.82rem;color:var(--text-secondary,#54687c);font-weight:600}
+.crm-qualidade-card strong{font-size:1.15rem}
+@media(max-width:768px){
+  body{font-size:16px}
+  .main-content{padding:.5rem .6rem 1rem}
+  .busca-global-input{font-size:16px}
+  .lead-filtro .form-control,.lead-filtro .form-select{font-size:16px;min-height:48px}
+  .pipeline-container{gap:12px;padding-bottom:12px}
+  .pipeline-column{min-width:min(86vw,320px)}
+  .crm-fila-item{min-height:52px}
+  .table{font-size:.92rem}
+}
+#crmFilaFollowUp h6,#crmQualidadeFinanceiro h6,#crmPushPainel h6{font-size:1.05rem}

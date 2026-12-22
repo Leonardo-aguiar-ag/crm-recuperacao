@@ -53,12 +53,16 @@ async function syncLeadsOffline() {
 self.addEventListener('push', event => {
   let d = {}; try { d = event.data ? event.data.json() : {}; } catch (e) {}
   event.waitUntil(self.registration.showNotification(d.title || 'CRM Recupera AI',
-    { body: d.body || 'Você tem novidade no CRM.', icon: '/logo.png', tag: d.tag || 'crm' }));
+    { body: d.body || 'Você tem novidade no CRM.', icon: '/logo.png', tag: d.tag || 'crm',
+      data: { url: d.url || '/leads' } }));
 });
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  event.waitUntil(clients.matchAll({ type: 'window' }).then(cs => {
-    for (const c of cs) if ('focus' in c) return c.focus();
-    return clients.openWindow('/leads');
+  const destino = (event.notification.data && event.notification.data.url) || '/leads';
+  event.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    for (const c of cs) {
+      if ('focus' in c) { if ('navigate' in c) c.navigate(destino); return c.focus(); }
+    }
+    return clients.openWindow(destino);
   }));
 });

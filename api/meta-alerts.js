@@ -10,6 +10,7 @@
 import { requireFirebaseUser, requireOwner, sendJson } from '../lib/firebase-auth.js';
 import { sendPurchaseToMeta } from '../lib/meta-sale.js';
 import { createFirestoreClient } from '../lib/firestore-rest.js';
+import { pushHandler } from '../lib/push-handler.js';
 import { hasValidServerSecret, hasValidPainelSecret } from '../lib/server-secret.js';
 import { validarEvento, montarUpsertLead, acharLeadPorTelefone, origemComprovada } from '../lib/painel-sync.js';
 import { validarAcaoPainel, consultasBusca, resumirRegistro, montarLeadManual } from '../lib/painel-crm.js';
@@ -102,6 +103,9 @@ function createMetaAlertsHandler({
     // /api/equipe (rewrite -> ?action=equipe): equipe gerente/supervisor/
     // vendedor. Consolidado aqui pelo limite de 12 funcoes do Hobby.
     if ((req.query || {}).action === 'equipe') return equipeHandler(req, res);
+    // /api/push (rewrite -> ?action=push): inscrição push mobile,
+    // desativada sem PUSH_ENABLED/VAPID. Consolidado pelo limite de 12 funções.
+    if ((req.query || {}).action === 'push') return pushHandler(req, res, { env, createDb, requireUser });
     // /api/meta-sale (rewrite -> ?action=meta-sale): venda fechada -> CAPI
     // Purchase. Consolidado aqui porque o plano Hobby da Vercel limita 12
     // funcoes serverless e api/meta-sale.js era a 13a (deploy caia/404).
