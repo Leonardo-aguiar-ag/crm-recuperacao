@@ -239,9 +239,9 @@ test('vendedor cria atribuido a si, edita sem mudar responsavel e apaga o propri
 
 test('supervisor lista supervisorId e os proprios; nao reatribui nem apaga da equipe', async () => {
   const db = as('supervisor-a');
-  const equipe = await assertSucceeds(getDocs(query(collection(db, 'leads'), where('supervisorId', '==', 'supervisor-a'))));
+  const equipe = await assertSucceeds(getDocs(query(collection(db, 'leads'), where('organizationId', '==', 'gerente-a'), where('supervisorId', '==', 'supervisor-a'))));
   assert.equal(equipe.size, 5); // equipe + lead proprio do supervisor
-  const proprios = await assertSucceeds(getDocs(query(collection(db, 'leads'), where('responsavelId', '==', 'supervisor-a'))));
+  const proprios = await assertSucceeds(getDocs(query(collection(db, 'leads'), where('organizationId', '==', 'gerente-a'), where('responsavelId', '==', 'supervisor-a'))));
   assert.equal(proprios.size, 1); // so o lead-supervisor do seed
   await assertSucceeds(getDoc(doc(db, 'leads/lead-vendedor-a')));
   await assertFails(getDoc(doc(db, 'leads/lead-legado')));
