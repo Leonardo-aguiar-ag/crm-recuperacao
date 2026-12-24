@@ -1912,3 +1912,60 @@ body.contraste-reforcado .badge{font-weight:800;border:1px solid currentColor}
   .crm360-barra-massa [data-massa-atribuir-wrap]{display:contents}
   .crm360-modal-fundo{padding-top:12px}
 }
+
+/* Etapa 3 (propostas e WhatsApp) — 23/12/2026: comparador+imagem,
+   simulador de coparticipacao, agendamento, respostas rapidas,
+   link/QR por campanha, notas, transferencia e catalogo.
+   Claro/escuro pelas variaveis do tema. */
+.crm360-hub-topo{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.crm360-hub-topo .crm360-campo{min-width:min(340px,100%)}
+.crm360-secao{margin-bottom:14px}
+.crm360-campo{display:flex;flex-direction:column;gap:3px;font-size:.78rem;font-weight:700;color:var(--text-secondary);margin:0}
+.crm360-campo .form-control,.crm360-campo .form-select{min-height:44px;font-weight:500;color:var(--text)}
+.crm360-grade-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.crm360-campo-largo{grid-column:span 2}
+.crm360-dupla{display:flex;gap:8px}
+.crm360-dupla .form-control{flex:1;min-width:0}
+.crm360-comparador-grade{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.crm360-comparador-card{border:2px solid var(--border);border-radius:14px;padding:14px;background:var(--bg);color:var(--text)}
+.crm360-comparador-card.destaque{border-color:var(--primary);background:var(--primary-light)}
+.crm360-pessoas{list-style:none;padding:0;margin:10px 0}
+.crm360-pessoas li{padding:3px 0;border-bottom:1px dashed var(--border)}
+.crm360-valor{font-size:1.35rem;color:var(--primary)}
+.crm360-valor.parcial{color:#067a5f}
+body.dark-mode .crm360-valor.parcial{color:#4ade80}
+.crm360-imagem-preview{max-width:min(460px,100%);width:100%;border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);display:block}
+.crm360-chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-height:44px}
+.crm360-chip{display:inline-flex;align-items:center;gap:6px;background:var(--primary-light);color:var(--text);border:1px solid var(--primary);border-radius:999px;padding:.35rem .4rem .35rem .8rem;font-weight:700;font-size:.85rem}
+.crm360-chip button{border:none;background:var(--card);color:var(--text);border-radius:50%;width:26px;height:26px;line-height:1;cursor:pointer;font-weight:800}
+.crm360-link-quebra{word-break:break-all}
+.crm360-resposta{border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px;background:var(--bg);color:var(--text)}
+.crm360-resposta-topo{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.crm360-resposta-texto{background:var(--card);border:1px dashed var(--border);border-radius:10px;padding:9px 11px;margin-bottom:9px}
+.crm360-detalhes{border:1px solid var(--border);border-radius:12px;padding:12px;background:var(--bg)}
+.crm360-detalhes summary{cursor:pointer;min-height:32px}
+.crm360-qr-grade{display:grid;grid-template-columns:220px 1fr;gap:16px;align-items:start}
+.crm360-qr{background:#fff;border:1px solid var(--border);border-radius:14px;padding:10px}
+.crm360-qr svg{width:100%;height:auto;display:block}
+.crm360-catalogo-grade{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.crm360-catalogo-card{border:1px solid var(--border);border-radius:14px;padding:14px;background:var(--bg);color:var(--text);display:flex;flex-direction:column}
+.crm360-catalogo-card ul{padding-left:1.1rem;flex:1}
+.crm360-notas{display:flex;flex-direction:column;gap:10px}
+.crm360-nota{border:1px solid var(--border);border-radius:12px;padding:10px;background:var(--bg);color:var(--text)}
+.crm360-nota.fixada{border:2px solid var(--primary);background:var(--primary-light)}
+.crm360-nota-topo{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.crm360-resumo{white-space:pre-wrap;background:var(--card);color:var(--text);border:1px dashed var(--border);border-radius:10px;padding:10px;font-size:.85rem;margin-top:8px}
+@media (max-width:992px){
+  .crm360-comparador-grade,.crm360-catalogo-grade{grid-template-columns:1fr}
+  .crm360-campo-largo{grid-column:span 1}
+}
+@media (max-width:576px){
+  .crm360-hub-topo{align-items:stretch}
+  .crm360-hub-topo .crm360-campo{flex:1 1 100%}
+  .crm360-grade-form{grid-template-columns:1fr}
+  .crm360-qr-grade{grid-template-columns:1fr}
+  .crm360-qr{max-width:260px;margin:0 auto}
+  .crm360-secao .btn{min-height:44px}
+}
+.crm360-ficha-secao textarea,.crm360-secao textarea{width:100%;min-height:64px}
+.crm360-ficha-secao select{max-width:420px}

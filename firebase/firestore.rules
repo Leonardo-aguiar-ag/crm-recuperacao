@@ -589,6 +589,11 @@ service cloud.firestore {
     match /propostas_migracao/{id} {
       allow read, write: if false;
     }
+    // Link publico de agendamento (Etapa 3): somente servidor.
+    // Cliente acessa pela API com token; equipe lista pela API.
+    match /agendamentos_links/{id} {
+      allow read, write: if false;
+    }
 
     // Colecoes so do servidor (service account via /api/*): nunca
     // lidas/escritas pelo cliente, nem pelo gerente logado. O painel
