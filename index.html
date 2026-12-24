@@ -83,6 +83,18 @@
   </div>
 </div>
 
+<script>
+// Watchdog da restauracao de sessao (24/12/2026): a tela 'Restaurando
+// sua sessao' travava por minutos quando a API de sessao/perfil nao
+// respondia (o timeout antigo so valia sem usuario). Se a verificacao
+// passar do limite, mostra o formulario de login com aviso e botao
+// tentar de novo — SEM deslogar: se a sessao valida resolver depois,
+// o onAuthStateChanged esconde o login e entra normalmente.
+const _WATCHDOG_SESSAO_MS=10000;let _watchdogSessaoTimer=null;
+function _desarmarWatchdogSessao(){if(_watchdogSessaoTimer){clearTimeout(_watchdogSessaoTimer);_watchdogSessaoTimer=null;}}
+function _armarWatchdogSessao(){_desarmarWatchdogSessao();_watchdogSessaoTimer=setTimeout(()=>{_watchdogSessaoTimer=null;const t=document.getElementById('loginScreen');if(!t||!t.classList.contains('sessao-verificando'))return;t.classList.remove('sessao-verificando');t.style.display='flex';const _box=document.getElementById('sessaoVerificandoBox');if(_box)_box.style.display='none';const el=document.getElementById('loginError');if(el)el.innerText='A restauração da sessão demorou mais que o normal. Você pode entrar de novo abaixo ou tocar em Tentar de novo — sua sessão não foi encerrada.';const btn=document.getElementById('btnTentarNovamenteLogin');if(btn)btn.style.display='block';if(typeof initCaptcha==='function')initCaptcha();},_WATCHDOG_SESSAO_MS);}
+_armarWatchdogSessao();
+</script>
 <div class="sidebar" id="sidebar">
   <div class="logo"><img src="/logo-nd-hv.svg?v=20261215-auditoria" alt="NotreDame Saúde e Hapvida" style="max-height:96px;max-width:100%;width:auto;" /></div>
   <div class="nav-items">
@@ -1406,6 +1418,7 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="/modules/crm-erros.js?v=20261215-auditoria"></script>
 <script src="/modules/crm-login.js?v=20261217-google-retorno"></script>
+<script src="/modules/crm-idempotencia-lead.js?v=20261224-dedupe-sessao"></script>
 <script>
 // === FIREBASE INIT ===
 // authDomain first-party (crm-recuperacao.vercel.app, handler ja com
@@ -2059,6 +2072,8 @@ async function cadastrarEquipe(){
 }
 _capturarConviteEquipe();
 
+_armarWatchdogSessao();
+
 auth.onAuthStateChanged(async user=>{ const _seqAuth=++_authEmissaoSeq; const _staleAuth=()=>_seqAuth!==_authEmissaoSeq; _resolverEsperasAuthEquipe(user||null); window.currentUser=user||null; await garantirAppCheckComRetry();
   if(_staleAuth())return;
   if(user){
@@ -2073,7 +2088,7 @@ auth.onAuthStateChanged(async user=>{ const _seqAuth=++_authEmissaoSeq; const _s
       if(_dadosUidCarregado!==user.uid&&!isLoading)loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true})).catch(e=>console.warn('loadAll:',e));
       return;
     }
-    _acessoEquipeAtual='verificando';document.body.classList.remove('crm-acesso-ativo');const _telaVerif=document.getElementById('loginScreen');_telaVerif.classList.remove('gate-ativo');_telaVerif.classList.add('sessao-verificando');_telaVerif.style.display='flex';
+    _acessoEquipeAtual='verificando';document.body.classList.remove('crm-acesso-ativo');const _telaVerif=document.getElementById('loginScreen');_telaVerif.classList.remove('gate-ativo');_telaVerif.classList.add('sessao-verificando');_telaVerif.style.display='flex';_armarWatchdogSessao();
     if(await _trocaDeContaSeNecessario(user.uid))return;
     if(_staleAuth())return;
     _limparEstadoConta();
@@ -2139,7 +2154,7 @@ auth.onAuthStateChanged(async user=>{ const _seqAuth=++_authEmissaoSeq; const _s
     }
     if(_staleAuth())return;
     _acessoEquipeAtual='ativo';_uidSessaoAtiva=user.uid;
-    const telaLogin=document.getElementById('loginScreen');telaLogin.classList.remove('gate-ativo','sessao-verificando');telaLogin.style.display='none';
+    _desarmarWatchdogSessao();const telaLogin=document.getElementById('loginScreen');telaLogin.classList.remove('gate-ativo','sessao-verificando');telaLogin.style.display='none';
     const boxAcesso=document.getElementById('equipeAcessoBox');if(boxAcesso)boxAcesso.style.display='none';
     try{
       const d=docData;
@@ -2167,7 +2182,6 @@ auth.onAuthStateChanged(async user=>{ const _seqAuth=++_authEmissaoSeq; const _s
   }else{_sessaoEquipeResolvida=true;currentUser=null;window.currentUser=null;_limparEstadoConta();const tela=document.getElementById('loginScreen');tela.classList.remove('gate-ativo','sessao-verificando');tela.style.display='flex';const box=document.getElementById('equipeAcessoBox');if(box)box.style.display='none';initCaptcha();}
 });
 
-setTimeout(()=>{if(_acessoEquipeAtual==='verificando'&&!currentUser&&!auth.currentUser){const t=document.getElementById('loginScreen');if(t)t.classList.remove('sessao-verificando');}},12000);
 function initCaptcha(){ if(!document.getElementById('recaptcha-container')) return; if(recaptchaVerifier) return; recaptchaVerifier = new firebase.auth.RecaptchaVerifier('recaptcha-container', {'size': 'normal'}); }
 let _loginEmAndamento=false;
 // Limite de tentativas + log (checklist de segurança de login):
@@ -3325,7 +3339,8 @@ function atualizarEmpresaFichaLead(){const paraQuem=document.getElementById('nov
 function formatarDocumentoEmpresaFichaLead(campo){if(window.crmInspiracoes)campo.value=crmInspiracoes.formatarDocumentoEmpresa(campo.value);}
 function _triagemFormularioLead(antigo){const paraQuem=document.getElementById('novoLeadParaQuem')?.value||'';const idades=document.getElementById('novoLeadIdades')?.value.trim()||'';let qtdVidas=parseInt(document.getElementById('novoLeadQtdVidas')?.value,10);if(!Number.isFinite(qtdVidas)||qtdVidas<1){const achadas=idades.match(/\d{1,3}/g);qtdVidas=achadas?achadas.length:'';}const tipoDocumentoEmpresa=document.getElementById('novoLeadTipoDocumentoEmpresa')?.value||'CNPJ';const documentoEmpresa=(document.getElementById('novoLeadDocumentoEmpresa')?.value||'').replace(/\D/g,'').slice(0,14);if(!documentoEmpresa&&antigo&&(antigo.cnpj||antigo.documentoEmpresa)&&paraQuem!=='Empresa')return{paraQuem,idades,qtdVidas,tipoDocumentoEmpresa:antigo.tipoDocumentoEmpresa||'CNPJ',documentoEmpresa:antigo.documentoEmpresa||antigo.cnpj||'',cnpj:antigo.cnpj||''};return{paraQuem,idades,qtdVidas,tipoDocumentoEmpresa:documentoEmpresa?tipoDocumentoEmpresa:'',documentoEmpresa,cnpj:documentoEmpresa&&tipoDocumentoEmpresa==='CNPJ'?documentoEmpresa:''};}
 function definirRetornoFichaLead(dias){const data=new Date();data.setDate(data.getDate()+dias);const campo=document.getElementById('novoLeadFollowUp');if(campo)campo.value=data.toISOString().slice(0,10);}
-function abrirModalNovoLead() {['novoLeadId','novoLeadNome','novoLeadTelefone','novoLeadEmail','novoLeadCpf','novoLeadOperadoraAtual','novoLeadVigenciaAtual','novoLeadFonteVerificada','novoLeadCidade','novoLeadObs','novoLeadFollowUp','novoLeadOrigem','novoLeadCampanha','novoLeadParaQuem','novoLeadIdades','novoLeadQtdVidas','novoLeadDocumentoEmpresa'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});document.getElementById('novoLeadUf').value='';document.getElementById('novoLeadStatus').value='';_preencherMotivoFichaLead(null);const _td=document.getElementById('novoLeadTipoDocumentoEmpresa');if(_td)_td.value='CNPJ';renderLeadQuiz(null);atualizarPreviewFichaLead();abrirOpcionaisFichaLeadSePreenchidos();verificarDuplicadoFichaLead();sincronizarChipsFichaLead();document.querySelector('#modalNovoLead .modal-title').innerHTML='<i class="bi bi-person-plus me-2"></i>Novo Lead';document.getElementById('btnSalvarNovoLead').innerText='Salvar Lead';new bootstrap.Modal(document.getElementById('modalNovoLead')).show();}
+let _chaveCriacaoLead=null;const _travaSalvarLead=window.crmIdempotenciaLead?crmIdempotenciaLead.criarTrava():null;
+function abrirModalNovoLead() {_chaveCriacaoLead=window.crmIdempotenciaLead?crmIdempotenciaLead.novaChave():null;['novoLeadId','novoLeadNome','novoLeadTelefone','novoLeadEmail','novoLeadCpf','novoLeadOperadoraAtual','novoLeadVigenciaAtual','novoLeadFonteVerificada','novoLeadCidade','novoLeadObs','novoLeadFollowUp','novoLeadOrigem','novoLeadCampanha','novoLeadParaQuem','novoLeadIdades','novoLeadQtdVidas','novoLeadDocumentoEmpresa'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});document.getElementById('novoLeadUf').value='';document.getElementById('novoLeadStatus').value='';_preencherMotivoFichaLead(null);const _td=document.getElementById('novoLeadTipoDocumentoEmpresa');if(_td)_td.value='CNPJ';renderLeadQuiz(null);atualizarPreviewFichaLead();abrirOpcionaisFichaLeadSePreenchidos();verificarDuplicadoFichaLead();sincronizarChipsFichaLead();document.querySelector('#modalNovoLead .modal-title').innerHTML='<i class="bi bi-person-plus me-2"></i>Novo Lead';document.getElementById('btnSalvarNovoLead').innerText='Salvar Lead';new bootstrap.Modal(document.getElementById('modalNovoLead')).show();}
 function renderLeadQuiz(l){const el=document.getElementById('novoLeadQuiz');if(!el)return;const q=l&&l.quiz;if(!q){el.style.display='none';el.innerHTML='';return;}const rows=[['Progresso',q.progresso],['Etapa atual',q.etapaAtual],['Modalidade PF/PJ/MEI',q.modalidade],['Para quem',q.paraQuem],['Preferência econômico/completo',q.perfilPreferencia],['Perfil profissional',q.perfilProfissional],['Acomodação',q.acomodacao],['Escolha da rede recomendada',q.redeEscolha],['Unidades de rede mostradas',q.redeRecomendada],['Idades',q.idades],['Cidade/UF',q.cidadeUf||[l.cidade,l.uf].filter(Boolean).join('/')],['CEP',q.cep],['Dependentes',q.dependentes],['Cobertura',q.cobertura],['Coparticipação',q.coparticipacao],['Odontológico',q.odonto],['Plano atual / outro plano',q.planoAtual],['Plano escolhido',q.planoEscolhido],['Valores simulados',q.resultadoSimulacao],['Tabela',q.tabelaReferencia],['Origem',q.origem||l.fonte],['Código',q.codigo||l.codigoAnuncio],['Página',q.pagina],['UTM', [q.utmSource,q.utmMedium,q.utmCampaign,q.utmContent,q.utmTerm].filter(Boolean).join(' · ')]];el.style.display='block';el.innerHTML='<div class="border rounded p-3"><div class="fw-bold mb-2">Respostas do quiz do site</div>'+rows.filter(r=>r[1]).map(r=>'<div class="small mb-1"><strong>'+_esc(r[0])+':</strong> '+_esc(r[1])+'</div>').join('')+'</div>';}
 function editarLead(id) {const l=leadsData.find(x=>x.id===id);if(!l)return showToast('Lead não encontrado','danger');document.getElementById('novoLeadId').value=l.id;document.getElementById('novoLeadNome').value=l.nome||'';document.getElementById('novoLeadTelefone').value=l.telefone||'';document.getElementById('novoLeadEmail').value=l.email||'';document.getElementById('novoLeadCpf').value=_cpfFormatado(l.cpf||l.searchCpf||l.cpf_cnpj);document.getElementById('novoLeadOperadoraAtual').value=l.operadoraAtual||'';document.getElementById('novoLeadVigenciaAtual').value=l.vigenciaAtual||'';document.getElementById('novoLeadFonteVerificada').value=l.fonteVerificada||'';document.getElementById('novoLeadCidade').value=l.cidade||'';document.getElementById('novoLeadUf').value=l.uf||'';document.getElementById('novoLeadStatus').value=l.status||'';document.getElementById('novoLeadObs').value=l.obs||'';const _oEl=document.getElementById('novoLeadOrigem');if(_oEl)_oEl.value=l.origem||'';const _cEl=document.getElementById('novoLeadCampanha');if(_cEl)_cEl.value=l.codigoOrigem||l.campanha||_leadCampanha(l)||'';const _pq=document.getElementById('novoLeadParaQuem');if(_pq)_pq.value=window.crmInspiracoes?crmInspiracoes.paraQuemLead(l):(l.paraQuem||'');const _id=document.getElementById('novoLeadIdades');if(_id)_id.value=window.crmInspiracoes?crmInspiracoes.idadesLead(l):(l.idades||'');const _qv=document.getElementById('novoLeadQtdVidas');if(_qv)_qv.value=l.qtdVidas||'';const _doc=window.crmInspiracoes?crmInspiracoes.documentoEmpresaLead(l):null;const _de=document.getElementById('novoLeadDocumentoEmpresa');if(_de)_de.value=_doc?_doc.formatado:'';const _tde=document.getElementById('novoLeadTipoDocumentoEmpresa');if(_tde)_tde.value=_doc?_doc.tipo:'CNPJ';renderLeadQuiz(l);atualizarPreviewFichaLead();abrirOpcionaisFichaLeadSePreenchidos();verificarDuplicadoFichaLead();sincronizarChipsFichaLead();_preencherMotivoFichaLead(l);const fuEl=document.getElementById('novoLeadFollowUp');if(fuEl)fuEl.value=l.dataRetorno||l.followUpDate||'';document.querySelector('#modalNovoLead .modal-title').innerHTML='<i class="bi bi-pencil-square me-2"></i>Editar Lead';document.getElementById('btnSalvarNovoLead').innerText='Atualizar Lead';new bootstrap.Modal(document.getElementById('modalNovoLead')).show();}
 async function atualizarLead(acao) {
@@ -3345,8 +3360,13 @@ async function salvarNovoLead(acao) {
   const nome=document.getElementById('novoLeadNome').value.trim(),tel=_normalizarTelefone(document.getElementById('novoLeadTelefone').value),email=_normalizarEmail(document.getElementById('novoLeadEmail').value),status=document.getElementById('novoLeadStatus').value||'Novo',_motivoF=_motivoPerdaFormulario(),motivo=_motivoF.motivoPerda;
   if(!nome)return erroFichaLead('novoLeadNome','erroNovoLeadNome','Informe o nome do lead.');if(!tel)return erroFichaLead('novoLeadTelefone','erroNovoLeadTelefone','Informe um WhatsApp válido com DDD ou DDI (ex.: +244 923 359 890).');if(!_validarTransicaoLead(status,motivo))return;
   const dup=leadsData.find(l=>(l.telefoneNormalizado||_normalizarTelefone(l.telefone))===tel||(_normalizarEmail(l.email)&&_normalizarEmail(l.email)===email));if(dup&&!confirm(`Já existe lead semelhante: "${dup.nome}". Criar mesmo assim?`))return;
+  if(!_chaveCriacaoLead&&window.crmIdempotenciaLead)_chaveCriacaoLead=crmIdempotenciaLead.novaChave();
+  const _inicioTrava=_travaSalvarLead?_travaSalvarLead.iniciar(_chaveCriacaoLead):{ok:true};
+  if(!_inicioTrava.ok){if(_inicioTrava.motivo==='ja-salvo')showToast('Este lead já foi salvo.','success');return;}
+  const _botoesSalvar=['btnSalvarNovoLead','btnSalvarLeadWhats','btnSalvarLeadOutro'].map(id=>document.getElementById(id)).filter(Boolean);_botoesSalvar.forEach(b=>b.disabled=true);
   const now=_nowIso();const d={nome,telefone:tel,telefoneNormalizado:tel,email,cpf:_cpfDigitos(document.getElementById('novoLeadCpf')?.value),searchCpf:_cpfDigitos(document.getElementById('novoLeadCpf')?.value),operadoraAtual:document.getElementById('novoLeadOperadoraAtual')?.value.trim()||'',vigenciaAtual:document.getElementById('novoLeadVigenciaAtual')?.value||'',fonteVerificada:document.getElementById('novoLeadFonteVerificada')?.value||'',cidade:document.getElementById('novoLeadCidade').value.trim()||'',uf:document.getElementById('novoLeadUf').value||'',status,obs:document.getElementById('novoLeadObs').value.trim()||'',..._origemFormularioLead(),..._triagemFormularioLead(null),motivoPerda:motivo,motivoPerdaCodigo:_motivoF.motivoPerdaCodigo,followUpDate:document.getElementById('novoLeadFollowUp')?.value||'',dataRetorno:document.getElementById('novoLeadFollowUp')?.value||'',abertura:now,ultimoContato:now,createdAtTs:_serverNow(),updatedAt:now,updatedAtTs:_serverNow(),createdBy:currentUser.uid,updatedBy:currentUser.uid,responsavelId:currentUser.uid,vendedorId:currentUser.uid,supervisorId:currentProfile?.supervisorId||null,organizationId:_organizationId(),userId:_organizationId(),historicoStatus:[{de:null,para:status,em:now,por:currentUser.uid,motivo}]};
-  try{const r=await db.collection('leads').add(_stripUndefined(d));leadsData.push({id:r.id,...d});renderLeads();renderPipeline();carregarNotificacoes();bootstrap.Modal.getInstance(document.getElementById('modalNovoLead'))?.hide();showToast('Lead criado!','success');if(document.getElementById('novoLeadCadencia')?.checked)await criarCadenciaLead(r.id,nome);if(acao==='whatsapp')contatarWhatsApp(r.id);else if(acao==='outro')abrirModalNovoLead();await logAuditoria('CREATE_LEAD',{leadId:r.id,cadencia:!!document.getElementById('novoLeadCadencia')?.checked});}catch(e){showToast(mensagemErroAmigavel(e),'danger');}
+  const docId=window.crmIdempotenciaLead?crmIdempotenciaLead.docIdDaChave(_chaveCriacaoLead):('lead_'+Date.now().toString(36)+Math.random().toString(36).slice(2,10));
+  try{await db.collection('leads').doc(docId).set(_stripUndefined({...d,idempotencyKey:_chaveCriacaoLead||docId}));const r={id:docId};if(_travaSalvarLead)_travaSalvarLead.concluir(_chaveCriacaoLead,r.id);if(!leadsData.some(l=>l.id===r.id))leadsData.push({id:r.id,...d});renderLeads();renderPipeline();carregarNotificacoes();bootstrap.Modal.getInstance(document.getElementById('modalNovoLead'))?.hide();showToast('Lead criado!','success');if(document.getElementById('novoLeadCadencia')?.checked)await criarCadenciaLead(r.id,nome);if(acao==='whatsapp')contatarWhatsApp(r.id);else if(acao==='outro')abrirModalNovoLead();await logAuditoria('CREATE_LEAD',{leadId:r.id,cadencia:!!document.getElementById('novoLeadCadencia')?.checked});}catch(e){if(_travaSalvarLead)_travaSalvarLead.falhar(_chaveCriacaoLead);showToast(mensagemErroAmigavel(e),'danger');}finally{_botoesSalvar.forEach(b=>b.disabled=false);}
 }
 let _excluirLeadPendente=null;
 function excluirLead(id){const l=leadsData.find(x=>x.id===id);_excluirLeadPendente=id;const nome=document.getElementById('confirmarExcluirLeadNome');if(nome)nome.textContent=l?(l.nome||'este lead'):'este lead';new bootstrap.Modal(document.getElementById('modalConfirmarExcluirLead')).show();}
