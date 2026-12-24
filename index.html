@@ -146,13 +146,6 @@
         <div class="col-md-2"><label>Campanha/Origem</label><select id="filtroCampanhaDashboard" class="form-select"><option value="">Todas</option><option value="SM1">SM1</option><option value="OF1">OF1</option><option value="LEAD1">LEAD1</option><option value="SITE1">SITE1</option><option value="RMKT1">RMKT1</option><option value="Google">Google</option><option value="Site Hapvida">Site Hapvida</option><option value="Orgânico/sem código">Orgânico/sem código</option></select></div>
         <div class="col-md-2"><button class="btn btn-warning mt-4" onclick="gerarRelatorio()"><i class="bi bi-file-earmark-pdf"></i> Relatório</button></div>
       </div>
-      <div class="card card-custom fila-precisa-voce mb-4" id="filaPrecisaVoceCard">
-        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
-          <h5 class="fw-bold m-0"><i class="bi bi-lightning-charge-fill me-2"></i>Precisa de você agora</h5>
-          <span class="small text-muted">Retornos vencidos/de hoje, leads novos sem contato, propostas aguardando e parados há 3+ dias — clique para abrir a ficha</span>
-        </div>
-        <div id="filaPrecisaVoce"><p class="text-muted small mb-0">Carregando sua fila…</p></div>
-      </div>
       <div class="row g-3 mb-3">
         <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-primary"><i class="icon bi bi-file-earmark-text"></i><h6>Total de Vendas</h6><h2 id="dashTotal">0</h2></div></div>
         <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-success"><i class="icon bi bi-people"></i><h6>Total de Vidas</h6><h2 id="dashImplantados">0</h2></div></div>
@@ -185,6 +178,13 @@
           <h6 class="fw-bold mb-3"><i class="bi bi-trophy-fill me-2"></i>Vendas do mês</h6>
           <div id="graficoVendasMes"><p class="text-muted small mb-0">Carregando vendas…</p></div>
         </div></div>
+      </div>
+      <div class="card card-custom fila-precisa-voce mb-4" id="filaPrecisaVoceCard">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+          <h5 class="fw-bold m-0"><i class="bi bi-lightning-charge-fill me-2"></i>Precisa de você agora</h5>
+          <span class="small text-muted">Retornos vencidos/de hoje, leads novos sem contato, propostas aguardando e parados há 3+ dias — clique para abrir a ficha</span>
+        </div>
+        <div id="filaPrecisaVoce"><p class="text-muted small mb-0">Carregando sua fila…</p></div>
       </div>
       <div class="row g-3 mb-4">
         <div class="col-lg-8"><div class="card card-custom h-100">
@@ -2119,6 +2119,7 @@ auth.onAuthStateChanged(async user=>{ const _seqAuth=++_authEmissaoSeq; const _s
     try{
       const d=docData;
       currentProfile={...d,...perfilEquipe,uid:user.uid,organizationId:perfilEquipe.organizationId||d.organizationId||user.uid,role:perfilEquipe.role||d.role||'vendedor',status:perfilEquipe.status||'ativo',supervisorId:perfilEquipe.supervisorId??d.supervisorId??null,isOwner:perfilEquipe.isOwner===true};
+      window.currentProfile=currentProfile;
       document.body.classList.add('crm-acesso-ativo');
       userRole=currentProfile.role||'vendedor';
       _aplicarPermissoesAbas();
@@ -2698,7 +2699,7 @@ function updateDashboard(){
   try{renderUltimasVendas();}catch(e){console.warn('ultimasVendas:',e);}
   try{const sla=calcularSLA(window._leadsDashboardFiltrados);_setText('sla15',sla.d15);_setText('sla7',sla.d7);_setText('sla3',sla.d3);}catch(e){console.warn('sla:',e);}
   try{renderRanking();}catch(e){console.warn('ranking:',e);}
-  window.clients=clients;window.leadsData=leadsData;try{renderMetaMesDashboard();renderGestaoDashboard();if(window.crmFunilMetaAniv)crmFunilMetaAniv.render();}catch(e){console.warn('metaMes/gestao:',e);}
+  window.clients=clients;window.leadsData=leadsData;window.tarefas=tarefas;try{renderMetaMesDashboard();renderGestaoDashboard();if(window.crmFunilMetaAniv)crmFunilMetaAniv.render();}catch(e){console.warn('metaMes/gestao:',e);}
 }
 function renderGestaoDashboard(){const el=document.getElementById('gestaoDashboardMetrics');if(!el)return;const hoje=new Date();const semContato=leadsData.filter(l=>{if(_statusFinal(l.status))return false;const d=_diasDesdeContato(l);return d===null||d>=7;}).length;const atrasados=tarefas.filter(t=>!t.concluida&&t.data&&t.data<hoje.toISOString().slice(0,10)).length;const hojeT=tarefas.filter(t=>!t.concluida&&t.data===hoje.toISOString().slice(0,10)).length;const mes=clients.filter(c=>String(c.data||'').slice(0,7)===hoje.toISOString().slice(0,7));const anterior=new Date(hoje.getFullYear(),hoje.getMonth()-1,1).toISOString().slice(0,7);const mesAnt=clients.filter(c=>String(c.data||'').slice(0,7)===anterior);const valor=mes.reduce((a,c)=>a+_getValorEfetivo(c),0),valorAnt=mesAnt.reduce((a,c)=>a+_getValorEfetivo(c),0);const prev=mes.length?valor/(hoje.getDate()/new Date(hoje.getFullYear(),hoje.getMonth()+1,0).getDate()):0;const vari=valorAnt?Math.round((valor-valorAnt)/valorAnt*100):0;const cards=[['Leads sem contato ≥7d',semContato,'warning'],['Tarefas atrasadas',atrasados,'danger'],['Tarefas de hoje',hojeT,'info'],['Valor mês',formatarMoeda(valor),'success'],['Previsão mês',formatarMoeda(prev),'primary'],['vs. mês anterior',(vari>=0?'+':'')+vari+'%','secondary']];el.innerHTML=cards.map(c=>`<div class="col-md-2 col-6"><div class="card border-${c[2]} h-100 p-2"><div class="small text-muted">${c[0]}</div><strong class="text-${c[2]}">${c[1]}</strong></div></div>`).join('');}
 function renderMetaMesDashboard(){const el=document.getElementById('metaMesDashboard');if(!el)return;if(window.crmFunilMetaAniv){window.clients=clients;crmFunilMetaAniv.renderMeta();return;}const hoje=new Date();const inicioMes=new Date(hoje.getFullYear(),hoje.getMonth(),1).toISOString().split('T')[0];const mesAtual=clients.filter(c=>c.data>=inicioMes&&c.status!=='Desistiu');const vendas=mesAtual.length;const valor=mesAtual.reduce((a,c)=>a+_getValorEfetivo(c),0);el.innerHTML=`<div class="mb-3"><div class="d-flex justify-content-between small mb-1"><span>Vendas</span><strong>${vendas}</strong></div></div><div class="mb-3"><div class="d-flex justify-content-between small mb-1"><span>Valor</span><strong>${formatarMoeda(valor)}</strong></div></div><div class="small text-muted">Defina metas na aba <strong>Análises</strong>.</div>`;}
@@ -3598,6 +3599,7 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="/modules/crm-global-search.js?v=20261223-busca-telefone"></script>
 <script src="/modules/crm-visual-20261223.js?v=20261223-visual-limpo"></script>
 <script src="/modules/crm-inspiracoes-20261223.js?v=20261223-inspiracoes"></script>
+<script src="/modules/crm-360-visual.js?v=20261223-360-visual"></script>
 <script src="/modules/crm-proposta-autocomplete.js?v=20261223-proposta-autocomplete"></script>
 <script src="/modules/crm-painel-conectado.js?v=20261218-painel1"></script>
 <script src="/modules/crm-site-hapvida.js?v=20261221-foto-perfil"></script>
