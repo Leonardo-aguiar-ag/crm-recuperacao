@@ -6,15 +6,20 @@ import vm from 'node:vm';
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const css = fs.readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
 
-test('dashboard tem card Total de Leads como primeiro card, na grade 4+4', () => {
+test('card Total de Leads encaixado na fileira dos leads sem contato', () => {
   const dash = html.slice(html.indexOf('id="dashboardTab"'), html.indexOf('id="crmPainelConectado"'));
   assert.match(dash, /id="dashTotalLeads"/);
   assert.match(dash, /id="dashTotalLeadsDetalhe"/);
-  assert.ok(dash.indexOf('Total de Leads') < dash.indexOf('Total de Vendas'), 'Total de Leads vem primeiro');
-  // Duas fileiras de 4 cards (col-md-3), sem estourar a grade.
-  const fileiras = dash.split('<div class="row g-3 mb-3">').slice(1, 3);
-  assert.equal(fileiras.length, 2);
-  for (const f of fileiras) assert.equal((f.match(/col-md-3 col-sm-6/g) || []).length, 4);
+  // Quarto card da fileira SLA, depois de >15/>7/>3 dias sem contato.
+  const sla = dash.slice(dash.indexOf('Leads >15 dias sem contato'));
+  assert.ok(sla.indexOf('Leads >3 dias sem contato') < sla.indexOf('Total de Leads'),
+    'Total de Leads fecha a fileira dos leads sem contato');
+  assert.ok(dash.indexOf('Total de Vendas') < dash.indexOf('Total de Leads'),
+    'Total de Leads não é mais o primeiro card');
+  // Fileira SLA com 4 cards iguais (col-md-3 col-sm-6), sem estourar a grade.
+  const fileiraSla = dash.split('<div class="row g-3 mb-4">')[1];
+  assert.equal((fileiraSla.match(/col-md-3 col-sm-6/g) || []).length, 4);
+  for (const id of ['sla15', 'sla7', 'sla3', 'dashTotalLeads']) assert.ok(fileiraSla.includes(`id="${id}"`), id);
 });
 
 test('total soma todas as colunas sobre leads carregados, com filtro período/praça', () => {
