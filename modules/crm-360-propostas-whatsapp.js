@@ -435,7 +435,14 @@
     if (contexto) linhas.push(`Contexto de quem transfere: ${String(contexto).trim().slice(0, 800)}`);
     return linhas.join('\n');
   }
-  function podeTransferir(papel) { return papel === 'gerente' || papel === 'supervisor'; }
+  function podeTransferir(papel) {
+    // Item 37 (Etapa 4): permissao fina configurada pelo gerente
+    // manda quando carregada; sem ela, vale o padrao por papel.
+    if (window.crm360Equipe && typeof window.crm360Equipe.pode === 'function') {
+      try { return window.crm360Equipe.pode('transferir'); } catch (_) { /* padrao */ }
+    }
+    return papel === 'gerente' || papel === 'supervisor';
+  }
 
   // ================= Imagem do comparador / catalogo =================
   function quebrarTexto(ctx, texto, larguraMax) {

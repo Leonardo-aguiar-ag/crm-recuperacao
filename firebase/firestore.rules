@@ -594,6 +594,10 @@ service cloud.firestore {
     match /agendamentos_links/{id} {
       allow read, write: if false;
     }
+    // Link publico de satisfacao (Etapa 4): somente servidor.
+    match /satisfacao_links/{id} {
+      allow read, write: if false;
+    }
 
     // Colecoes so do servidor (service account via /api/*): nunca
     // lidas/escritas pelo cliente, nem pelo gerente logado. O painel
