@@ -1678,3 +1678,15 @@ body.dark-mode .ficha-lead-chip.ativo{background:#17507e;border-color:#4d94d6}
   .ficha-lead-modal .modal-content{border-radius:0}
   .ficha-lead-chip{min-height:48px}
 }
+
+/* Preenchimento automatico da proposta (23/12/2026) */
+.proposta-autocomplete{position:absolute;z-index:2000;background:var(--card);border:2px solid var(--border);border-radius:14px;box-shadow:var(--shadow-hover);padding:.35rem;max-height:320px;overflow-y:auto}
+.proposta-autocomplete-item{display:flex;align-items:center;gap:.7rem;width:100%;text-align:left;background:transparent;border:none;border-radius:10px;padding:.6rem .65rem;color:var(--text);cursor:pointer;min-height:52px}
+.proposta-autocomplete-item:hover,.proposta-autocomplete-item.ativo{background:var(--primary-light)}
+.proposta-autocomplete-avatar{flex:0 0 auto;width:38px;height:38px;border-radius:50%;background:var(--primary);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:1rem}
+.proposta-autocomplete-textos{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
+.proposta-autocomplete-nome{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.proposta-autocomplete-sub{font-size:.78rem;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.proposta-autocomplete-acao{flex:0 0 auto;font-size:.75rem;font-weight:800;color:var(--primary-dark);border:1.5px solid var(--primary);border-radius:999px;padding:.2rem .6rem}
+.proposta-vinculo-aviso{margin-top:.5rem;padding:.55rem .75rem;border:1.5px solid var(--success);border-radius:10px;background:var(--primary-light);color:var(--text);font-size:.85rem}
+@media(max-width:768px){.proposta-autocomplete{max-width:calc(100vw - 24px)}.proposta-autocomplete-item{min-height:56px}}
