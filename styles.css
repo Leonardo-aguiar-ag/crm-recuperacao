@@ -1859,3 +1859,56 @@ body.contraste-reforcado .badge{font-weight:800;border:1px solid currentColor}
   .crm360-home-acoes .btn{flex:1}
   .crm360-fav-estrela{opacity:.85}
 }
+
+/* Etapa 2 (funil e ficha) — 23/12/2026: massa, motivo, reativacao,
+   carteira e documentos. Claro/escuro pelas variaveis do tema. */
+.crm360-toolbar-funil{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+.crm360-barra-massa{display:none;align-items:flex-end;gap:10px;flex-wrap:wrap;background:var(--card);border:2px solid var(--primary);border-radius:var(--radius-sm);padding:10px 12px;margin-bottom:12px;box-shadow:var(--shadow);position:sticky;top:8px;z-index:60}
+.crm360-barra-massa.show{display:flex}
+.crm360-massa-campo{display:flex;flex-direction:column;gap:2px;font-size:.72rem;font-weight:700;color:var(--text-secondary);margin:0}
+.crm360-massa-campo .form-select,.crm360-massa-campo .form-control{min-height:38px;min-width:160px}
+.crm360-check{position:absolute;top:6px;right:6px;z-index:3;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:2px 4px;line-height:1;cursor:pointer}
+.crm360-check input{width:18px;height:18px;accent-color:var(--primary);cursor:pointer}
+.lead-card{position:relative}
+.lead-card.crm360-selecionado,tr.crm360-selecionado td{outline:2px solid var(--primary);outline-offset:-2px;background:var(--primary-light)}
+.crm360-check-celula{width:36px;text-align:center}
+.crm360-check-celula input{width:18px;height:18px;accent-color:var(--primary)}
+.crm360-modal-fundo{position:fixed;inset:0;background:rgba(8,24,38,.55);display:none;align-items:flex-start;justify-content:center;padding:8vh 12px 12px;z-index:10040}
+.crm360-modal-fundo.show{display:flex}
+.crm360-modal-card{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.35);width:min(520px,100%);max-height:84vh;overflow:auto;padding:16px}
+.crm360-modal-topo{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.crm360-modal-acoes{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap}
+.crm360-motivos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.crm360-motivo-opcao{display:flex;align-items:center;gap:8px;border:2px solid var(--border);border-radius:12px;padding:.55rem .7rem;cursor:pointer;font-weight:600;margin:0;background:var(--bg)}
+.crm360-motivo-opcao:has(input:checked){border-color:var(--danger);background:var(--primary-light)}
+.crm360-motivo-opcao input{width:18px;height:18px;accent-color:var(--danger)}
+.crm360-desfazer{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:10050;background:var(--card);color:var(--text);border:2px solid var(--primary);border-radius:14px;box-shadow:0 18px 44px rgba(0,0,0,.3);padding:10px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:min(640px,94vw)}
+.crm360-reativacao{margin-bottom:14px}
+.crm360-reativacao-grade{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.crm360-reativacao-faixa h6{font-weight:800;display:flex;align-items:center;gap:8px}
+.crm360-reativacao-item{border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:10px;background:var(--bg)}
+.crm360-reativacao-topo{display:flex;flex-direction:column;gap:1px;margin-bottom:6px}
+.crm360-abordagem{background:var(--card);border:1px dashed var(--border);border-radius:10px;padding:8px 10px;font-size:.85rem;margin-bottom:8px}
+.crm360-ficha-secao{margin-top:14px}
+.crm360-docs{display:flex;flex-direction:column;gap:10px}
+.crm360-doc-item{border:1px solid var(--border);border-radius:12px;padding:10px;background:var(--bg)}
+.crm360-doc-topo{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.crm360-doc-acoes{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.crm360-doc-acoes .form-select{flex:1;min-width:170px;min-height:42px}
+.crm360-doc-acoes .btn{min-height:42px}
+.crm360-doc-arquivo{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.crm360-doc-preview{flex-basis:100%}
+.crm360-doc-img{max-width:100%;max-height:420px;border-radius:10px;border:1px solid var(--border);margin-top:8px}
+@media (max-width:992px){.crm360-reativacao-grade{grid-template-columns:1fr}}
+@media (max-width:576px){
+  .crm360-motivos{grid-template-columns:1fr}
+  .crm360-barra-massa{align-items:stretch}
+  .crm360-massa-campo{flex:1 1 100%}
+  .crm360-massa-campo .form-select,.crm360-massa-campo .form-control{width:100%}
+  .crm360-barra-massa .btn{flex:1;min-height:44px}
+  .crm360-doc-acoes .btn{flex:1}
+  .crm360-doc-acoes .form-select{flex:1 1 100%}
+  .crm360-barra-massa>strong{flex:1 1 100%}
+  .crm360-barra-massa [data-massa-atribuir-wrap]{display:contents}
+  .crm360-modal-fundo{padding-top:12px}
+}
