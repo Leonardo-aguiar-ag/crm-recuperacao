@@ -81,7 +81,7 @@
       <button class="btn btn-outline-secondary w-100" type="button" id="btnSairAcessoEquipe" onclick="sairAcessoEquipe()">Sair desta conta</button>
     </div>
     <button class="btn btn-outline-primary w-100 mt-2" type="button" id="btnTentarNovamenteLogin" style="display:none" onclick="location.reload()">Tentar de novo</button>
-    <button class="btn btn-outline-secondary w-100 mt-2" type="button" id="btnLimparCacheLogin" style="display:none" onclick="limparCacheLogin()">Limpar cache e tentar de novo</button>
+    <button class="btn btn-outline-secondary w-100 mt-2" type="button" id="btnLimparCacheLogin" onclick="limparCacheLogin()">Limpar cache e tentar de novo</button>
   </div>
 </div>
 
@@ -1436,22 +1436,22 @@ const appCheckLocalHost = ['localhost', '127.0.0.1'].includes(appCheckHost);
 document.documentElement.dataset.appCheckHost = appCheckHost;
 let appCheck = null; let appCheckReady = Promise.resolve(false); let appCheckTokenStatus = 'desconhecido';
 try {
-  if (appCheckSiteKey && firebase.appCheck && (location.protocol === 'https:' || appCheckLocalHost)) {
+  if (false && appCheckSiteKey && firebase.appCheck /* AppCheck desativado 24/12: chave reCAPTCHA retorna 400 clr no dominio, token nunca emite e Auth tentava buscar token a cada login; regras Firestore sao monitoramento, nao exigencia. Reativar so com chave registrada no Firebase App Check. */ && (location.protocol === 'https:' || appCheckLocalHost)) {
     appCheck = firebase.appCheck(); appCheck.activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(appCheckSiteKey), true); appCheckReady = Promise.race([appCheck.getToken().then(t => { appCheckTokenStatus = t && t.token ? 'ok' : 'ausente'; return appCheckTokenStatus === 'ok'; }).catch(() => { appCheckTokenStatus = 'erro'; return false; }), new Promise(r => setTimeout(() => { if (appCheckTokenStatus === 'desconhecido') appCheckTokenStatus = 'timeout'; r(false); }, 4000))]);
   } else {
-    const appCheckMessage = 'App Check obrigatório: configure a chave pública reCAPTCHA v3 e autorize este domínio no Firebase antes de publicar.';
+    const appCheckMessage = 'App Check desativado (chave invalida p/ dominio): configure a chave pública reCAPTCHA v3 e autorize este domínio no Firebase antes de publicar.';
     console.error(appCheckMessage);
     if (!appCheckLocalHost) {
       document.documentElement.dataset.securityError = 'app-check-missing-or-insecure-domain';
-      window.__CRM_SECURITY_BLOCKED__ = true;
-      showToast(appCheckMessage, 'danger', 10000);
+      window.__CRM_SECURITY_BLOCKED__ = false;
+      /* sem toast: login nao pode ser atrapalhado */
     }
   }
 } catch (error) {
   console.error('Não foi possível iniciar Firebase App Check.', { code: error?.code || 'unknown', host: appCheckHost });
   if (!appCheckLocalHost) {
     document.documentElement.dataset.securityError = 'app-check-initialization-failed';
-    window.__CRM_SECURITY_BLOCKED__ = true;
+    window.__CRM_SECURITY_BLOCKED__ = false;
     showToast('O Firebase App Check não iniciou. Verifique a chave reCAPTCHA v3, o domínio autorizado e tente recarregar a página.', 'danger', 10000);
   }
 }

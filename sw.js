@@ -2,8 +2,8 @@
 // Online: navegacao sempre da rede (HTML novo, login/App Check novos).
 // Offline: shell em cache como fallback + fichas recentes do app.
 // Estaticos versionados: stale-while-revalidate (rapido, atualiza atras).
-const CACHE_NAME = 'crm-recupera-v99-20261224-login-raiz';
-const SHELL_CACHE = 'crm-recupera-shell-v99-20261224-login-raiz';
+const CACHE_NAME = 'crm-recupera-v100-20261224-login-appcheck-off';
+const SHELL_CACHE = 'crm-recupera-shell-v100-20261224-login-appcheck-off';
 const URLS_TO_CACHE = [
   './logo.png',
   './manifest.json',
