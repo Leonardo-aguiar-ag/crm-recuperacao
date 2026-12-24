@@ -29,6 +29,102 @@
   const textValues = values => values.filter(value => value !== undefined && value !== null && value !== '')
     .map(value => String(value));
 
+  // Telefone BR canonico: so digitos, sem DDI 55, com DDD (10/11 digitos).
+  // DDD 55 (RS) nao e confundido com DDI: so corta o 55 com 12+ digitos.
+  function telefoneCanonico(value) {
+    let d = digits(value);
+    if (d.startsWith('55') && d.length >= 12) d = d.slice(2);
+    return d.length === 10 || d.length === 11 ? d : '';
+  }
+  // Variantes com/sem o 9o digito. So adiciona o 9 em assinante antigo de
+  // celular (8 digitos comecando 6-9); fixo (2-5) nao ganha 9 inventado.
+  function variantesTelefone(canonico) {
+    const variantes = new Set();
+    if (!canonico) return variantes;
+    variantes.add(canonico);
+    if (canonico.length === 11 && canonico[2] === '9') {
+      variantes.add(canonico.slice(0, 2) + canonico.slice(3));
+    } else if (canonico.length === 10 && /[6-9]/.test(canonico[2])) {
+      variantes.add(canonico.slice(0, 2) + '9' + canonico.slice(2));
+    }
+    return variantes;
+  }
+  function formatarTelefone(value) {
+    const canonico = telefoneCanonico(value);
+    if (!canonico) return String(value == null ? '' : value).trim();
+    const assinante = canonico.slice(2);
+    const corte = assinante.length === 9 ? 5 : 4;
+    return `(${canonico.slice(0, 2)}) ${assinante.slice(0, corte)}-${assinante.slice(corte)}`;
+  }
+  // Termo so de telefone (digitos, +, mascara, espacos, hifen)?
+  function consultaTelefone(term) {
+    const value = String(term || '').trim();
+    if (!/^\+?[\d\s().-]+$/.test(value)) return null;
+    const d = digits(value);
+    if (d.length < 4) return null;
+    const canonico = telefoneCanonico(value);
+    // Sem DDD: assinante de 8/9 digitos (com/sem 9). 10/11 e com DDD.
+    const semDdd = !canonico && (d.length === 8 || d.length === 9) ? d : '';
+    return { digitos: d, canonico, semDdd, completo: !!(canonico || semDdd) };
+  }
+  // Pontua o casamento da consulta com os telefones gravados (qualquer
+  // formato: +55, mascara, so digitos, com/sem 9). 0 = nao casa.
+  // Numero completo exige igualdade de variante: sem falso positivo por
+  // substring (ex.: CPF ou outro numero contendo os mesmos digitos).
+  function pontuarTelefone(consulta, telefonesGravados) {
+    if (!consulta) return 0;
+    let melhor = 0;
+    for (const gravado of telefonesGravados || []) {
+      const canonico = telefoneCanonico(gravado);
+      if (consulta.canonico) {
+        if (!canonico) continue;
+        const c = consulta.canonico;
+        if (c === canonico) melhor = Math.max(melhor, 100);
+        // Consulta sem o 9 acha o celular gravado com 9.
+        else if (c.length === 10 && canonico.length === 11 && canonico[2] === '9'
+          && canonico.slice(0, 2) + canonico.slice(3) === c) melhor = Math.max(melhor, 97);
+        // Consulta com 9 acha celular antigo gravado sem 9 (assinante
+        // comecando 6-9); fixo (2-5) nao vira celular por engano.
+        else if (c.length === 11 && c[2] === '9' && canonico.length === 10
+          && /[6-9]/.test(canonico[2])
+          && c.slice(0, 2) + c.slice(3) === canonico) melhor = Math.max(melhor, 97);
+      } else if (consulta.semDdd) {
+        if (!canonico) continue;
+        const assinante = canonico.slice(2);
+        const q = consulta.semDdd;
+        if (q === assinante) melhor = Math.max(melhor, 95);
+        else if (q.length === 8 && assinante.length === 9 && assinante[0] === '9'
+          && assinante.slice(1) === q) melhor = Math.max(melhor, 95);
+        else if (q.length === 9 && q[0] === '9' && assinante.length === 8
+          && /[6-9]/.test(assinante[0]) && q.slice(1) === assinante) melhor = Math.max(melhor, 95);
+      } else {
+        // Parcial (4-7 digitos, ou com DDI incompleto): substring nas
+        // variantes, com e sem 55, pontuacao menor que numero completo.
+        const parcial = consulta.digitos.startsWith('55') && consulta.digitos.length >= 7
+          ? consulta.digitos.slice(2) : consulta.digitos;
+        if (parcial.length < 4) continue;
+        const alvos = canonico
+          ? [...variantesTelefone(canonico)].flatMap(v => [v, '55' + v])
+          : [digits(gravado)];
+        if (alvos.some(alvo => alvo.includes(parcial))) melhor = Math.max(melhor, 72);
+      }
+    }
+    return melhor;
+  }
+  // Prefixos p/ busca remota em searchTelefone (gravado como digitado:
+  // com/sem 55, com/sem 9). Sem DDD nao tem prefixo util: fica no local.
+  function prefixosTelefone(term) {
+    const consulta = consultaTelefone(term);
+    if (!consulta || consulta.semDdd) return [];
+    if (consulta.canonico) {
+      return [...new Set([...variantesTelefone(consulta.canonico)]
+        .flatMap(v => [v, '55' + v]))];
+    }
+    const parcial = consulta.digitos.startsWith('55') && consulta.digitos.length >= 7
+      ? consulta.digitos.slice(2) : consulta.digitos;
+    return [...new Set([parcial, '55' + parcial])];
+  }
+
   function getElements() {
     const input = document.getElementById('buscaGlobal');
     const container = document.getElementById('resultadosBuscaGlobal');
@@ -97,6 +193,12 @@
       input.setAttribute('spellcheck', 'false');
       input.setAttribute('aria-label', 'Buscar clientes, leads, tarefas e pagamentos');
       input.addEventListener('keydown', onInputKeydown);
+      // Colar um telefone completo: se casar com um unico registro da base
+      // ja carregada (escopo do papel), abre a ficha direto; se houver
+      // mais de um, mostra a lista p/ escolher.
+      input.addEventListener('paste', () => {
+        setTimeout(() => resetResults(input.value.trim(), { abrirSeUnico: true }), 0);
+      });
       state.list.addEventListener('click', event => {
         const option = event.target.closest('[role="option"][data-index]');
         if (option) selectResult(Number(option.dataset.index));
@@ -134,19 +236,24 @@
         items: window.clients || [],
         title: item => item.nomeTitular || 'Cliente',
         fields: item => textValues([item.nomeTitular, item.cpfTitular, item.cnpjTitular,
-          item.telefoneTitular, item.telefoneNormalizado, item.emailTitular,
+          item.telefoneTitular, item.telefoneNormalizado, item.searchTelefone, item.emailTitular,
           item.numeroProposta, item.codigo, item.status, item.id]),
-        subtitle: item => textValues([item.numeroProposta, item.telefoneTitular,
-          item.cpfTitular, item.status]).join(' · '),
+        telefones: item => textValues([item.telefoneTitular, item.telefoneNormalizado, item.searchTelefone]),
+        cpfs: item => textValues([item.cpfTitular, item.cnpjTitular]),
+        subtitle: item => textValues([formatarTelefone(item.telefoneTitular || item.telefoneNormalizado),
+          item.numeroProposta, item.status]).join(' · '),
         open: item => window.editarCliente?.(item.id)
       },
       {
         type: 'Lead', icon: 'bi-funnel', color: 'info',
         items: window.leadsData || [],
         title: item => item.nome || 'Lead',
-        fields: item => textValues([item.nome, item.telefone, item.telefoneNormalizado,
+        fields: item => textValues([item.nome, item.telefone, item.telefoneNormalizado, item.searchTelefone,
           item.email, item.searchEmail, item.cpf, item.searchCpf, item.cpf_cnpj, item.id, item.status]),
-        subtitle: item => textValues([item.telefone, item.email, item.status]).join(' · '),
+        telefones: item => textValues([item.telefone, item.telefoneNormalizado, item.searchTelefone]),
+        cpfs: item => textValues([item.cpf, item.searchCpf, item.cpf_cnpj]),
+        subtitle: item => textValues([formatarTelefone(item.telefone || item.telefoneNormalizado),
+          item.cidade, item.status]).join(' · '),
         open: item => window.editarLead?.(item.id),
         leadId: item => item.id
       },
@@ -163,19 +270,30 @@
     const candidates = [];
     const normalizedTerm = normalize(term);
     const terms = normalizedTerm.split(/\s+/).filter(Boolean);
+    const consulta = consultaTelefone(term);
     for (const group of collections) {
       for (const item of group.items) {
         const fields = group.fields(item);
         const normalizedFields = fields.map(normalize);
         const allText = normalizedFields.join(' ');
-        const digitosBusca = digits(term);
-        if (!terms.every(part => allText.includes(part)) && !(digitosBusca.length >= 3 && fields.some(field => digits(field).includes(digitosBusca)))) continue;
+        const telefones = group.telefones ? group.telefones(item) : [];
+        const pontosTelefone = pontuarTelefone(consulta, telefones);
+        if (consulta && consulta.completo && telefones.length) {
+          // Telefone completo (com/sem DDI, DDD e 9o digito): so casa pelo
+          // telefone normalizado. CPF de 11 digitos continua achando pelo
+          // campo de CPF, sem expor o numero no resultado.
+          const cpfCasa = consulta.digitos.length === 11
+            && (group.cpfs ? group.cpfs(item) : [])
+              .some(field => digits(field) === consulta.digitos);
+          if (!pontosTelefone && !cpfCasa) continue;
+        } else if (!terms.every(part => allText.includes(part)
+          || (digits(part).length >= 4 && pontuarTelefone(consultaTelefone(part), telefones) > 0))
+          && !pontosTelefone) continue;
         const exact = normalizedFields.some(field => field === normalizedTerm);
         const starts = normalizedFields.some(field => field.startsWith(normalizedTerm));
         const tokenStarts = terms.every(part => normalizedFields.some(field => field.split(/\s+/).some(token => token.startsWith(part))));
         let score = exact ? 100 : starts ? 82 : tokenStarts ? 68 : 45;
-        const phoneQuery = digits(term);
-        if (phoneQuery.length >= 4 && fields.some(field => digits(field).includes(phoneQuery))) score = Math.max(score, 76);
+        if (pontosTelefone) score = Math.max(score, pontosTelefone);
         candidates.push({
           key: `${group.type}:${item.id}`,
           type: group.type,
@@ -190,6 +308,7 @@
       }
     }
     (window.clients || []).forEach(client => {
+      if (consulta && consulta.completo) return;
       (client.pagamentos || []).forEach((payment, index) => {
         const fields = textValues([client.nomeTitular, payment.data, payment.status, payment.forma,
           payment.valor, payment.id]);
@@ -211,13 +330,16 @@
   function remoteSearchMode(term) {
     const value = String(term || '').trim();
     if (value.includes('@')) return 'email';
-    if (/^[\d.\s-]+$/.test(value) && digits(value).length === 11) return 'cpf';
+    // CPF so quando vem formatado como CPF; 11 digitos puros sao telefone
+    // com DDD (a busca remota tambem consulta o campo de CPF nesse caso).
+    if (/^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(value)) return 'cpf';
     if (/^\+?[\d\s().-]+$/.test(value) && digits(value).length >= 4) return 'telefone';
     return 'nome';
   }
 
   function normalizedRemoteTerm(term, mode) {
-    if (mode === 'telefone' || mode === 'cpf') return digits(term);
+    if (mode === 'telefone') return telefoneCanonico(term) || digits(term);
+    if (mode === 'cpf') return digits(term);
     return normalize(term);
   }
 
@@ -237,11 +359,31 @@
 
   function remoteSpecs(term) {
     const mode = remoteSearchMode(term);
-    const field = mode === 'telefone' ? 'searchTelefone' : mode === 'email' ? 'searchEmail' : mode === 'cpf' ? 'searchCpf' : 'searchNome';
-    const specs = [
-      { collection: 'clients', field: mode === 'cpf' ? 'cpfTitular' : field, mode, type: 'Proposta/Cliente', icon: 'bi-person-badge', color: 'primary', title: data => data.nomeTitular || 'Cliente', subtitle: data => textValues([data.numeroProposta, data.telefoneTitular, data.status]).join(' · '), open: item => window.editarCliente?.(item.id) },
-      { collection: 'leads', field, mode, type: 'Lead', icon: 'bi-funnel', color: 'info', title: data => data.nome || 'Lead', subtitle: data => textValues([data.telefone, data.email, data.status]).join(' · '), open: item => window.editarLead?.(item.id) }
+    const base = [
+      { collection: 'clients', type: 'Proposta/Cliente', icon: 'bi-person-badge', color: 'primary', title: data => data.nomeTitular || 'Cliente', subtitle: data => textValues([formatarTelefone(data.telefoneTitular || data.telefoneNormalizado), data.numeroProposta, data.status]).join(' · '), telefones: data => textValues([data.telefoneTitular, data.telefoneNormalizado, data.searchTelefone]), open: item => window.editarCliente?.(item.id) },
+      { collection: 'leads', type: 'Lead', icon: 'bi-funnel', color: 'info', title: data => data.nome || 'Lead', subtitle: data => textValues([formatarTelefone(data.telefone || data.telefoneNormalizado), data.cidade, data.status]).join(' · '), telefones: data => textValues([data.telefone, data.telefoneNormalizado, data.searchTelefone]), open: item => window.editarLead?.(item.id) }
     ];
+    if (mode === 'telefone') {
+      // Uma consulta de prefixo por variante (com/sem 55, com/sem 9):
+      // searchTelefone guarda o numero como foi digitado.
+      const specs = [];
+      for (const grupo of base) {
+        for (const prefixo of prefixosTelefone(term)) {
+          specs.push({ ...grupo, field: 'searchTelefone', mode, term: prefixo });
+        }
+        // 11 digitos tambem pode ser CPF: consulta o campo, sem exibir.
+        if (digits(term).length === 11) {
+          specs.push({ ...grupo, field: grupo.collection === 'clients' ? 'cpfTitular' : 'searchCpf', mode: 'cpf', term: digits(term) });
+        }
+      }
+      return specs;
+    }
+    const field = mode === 'email' ? 'searchEmail' : mode === 'cpf' ? 'searchCpf' : 'searchNome';
+    const specs = base.map(grupo => ({
+      ...grupo,
+      field: mode === 'cpf' && grupo.collection === 'clients' ? 'cpfTitular' : field,
+      mode
+    }));
     if (mode === 'nome') specs.push({ collection: 'tarefas', field: 'searchTitulo', mode, type: 'Tarefa', icon: 'bi-check2-square', color: 'warning', title: data => data.titulo || 'Tarefa', subtitle: data => textValues([data.leadNome, data.data, data.status]).join(' · '), open: item => window.editarTarefa?.(item.id) });
     return specs;
   }
@@ -258,8 +400,9 @@
     state.remoteFailed = false;
     render();
     const specs = remoteSpecs(term);
+    if (!specs.length) { state.loading = false; sortResults(); render(); return; }
     const outcomes = await Promise.allSettled(specs.map(async spec => {
-      const queryTerm = normalizedRemoteTerm(term, spec.mode);
+      const queryTerm = spec.term || normalizedRemoteTerm(term, spec.mode);
       const query = queryFor(spec.collection, spec.field, queryTerm);
       if (!query) return { spec, docs: [] };
       let snapshot;
@@ -280,19 +423,26 @@
       }
       succeeded++;
       const { spec, docs, hasMore, cursor } = outcome.value;
-      state.hasMore.set(spec.collection, !!hasMore);
-      if (cursor) state.cursors.set(spec.collection, cursor);
+      const specKey = `${spec.collection}:${spec.field}:${spec.term || ''}`;
+      state.hasMore.set(specKey, !!hasMore);
+      if (cursor) state.cursors.set(specKey, cursor);
       docs.forEach(doc => {
         const data = doc.data();
-        const normalizedTerm = normalizedRemoteTerm(term, spec.mode);
+        const normalizedTerm = spec.term || normalizedRemoteTerm(term, spec.mode);
         const searchable = String(data[spec.field] || '');
         if (!searchable.startsWith(normalizedTerm)) return;
+        // Telefone completo: confirma pela variante normalizada, nao so
+        // pelo prefixo (prefixo parcial nao vira falso positivo).
+        const pontosTelefone = spec.mode === 'telefone'
+          ? pontuarTelefone(consultaTelefone(term), spec.telefones ? spec.telefones(data) : [searchable])
+          : 0;
+        if (spec.mode === 'telefone' && consultaTelefone(term)?.completo && !pontosTelefone) return;
         const exact = searchable === normalizedTerm;
         const key = `${spec.type}:${doc.id}`;
         const candidate = {
           key, type: spec.type, icon: spec.icon, color: spec.color,
           title: spec.title(data), subtitle: spec.subtitle(data),
-          score: exact ? 100 : 82,
+          score: pontosTelefone || (exact ? 100 : 82),
           leadId: spec.collection === 'leads' ? doc.id : null,
           open: () => spec.open({ id: doc.id, ...data })
         };
@@ -319,7 +469,13 @@
     const elements = getElements();
     if (!elements) return;
     const visible = state.results.slice(0, state.visibleLimit);
-    state.list.innerHTML = visible.map((result, index) => `<div class="dropdown-item d-flex align-items-center gap-2 py-2 crm-global-search-option" role="option" tabindex="-1" id="crm-global-search-option-${index}" aria-selected="${index === state.activeIndex}" data-index="${index}"><i class="bi ${escapeHtml(result.icon)} text-${escapeHtml(result.color)}" aria-hidden="true"></i><div style="min-width:0"><div class="fw-bold small text-truncate">${escapeHtml(result.title)}</div><div class="text-muted crm-global-search-subtitle">${escapeHtml(result.type)}${result.subtitle ? ` · ${escapeHtml(result.subtitle)}` : ''}</div></div></div>`).join('');
+    if (!visible.length && state.term && !state.loading) {
+      const consulta = consultaTelefone(state.term);
+      const mensagem = consulta && consulta.completo
+        ? `Nenhum lead ou cliente com o telefone ${escapeHtml(formatarTelefone(state.term) || state.term)} na sua base. Confira o DDD ou busque pelo nome.`
+        : 'Nenhum resultado. Tente o telefone com DDD ou parte do nome.';
+      state.list.innerHTML = `<div class="p-3 text-muted small"><i class="bi bi-telephone-x me-1" aria-hidden="true"></i>${mensagem}</div>`;
+    } else state.list.innerHTML = visible.map((result, index) => `<div class="dropdown-item d-flex align-items-center gap-2 py-2 crm-global-search-option" role="option" tabindex="-1" id="crm-global-search-option-${index}" aria-selected="${index === state.activeIndex}" data-index="${index}"><i class="bi ${escapeHtml(result.icon)} text-${escapeHtml(result.color)}" aria-hidden="true"></i><div style="min-width:0"><div class="fw-bold small text-truncate">${escapeHtml(result.title)}</div><div class="text-muted crm-global-search-subtitle">${escapeHtml(result.type)}${result.subtitle ? ` · ${escapeHtml(result.subtitle)}` : ''}</div></div></div>`).join('');
     const moreLocal = state.results.length > visible.length;
     const moreRemote = hasRemoteMore();
     state.moreButton.hidden = !(moreLocal || moreRemote || state.loading);
@@ -376,7 +532,7 @@
     else render();
   }
 
-  function resetResults(term) {
+  function resetResults(term, opcoes) {
     state.sequence++;
     state.term = term;
     state.results = [];
@@ -393,6 +549,15 @@
     }
     state.results = localCandidates(term);
     sortResults();
+    // Colou um telefone completo e so um registro casa: abre a ficha.
+    const consulta = consultaTelefone(term);
+    if (opcoes?.abrirSeUnico && consulta?.completo) {
+      const exatos = state.results.filter(result => result.score >= 95);
+      if (exatos.length === 1) {
+        selectResult(state.results.indexOf(exatos[0]));
+        return;
+      }
+    }
     setOpen(true);
     render();
     const sequence = state.sequence;
@@ -458,6 +623,15 @@
     loadMore,
     classifyRemoteTerm: remoteSearchMode,
     normalizeRemoteTerm: normalizedRemoteTerm,
-    buildPrefixQuery
+    buildPrefixQuery,
+    telefoneCanonico,
+    variantesTelefone: canonico => [...variantesTelefone(canonico)],
+    formatarTelefone,
+    consultaTelefone,
+    pontuarTelefone,
+    prefixosTelefone,
+    buscarLocal: term => localCandidates(term)
+      .map(({ key, type, title, subtitle, score, leadId }) => ({ key, type, title, subtitle, score, leadId: leadId || null }))
+      .sort((a, b) => b.score - a.score)
   };
 })(window, document);
