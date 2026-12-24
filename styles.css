@@ -2022,3 +2022,8 @@ body.dark-mode .crm360-valor.parcial{color:#4ade80}
 body.dark-mode .crm360e5-card .alert-success{background:#12352a;color:#a7e8c8;border:1px solid #1f5c46}
 body.dark-mode .crm360e5-card .alert-danger{background:#3d1a17;color:#f3b8b0;border:1px solid #6e2b24}
 body.dark-mode .crm360e5-card .alert-warning{background:#3a2f14;color:#f0d48a;border:1px solid #66531f}
+
+/* Icones SVG locais (24/12/2026): sem fonte/CDN, currentColor */
+i.bi,span.bi{display:inline-flex;align-items:center;justify-content:center;line-height:1;font-style:normal}
+i.bi>svg.bi-svg,span.bi>svg.bi-svg{width:1em;height:1em;fill:currentColor;flex:0 0 auto}
+.dashboard-card .icon>svg.bi-svg{width:1em;height:1em}

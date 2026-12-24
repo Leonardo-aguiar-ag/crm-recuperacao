@@ -2,13 +2,13 @@
 // Online: navegacao sempre da rede (HTML novo, login/App Check novos).
 // Offline: shell em cache como fallback + fichas recentes do app.
 // Estaticos versionados: stale-while-revalidate (rapido, atualiza atras).
-const CACHE_NAME = 'crm-recupera-v96-20261223-360-tecnico';
-const SHELL_CACHE = 'crm-recupera-shell-v96-20261223-360-tecnico';
+const CACHE_NAME = 'crm-recupera-v97-20261224-icones-svg';
+const SHELL_CACHE = 'crm-recupera-shell-v97-20261224-icones-svg';
 const URLS_TO_CACHE = [
   './logo.png',
   './manifest.json',
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css',
-  'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css'
+  './modules/crm-icones-svg.js?v=20261224-icones-svg'
 ];
 
 self.addEventListener('install', event => {
