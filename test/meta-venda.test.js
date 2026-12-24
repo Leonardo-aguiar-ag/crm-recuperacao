@@ -54,7 +54,7 @@ test('busca CPF/e-mail/telefone igual lista/pipeline/global e ficha mostra CPF',
   // Lista usa o mesmo criterio "meus" do pipeline (userId/responsavelId)
   assert.match(html, /if\(f\.meus&&admin!==ctx\.uid\)return false/); assert.match(html, /l\.responsavelId\|\|l\.vendedorId\|\|l\.criadoPor\|\|l\.createdBy\|\|l\.userId\|\|l\.organizationId/);
   assert.match(html, /l\.searchCpf/);
-  assert.match(html, /for="novoLeadCpf">CPF</);
+  assert.match(html, /for="novoLeadCpf">CPF/);
   assert.match(html, /_cpfFormatado\(l\.cpf\|\|l\.searchCpf\|\|l\.cpf_cnpj\)/);
   assert.match(html, /modalConfirmarExcluirLead/);
   assert.match(html, /confirmarExcluirLead\(\)/);
