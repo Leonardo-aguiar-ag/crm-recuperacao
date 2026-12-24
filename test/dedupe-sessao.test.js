@@ -57,7 +57,7 @@ test('salvarNovoLead usa trava + set com id deterministico, sem add() aleatorio'
 
 test('watchdog da sessao: timeout mostra login sem deslogar, com tentar de novo', () => {
   assert.match(html, /_armarWatchdogSessao/);
-  assert.match(html, /_WATCHDOG_SESSAO_MS=10000/);
+  assert.match(html, /_WATCHDOG_SESSAO_MS=3500/);
   const ini = html.indexOf('function _armarWatchdogSessao'); const trecho = html.slice(ini, html.indexOf('auth.onAuthStateChanged', ini));
   assert.match(trecho, /classList\.remove\('sessao-verificando'\)/);
   assert.match(trecho, /btnTentarNovamenteLogin/);
