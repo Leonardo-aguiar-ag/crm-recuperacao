@@ -144,21 +144,21 @@
         <div class="col-md-2"><button class="btn btn-warning mt-4" onclick="gerarRelatorio()"><i class="bi bi-file-earmark-pdf"></i> Relatório</button></div>
       </div>
       <div class="row g-3 mb-3">
-        <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-teal"><i class="icon bi bi-person-lines-fill"></i><h6>Total de Leads</h6><h2 id="dashTotalLeads">0</h2><span class="sub dash-leads-breakdown" id="dashTotalLeadsDetalhe">Todas as colunas</span></div></div>
         <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-primary"><i class="icon bi bi-file-earmark-text"></i><h6>Total de Vendas</h6><h2 id="dashTotal">0</h2></div></div>
         <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-success"><i class="icon bi bi-people"></i><h6>Total de Vidas</h6><h2 id="dashImplantados">0</h2></div></div>
         <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-danger"><i class="icon bi bi-x-circle"></i><h6>Desistiu</h6><h2 id="dashDesistiu">0</h2></div></div>
+        <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-dark-blue"><i class="icon bi bi-bar-chart-line"></i><h6>Média de Vidas / Venda</h6><h2 id="dashMediaVidas">0,00</h2></div></div>
       </div>
       <div class="row g-3 mb-3">
-        <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-dark-blue"><i class="icon bi bi-bar-chart-line"></i><h6>Média de Vidas / Venda</h6><h2 id="dashMediaVidas">0,00</h2></div></div>
-        <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-info"><i class="icon bi bi-cash-stack"></i><h6>Valor Processado</h6><h2 id="dashProcessado">R$ 0,00</h2></div></div>
-        <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-warning" style="color:#2d3436;"><i class="icon bi bi-graph-up"></i><h6>Taxa Conversão</h6><h2 id="dashConversao">0%</h2></div></div>
-        <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-secondary"><i class="icon bi bi-calculator"></i><h6>Ticket Médio</h6><h2 id="dashTicketMedio">R$ 0,00</h2></div></div>
+        <div class="col-md-4 col-sm-6"><div class="dashboard-card bg-info"><i class="icon bi bi-cash-stack"></i><h6>Valor Processado</h6><h2 id="dashProcessado">R$ 0,00</h2></div></div>
+        <div class="col-md-4 col-sm-6"><div class="dashboard-card bg-warning" style="color:#2d3436;"><i class="icon bi bi-graph-up"></i><h6>Taxa Conversão</h6><h2 id="dashConversao">0%</h2></div></div>
+        <div class="col-md-4 col-sm-6"><div class="dashboard-card bg-secondary"><i class="icon bi bi-calculator"></i><h6>Ticket Médio</h6><h2 id="dashTicketMedio">R$ 0,00</h2></div></div>
       </div>
       <div class="row g-3 mb-4">
-        <div class="col-md-4"><div class="dashboard-card bg-danger sla-card" onclick="filtrarLeadsPorSla(15)"><i class="icon bi bi-alarm"></i><h6>Leads >15 dias sem contato</h6><h2 id="sla15">0</h2><span class="sub">Clique para ver</span></div></div>
-        <div class="col-md-4"><div class="dashboard-card bg-warning sla-card" style="color:#2d3436;" onclick="filtrarLeadsPorSla(7)"><i class="icon bi bi-clock-history"></i><h6>Leads >7 dias sem contato</h6><h2 id="sla7">0</h2><span class="sub">Clique para ver</span></div></div>
-        <div class="col-md-4"><div class="dashboard-card bg-info sla-card" onclick="filtrarLeadsPorSla(3)"><i class="icon bi bi-hourglass"></i><h6>Leads >3 dias sem contato</h6><h2 id="sla3">0</h2><span class="sub">Clique para ver</span></div></div>
+        <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-danger sla-card" onclick="filtrarLeadsPorSla(15)"><i class="icon bi bi-alarm"></i><h6>Leads >15 dias sem contato</h6><h2 id="sla15">0</h2><span class="sub">Clique para ver</span></div></div>
+        <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-warning sla-card" style="color:#2d3436;" onclick="filtrarLeadsPorSla(7)"><i class="icon bi bi-clock-history"></i><h6>Leads >7 dias sem contato</h6><h2 id="sla7">0</h2><span class="sub">Clique para ver</span></div></div>
+        <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-info sla-card" onclick="filtrarLeadsPorSla(3)"><i class="icon bi bi-hourglass"></i><h6>Leads >3 dias sem contato</h6><h2 id="sla3">0</h2><span class="sub">Clique para ver</span></div></div>
+        <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-teal"><i class="icon bi bi-person-lines-fill"></i><h6>Total de Leads</h6><h2 id="dashTotalLeads">0</h2><span class="sub dash-leads-breakdown" id="dashTotalLeadsDetalhe">Todas as colunas</span></div></div>
       </div>
       <div id="crmPainelConectado"></div>
       <div class="row g-3 mb-4">
