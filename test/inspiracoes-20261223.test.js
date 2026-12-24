@@ -72,7 +72,10 @@ test('item 1: fila ordena por urgência+score e ignora finalizados', () => {
   assert.equal(fila[0].categoria, 'retorno-atrasado');
   assert.match(fila[0].motivo, /atrasado há 3 dia/);
   // Fila no topo do dashboard, antes dos cards; clique abre a ficha.
-  assert.ok(html.indexOf('filaPrecisaVoceCard') < html.indexOf('dashTotal"'));
+  // Correcao do Leonardo (23/12 21h52): cards e grafico no topo; fila abaixo.
+  assert.ok(html.indexOf('dashTotal"') < html.indexOf('graficoLeadsDia'));
+  assert.ok(html.indexOf('graficoVendasMes') < html.indexOf('filaPrecisaVoceCard'));
+  assert.ok(html.indexOf('filaPrecisaVoceCard') < html.indexOf('conversaoCampanha'));
   assert.match(modulo, /onclick="editarLead\('/);
   assert.match(html, /crmInspiracoes\.renderFila\(/);
 });

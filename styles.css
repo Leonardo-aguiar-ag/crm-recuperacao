@@ -1770,3 +1770,92 @@ body.dark-mode .score-baixo{background:#24384c;color:#dde8f1}
 #pipelineContainer .lead-card-topo{flex-wrap:wrap}
 #pipelineContainer .lead-card-topo .p-name{flex:1 1 96px}
 #pipelineContainer .lead-card-topo .lead-score{margin-left:auto}
+
+/* ===== Etapa 1 visual 360 (23/12/2026): paleta Ctrl+K, densidade,
+   visoes salvas, fonte/contraste, menu recolhivel+favoritos, home por
+   papel. Dashboard: cards e grafico no topo; fila e conversao abaixo. */
+.crm360-paleta{position:fixed;inset:0;background:rgba(8,24,38,.55);display:none;align-items:flex-start;justify-content:center;padding:8vh 12px 12px;z-index:10030}
+.crm360-paleta.show{display:flex}
+.crm360-paleta-card{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.35);width:min(640px,100%);max-height:82vh;overflow:auto;padding:14px}
+.crm360-paleta-topo{display:flex;align-items:center;gap:10px;border:2px solid var(--border);border-radius:12px;padding:.35rem .8rem;background:var(--bg)}
+.crm360-paleta-topo:focus-within{border-color:var(--primary)}
+.crm360-paleta-topo input{flex:1;min-width:0;border:none;background:transparent;color:var(--text);font-size:1rem;min-height:44px;outline:none}
+.crm360-paleta-resultados{display:flex;flex-direction:column;gap:4px;margin-top:10px}
+.crm360-paleta-item{display:flex;align-items:center;gap:12px;text-align:left;background:transparent;border:1px solid transparent;border-radius:12px;padding:.6rem .8rem;color:var(--text);min-height:48px;width:100%}
+.crm360-paleta-item:hover,.crm360-paleta-item.ativo{background:var(--primary-light);border-color:var(--primary)}
+.crm360-paleta-item>i{font-size:1.15rem;color:var(--primary)}
+.crm360-paleta-textos{flex:1;min-width:0;display:flex;flex-direction:column}
+.crm360-paleta-textos strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crm360-paleta-textos small{color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crm360-paleta-tipo{font-size:.68rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text-secondary);border:1px solid var(--border);border-radius:999px;padding:.15rem .55rem;white-space:nowrap}
+.crm360-paleta-vazio{padding:1rem;color:var(--text-secondary)}
+.crm360-paleta-dica{margin-top:10px;color:var(--text-secondary);font-size:.8rem;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.crm360-paleta kbd,.crm360-atalho-linha kbd{background:var(--bg);border:1px solid var(--border);border-bottom-width:2px;border-radius:6px;padding:.05rem .45rem;color:var(--text);font-weight:700;white-space:nowrap}
+.crm360-atalhos-topo{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.crm360-atalho-linha{display:flex;gap:14px;align-items:center;padding:.5rem 0;border-bottom:1px solid var(--border)}
+.crm360-atalho-linha kbd{min-width:132px;text-align:center}
+.crm360-status-selo{display:inline-flex;align-items:center;gap:6px;font-weight:700}
+.crm360-home-papel{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;background:var(--card);border:1px solid var(--border);border-left:5px solid var(--primary);border-radius:16px;box-shadow:var(--shadow);padding:.8rem 1rem;margin-bottom:1rem}
+.crm360-home-textos{display:flex;flex-direction:column;gap:2px;min-width:min(520px,100%)}
+.crm360-home-textos>span{color:var(--text-secondary);font-size:.86rem}
+.crm360-home-numeros{display:flex;gap:14px;flex-wrap:wrap;margin-top:4px}
+.crm360-home-numeros span{color:var(--text)!important;font-weight:600;font-size:.82rem!important}
+.crm360-home-acoes{display:flex;gap:8px;flex-wrap:wrap}
+.crm360-home-acoes .btn{min-height:40px}
+.crm360-visoes{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px dashed var(--border)}
+.crm360-visoes-titulo{font-weight:800;color:var(--text)}
+.crm360-visao-chip{display:inline-flex;align-items:center;border:1.5px solid var(--primary);border-radius:999px;overflow:hidden;background:var(--primary-light)}
+.crm360-visao-aplicar{background:transparent;border:none;color:var(--text);font-weight:700;padding:.35rem .4rem .35rem .85rem;min-height:38px}
+.crm360-visao-excluir{background:transparent;border:none;color:var(--danger-dark,#b42318);padding:.35rem .6rem .35rem .15rem;min-height:38px}
+.crm360-visao-chip:hover{background:var(--card)}
+.crm360-pref-linha{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:.55rem 0;border-bottom:1px solid var(--border)}
+.crm360-pref-linha .btn{min-height:40px}
+.crm360-pref-linha .btn.active{background:var(--primary);border-color:var(--primary);color:#fff}
+.sidebar .nav-link{position:relative}
+.crm360-fav-estrela{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:50%;color:#cfe2f3;opacity:0;cursor:pointer}
+.sidebar .nav-link:hover .crm360-fav-estrela,.crm360-fav-estrela:focus-visible,.crm360-fav-estrela.ativo{opacity:1}
+.crm360-fav-estrela.ativo{color:#ffd166}
+.crm360-fav-estrela:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.crm360-menu-recolher{display:flex;align-items:center;gap:8px;justify-content:center;min-height:40px}
+@media (min-width:993px){
+  body.menu-recolhido .sidebar{width:78px}
+  body.menu-recolhido .main-content{margin-left:78px}
+  body.menu-recolhido .sidebar .logo img{max-height:44px!important}
+  body.menu-recolhido .sidebar .nav-group-title{display:none}
+  body.menu-recolhido .sidebar .nav-link{grid-template-columns:1fr!important;justify-items:center;padding:.6rem 4px!important}
+  body.menu-recolhido .sidebar .nav-link .link-text{display:none}
+  body.menu-recolhido .crm360-fav-estrela{display:none}
+  body.menu-recolhido .sidebar .user-profile{justify-content:center}
+  body.menu-recolhido .sidebar .user-profile .info{display:none}
+  body.menu-recolhido .sidebar-footer .btn .link-text{display:none}
+  body.menu-recolhido .sidebar-footer .btn{font-size:.78rem;padding:.4rem .2rem}
+}
+body.crm-densidade-compacta .card-custom{padding:.75rem}
+body.crm-densidade-compacta .table td,body.crm-densidade-compacta .table th{padding:.32rem .55rem}
+body.crm-densidade-compacta .form-control,body.crm-densidade-compacta .form-select{min-height:38px;padding:.4rem .7rem}
+body.crm-densidade-compacta #pipelineContainer .lead-card{padding:7px 9px;margin-bottom:7px}
+body.crm-densidade-compacta .sidebar .nav-items .nav-link{padding:.42rem 10px;margin-bottom:2px}
+body.crm-densidade-compacta .dashboard-card{padding:.8rem}
+body.crm-densidade-confortavel .card-custom{padding:1.35rem}
+body.crm-densidade-confortavel .table td,body.crm-densidade-confortavel .table th{padding:.85rem .7rem}
+body.crm-densidade-confortavel #pipelineContainer .lead-card{padding:13px;margin-bottom:13px}
+body.crm-densidade-confortavel .sidebar .nav-items .nav-link{padding:.72rem 10px}
+body.fonte-maior .table,body.fonte-extra .table{font-size:.95rem}
+body.fonte-maior .btn,body.fonte-extra .btn{font-size:1rem}
+body.fonte-maior .form-control,body.fonte-maior .form-select,body.fonte-extra .form-control,body.fonte-extra .form-select{font-size:1.05rem}
+body.fonte-maior .sidebar .nav-items .nav-link,body.fonte-extra .sidebar .nav-items .nav-link{font-size:1rem}
+body.fonte-maior .small,body.fonte-extra .small{font-size:.92rem}
+body.contraste-reforcado{--bg:#e8eef6;--card:#fff;--border:#7d93ad;--text:#07182b;--text-secondary:#24384d;--primary:#00448f;--primary-dark:#002f63;--primary-light:#d6e7f8}
+body.dark-mode.contraste-reforcado{--bg:#04101e;--card:#0a1f33;--border:#5f84a8;--text:#fff;--text-secondary:#d7e7f5;--primary:#7db8f0;--primary-dark:#a9d2f7;--primary-light:#12365c}
+body.contraste-reforcado .text-muted{color:var(--text-secondary)!important}
+body.contraste-reforcado a{text-decoration:underline}
+body.contraste-reforcado :focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+body.contraste-reforcado .badge{font-weight:800;border:1px solid currentColor}
+@media (max-width:576px){
+  .crm360-paleta{padding-top:12px}
+  .crm360-atalho-linha{align-items:flex-start;flex-direction:column;gap:4px}
+  .crm360-atalho-linha kbd{min-width:0}
+  .crm360-home-papel{align-items:stretch}
+  .crm360-home-acoes .btn{flex:1}
+  .crm360-fav-estrela{opacity:.85}
+}
