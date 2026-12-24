@@ -51,22 +51,24 @@
       <button type="button" class="btn btn-primary" id="tabLoginEntrar" onclick="alternarModoLogin('entrar')">Entrar</button>
       <button type="button" class="btn btn-outline-primary" id="tabLoginCadastro" onclick="alternarModoLogin('cadastro')">Solicitar acesso</button>
     </div>
+    <form id="loginForm" method="post" action="/leads" onsubmit="event.preventDefault();login();return false;">
     <div id="cadastroNomeWrap" style="display:none;">
       <label for="cadastroNome">Seu nome</label>
       <input type="text" id="cadastroNome" name="name" autocomplete="name" class="form-control mb-3" placeholder="Nome completo" />
     </div>
     <label for="loginEmail">E-mail</label>
-    <input type="email" id="loginEmail" onkeydown="if(event.key==='Enter')login()" name="email" autocomplete="email" class="form-control mb-3" placeholder="Seu email" />
+    <input type="email" id="loginEmail" name="username" autocomplete="username" class="form-control mb-3" placeholder="Seu email" />
     <label for="loginPassword">Senha</label>
     <div class="input-group mb-3">
-      <input type="password" id="loginPassword" onkeydown="if(event.key==='Enter')login()" name="password" autocomplete="current-password" class="form-control" placeholder="Senha" />
+      <input type="password" id="loginPassword" name="password" autocomplete="current-password" class="form-control" placeholder="Senha" />
       <button class="btn btn-outline-secondary" type="button" id="btnMostrarSenha" aria-label="Mostrar senha" aria-pressed="false" onclick="togglePassword()"><i class="bi bi-eye" aria-hidden="true"></i></button>
     </div>
     <div id="recaptcha-container" class="mb-3 d-flex justify-content-center"></div>
-    <button class="btn btn-primary w-100 mb-2" type="button" id="btnLoginEmail" onclick="login()">Entrar com e-mail e senha</button>
+    <button class="btn btn-primary w-100 mb-2" type="submit" id="btnLoginEmail">Entrar com e-mail e senha</button>
     <div class="text-center small text-muted my-2">ou</div>
     <button class="btn btn-danger w-100 mb-2" type="button" id="btnLoginGoogle" onclick="googleLogin()"><i class="bi bi-google"></i> Entrar com Google</button>
-    <button class="btn btn-link w-100" id="btnRecuperarSenha" onclick="recoverPassword()">Esqueci minha senha</button>
+    <button class="btn btn-link w-100" type="button" id="btnRecuperarSenha" onclick="recoverPassword()">Esqueci minha senha</button>
+    </form>
     <div id="loginError" class="text-danger text-center mt-3 small"></div>
     <div id="sessaoVerificandoBox" class="text-center py-4" role="status" aria-live="polite"><div class="spinner-border text-primary mb-3" aria-hidden="true"></div><p class="mb-0 fw-semibold">Restaurando sua sessão…</p><p class="small text-muted mb-0">Um instante, sem precisar entrar de novo.</p></div>
     <div id="equipeAcessoBox" class="equipe-acesso-box" style="display:none;" role="status" aria-live="polite">
@@ -90,7 +92,7 @@
 // passar do limite, mostra o formulario de login com aviso e botao
 // tentar de novo — SEM deslogar: se a sessao valida resolver depois,
 // o onAuthStateChanged esconde o login e entra normalmente.
-const _WATCHDOG_SESSAO_MS=10000;let _watchdogSessaoTimer=null;
+const _WATCHDOG_SESSAO_MS=3500;let _watchdogSessaoTimer=null;
 function _desarmarWatchdogSessao(){if(_watchdogSessaoTimer){clearTimeout(_watchdogSessaoTimer);_watchdogSessaoTimer=null;}}
 function _armarWatchdogSessao(){_desarmarWatchdogSessao();_watchdogSessaoTimer=setTimeout(()=>{_watchdogSessaoTimer=null;const t=document.getElementById('loginScreen');if(!t||!t.classList.contains('sessao-verificando'))return;t.classList.remove('sessao-verificando');t.style.display='flex';const _box=document.getElementById('sessaoVerificandoBox');if(_box)_box.style.display='none';const el=document.getElementById('loginError');if(el)el.innerText='A restauração da sessão demorou mais que o normal. Você pode entrar de novo abaixo ou tocar em Tentar de novo — sua sessão não foi encerrada.';const btn=document.getElementById('btnTentarNovamenteLogin');if(btn)btn.style.display='block';if(typeof initCaptcha==='function')initCaptcha();},_WATCHDOG_SESSAO_MS);}
 _armarWatchdogSessao();
@@ -1439,7 +1441,7 @@ document.documentElement.dataset.appCheckHost = appCheckHost;
 let appCheck = null; let appCheckReady = Promise.resolve(false); let appCheckTokenStatus = 'desconhecido';
 try {
   if (appCheckSiteKey && firebase.appCheck && (location.protocol === 'https:' || appCheckLocalHost)) {
-    appCheck = firebase.appCheck(); appCheck.activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(appCheckSiteKey), true); appCheckReady = Promise.race([appCheck.getToken().then(t => { appCheckTokenStatus = t && t.token ? 'ok' : 'ausente'; return appCheckTokenStatus === 'ok'; }).catch(() => { appCheckTokenStatus = 'erro'; return false; }), new Promise(r => setTimeout(() => { if (appCheckTokenStatus === 'desconhecido') appCheckTokenStatus = 'timeout'; r(false); }, 8000))]);
+    appCheck = firebase.appCheck(); appCheck.activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(appCheckSiteKey), true); appCheckReady = Promise.race([appCheck.getToken().then(t => { appCheckTokenStatus = t && t.token ? 'ok' : 'ausente'; return appCheckTokenStatus === 'ok'; }).catch(() => { appCheckTokenStatus = 'erro'; return false; }), new Promise(r => setTimeout(() => { if (appCheckTokenStatus === 'desconhecido') appCheckTokenStatus = 'timeout'; r(false); }, 4000))]);
   } else {
     const appCheckMessage = 'App Check obrigatório: configure a chave pública reCAPTCHA v3 e autorize este domínio no Firebase antes de publicar.';
     console.error(appCheckMessage);
@@ -1463,7 +1465,7 @@ const auth = firebase.auth(); const db = firebase.firestore();
 async function garantirAppCheck(forcar){
   if(!appCheck){ appCheckTokenStatus = appCheckLocalHost ? 'ok' : 'ausente'; return appCheckLocalHost; }
   try{
-    const ok=await Promise.race([appCheck.getToken(!!forcar).then(t=>{appCheckTokenStatus=t&&t.token?'ok':'ausente';return appCheckTokenStatus==='ok';}).catch(()=>{appCheckTokenStatus='erro';return false;}),new Promise(r=>setTimeout(()=>{appCheckTokenStatus='timeout';r(false);},8000))]);
+    const ok=await Promise.race([appCheck.getToken(!!forcar).then(t=>{appCheckTokenStatus=t&&t.token?'ok':'ausente';return appCheckTokenStatus==='ok';}).catch(()=>{appCheckTokenStatus='erro';return false;}),new Promise(r=>setTimeout(()=>{appCheckTokenStatus='timeout';r(false);},4000))]);
     if(ok) appCheckReady=Promise.resolve(true);
     return ok;
   }catch(e){ appCheckTokenStatus='erro'; return false; }
@@ -1719,16 +1721,19 @@ async function _authModularMfa(opcoes) {
   // restaurado e o getRedirectResult volta nulo sem erro (17/12).
   const persistir=!opcoes||opcoes.persistir!==false;
   if(window.__crmAuthModular){
-    if(persistir){try{await window.__crmAuthModular.setPersistence(window.__crmAuthModular.auth,window.__crmAuthModular.browserLocalPersistence);}catch(_){}}
+    if(persistir){try{window.__crmAuthModular.setPersistence(window.__crmAuthModular.auth,window.__crmAuthModular.browserLocalPersistence).catch(()=>{});}catch(_){}}
     return window.__crmAuthModular;
   }
-  const [{initializeApp},{getAuth,getMultiFactorResolver,TotpMultiFactorGenerator,signInWithEmailAndPassword,signInWithPopup,signInWithRedirect,GoogleAuthProvider,getRedirectResult,setPersistence,browserLocalPersistence,onAuthStateChanged}]=await Promise.all([
+  const [{initializeApp,getApp},{getAuth,getMultiFactorResolver,TotpMultiFactorGenerator,signInWithEmailAndPassword,signInWithPopup,signInWithRedirect,GoogleAuthProvider,getRedirectResult,setPersistence,browserLocalPersistence,onAuthStateChanged}]=await Promise.all([
     import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js'),
     import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js')]);
-  const app=initializeApp(firebaseConfig);
+  // Compat ja inicializou o app default: initializeApp de novo lanca
+  // app/duplicate-app e o pre-carregamento morria, deixando o clique
+  // Google sem SDK pronto (popup nao abria). Reusa o app existente.
+  let app;try{app=initializeApp(firebaseConfig);}catch(e){app=getApp();}
   const authModular=getAuth(app);
-  if(persistir){try{await setPersistence(authModular,browserLocalPersistence);}catch(_){}}
   window.__crmAuthModular={auth:authModular,getMultiFactorResolver,TotpMultiFactorGenerator,signInWithEmailAndPassword,signInWithPopup,signInWithRedirect,GoogleAuthProvider,getRedirectResult,setPersistence,browserLocalPersistence,onAuthStateChanged};
+  if(persistir){try{setPersistence(authModular,browserLocalPersistence).catch(()=>{});}catch(_){}}
   return window.__crmAuthModular;
 }
 async function concluirLoginComMfa(error, repetirPrimeiroFator, viaRedirect) {
@@ -2074,7 +2079,7 @@ _capturarConviteEquipe();
 
 _armarWatchdogSessao();
 
-auth.onAuthStateChanged(async user=>{ const _seqAuth=++_authEmissaoSeq; const _staleAuth=()=>_seqAuth!==_authEmissaoSeq; _resolverEsperasAuthEquipe(user||null); window.currentUser=user||null; await garantirAppCheckComRetry();
+auth.onAuthStateChanged(async user=>{ const _seqAuth=++_authEmissaoSeq; const _staleAuth=()=>_seqAuth!==_authEmissaoSeq; _resolverEsperasAuthEquipe(user||null); window.currentUser=user||null; garantirAppCheckComRetry(); // sem await: App Check lento nao pode travar a restauracao (perfil aguarda garantirAppCheck no loop)
   if(_staleAuth())return;
   if(user){
     // Reemissao do MESMO usuario ja ativo (restauracao + login explicito

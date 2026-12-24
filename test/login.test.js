@@ -249,3 +249,21 @@ test('admin-restricted-operation: mensagem amigavel, sem codigo nem detalhe cru'
   assert.match(msg, /Solicitar acesso/);
   assert.ok(!msg.includes('auth/') && !msg.includes('Firebase') && !msg.includes('administrators'));
 });
+
+test('login 24/12: form real p/ cofre, App Check sem travar sessao, modular reusa app', async () => {
+  const fs = await import('node:fs');
+  const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  // Cofre/gerenciador de senha: <form> com username+current-password visivel.
+  assert.match(index, /<form id="loginForm"[^>]*onsubmit="event\.preventDefault\(\);login\(\)/);
+  assert.match(index, /id="loginEmail" name="username" autocomplete="username"/);
+  assert.match(index, /id="loginPassword" name="password" autocomplete="current-password"/);
+  assert.match(index, /type="submit" id="btnLoginEmail"/);
+  // Restauracao: watchdog curto e onAuthStateChanged sem await App Check.
+  assert.match(index, /_WATCHDOG_SESSAO_MS=3500/);
+  assert.ok(!index.includes('window.currentUser=user||null; await garantirAppCheckComRetry();'));
+  // Google: modular reusa app do compat (duplicate-app matava o preload).
+  assert.match(index, /initializeApp,getApp/);
+  assert.match(index, /catch\(e\)\{app=getApp\(\);\}/);
+  // MFA continua opcional: nenhum bloqueio de login por MFA no fluxo.
+  assert.match(index, /MFA é opcional/);
+});
