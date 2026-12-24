@@ -24,6 +24,7 @@ import { selectNewLeadAlerts, leadAlertsMessage } from '../lib/lead-alerts.js';
 import { resolverPeriodo } from '../lib/periodos.js';
 import { chaveIp, criarLimitador, responderSeLimitado, logSeguranca } from '../lib/http-security.js';
 import { createEquipeHandler } from '../lib/equipe-handler.js';
+import { createAgendamentoHandler } from '../lib/agendamento.js';
 // Painel é um cliente só (IP do Leonardo): teto geral folgado; balde
 // apertado só para falha de segredo/token, que o uso legítimo não gera.
 const limitePainelGeral = criarLimitador({ limite: 300 });
@@ -98,11 +99,16 @@ function createMetaAlertsHandler({
   now = () => new Date(),
 } = {}) {
   const equipeHandler = createEquipeHandler({ env, createDb, requireUser, now });
+  const agendamentoHandler = createAgendamentoHandler({ env, createDb, requireUser, agora: now });
   return async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     // /api/equipe (rewrite -> ?action=equipe): equipe gerente/supervisor/
     // vendedor. Consolidado aqui pelo limite de 12 funcoes do Hobby.
     if ((req.query || {}).action === 'equipe') return equipeHandler(req, res);
+    // /api/agendamento (rewrite -> ?action=agendamento): link publico
+    // de agendamento por token + criar/listar p/ membro ativo.
+    // Consolidado aqui pelo limite de 12 funcoes do Hobby.
+    if ((req.query || {}).action === 'agendamento') return agendamentoHandler(req, res);
     // /api/push (rewrite -> ?action=push): inscrição push mobile,
     // desativada sem PUSH_ENABLED/VAPID. Consolidado pelo limite de 12 funções.
     if ((req.query || {}).action === 'push') return pushHandler(req, res, { env, createDb, requireUser });

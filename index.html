@@ -29,7 +29,7 @@
 <script defer src="https://cdn.jsdelivr.net/npm/jquery-ui@1.13.2/dist/jquery-ui.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/pivottable@2.23.0/dist/pivot.min.js"></script>
 <script type="module" src="/botid-client.js"></script>
-<link rel="stylesheet" href="/styles.css?v=20261223-visual-limpo" />
+<link rel="stylesheet" href="/styles.css?v=20261223-360-whatsapp" />
 </head>
 <body>
 <script>try{var _temaSalvo=localStorage.getItem('theme');if(_temaSalvo==='dark'||_temaSalvo==='oled'||(_temaSalvo==='system'&&window.matchMedia('(prefers-color-scheme:dark)').matches))document.body.classList.add('dark-mode');if(_temaSalvo==='oled')document.body.classList.add('oled');}catch(e){}</script>
@@ -88,6 +88,7 @@
     <div class="nav-group-title">Vendas</div>
     <a class="nav-link" data-tab="calculadoraTab" data-route="/calculadora" href="/calculadora"><i class="bi bi-calculator"></i><span class="link-text">Calculadora</span></a>
     <a class="nav-link" data-tab="propostasTab" data-route="/propostas" href="/propostas"><i class="bi bi-file-earmark-text"></i><span class="link-text">Propostas</span></a>
+    <a class="nav-link" data-tab="whatsapp360Tab" data-route="/comparador-whatsapp" href="/comparador-whatsapp"><i class="bi bi-whatsapp"></i><span class="link-text">Comparador e WhatsApp</span></a>
     <a class="nav-link" data-tab="redeTab" data-route="/rede" href="/rede"><i class="bi bi-hospital"></i><span class="link-text">Rede de Atendimento</span></a>
     <a class="nav-link" data-tab="siteHapvidaTab" data-route="/site-hapvida" href="/site-hapvida" id="navSiteHapvida" style="display:none;"><i class="bi bi-globe2"></i><span class="link-text">Site Hapvida</span></a>
     <a class="nav-link" data-tab="analisesTab" data-route="/analises" href="/analises"><i class="bi bi-graph-up-arrow"></i><span class="link-text">Análises</span></a>
@@ -732,6 +733,11 @@
         <select id="calcPlano"></select><select id="calcAcomodacao"></select><select id="calcPlano2"><option value="">Não comparar</option></select><select id="calcAcomodacao2"></select>
         <input id="calcIdades"><small id="calcAcomodacaoAviso" hidden></small><div id="calcResultado"></div></div>
       </div>
+    </div>
+
+    <!-- COMPARADOR E WHATSAPP (Etapa 3) -->
+    <div class="tab-pane fade" id="whatsapp360Tab">
+      <div id="crm360WhatsHub"><p class="small text-muted">Carregando comparador e ferramentas de WhatsApp…</p></div>
     </div>
 
     <!-- BOLETOS -->
@@ -2342,7 +2348,7 @@ function toggleMobileSidebar(){document.getElementById('sidebar').classList.togg
 function toggleTheme(){const atual=localStorage.getItem('theme')||'light';setTheme(atual==='light'?'dark':atual==='dark'?'oled':'light');}
 function toggleModoApresentacao(){document.body.classList.toggle('modo-apresentacao');const ativo=document.body.classList.contains('modo-apresentacao');showToast(ativo?'Modo apresentação ATIVO (ESC para sair)':'Desativado','info',3000);localStorage.setItem('modoApresentacao',ativo?'1':'0');}
 
-const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'},calculadoraTab:{route:'/calculadora',title:'Calculadora'},propostasTab:{route:'/propostas',title:'Propostas'},boletosTab:{route:'/boletos',title:'Boletos'},redeTab:{route:'/rede',title:'Rede de Atendimento'},equipeTab:{route:'/equipe',title:'Equipe'}};
+const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'},calculadoraTab:{route:'/calculadora',title:'Calculadora'},propostasTab:{route:'/propostas',title:'Propostas'},boletosTab:{route:'/boletos',title:'Boletos'},redeTab:{route:'/rede',title:'Rede de Atendimento'},equipeTab:{route:'/equipe',title:'Equipe'},whatsapp360Tab:{route:'/comparador-whatsapp',title:'Comparador e WhatsApp'}};
 const CRM_ROUTE_TO_TAB=Object.fromEntries(Object.entries(CRM_PAGES).map(([t,p])=>[p.route,t]));
 function crmTabFromLocation(){const bruto=location.pathname||'/';const limpo=bruto.replace(/\/+$/,'').replace(/\.html$/,'')||'/';const tab=CRM_ROUTE_TO_TAB[limpo]||'dashboardTab';const canonica=CRM_PAGES[tab].route;if(bruto!==canonica){try{history.replaceState({tab},'',canonica+location.search+location.hash);}catch(e){}}return tab;}
 function crmApplyRoute(id,replace=false){const page=CRM_PAGES[id];if(!page)return;document.title=page.title+' | CRM Recupera AI';if(location.pathname!==page.route){history[replace?'replaceState':'pushState']({tab:id},'',page.route);}}
@@ -2389,6 +2395,7 @@ function switchTab(id,opts={}){
     if(id==='importarTab')irParaPassoImport(1);
     if(id==='siteHapvidaTab'&&window.siteHapvidaInit)window.siteHapvidaInit();
     if(id==='calculadoraTab'&&window.renderCalculadora)window.renderCalculadora();
+    if(id==='whatsapp360Tab'&&window.crm360Whats)window.crm360Whats.renderHub();
      if(id==='propostasTab'&&window.renderPropostasCRM)window.renderPropostasCRM();
     if(id==='boletosTab'&&window.renderCalendarioBoletos)window.renderCalendarioBoletos();
     if(id==='redeTab'&&window.renderRedeConsulta)window.renderRedeConsulta();
@@ -3603,6 +3610,7 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="/modules/crm-inspiracoes-20261223.js?v=20261223-inspiracoes"></script>
 <script src="/modules/crm-360-visual.js?v=20261223-360-visual"></script>
 <script src="/modules/crm-360-funil-ficha.js?v=20261223-360-funil-ficha"></script>
+<script src="/modules/crm-360-propostas-whatsapp.js?v=20261223-360-whatsapp"></script>
 <script src="/modules/crm-proposta-autocomplete.js?v=20261223-proposta-autocomplete"></script>
 <script src="/modules/crm-painel-conectado.js?v=20261218-painel1"></script>
 <script src="/modules/crm-site-hapvida.js?v=20261221-foto-perfil"></script>

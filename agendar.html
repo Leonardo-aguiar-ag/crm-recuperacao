@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Agendar conversa — Hapvida NotreDame</title>
+<link rel="icon" href="/logo.png">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#eef2f6;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#22384d}
+  .ag-topo{background:linear-gradient(135deg,#0f3355,#0b5cad 60%,#067a5f);color:#fff;padding:1.4rem 1rem 1.1rem;text-align:center}
+  .ag-logo{background:#fff;border-radius:14px;padding:.45rem .8rem;display:inline-block;max-width:min(320px,86vw)}
+  .ag-logo img{max-width:100%;max-height:84px;width:auto;display:block}
+  .ag-topo h1{margin:.8rem 0 .2rem;font-size:1.45rem}
+  .ag-topo p{margin:0;opacity:.92}
+  .ag-area{max-width:640px;margin:0 auto;padding:1rem}
+  .ag-card{background:#fff;border:1px solid #d3dde7;border-radius:16px;padding:1.3rem;box-shadow:0 12px 32px rgba(15,51,85,.12)}
+  .ag-card h2{margin:0 0 .4rem;color:#0f3355;font-size:1.2rem}
+  .ag-card p{color:#54687c;line-height:1.55}
+  .ag-horarios{display:grid;grid-template-columns:1fr 1fr;gap:.7rem;margin:1rem 0}
+  .ag-horario{min-height:56px;border:2px solid #b8c7d6;border-radius:12px;background:#fff;font-size:1rem;font-weight:700;color:#0f3355;cursor:pointer;padding:.6rem}
+  .ag-horario:hover{border-color:#0b5cad}
+  .ag-horario[aria-pressed="true"]{background:#0b5cad;border-color:#0b5cad;color:#fff}
+  .ag-btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;border:none;border-radius:12px;padding:0 1.2rem;font-weight:800;font-size:1rem;cursor:pointer;text-decoration:none;width:100%}
+  .ag-confirmar{background:#e85d04;color:#fff;box-shadow:0 8px 22px rgba(232,93,4,.3)}
+  .ag-confirmar:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
+  .ag-cancelar{background:#fff;color:#b42318;border:2px solid #f0b8b2;margin-top:.7rem}
+  .ag-whats{background:#067a5f;color:#fff;margin-top:.7rem}
+  .ag-ok{background:#e2f3ea;color:#0b5c40;border-radius:12px;padding:1rem;font-weight:800;margin:1rem 0}
+  .ag-erro{color:#b42318;font-weight:700;min-height:1.2em}
+  .ag-rodape{text-align:center;color:#54687c;font-size:.9rem;padding:0 1rem 2rem}
+  .ag-honeypot{position:absolute;left:-9999px;top:-9999px;height:1px;width:1px;opacity:0}
+  @media(max-width:520px){.ag-horarios{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="ag-topo">
+  <span class="ag-logo"><img src="/logo-nd-hv.svg" alt="NotreDame Saúde e Hapvida"></span>
+  <h1>Agendar conversa</h1>
+  <p>Escolha o melhor horário para falar com o consultor.</p>
+</header>
+<main class="ag-area">
+  <section class="ag-card" id="agCard" aria-live="polite">
+    <h2>Carregando horários…</h2>
+    <p>Um instante.</p>
+  </section>
+</main>
+<p class="ag-rodape">Leonardo Aguiar · Especialista em Planos de Saúde<br>WhatsApp (11) 93415-2666</p>
+<script src="/modules/agendamento-publico.js"></script>
+</body>
+</html>

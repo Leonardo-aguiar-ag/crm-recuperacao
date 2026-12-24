@@ -3213,7 +3213,8 @@
     exemploUsoCopart: exemploUsoCopart, reajusteProximaFaixa: reajusteProximaFaixa, vigenciaVencimento: vigenciaVencimento,
     textosObjecoes: textosObjecoes, odontoInfo: odontoInfo, odontoToggle: odontoToggle, totaisComOdonto: totaisComOdonto,
     erroPorte: erroPorte, campanha75Ativa: campanha75Ativa, copartOfertada: copartOfertada, rotuloVidasSimulacao: rotuloVidasSimulacao, moedaOuNao: moedaOuNao,
-    assinaturaPropostaDados: assinaturaPropostaDados, cacheLinkValido: cacheLinkValido
+    assinaturaPropostaDados: assinaturaPropostaDados, cacheLinkValido: cacheLinkValido,
+    carregarPrecos: carregarPrecos
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = global.crmCalcCalDocs;
 })(typeof window !== 'undefined' ? window : globalThis);
