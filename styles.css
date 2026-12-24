@@ -2001,3 +2001,24 @@ body.dark-mode .crm360-valor.parcial{color:#4ade80}
 .crm360e4-cartao .table-responsive{overflow-x:auto;max-width:100%}
 .crm360e4-tabela{font-size:.82rem}
 .crm360e4-tabela td,.crm360e4-tabela th{white-space:normal;vertical-align:top}
+
+/* Etapa 5 — Tecnico e Seguranca (claro/escuro via variaveis do tema) */
+.crm360e5-card{padding:1rem}
+.crm360e5-conexao{display:inline-flex;align-items:center;gap:.35rem;font-size:.75rem;font-weight:700;border:1px solid var(--border);border-radius:999px;padding:.3rem .6rem;color:var(--text);background:var(--card);white-space:nowrap}
+.crm360e5-conexao::before{content:"";width:.55rem;height:.55rem;border-radius:50%;background:#00a381}
+.crm360e5-conexao-offline::before{background:#e5534b}
+.crm360e5-conexao-pendente::before{background:#e8a13a}
+.crm360e5-notif{display:flex;justify-content:space-between;align-items:center;gap:.8rem;padding:.55rem .2rem;border-bottom:1px solid var(--border);color:var(--text)}
+.crm360e5-notif:last-of-type{border-bottom:none}
+.crm360e5-notif div{display:flex;flex-direction:column;min-width:0}
+.crm360e5-notif span{color:var(--text-secondary);font-size:.82rem;overflow-wrap:anywhere}
+.crm360e5-notif.lida{opacity:.6}
+.crm360e5-recentes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:.5rem}
+.crm360e5-recente{border:1px solid var(--border);border-radius:12px;padding:.6rem;background:var(--bg);display:flex;flex-direction:column;min-width:0}
+.crm360e5-recente span{color:var(--text-secondary);font-size:.8rem}
+.crm360e5-previa{max-height:380px;overflow:auto}
+.crm360e5-card .btn{min-height:40px}
+@media(max-width:640px){.crm360e5-notif{align-items:flex-start;flex-direction:column}.crm360e5-conexao{font-size:.68rem;padding:.25rem .45rem}}
+body.dark-mode .crm360e5-card .alert-success{background:#12352a;color:#a7e8c8;border:1px solid #1f5c46}
+body.dark-mode .crm360e5-card .alert-danger{background:#3d1a17;color:#f3b8b0;border:1px solid #6e2b24}
+body.dark-mode .crm360e5-card .alert-warning{background:#3a2f14;color:#f0d48a;border:1px solid #66531f}

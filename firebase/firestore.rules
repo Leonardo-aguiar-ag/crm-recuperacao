@@ -598,6 +598,19 @@ service cloud.firestore {
     match /satisfacao_links/{id} {
       allow read, write: if false;
     }
+    // Etapa 5 (tecnico e seguranca): somente servidor.
+    match /tecnico_sessoes/{id} {
+      allow read, write: if false;
+    }
+    match /tecnico_prefs/{id} {
+      allow read, write: if false;
+    }
+    match /tecnico_fila/{id} {
+      allow read, write: if false;
+    }
+    match /tecnico_backup_testes/{id} {
+      allow read, write: if false;
+    }
 
     // Colecoes so do servidor (service account via /api/*): nunca
     // lidas/escritas pelo cliente, nem pelo gerente logado. O painel
