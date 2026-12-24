@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Pesquisa de satisfação — Hapvida NotreDame</title>
+<link rel="icon" href="/logo.png">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#eef2f6;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#22384d}
+  .sf-topo{background:linear-gradient(135deg,#0f3355,#0b5cad 60%,#067a5f);color:#fff;padding:1.4rem 1rem 1.1rem;text-align:center}
+  .sf-logo{background:#fff;border-radius:14px;padding:.45rem .8rem;display:inline-block;max-width:min(320px,86vw)}
+  .sf-logo img{max-width:100%;max-height:84px;width:auto;display:block}
+  .sf-topo h1{margin:.8rem 0 .2rem;font-size:1.45rem}
+  .sf-topo p{margin:0;opacity:.92}
+  .sf-area{max-width:640px;margin:0 auto;padding:1rem}
+  .sf-card{background:#fff;border:1px solid #d3dde7;border-radius:16px;padding:1.3rem;box-shadow:0 12px 32px rgba(15,51,85,.12)}
+  .sf-card h2{margin:0 0 .4rem;color:#0f3355;font-size:1.2rem}
+  .sf-card p{color:#54687c;line-height:1.55}
+  .sf-notas{display:flex;gap:.5rem;margin:1rem 0}
+  .sf-nota{flex:1;min-height:64px;border:2px solid #b8c7d6;border-radius:12px;background:#fff;font-size:1.35rem;font-weight:800;color:#0f3355;cursor:pointer}
+  .sf-nota small{display:block;font-size:.68rem;font-weight:700;color:#54687c}
+  .sf-nota[aria-pressed="true"]{background:#0b5cad;border-color:#0b5cad;color:#fff}
+  .sf-nota[aria-pressed="true"] small{color:#dcebfb}
+  .sf-comentario{width:100%;border:2px solid #b8c7d6;border-radius:12px;padding:.7rem;font:inherit;min-height:96px}
+  .sf-btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;border:none;border-radius:12px;padding:0 1.2rem;font-weight:800;font-size:1rem;cursor:pointer;text-decoration:none;width:100%;margin-top:.8rem}
+  .sf-enviar{background:#e85d04;color:#fff;box-shadow:0 8px 22px rgba(232,93,4,.3)}
+  .sf-enviar:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
+  .sf-whats{background:#067a5f;color:#fff}
+  .sf-ok{background:#e2f3ea;color:#0b5c40;border-radius:12px;padding:1rem;font-weight:800;margin:1rem 0}
+  .sf-erro{color:#b42318;font-weight:700;min-height:1.2em}
+  .sf-rodape{text-align:center;color:#54687c;font-size:.9rem;padding:0 1rem 2rem}
+  .sf-honeypot{position:absolute;left:-9999px;top:-9999px;height:1px;width:1px;opacity:0}
+</style>
+</head>
+<body>
+<header class="sf-topo">
+  <span class="sf-logo"><img src="/logo-nd-hv.svg" alt="NotreDame Saúde e Hapvida"></span>
+  <h1>Pesquisa de satisfação</h1>
+  <p>Leva menos de um minuto e ajuda a melhorar o atendimento.</p>
+</header>
+<main class="sf-area">
+  <section class="sf-card" id="sfCard" aria-live="polite">
+    <h2>Carregando a pesquisa…</h2>
+    <p>Um instante.</p>
+  </section>
+</main>
+<p class="sf-rodape">Leonardo Aguiar · Especialista em Planos de Saúde<br>WhatsApp (11) 93415-2666</p>
+<script src="/modules/satisfacao-publica.js"></script>
+</body>
+</html>

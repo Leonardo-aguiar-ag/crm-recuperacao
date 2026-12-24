@@ -1969,3 +1969,35 @@ body.dark-mode .crm360-valor.parcial{color:#4ade80}
 }
 .crm360-ficha-secao textarea,.crm360-secao textarea{width:100%;min-height:64px}
 .crm360-ficha-secao select{max-width:420px}
+
+/* Etapa 4 — Equipe e Pos-venda (claro/escuro via variaveis do tema) */
+.crm360e4-cartoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:.8rem}
+.crm360e4-cartao{background:var(--bg);border:1px solid var(--border);border-radius:14px;padding:.9rem;min-width:0}
+.crm360e4-cartao-topo{display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:.5rem}
+.crm360e4-numeros{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:.6rem;margin-bottom:.5rem}
+.crm360e4-numeros span{color:var(--text-secondary);font-size:.78rem;display:flex;flex-direction:column;gap:.1rem}
+.crm360e4-numeros strong{color:var(--text);font-size:.95rem}
+.crm360e4-progresso{height:12px;background:var(--border);border-radius:999px;overflow:hidden;margin-bottom:.25rem}
+.crm360e4-progresso .progress-bar{background:linear-gradient(90deg,#0057b8,#00a381)}
+.crm360e4-grade-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:.7rem}
+.crm360e4-tabela{color:var(--text);margin-bottom:0}
+.crm360e4-tabela th{color:var(--text-secondary);font-size:.75rem;text-transform:uppercase;letter-spacing:.03em}
+.crm360e4-alerta{border-color:#e5534b;box-shadow:inset 3px 0 0 #e5534b}
+.crm360e4-permissoes{list-style:none;padding:0;margin:0 0 .6rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:.45rem}
+.crm360e4-perm-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:.8rem}
+.crm360e4-perm-grupo{border:1px solid var(--border);border-radius:14px;padding:.8rem;background:var(--bg)}
+.crm360e4-perm-grupo legend{font-size:.95rem;font-weight:800;color:var(--text);float:none;width:auto;padding:0 .4rem}
+.crm360e4-perm-item{display:flex;align-items:center;gap:.55rem;padding:.45rem .2rem;border-bottom:1px solid var(--border);color:var(--text);cursor:pointer}
+.crm360e4-perm-item:last-child{border-bottom:none}
+.crm360e4-perm-item .form-check-input{width:1.25rem;height:1.25rem;flex-shrink:0}
+.crm360e4-fila-item{display:flex;gap:.7rem;align-items:flex-start;padding:.55rem .2rem;border-bottom:1px solid var(--border);color:var(--text)}
+.crm360e4-fila-item:last-of-type{border-bottom:none}
+.crm360e4-fila-item i{font-size:1.15rem;color:var(--primary)}
+.crm360e4-fila-nota-baixa i{color:#e5534b}
+.crm360e4-fila-item div{display:flex;flex-direction:column;min-width:0}
+.crm360e4-fila-item span{color:var(--text-secondary);font-size:.82rem}
+@media(max-width:640px){.crm360e4-cartoes{grid-template-columns:1fr}.crm360e4-numeros{grid-template-columns:1fr 1fr}}
+.crm360e4-cartoes{align-items:start}
+.crm360e4-cartao .table-responsive{overflow-x:auto;max-width:100%}
+.crm360e4-tabela{font-size:.82rem}
+.crm360e4-tabela td,.crm360e4-tabela th{white-space:normal;vertical-align:top}
