@@ -219,7 +219,7 @@ test('corrida de auth: _apiEquipe aguarda sessão e usa o usuário do listener',
   assert.match(html, /_resolverEsperasAuthEquipe\(user\|\|null\)/);
   // token vencido: renova uma vez (401 -> getIdToken(true)) e repete
   assert.match(html, /if\(r\.status===401\)\{const retry=await chamar\(true\)/);
-  assert.match(html, /token=await user\.getIdToken\(true\)/);
+  assert.match(html, /_comTimeout\(user\.getIdToken\(true\),8000/);
   // nunca chama a API sem token: erro só depois de aguardar
   const trechoApi = html.slice(html.indexOf('async function _apiEquipe'), html.indexOf('window.crmEquipeApi=_apiEquipe'));
   assert.ok(trechoApi.indexOf('_aguardarAuthEquipe') < trechoApi.indexOf("throw new Error('Sessão não autenticada.')"));
@@ -397,7 +397,7 @@ test('regressao gate: dono reload /equipe nao perde shell, rota, menu nem dados'
   assert.match(html, /function _ehGerenteEquipe\(\)\{return \['gerente','admin'\]\.includes\(String\(currentProfile\?\.role\|\|userRole\|\|''\)/);
   assert.match(html, /_aplicarPermissoesAbas\(\)/);
   // Restaurando sessao sem formulario (sem login duplicado) e com teto
-  assert.match(html, /class="login-screen sessao-verificando" id="loginScreen"/);
+  assert.match(html, /class="login-screen" id="loginScreen"/); // form visivel, sem bloqueio
   assert.match(html, /id="sessaoVerificandoBox"/);
   assert.match(css, /\.login-screen\.sessao-verificando \.login-box>#sessaoVerificandoBox\{display:block!important\}/);
   assert.match(html, /AbortSignal\.timeout\(payload&&payload\.action==='salvar-cliente'\?30000:15000\)/);

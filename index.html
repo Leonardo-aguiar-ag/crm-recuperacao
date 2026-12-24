@@ -41,7 +41,7 @@
 <body>
 <script>try{var _temaSalvo=localStorage.getItem('theme');if(_temaSalvo==='dark'||_temaSalvo==='oled'||(_temaSalvo==='system'&&window.matchMedia('(prefers-color-scheme:dark)').matches))document.body.classList.add('dark-mode');if(_temaSalvo==='oled')document.body.classList.add('oled');}catch(e){}</script>
 
-<div class="login-screen sessao-verificando" id="loginScreen">
+<div class="login-screen" id="loginScreen">
   <div class="login-box">
     <div class="text-center mb-3"><img src="/logo-nd-hv.svg?v=20261215-auditoria" alt="NotreDame Saúde e Hapvida" style="max-height:110px;max-width:240px;width:auto;" /></div>
     <h3 class="text-center mb-2 fw-bold" style="color:var(--text);">CRM Recupera AI</h3>
@@ -70,7 +70,7 @@
     <button class="btn btn-link w-100" type="button" id="btnRecuperarSenha" onclick="recoverPassword()">Esqueci minha senha</button>
     </form>
     <div id="loginError" class="text-danger text-center mt-3 small"></div>
-    <div id="sessaoVerificandoBox" class="text-center py-4" role="status" aria-live="polite"><div class="spinner-border text-primary mb-3" aria-hidden="true"></div><p class="mb-0 fw-semibold">Restaurando sua sessão…</p><p class="small text-muted mb-0">Um instante, sem precisar entrar de novo.</p></div>
+    <div id="sessaoVerificandoBox" class="text-center py-4" style="display:none;" role="status" aria-live="polite"><div class="spinner-border text-primary mb-3" aria-hidden="true"></div><p class="mb-0 fw-semibold">Restaurando sua sessão…</p><p class="small text-muted mb-0">Um instante, sem precisar entrar de novo.</p></div>
     <div id="equipeAcessoBox" class="equipe-acesso-box" style="display:none;" role="status" aria-live="polite">
       <div class="text-center mb-3"><img src="/logo-nd-hv.svg?v=20261215-auditoria" alt="NotreDame Saúde e Hapvida" style="max-height:90px;max-width:220px;width:auto;" /></div>
       <h3 id="equipeAcessoTitulo" class="text-center mb-2 fw-bold">Aguardando aprovação</h3>
@@ -86,16 +86,12 @@
 </div>
 
 <script>
-// Watchdog da restauracao de sessao (24/12/2026): a tela 'Restaurando
-// sua sessao' travava por minutos quando a API de sessao/perfil nao
-// respondia (o timeout antigo so valia sem usuario). Se a verificacao
-// passar do limite, mostra o formulario de login com aviso e botao
-// tentar de novo — SEM deslogar: se a sessao valida resolver depois,
-// o onAuthStateChanged esconde o login e entra normalmente.
-const _WATCHDOG_SESSAO_MS=3500;let _watchdogSessaoTimer=null;
-function _desarmarWatchdogSessao(){if(_watchdogSessaoTimer){clearTimeout(_watchdogSessaoTimer);_watchdogSessaoTimer=null;}}
-function _armarWatchdogSessao(){_desarmarWatchdogSessao();_watchdogSessaoTimer=setTimeout(()=>{_watchdogSessaoTimer=null;const t=document.getElementById('loginScreen');if(!t||!t.classList.contains('sessao-verificando'))return;t.classList.remove('sessao-verificando');t.style.display='flex';const _box=document.getElementById('sessaoVerificandoBox');if(_box)_box.style.display='none';const el=document.getElementById('loginError');if(el)el.innerText='A restauração da sessão demorou mais que o normal. Você pode entrar de novo abaixo ou tocar em Tentar de novo — sua sessão não foi encerrada.';const btn=document.getElementById('btnTentarNovamenteLogin');if(btn)btn.style.display='block';if(typeof initCaptcha==='function')initCaptcha();},_WATCHDOG_SESSAO_MS);}
-_armarWatchdogSessao();
+// Sem watchdog/banner de restauracao (24/12, raiz): o formulario fica
+// visivel desde a abertura e a sessao restaura em segundo plano; se o
+// usuario existir, o onAuthStateChanged entra direto. Nada bloqueia o
+// login manual enquanto a verificacao de perfil roda.
+function _desarmarWatchdogSessao(){}
+function _armarWatchdogSessao(){}
 </script>
 <div class="sidebar" id="sidebar">
   <div class="logo"><img src="/logo-nd-hv.svg?v=20261215-auditoria" alt="NotreDame Saúde e Hapvida" style="max-height:96px;max-width:100%;width:auto;" /></div>
@@ -1460,6 +1456,7 @@ try {
   }
 }
 const auth = firebase.auth(); const db = firebase.firestore();
+try{auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});}catch(_){} // sessao persistente neste aparelho
 // Aguarda/renova o token App Check antes de login e leitura do perfil.
 // Sem token válido, as regras recusam até o dono (permission-denied).
 async function garantirAppCheck(forcar){
@@ -1859,14 +1856,15 @@ function _aguardarAuthEquipe(timeoutMs){
     setTimeout(()=>concluir(null),timeoutMs||10000);
   });
 }
+function _comTimeout(promessa,ms,codigo){return Promise.race([promessa,new Promise((_,rej)=>setTimeout(()=>{const e=new Error(codigo);e.code=codigo;rej(e);},ms))]);}
 async function _apiEquipe(payload){
   let user=currentUser||auth.currentUser;
   if(!user)user=await _aguardarAuthEquipe();
   if(!user)throw new Error('Sessão não autenticada.');
   const chamar=async forcarToken=>{
     let token;
-    try{token=await user.getIdToken(!!forcarToken);}
-    catch(e){if(forcarToken)throw e;token=await user.getIdToken(true);}
+    try{token=await _comTimeout(user.getIdToken(!!forcarToken),8000,'auth/token-timeout');}
+    catch(e){if(forcarToken)throw e;token=await _comTimeout(user.getIdToken(true),8000,'auth/token-timeout');}
     const r=await fetch('/api/equipe',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(payload),signal:AbortSignal.timeout(payload&&payload.action==='salvar-cliente'?30000:15000)});
     const dados=await r.json().catch(()=>null);
     return {r,dados};
@@ -2065,7 +2063,7 @@ async function cadastrarEquipe(){
     // (ativo entra, sem acesso solicita). Senha que nao confere em
     // conta existente mostra so a mensagem generica do servidor.
     try{
-      await garantirAppCheckComRetry();
+      garantirAppCheckComRetry();
       await auth.signInWithEmailAndPassword(email,senha);
     }catch(e2){
       if(e2&&e2.code==='auth/multi-factor-auth-required'){await concluirLoginComMfa(e2,async(m)=>{await m.signInWithEmailAndPassword(m.auth,email,senha);});}
@@ -2076,8 +2074,6 @@ async function cadastrarEquipe(){
   }finally{if(btn)btn.disabled=false;}
 }
 _capturarConviteEquipe();
-
-_armarWatchdogSessao();
 
 auth.onAuthStateChanged(async user=>{ const _seqAuth=++_authEmissaoSeq; const _staleAuth=()=>_seqAuth!==_authEmissaoSeq; _resolverEsperasAuthEquipe(user||null); window.currentUser=user||null; garantirAppCheckComRetry(); // sem await: App Check lento nao pode travar a restauracao (perfil aguarda garantirAppCheck no loop)
   if(_staleAuth())return;
@@ -2093,7 +2089,7 @@ auth.onAuthStateChanged(async user=>{ const _seqAuth=++_authEmissaoSeq; const _s
       if(_dadosUidCarregado!==user.uid&&!isLoading)loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true})).catch(e=>console.warn('loadAll:',e));
       return;
     }
-    _acessoEquipeAtual='verificando';document.body.classList.remove('crm-acesso-ativo');const _telaVerif=document.getElementById('loginScreen');_telaVerif.classList.remove('gate-ativo');_telaVerif.classList.add('sessao-verificando');_telaVerif.style.display='flex';_armarWatchdogSessao();
+    _acessoEquipeAtual='verificando';document.body.classList.remove('crm-acesso-ativo');const _telaVerif=document.getElementById('loginScreen');_telaVerif.classList.remove('gate-ativo','sessao-verificando');_telaVerif.style.display='flex';
     if(await _trocaDeContaSeNecessario(user.uid))return;
     if(_staleAuth())return;
     _limparEstadoConta();
@@ -2125,8 +2121,8 @@ auth.onAuthStateChanged(async user=>{ const _seqAuth=++_authEmissaoSeq; const _s
     // falhar — perfil existente nunca fica trancado fora (Leonardo gerente).
     let perfilDoc=null;
     for(let tentativa=0;tentativa<3&&!perfilDoc;tentativa++){
-      await garantirAppCheck(tentativa>0);
-      try{ perfilDoc=await db.collection('usuarios').doc(user.uid).get({source:'server'}); }
+      if(perfilEquipe)garantirAppCheck(false);else await garantirAppCheck(tentativa>0);
+      try{ perfilDoc=await _comTimeout(db.collection('usuarios').doc(user.uid).get({source:'server'}),3500,'perfil-timeout'); }
       catch(e){
         if(perfilEquipe){console.warn('perfil extras:',e);break;}
         if(tentativa===2||!(e&&e.code==='permission-denied')){
@@ -2184,7 +2180,7 @@ auth.onAuthStateChanged(async user=>{ const _seqAuth=++_authEmissaoSeq; const _s
     }catch(e){console.warn(e);}
     _sessaoEquipeResolvida=true;switchTab(crmTabFromLocation(),{fromRoute:true});
     logAuditoria('LOGIN',{});loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true})).catch(e=>{console.warn('loadAll:',e);switchTab(crmTabFromLocation(),{fromRoute:true});});setTimeout(()=>{if('Notification' in window&&localStorage.getItem('notifOptIn')==='granted'&&Notification.permission==='granted')verificarTarefasVencidas();},5000);if(_ehGerenteEquipe())setTimeout(()=>{if(typeof iniciarBackupAutomatico==='function')iniciarBackupAutomatico();},3000);
-  }else{_sessaoEquipeResolvida=true;currentUser=null;window.currentUser=null;_limparEstadoConta();const tela=document.getElementById('loginScreen');tela.classList.remove('gate-ativo','sessao-verificando');tela.style.display='flex';const box=document.getElementById('equipeAcessoBox');if(box)box.style.display='none';initCaptcha();}
+  }else{_sessaoEquipeResolvida=true;currentUser=null;window.currentUser=null;_limparEstadoConta();const tela=document.getElementById('loginScreen');tela.classList.remove('gate-ativo','sessao-verificando');tela.style.display='flex';const box=document.getElementById('equipeAcessoBox');if(box)box.style.display='none';}
 });
 
 function initCaptcha(){ if(!document.getElementById('recaptcha-container')) return; if(recaptchaVerifier) return; recaptchaVerifier = new firebase.auth.RecaptchaVerifier('recaptcha-container', {'size': 'normal'}); }
@@ -2204,7 +2200,7 @@ const aguardarLocal=window.CRMLogin?CRMLogin.aguardarLocalSegundos(_estadoLoginL
 if(aguardarLocal>0){_mostrarAguardarLogin(aguardarLocal);return;}
 const verif=await _apiLoginSeguranca('verificar',e);
 if(verif&&verif.permitido===false&&verif.aguardarSegundos>0){_mostrarAguardarLogin(verif.aguardarSegundos);return;}
-await garantirAppCheckComRetry();
+garantirAppCheckComRetry(); // segundo plano: nao atrasar o signIn
 try{const cred=await auth.signInWithEmailAndPassword(e,p);_salvarEstadoLoginLocal(e,null);await _concluirVinculoGooglePendente();try{const token=await cred.user.getIdToken();_apiLoginSeguranca('sucesso',e,null,token);}catch(_){}}
 catch(x){try{if(x.code==='auth/multi-factor-auth-required'){await concluirLoginComMfa(x,async(m)=>{await m.signInWithEmailAndPassword(m.auth,e,p);});_salvarEstadoLoginLocal(e,null);await _concluirVinculoGooglePendente();}else throw x;}
 catch(e2){const estado=window.CRMLogin?CRMLogin.registrarFalhaLocal(_estadoLoginLocal(e),Date.now()):null;_salvarEstadoLoginLocal(e,estado);_apiLoginSeguranca('falha',e,{codigo:e2&&e2.code||''});const aguardar=window.CRMLogin?CRMLogin.aguardarLocalSegundos(estado,Date.now()):0;if(aguardar>0)_mostrarAguardarLogin(aguardar);else mostrarErroLogin(e2);}}}
@@ -2270,11 +2266,12 @@ function googleLogin(){
       if(e&&e.code==='auth/account-exists-with-different-credential'&&_prepararVinculoGoogle(e,m)){
         _liberarBotaoGoogle();return;
       }
-      if(e&&(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment')){
-        // Sem loop e sem redirect automatico: mensagem clara com
-        // codigo e a opcao de entrar com e-mail e senha.
-        const el=document.getElementById('loginError');
-        if(el)el.innerText='O navegador bloqueou a janela do Google. Permita popups para este site e toque em "Entrar com Google" de novo, ou entre com e-mail e senha. (código: '+e.code+')';
+      if(e&&m&&window.CRMLogin&&CRMLogin.deveUsarRedirect(e)){
+        // Popup bloqueado/sem suporte/internal-error: redirect uma vez
+        // (marcador consumido no retorno; sem loop).
+        _marcarRedirectGoogle();
+        await m.signInWithRedirect(m.auth,providerDe(m));
+        return;
       }else mostrarErroLogin(e);
     }catch(e2){mostrarErroLogin(e2);}
     _liberarBotaoGoogle();
@@ -2298,7 +2295,7 @@ function googleLogin(){
 }
 // Pre-carrega o SDK modular na tela de login para o popup do Google
 // abrir sincrono no clique (sem await antes do signInWithPopup).
-try{ _authModularMfa().catch(()=>{}); }catch(_){}
+try{ _authModularMfa({persistir:false}).catch(()=>{}); }catch(_){}
 // Volta do redirect do Google pelo SDK modular (mesmo que iniciou):
 // so trata se ESTA sessao iniciou um redirect. O marcador so e
 // consumido DEPOIS do resultado; retorno silencioso sem login (17/12,

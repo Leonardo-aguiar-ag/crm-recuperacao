@@ -55,15 +55,9 @@ test('salvarNovoLead usa trava + set com id deterministico, sem add() aleatorio'
   assert.match(html, /_chaveCriacaoLead=window\.crmIdempotenciaLead\?crmIdempotenciaLead\.novaChave\(\)/);
 });
 
-test('watchdog da sessao: timeout mostra login sem deslogar, com tentar de novo', () => {
-  assert.match(html, /_armarWatchdogSessao/);
-  assert.match(html, /_WATCHDOG_SESSAO_MS=3500/);
-  const ini = html.indexOf('function _armarWatchdogSessao'); const trecho = html.slice(ini, html.indexOf('auth.onAuthStateChanged', ini));
-  assert.match(trecho, /classList\.remove\('sessao-verificando'\)/);
-  assert.match(trecho, /btnTentarNovamenteLogin/);
-  assert.match(trecho, /A restauração da sessão demorou mais que o normal/);
-  assert.doesNotMatch(trecho, /signOut/);
-  // watchdog armado na carga inicial e ao entrar em verificacao
-  assert.match(html, /_armarWatchdogSessao\(\);\n\nauth\.onAuthStateChanged/);
-  assert.match(html, /_telaVerif\.style\.display='flex';_armarWatchdogSessao\(\)/);
+test('sem watchdog/banner de restauracao: form visivel e login nao bloqueia', () => {
+  assert.ok(!html.includes('demorou mais que o normal'));
+  assert.ok(!html.includes('_WATCHDOG_SESSAO_MS'));
+  assert.match(html, /class="login-screen" id="loginScreen"/);
+  assert.match(html, /function _armarWatchdogSessao\(\)\{\}/);
 });
