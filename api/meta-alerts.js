@@ -26,6 +26,7 @@ import { chaveIp, criarLimitador, responderSeLimitado, logSeguranca } from '../l
 import { createEquipeHandler } from '../lib/equipe-handler.js';
 import { createAgendamentoHandler } from '../lib/agendamento.js';
 import { createPosVendaHandler } from '../lib/pos-venda.js';
+import { createTecnicoSegurancaHandler } from '../lib/tecnico-seguranca.js';
 // Painel é um cliente só (IP do Leonardo): teto geral folgado; balde
 // apertado só para falha de segredo/token, que o uso legítimo não gera.
 const limitePainelGeral = criarLimitador({ limite: 300 });
@@ -102,6 +103,7 @@ function createMetaAlertsHandler({
   const equipeHandler = createEquipeHandler({ env, createDb, requireUser, now });
   const agendamentoHandler = createAgendamentoHandler({ env, createDb, requireUser, agora: now });
   const posVendaHandler = createPosVendaHandler({ env, createDb, requireUser, agora: now });
+  const tecnicoSegurancaHandler = createTecnicoSegurancaHandler({ env, createDb, requireUser, agora: now });
   return async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     // /api/equipe (rewrite -> ?action=equipe): equipe gerente/supervisor/
@@ -114,6 +116,10 @@ function createMetaAlertsHandler({
     // /api/pos-venda (rewrite -> ?action=pos-venda): Etapa 4 — config
     // metas/comissao/permissoes/scripts + link de satisfacao por token.
     if ((req.query || {}).action === 'pos-venda') return posVendaHandler(req, res);
+    // /api/tecnico-seguranca (rewrite -> ?action=tecnico-seguranca):
+    // Etapa 5 — sessoes, revelar auditado, importacao, fila offline,
+    // lixeira 30d, teste de backup e prefs de notificacao.
+    if ((req.query || {}).action === 'tecnico-seguranca') return tecnicoSegurancaHandler(req, res);
     // /api/push (rewrite -> ?action=push): inscrição push mobile,
     // desativada sem PUSH_ENABLED/VAPID. Consolidado pelo limite de 12 funções.
     if ((req.query || {}).action === 'push') return pushHandler(req, res, { env, createDb, requireUser });

@@ -183,6 +183,18 @@
     {
       "source": "/satisfacao/:token",
       "destination": "/satisfacao.html"
+    },
+    {
+      "source": "/api/tecnico-seguranca",
+      "destination": "/api/meta-alerts?action=tecnico-seguranca"
+    },
+    {
+      "source": "/tecnico-seguranca",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/tecnico-seguranca.html",
+      "destination": "/index.html"
     }
   ],
   "headers": [

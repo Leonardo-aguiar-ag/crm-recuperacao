@@ -363,6 +363,24 @@ async function instalarMocks(page) {
         [status, corpo] = await tratarEquipe(page, state, uid, payload);
       } else if (url.pathname === '/api/propostas') {
         [status, corpo] = tratarPropostas(state, req.method(), url, payload);
+      } else if (url.pathname === '/api/tecnico-seguranca') {
+        // Etapa 5: respostas ficticias por op (sem dado real).
+        const op = url.searchParams.get('op') || '';
+        const respostas = {
+          'config': { ok: true, role: 'gerente', config: { revelarVendedor: true, revelarSupervisor: true, supervisorVeCompleto: false }, veCompleto: true, podeRevelar: true },
+          'notif-prefs': { ok: true, silenciadas: [] },
+          'google-status': { ok: true, google: { oauthConfigurado: false, agenda: 'link-e-ics-sem-oauth', gmail: 'mailto-e-timeline-sem-oauth' } },
+          'sessao-registrar': { ok: true, sessaoId: 'e2e-sessao', novoDispositivo: false },
+          'sessoes': { ok: true, uid: 'e2e', sessoes: [
+            { id: 'e2e-celular', rotulo: 'Celular', plataforma: 'Android', criadaEm: '2026-12-20T10:00:00Z', ultimaAtividade: '2026-12-23T09:00:00Z', revogadaEm: null },
+            { id: 'e2e-pc', rotulo: 'Computador', plataforma: 'Windows', criadaEm: '2026-12-18T10:00:00Z', ultimaAtividade: '2026-12-22T18:00:00Z', revogadaEm: null },
+          ] },
+          'importacoes': { ok: true, importacoes: [
+            { id: 'imp-e2e', arquivo: 'leads-sm1.xlsx', origem: 'SM1', campanha: 'SM1 família SP', resumo: { novos: 12, duplicados: 3, erros: 1 }, status: 'concluida', criadoEm: '2026-12-22T10:00:00Z', desfeitaEm: null, quantidadeCriada: 12 },
+          ] },
+          'backup-teste-ultimo': { ok: true, relatorio: { ok: true, total: 128, contagens: { clients: 40, leads: 80, tarefas: 8 }, arquivo: 'crm-backup.json', exportadoEm: '2026-12-23T03:00:00Z', checksum: 'e2e123', problemas: [], testadoEm: '2026-12-23T09:30:00Z' } },
+        };
+        [status, corpo] = [200, respostas[op] || { ok: true }];
       } else if (url.pathname === '/api/login-seguranca') {
         [status, corpo] = [200, { ok: true, permitido: true }];
       } else {

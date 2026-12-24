@@ -1,14 +1,19 @@
-const CACHE_NAME = 'crm-recupera-v95-20261221-operacao';
-// Nunca cachear index.html/navegação: HTML velho prende login/App Check velhos.
+// Etapa 5 (51/52/55): PWA + offline + velocidade.
+// Online: navegacao sempre da rede (HTML novo, login/App Check novos).
+// Offline: shell em cache como fallback + fichas recentes do app.
+// Estaticos versionados: stale-while-revalidate (rapido, atualiza atras).
+const CACHE_NAME = 'crm-recupera-v96-20261223-360-tecnico';
+const SHELL_CACHE = 'crm-recupera-shell-v96-20261223-360-tecnico';
 const URLS_TO_CACHE = [
   './logo.png',
+  './manifest.json',
   'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css',
   'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css'
 ];
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(URLS_TO_CACHE))
+    caches.open(CACHE_NAME).then(cache => cache.addAll(URLS_TO_CACHE)).catch(() => {})
   );
   self.skipWaiting();
 });
@@ -16,7 +21,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys().then(keys => Promise.all(
-      keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))
+      keys.filter(k => k !== CACHE_NAME && k !== SHELL_CACHE).map(k => caches.delete(k))
     ))
   );
   self.clients.claim();
@@ -24,36 +29,62 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
-  const isNavigation = event.request.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html');
-  if (isNavigation || event.request.method !== 'GET') {
-    // Navegação sempre da rede, sem fallback para HTML velho em cache.
-    event.respondWith(fetch(event.request));
+  if (event.request.method !== 'GET' || url.pathname.startsWith('/api/')) return;
+  const isNavigation = event.request.mode === 'navigate'
+    || url.pathname.endsWith('/') || url.pathname.endsWith('.html');
+  if (isNavigation) {
+    // Rede primeiro; guarda copia p/ fallback offline. Sem rede, shell.
+    event.respondWith(
+      fetch(event.request).then(resposta => {
+        if (resposta && resposta.ok && url.origin === self.location.origin) {
+          const copia = resposta.clone();
+          caches.open(SHELL_CACHE).then(cache => cache.put('/index.html', copia));
+        }
+        return resposta;
+      }).catch(async () => {
+        const shell = await caches.match('/index.html', { cacheName: SHELL_CACHE });
+        return shell || new Response(
+          '<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
+          + '<title>CRM Recupera AI — offline</title>'
+          + '<body style="font-family:system-ui;padding:2rem">'
+          + '<h1>Você está offline</h1><p>Abra o CRM uma vez com internet '
+          + 'para guardar o app e as fichas recentes neste aparelho.</p>',
+          { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      })
+    );
     return;
   }
+  // Estaticos: cache primeiro + revalida atras (velocidade sem travar).
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    caches.open(CACHE_NAME).then(async cache => {
+      const emCache = await cache.match(event.request);
+      const daRede = fetch(event.request).then(resposta => {
+        if (resposta && (resposta.ok || resposta.type === 'opaque')) {
+          cache.put(event.request, resposta.clone());
+        }
+        return resposta;
+      }).catch(() => emCache);
+      return emCache || daRede;
+    })
   );
 });
 
-// Background Sync para quando a internet voltar
+// Background Sync: avisa as abas p/ sincronizar a fila offline.
 self.addEventListener('sync', event => {
-  if (event.tag === 'sync-leads') {
-    event.waitUntil(syncLeadsOffline());
+  if (event.tag === 'sync-leads' || event.tag === 'sync-fila-offline') {
+    event.waitUntil((async () => {
+      const clients = await self.clients.matchAll();
+      clients.forEach(client => client.postMessage({ type: 'SYNC_FILA_OFFLINE' }));
+    })());
   }
 });
 
-async function syncLeadsOffline() {
-  // O Firestore já gerencia a fila offline internamente (enablePersistence).
-  // Este evento pode ser usado para notificar o usuário ou disparar lógicas adicionais.
-  const clients = await self.clients.matchAll();
-  clients.forEach(client => client.postMessage({ type: 'SYNC_COMPLETE' }));
-}
-
-// Push (quando houver servidor de push) e clique na notificação local.
+// Push de lead novo (so com VAPID/permissao; ver docs/push-mobile.md).
 self.addEventListener('push', event => {
   let d = {}; try { d = event.data ? event.data.json() : {}; } catch (e) {}
-  event.waitUntil(self.registration.showNotification(d.title || 'CRM Recupera AI',
-    { body: d.body || 'Você tem novidade no CRM.', icon: '/logo.png', tag: d.tag || 'crm',
+  event.waitUntil(self.registration.showNotification(d.title || 'CRM Recupera AI — lead novo',
+    { body: d.body || 'Você tem novidade no CRM.', icon: '/logo.png', badge: '/logo.png',
+      tag: d.tag || 'crm-lead-novo', renotify: true,
       data: { url: d.url || '/leads' } }));
 });
 self.addEventListener('notificationclick', event => {
