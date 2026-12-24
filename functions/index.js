@@ -6,7 +6,7 @@ const { FieldValue, Timestamp } = admin.firestore;
 const ALLOWED_LEAD_STATUSES = new Set(['Novo','Em contato','Proposta enviada','Em análise','Documentação pendente','Implantado','Vendido','Perdido','Desistiu','Em Cadência']);
 function digits(value){return String(value||'').replace(/\D/g,'');}
 function normalizeSearchText(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim().replace(/\s+/g,' ');}
-function normalizePhone(value){const d=digits(value),n=d.startsWith('55')&&d.length>11?d.slice(2):d;return !d?'':(n.length===10||n.length===11)?`+55${n}`:String(value||'').trim();}
+function normalizePhone(value){const bruto=String(value||'').trim(),d=digits(value);if(!d||/[A-Za-z]/.test(bruto)||/^(\d)\1+$/.test(d))return bruto;if(bruto.startsWith('+')){if(d.startsWith('55'))return(d.length===12||d.length===13)?`+${d}`:bruto;return(d.length>=8&&d.length<=15&&d[0]!=='0')?`+${d}`:bruto;}if(d.startsWith('55')&&(d.length===12||d.length===13))return `+${d}`;if(d.length===10||d.length===11)return `+55${d}`;if(d.length>=12&&d.length<=15&&d[0]!=='0')return `+${d}`;return bruto;}
 function normalizeDoc(value){const d=digits(value);return d.length===11||d.length===14?d:String(value||'').trim();}
 function cleanText(value,max=2000){return String(value||'').replace(/[\u0000-\u001F\u007F]/g,'').trim().slice(0,max);}
 function toMoney(value){if(typeof value==='number')return Number.isFinite(value)?Math.round(value*100)/100:0;const t=String(value||'').replace(/R\$\s?/g,'').trim();if(!t)return 0;const n=Number(t.includes(',')?t.replace(/\./g,'').replace(',','.'):t);return Number.isFinite(n)?Math.round(n*100)/100:0;}

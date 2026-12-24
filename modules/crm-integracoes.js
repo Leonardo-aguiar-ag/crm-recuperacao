@@ -6,7 +6,7 @@
     if (!d) return '';
     if (d.indexOf('55') === 0 && (d.length === 12 || d.length === 13)) return d;
     if (d.length === 10 || d.length === 11) return '55' + d;
-    return d.length >= 12 ? d : '';
+    return d.length >= 12 && d.length <= 15 && d[0] !== '0' ? d : '';
   }
   function waLink(tel, mensagem) {
     var n = normalizarTelefoneWhats(tel);
