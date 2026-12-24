@@ -1478,3 +1478,10 @@ body{font-size:15px}
   .table{font-size:.92rem}
 }
 #crmFilaFollowUp h6,#crmQualidadeFinanceiro h6,#crmPushPainel h6{font-size:1.05rem}
+
+/* Total de Leads (dashboard) + contagem por coluna do pipeline — 23/12/2026 */
+.dashboard-card.bg-teal{background:linear-gradient(145deg,#00695c,#00838f)}
+.dashboard-card .dash-leads-breakdown{font-size:.72rem;line-height:1.35;letter-spacing:.1px;white-space:normal;overflow-wrap:anywhere}
+.pipeline-column-header{gap:8px;padding:2px 4px 8px}
+.pipeline-column-header h6{text-align:left;margin:0;min-width:0}
+.pipeline-column-header .count{flex:0 0 auto;min-width:30px;text-align:center;padding:3px 9px;border-radius:999px;font-size:.72rem;line-height:1.2}

@@ -144,15 +144,16 @@
         <div class="col-md-2"><button class="btn btn-warning mt-4" onclick="gerarRelatorio()"><i class="bi bi-file-earmark-pdf"></i> Relatório</button></div>
       </div>
       <div class="row g-3 mb-3">
+        <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-teal"><i class="icon bi bi-person-lines-fill"></i><h6>Total de Leads</h6><h2 id="dashTotalLeads">0</h2><span class="sub dash-leads-breakdown" id="dashTotalLeadsDetalhe">Todas as colunas</span></div></div>
         <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-primary"><i class="icon bi bi-file-earmark-text"></i><h6>Total de Vendas</h6><h2 id="dashTotal">0</h2></div></div>
         <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-success"><i class="icon bi bi-people"></i><h6>Total de Vidas</h6><h2 id="dashImplantados">0</h2></div></div>
         <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-danger"><i class="icon bi bi-x-circle"></i><h6>Desistiu</h6><h2 id="dashDesistiu">0</h2></div></div>
-        <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-dark-blue"><i class="icon bi bi-bar-chart-line"></i><h6>Média de Vidas / Venda</h6><h2 id="dashMediaVidas">0,00</h2></div></div>
       </div>
       <div class="row g-3 mb-3">
-        <div class="col-md-4 col-sm-6"><div class="dashboard-card bg-info"><i class="icon bi bi-cash-stack"></i><h6>Valor Processado</h6><h2 id="dashProcessado">R$ 0,00</h2></div></div>
-        <div class="col-md-4 col-sm-6"><div class="dashboard-card bg-warning" style="color:#2d3436;"><i class="icon bi bi-graph-up"></i><h6>Taxa Conversão</h6><h2 id="dashConversao">0%</h2></div></div>
-        <div class="col-md-4 col-sm-6"><div class="dashboard-card bg-secondary"><i class="icon bi bi-calculator"></i><h6>Ticket Médio</h6><h2 id="dashTicketMedio">R$ 0,00</h2></div></div>
+        <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-dark-blue"><i class="icon bi bi-bar-chart-line"></i><h6>Média de Vidas / Venda</h6><h2 id="dashMediaVidas">0,00</h2></div></div>
+        <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-info"><i class="icon bi bi-cash-stack"></i><h6>Valor Processado</h6><h2 id="dashProcessado">R$ 0,00</h2></div></div>
+        <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-warning" style="color:#2d3436;"><i class="icon bi bi-graph-up"></i><h6>Taxa Conversão</h6><h2 id="dashConversao">0%</h2></div></div>
+        <div class="col-md-3 col-sm-6"><div class="dashboard-card bg-secondary"><i class="icon bi bi-calculator"></i><h6>Ticket Médio</h6><h2 id="dashTicketMedio">R$ 0,00</h2></div></div>
       </div>
       <div class="row g-3 mb-4">
         <div class="col-md-4"><div class="dashboard-card bg-danger sla-card" onclick="filtrarLeadsPorSla(15)"><i class="icon bi bi-alarm"></i><h6>Leads >15 dias sem contato</h6><h2 id="sla15">0</h2><span class="sub">Clique para ver</span></div></div>
@@ -2507,6 +2508,23 @@ function updateDashboard(){
   
   const conv=totalProp>0?Math.round(implantados.length/totalProp*100):0;const ticket=ativas.length>0?valorTotal/ativas.length:0;const mediaVidas=ativas.length>0?totalVidas/ativas.length:0;
   _setText('dashTotal', ativas.length);_setText('dashImplantados', totalVidas);_setText('dashDesistiu', desistiu);_setText('dashMediaVidas', mediaVidas.toFixed(2).replace('.',','));_setText('dashProcessado', formatarMoeda(valorTotal));_setText('dashConversao', conv+'%');_setText('dashTicketMedio', formatarMoeda(ticket));
+  // Total de leads: soma de TODAS as colunas do pipeline (Disponíveis +
+  // Em Atendimento + Em Negociação + Perfil Inválido + Convertido), sobre os
+  // leads já carregados no escopo do papel (vendedor só os seus) e com os
+  // mesmos filtros de período/praça do dashboard. Período usa a abertura
+  // do lead; praça usa cidade/UF do lead (ou a praça do cliente vinculado).
+  try{
+    let leadsDash=Array.isArray(leadsData)?leadsData:[];
+    if(praca)leadsDash=leadsDash.filter(l=>{const p=(typeof _leadPraca==='function')?_leadPraca(l,(typeof _leadClienteVinculado==='function')?_leadClienteVinculado(l,clients):null):String(l.praca||'');return p===praca;});
+    const dataLead=l=>String(l.abertura||l.createdAt||'').slice(0,10);
+    if(periodo==='intervalo'&&janelaPeriodo.error){const i=document.getElementById('dataInicioIntervalo').value,fim=document.getElementById('dataFimIntervalo').value;if(i)leadsDash=leadsDash.filter(l=>dataLead(l)>=i);if(fim)leadsDash=leadsDash.filter(l=>dataLead(l)&&dataLead(l)<=fim);}
+    else if(window.crmPeriodos)leadsDash=leadsDash.filter(l=>crmPeriodos.contem(janelaPeriodo,dataLead(l)));
+    const porColuna={};COLUNAS_LEADS.forEach(c=>porColuna[c.nome]=0);
+    leadsDash.forEach(l=>{const col=_colunaLead(l.status);porColuna[col]=(porColuna[col]||0)+1;});
+    const totalLeads=COLUNAS_LEADS.reduce((a,c)=>a+(porColuna[c.nome]||0),0);
+    _setText('dashTotalLeads', totalLeads.toLocaleString('pt-BR'));
+    _setText('dashTotalLeadsDetalhe', `Disp. ${porColuna['Disponíveis']} · Atend. ${porColuna['Em Atendimento']} · Negoc. ${porColuna['Em Negociação']} · Invál. ${porColuna['Perfil Inválido']} · Conv. ${porColuna['Convertido']}`);
+  }catch(e){console.warn('totalLeads:',e);}
   
   // Alerta de Inatividade
   const hoje=new Date();
@@ -3062,7 +3080,7 @@ async function moverLeadColuna(id,coluna){const col=COLUNAS_LEADS.find(c=>c.nome
 function renderPipeline(){const cont=document.getElementById('pipelineContainer');if(!cont)return;const filtrados=_leadsFiltrados();const hoje=new Date();hoje.setHours(0,0,0,0);
  const metrics=document.getElementById('pipelineMetrics');if(metrics)metrics.innerHTML=COLUNAS_LEADS.map(c=>{const n=filtrados.filter(l=>_colunaLead(l.status)===c.nome).length;return `<div class="col"><div class="card-custom p-2 text-center" style="border-top:4px solid ${c.cor}"><div class="small text-muted text-uppercase fw-bold">${c.nome}</div><strong style="font-size:1.3rem">${n}</strong></div></div>`;}).join('');
  cont.innerHTML=COLUNAS_LEADS.map(c=>{const cards=filtrados.filter(l=>_colunaLead(l.status)===c.nome).sort((a,b)=>String(b.abertura||'').localeCompare(String(a.abertura||'')));
- return `<div class="pipeline-column lead-col" data-coluna="${c.nome}"><div class="pipeline-column-header" style="border-bottom:3px solid ${c.cor};padding-bottom:6px"><h6 class="m-0">${c.nome}</h6><span class="count">${cards.length}</span></div>
+ return `<div class="pipeline-column lead-col" data-coluna="${c.nome}"><div class="pipeline-column-header" style="border-bottom:3px solid ${c.cor}"><h6 class="m-0">${c.nome}</h6><span class="count" title="${cards.length} lead(s) em ${c.nome}" aria-label="${cards.length} lead(s) em ${c.nome}">${cards.length.toLocaleString('pt-BR')}</span></div>
  ${cards.slice(0,100).map(l=>{const d=_diasDesdeContato(l);const data=l.abertura?new Date(l.abertura).toLocaleDateString('pt-BR'):'-';const cidade=[l.cidade,l.uf].filter(Boolean).join(' · ')||'Cidade não informada';
  return `<div class="pipeline-card lead-card" draggable="true" data-lead-id="${_esc(l.id)}" style="border-left-color:${c.cor}">
  <div class="p-name">${_esc(l.nome||'-')}</div>
