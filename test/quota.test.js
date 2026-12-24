@@ -71,7 +71,10 @@ test('funnel: meta fresco, delta apos 5min e stale-while-error real em 429', asy
   let agoraMs = Date.parse('2026-12-15T15:00:00Z');
   let falhar = false;
   const consultas = { daily: 0, raw: 0, meta: 0 };
-  const hoje = new Date().toISOString().slice(0, 10);
+  // Periodo do funil usa a data real local; doc diario de ontem
+  // (America/Fortaleza) fica sempre dentro da janela de 7 dias.
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' })
+    .format(new Date(Date.now() - 24 * 60 * 60 * 1000));
   const createDb = () => ({
     async getDoc() {
       consultas.meta++;
@@ -330,8 +333,9 @@ test('menores auditoria: backup cliente com trava/cache e login sem duplicar lea
 
 test('funnel: eventsVersion novo entra no proximo polling via delta', async () => {
   let versao = 1;
-  const hoje = new Date().toISOString().slice(0, 10);
-  const agoraIso = new Date().toISOString();
+  const agoraMs = Date.parse('2026-12-15T15:00:00Z');
+  const hoje = new Date(agoraMs).toISOString().slice(0, 10);
+  const agoraIso = new Date(agoraMs).toISOString();
   let raw = [{ id: 'e1', data: { ts: agoraIso, date: hoje, type: 'pageview', code: 'LEAD1', page: '/simule-em-1-minuto.html', vidHash: 'a', sidHash: 'a' } }];
   const createDb = () => ({
     async getDoc() { return { startedAt: '2026-12-01T00:00:00.000Z', eventsVersion: versao, funnelVersion: versao }; },
@@ -341,11 +345,11 @@ test('funnel: eventsVersion novo entra no proximo polling via delta', async () =
     },
     async setDoc() {}, async commit() {},
   });
-  const admin = adminCom({ createDb, cacheLeitura: new Map(), cacheMeta: new Map() });
+  const admin = adminCom({ createDb, cacheLeitura: new Map(), cacheMeta: new Map(), agora: () => agoraMs });
   const funnel = () => postAdmin(admin, { action: 'funnel', days: 30, code: 'todos', site: 'simule1min' });
   assert.equal((await funnel()).body.totals.pageview, 1);
   versao = 2;
-  raw = [...raw, { id: 'e2', data: { ts: new Date().toISOString(), date: hoje, type: 'simulation', code: 'LEAD1', page: '/simule-em-1-minuto.html', vidHash: 'a', sidHash: 'a' } }];
+  raw = [...raw, { id: 'e2', data: { ts: agoraIso, date: hoje, type: 'simulation', code: 'LEAD1', page: '/simule-em-1-minuto.html', vidHash: 'a', sidHash: 'a' } }];
   const depois = await funnel();
   assert.equal(depois.body.totals.pageview, 1);
   assert.equal(depois.body.totals.simulation, 1);
