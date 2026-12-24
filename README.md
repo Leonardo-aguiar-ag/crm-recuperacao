@@ -2,16 +2,25 @@
 
 ## Organização das pastas
 
+Mapa completo e proposta de reorganização futura: [docs/ESTRUTURA.md](docs/ESTRUTURA.md).
+
 | Pasta / arquivo | O que é |
 |---|---|
-| `index.html`, `styles.css`, `sw.js`, `manifest.json`, `logo.png`, `.nojekyll` | Site e estilos do CRM (precisam ficar na raiz para o GitHub Pages) |
-| `modules/` | Módulos JavaScript com as melhorias do CRM |
-| `functions/` | Cloud Functions do Firebase |
-| `firebase/` | Regras do Firestore e do Storage e índices |
-| `firebase.json` | Configuração do Firebase (fica na raiz) |
-| `docs/` | Documentação, plano, tarefas e arquivos históricos |
-| `api/` | Endpoints serverless da Vercel para anexos |
-| `lib/` | Código compartilhado pelas funções da Vercel |
+| `index.html`, `styles.css`, `sw.js`, `manifest.json`, `logo.png`, `logo-nd-hv.svg`, `.nojekyll` | App do CRM (PWA). **Ficam na raiz**: são servidos pela Vercel/Firebase Hosting e referenciados por caminho absoluto/relativo no HTML, no service worker e nas propostas. Não mover sem atualizar todas as referências. |
+| `proposta.html` | Página pública da proposta (link do cliente). Raiz, pelo mesmo motivo. |
+| `botid-client.js`, `vendor/` | Cliente BotID e bibliotecas de terceiros vendorizadas (qrcode). Referenciados pelo `index.html`. |
+| `modules/` | Módulos JavaScript do frontend (carregados pelo `index.html`). |
+| `assets/data/` | Tabelas de preços por praça (JSON) usadas pelo cotador. |
+| `api/` | Endpoints serverless da Vercel (`/api/...`). A Vercel exige esta pasta na raiz. |
+| `lib/` | Código compartilhado pelos endpoints `api/` (imports relativos `../lib/...`). |
+| `functions/` | Cloud Functions do Firebase (projeto próprio, com `package.json` dele). |
+| `firebase/` | Regras do Firestore/Storage e índices. |
+| `firebase.json`, `firebase-init.json`, `vercel.json` | Configuração Firebase/Vercel. **Raiz obrigatória** das duas plataformas. |
+| `test/` | Testes unitários/estruturais (`npm test`). |
+| `e2e/` | Testes Playwright (projeto próprio). |
+| `scripts/` | Scripts de teste/emulador. |
+| `docs/` | Documentação operacional; `docs/archive/` guarda cópias históricas (`.bak`), sem uso em runtime. |
+| `.github/workflows/` | CI. |
 
 ## Publicar no Firebase
 
