@@ -50,13 +50,10 @@ test('login Google usa popup modular sincrono no clique, sem redirect como camin
   const trecho = index.slice(index.indexOf('function googleLogin'), index.indexOf('// Volta do redirect'));
   // Popup modular sincrono no gesto do clique, com SDK pre-carregado.
   assert.match(trecho, /mPronto\.signInWithPopup\(mPronto\.auth,providerDe\(mPronto\)\)/);
-  assert.ok(!trecho.includes('signInWithRedirect'), 'redirect perdia o resultado no retorno (resultado-nulo)');
+  assert.match(trecho, /deveUsarRedirect\(e\)[\s\S]*_marcarRedirectGoogle\(\);[\s\S]*signInWithRedirect/, 'popup falhou -> redirect uma vez');
   assert.ok(!trecho.includes('auth.signInWithPopup'), 'primeiro fator e modular, nao compat');
-  assert.match(index, /_authModularMfa\(\)\.catch/, 'pre-carregamento do SDK modular na tela de login');
-  // Popup bloqueado: mensagem clara com codigo e opcao senha, sem loop.
-  assert.match(trecho, /auth\/popup-blocked/);
-  assert.match(trecho, /Permita popups para este site/);
-  assert.match(trecho, /entre com e-mail e senha/);
+  assert.match(index, /_authModularMfa\(\{persistir:false\}\)\.catch/, 'preload sem trocar persistencia');
+  // Popup bloqueado cai para redirect (deveUsarRedirect), sem loop.
   // MFA: resolver modular direto do erro do popup, sem repetir fator.
   assert.match(index, /getMultiFactorResolver\(m\.auth,error\)/);
   assert.match(index, /setPersistence\(authModular,browserLocalPersistence\)/);
@@ -258,8 +255,13 @@ test('login 24/12: form real p/ cofre, App Check sem travar sessao, modular reus
   assert.match(index, /id="loginEmail" name="username" autocomplete="username"/);
   assert.match(index, /id="loginPassword" name="password" autocomplete="current-password"/);
   assert.match(index, /type="submit" id="btnLoginEmail"/);
-  // Restauracao: watchdog curto e onAuthStateChanged sem await App Check.
-  assert.match(index, /_WATCHDOG_SESSAO_MS=3500/);
+  // Raiz 24/12: sem watchdog/banner, form visivel, perfil com timeout,
+  // App Check nao atrasa signIn, persistencia LOCAL explicita.
+  assert.ok(!index.includes('demorou mais que o normal'));
+  assert.match(index, /class="login-screen" id="loginScreen"/);
+  assert.match(index, /_comTimeout\(db\.collection\('usuarios'\)/);
+  assert.match(index, /Persistence\.LOCAL/);
+  assert.ok(!index.includes('await garantirAppCheckComRetry();\ntry{const cred=await auth.signInWithEmailAndPassword'));
   assert.ok(!index.includes('window.currentUser=user||null; await garantirAppCheckComRetry();'));
   // Google: modular reusa app do compat (duplicate-app matava o preload).
   assert.match(index, /initializeApp,getApp/);
