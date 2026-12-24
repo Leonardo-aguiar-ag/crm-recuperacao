@@ -36,6 +36,18 @@
     if (d.startsWith('55') && d.length >= 12) d = d.slice(2);
     return d.length === 10 || d.length === 11 ? d : '';
   }
+  // Internacional E.164 (digitos com DDI, sem +): com + aceita 8-15;
+  // sem +, so 12-15 nao-BR (10/11 continua BR com DDD). '' se BR/lixo.
+  function telefoneInternacional(value) {
+    const bruto = String(value == null ? '' : value).trim();
+    if (!bruto || /[A-Za-z]/.test(bruto)) return '';
+    const temMais = bruto.startsWith('+');
+    const d = digits(bruto);
+    if (!d || /^(\d)\1+$/.test(d) || d[0] === '0') return '';
+    if (d.startsWith('55') && (d.length === 12 || d.length === 13)) return '';
+    if (temMais) return d.length >= 8 && d.length <= 15 ? d : '';
+    return d.length >= 12 && d.length <= 15 ? d : '';
+  }
   // Variantes com/sem o 9o digito. So adiciona o 9 em assinante antigo de
   // celular (8 digitos comecando 6-9); fixo (2-5) nao ganha 9 inventado.
   function variantesTelefone(canonico) {
@@ -50,6 +62,8 @@
     return variantes;
   }
   function formatarTelefone(value) {
+    const internacional = telefoneInternacional(value);
+    if (internacional) return '+' + internacional.replace(/(\d{3})(?=\d)/g, '$1 ');
     const canonico = telefoneCanonico(value);
     if (!canonico) return String(value == null ? '' : value).trim();
     const assinante = canonico.slice(2);
@@ -62,10 +76,11 @@
     if (!/^\+?[\d\s().-]+$/.test(value)) return null;
     const d = digits(value);
     if (d.length < 4) return null;
-    const canonico = telefoneCanonico(value);
+    const internacional = telefoneInternacional(value);
+    const canonico = internacional ? '' : telefoneCanonico(value);
     // Sem DDD: assinante de 8/9 digitos (com/sem 9). 10/11 e com DDD.
-    const semDdd = !canonico && (d.length === 8 || d.length === 9) ? d : '';
-    return { digitos: d, canonico, semDdd, completo: !!(canonico || semDdd) };
+    const semDdd = !canonico && !internacional && (d.length === 8 || d.length === 9) ? d : '';
+    return { digitos: d, canonico, internacional, semDdd, completo: !!(canonico || semDdd || internacional) };
   }
   // Pontua o casamento da consulta com os telefones gravados (qualquer
   // formato: +55, mascara, so digitos, com/sem 9). 0 = nao casa.
@@ -75,6 +90,11 @@
     if (!consulta) return 0;
     let melhor = 0;
     for (const gravado of telefonesGravados || []) {
+      if (consulta.internacional) {
+        // Completo internacional: igualdade E.164 exata, sem substring.
+        if (telefoneInternacional(gravado) === consulta.internacional) melhor = Math.max(melhor, 100);
+        continue;
+      }
       const canonico = telefoneCanonico(gravado);
       if (consulta.canonico) {
         if (!canonico) continue;
@@ -116,6 +136,7 @@
   function prefixosTelefone(term) {
     const consulta = consultaTelefone(term);
     if (!consulta || consulta.semDdd) return [];
+    if (consulta.internacional) return [consulta.internacional];
     if (consulta.canonico) {
       return [...new Set([...variantesTelefone(consulta.canonico)]
         .flatMap(v => [v, '55' + v]))];
@@ -625,6 +646,7 @@
     normalizeRemoteTerm: normalizedRemoteTerm,
     buildPrefixQuery,
     telefoneCanonico,
+    telefoneInternacional,
     variantesTelefone: canonico => [...variantesTelefone(canonico)],
     formatarTelefone,
     consultaTelefone,

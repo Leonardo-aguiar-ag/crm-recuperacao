@@ -177,6 +177,6 @@ test('filtro de leads casa telefone normalizado', () => {
 
 test('campo global anuncia busca por telefone e modulo com cache-bust novo', () => {
   assert.match(html, /placeholder="🔍 Buscar por telefone, nome, lead\.\.\. \(Atalho: \/ ou Ctrl\+K\)"/);
-  assert.match(html, /crm-global-search\.js\?v=20261223-busca-telefone/);
+  assert.match(html, /crm-global-search\.js\?v=20261224-telefone-internacional/);
   assert.match(html, /placeholder="Telefone \(com ou sem DDD\), nome, CPF, proposta\.\.\."/);
 });
