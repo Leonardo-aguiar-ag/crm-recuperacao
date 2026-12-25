@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/crm-logo",
+      "destination": "/api/meta-alerts?action=crm-logo"
+    },
+    {
       "source": "/logo-nd-hv.png",
       "destination": "/api/meta-alerts?action=logo-asset&name=logo"
     },
