@@ -1,0 +1,55 @@
+# Integração Meta WhatsApp → CRM (lead automático do anúncio)
+
+Quando o cliente clica no anúncio (Click to WhatsApp) e manda a primeira
+mensagem, a Meta chama o webhook do CRM e o lead nasce sozinho em
+**Em Atendimento**, com nome, telefone e campanha (SM1/OF1/LEAD1/SITE1/
+RMKT1 quando o código aparece no anúncio ou na primeira mensagem).
+Nenhuma mensagem automática é enviada ao cliente por esta integração.
+
+- Callback URL: `https://crm-recuperacao.vercel.app/api/meta-whatsapp-webhook`
+- Código: `lib/meta-whatsapp-webhook.js`, consolidado em
+  `api/meta-alerts.js` (limite de 12 funções do plano Hobby da Vercel).
+- Idempotência: cada `message.id` é gravado em `meta_whatsapp_events`
+  no mesmo commit do lead; reentrega da Meta não duplica. Telefone que
+  já está no CRM (lead ou cliente) só é atualizado — status existente
+  nunca é reaberto pelo webhook.
+- CRM só tráfego pago: lead **novo** só nasce com referral de anúncio.
+  Mensagem sem referral de desconhecido é ignorada.
+- O número **2666 não é migrado** por este código. Enquanto o passo
+  manual abaixo não for feito, nada muda no atendimento atual.
+
+## Variáveis na Vercel (Production) — sem segredo no chat/repo
+
+Em Vercel → projeto do CRM → Settings → Environment Variables:
+
+| Variável | Valor |
+| --- | --- |
+| `META_WHATSAPP_VERIFY_TOKEN` | texto longo inventado por você (o mesmo colado na Meta) |
+| `META_APP_SECRET` | App Secret do app da Meta (Configurações → Básico) |
+| `META_WHATSAPP_PHONE_NUMBER_ID` | opcional: ID do número na plataforma Meta (trava p/ só aceitar esse número) |
+
+`CRM_LEAD_OWNER_UID` e `FIREBASE_SERVICE_ACCOUNT_JSON` já existem
+(usadas pelo lead do site). Depois de criar as variáveis, redeploy.
+
+## Passo manual na Meta (uma vez)
+
+1. Em developers.facebook.com, abrir/criar o app da empresa e adicionar
+   o produto **WhatsApp**.
+2. Conectar o número **+55 11 93415-2666** pela opção de
+   **coexistência** com o WhatsApp Business do celular (Embedded
+   Signup), se a Meta oferecer para a conta. **Não excluir** a conta do
+   app nem migrar o número sem confirmar que o atendimento no celular
+   continua — se a tela só oferecer migração definitiva, parar e
+   decidir antes.
+3. Em WhatsApp → Configuração → Webhook: colar a Callback URL acima e
+   o mesmo `META_WHATSAPP_VERIFY_TOKEN`; clicar em verificar (o CRM
+   responde o challenge).
+4. Assinar o campo **`messages`** do webhook.
+5. Copiar o **App Secret** para a Vercel (`META_APP_SECRET`) e redeploy.
+6. Teste: clicar num anúncio ativo (ou mandar mensagem de outro número
+   pelo link do anúncio) e conferir o lead novo no CRM em
+   Em Atendimento, com a campanha. Mandar a mesma mensagem de novo não
+   pode duplicar o card.
+
+Sem as variáveis, o endpoint responde `503 not_configured` (fail-closed)
+e nenhum lead é criado.

@@ -1,0 +1,199 @@
+// Webhook Meta WhatsApp -> CRM (25/12/2026): verificação, assinatura,
+// referral/campanha, dedupe por message.id e por telefone, sem referral
+// não cria lead novo, status existente nunca é sobrescrito.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import {
+  assinaturaValida, extrairMensagens, normalizarWaId,
+  createMetaWhatsappWebhookHandler,
+} from '../lib/meta-whatsapp-webhook.js';
+
+const APP_SECRET = 'segredo-app-meta-teste';
+const VERIFY = 'token-verificacao-teste';
+
+function payloadMeta({ id = 'wamid.1', from = '5511987654321', nome = 'Maria Teste',
+  texto = 'Olá, quero simular (SM1)', referral = true } = {}) {
+  return {
+    object: 'whatsapp_business_account',
+    entry: [{
+      id: '123',
+      changes: [{
+        field: 'messages',
+        value: {
+          messaging_product: 'whatsapp',
+          metadata: { phone_number_id: '999', display_phone_number: '5511934152666' },
+          contacts: [{ profile: { name: nome }, wa_id: from }],
+          messages: [{
+            from, id, timestamp: '1766700000', type: 'text',
+            text: { body: texto },
+            ...(referral ? {
+              referral: {
+                source_url: 'https://fb.me/abc', source_id: '120248468615120292',
+                source_type: 'ad', headline: 'MEI/CNPJ: Smart Up', body: '75% OFF',
+                ctwa_clid: 'clid-teste',
+              },
+            } : {}),
+          }],
+        },
+      }],
+    }],
+  };
+}
+
+function fakeDb(inicial = {}) {
+  const docs = new Map(Object.entries(inicial));
+  const commits = [];
+  return {
+    docs, commits,
+    async getDoc(path) { return docs.get(path) || null; },
+    async query(colecao, { where } = {}) {
+      return [...docs.entries()]
+        .filter(([path, data]) => path.startsWith(colecao + '/')
+          && data[where.field] === where.value)
+        .map(([path, data]) => ({ id: path.split('/')[1], data }));
+    },
+    async commit(writes) {
+      for (const w of writes) {
+        if (w.currentDocument?.exists === false && docs.has(w.path)) {
+          const e = new Error('already_exists'); e.status = 409; throw e;
+        }
+      }
+      commits.push(writes);
+      for (const w of writes) {
+        if (w.updateMask) docs.set(w.path, { ...(docs.get(w.path) || {}), ...w.data });
+        else docs.set(w.path, w.data);
+      }
+    },
+  };
+}
+
+function fakeRes() {
+  return {
+    statusCode: 0, headers: {}, body: '',
+    setHeader(k, v) { this.headers[k] = v; },
+    status(c) { this.statusCode = c; return this; },
+    send(b) { this.body = b; return this; },
+  };
+}
+const sendJson = (res, status, body) => {
+  res.statusCode = status; res.body = JSON.stringify(body); return res;
+};
+
+function handlerCom(db, envExtra = {}) {
+  return createMetaWhatsappWebhookHandler({
+    env: {
+      META_WHATSAPP_VERIFY_TOKEN: VERIFY, META_APP_SECRET: APP_SECRET,
+      CRM_LEAD_OWNER_UID: 'dono1', ...envExtra,
+    },
+    createDb: () => db, sendJson,
+    now: () => new Date('2026-12-25T21:00:00.000Z'),
+    pushLeadNovo: async () => {},
+  });
+}
+
+function reqPost(payload, { assinatura = true } = {}) {
+  const raw = JSON.stringify(payload);
+  return {
+    method: 'POST', url: '/api/meta-whatsapp-webhook', query: {},
+    headers: assinatura ? {
+      'x-hub-signature-256': 'sha256='
+        + crypto.createHmac('sha256', APP_SECRET).update(raw).digest('hex'),
+    } : {},
+    rawBody: Buffer.from(raw), body: payload,
+  };
+}
+
+test('verificação GET devolve challenge só com token certo', async () => {
+  const handler = handlerCom(fakeDb());
+  const ok = fakeRes();
+  await handler({
+    method: 'GET', headers: {}, query: {
+      'hub.mode': 'subscribe', 'hub.verify_token': VERIFY, 'hub.challenge': '12345',
+    },
+  }, ok);
+  assert.equal(ok.statusCode, 200);
+  assert.equal(ok.body, '12345');
+  const ruim = fakeRes();
+  await handler({
+    method: 'GET', headers: {}, query: {
+      'hub.mode': 'subscribe', 'hub.verify_token': 'errado', 'hub.challenge': '12345',
+    },
+  }, ruim);
+  assert.equal(ruim.statusCode, 403);
+});
+
+test('assinatura HMAC obrigatória e fail-closed sem segredo', async () => {
+  assert.equal(assinaturaValida('abc', 'sha256=x', ''), false);
+  const db = fakeDb();
+  const res = fakeRes();
+  await handlerCom(db)(reqPost(payloadMeta(), { assinatura: false }), res);
+  assert.equal(res.statusCode, 401);
+  assert.equal(db.docs.size, 0);
+});
+
+test('extrai mensagem com referral e campanha do código', () => {
+  const [msg] = extrairMensagens(payloadMeta());
+  assert.equal(msg.telefone, '5511987654321');
+  assert.equal(msg.nome, 'Maria Teste');
+  assert.equal(msg.campanha, 'SM1');
+  assert.equal(msg.referral.sourceId, '120248468615120292');
+  assert.equal(normalizarWaId('244923359890'), '244923359890');
+  assert.equal(normalizarWaId('123'), '');
+});
+
+test('lead novo nasce Em Atendimento com campanha e push; reentrega não duplica', async () => {
+  const db = fakeDb();
+  const handler = handlerCom(db);
+  const res = fakeRes();
+  await handler(reqPost(payloadMeta()), res);
+  assert.equal(res.statusCode, 200);
+  const lead = db.docs.get('leads/meta_wa_5511987654321');
+  assert.ok(lead);
+  assert.equal(lead.status, 'Em Atendimento');
+  assert.equal(lead.nome, 'Maria Teste');
+  assert.equal(lead.campanha, 'SM1');
+  assert.equal(lead.origem, 'Tráfego Pago');
+  assert.equal(lead.responsavelId, 'dono1');
+  const res2 = fakeRes();
+  await handler(reqPost(payloadMeta()), res2);
+  assert.equal(JSON.parse(res2.body).duplicados, 1);
+  assert.equal(lead.historico.length, 1);
+});
+
+test('telefone já no CRM só atualiza, sem reabrir status', async () => {
+  const db = fakeDb({
+    'leads/lead-existente': {
+      nome: 'Maria', searchTelefone: '11987654321', telefone: '11987654321',
+      status: 'Perfil Inválido', organizationId: 'dono1', historico: [],
+    },
+  });
+  const res = fakeRes();
+  await handlerCom(db)(reqPost(payloadMeta({ id: 'wamid.2' })), res);
+  assert.equal(JSON.parse(res.body).atualizados, 1);
+  assert.equal(db.docs.has('leads/meta_wa_5511987654321'), false);
+  const lead = db.docs.get('leads/lead-existente');
+  assert.equal(lead.status, 'Perfil Inválido');
+  assert.equal(lead.campanha, 'SM1');
+  assert.equal(lead.historico.length, 1);
+});
+
+test('sem referral e fora do CRM não cria lead', async () => {
+  const db = fakeDb();
+  const res = fakeRes();
+  await handlerCom(db)(reqPost(payloadMeta({ id: 'wamid.3', referral: false, texto: 'oi' })), res);
+  const body = JSON.parse(res.body);
+  assert.equal(body.criados, 0);
+  assert.equal(body.ignorados, 1);
+  assert.equal([...db.docs.keys()].filter(k => k.startsWith('leads/')).length, 0);
+});
+
+test('statuses da Meta são ignorados', async () => {
+  const db = fakeDb();
+  const payload = payloadMeta();
+  payload.entry[0].changes[0].value.messages = [];
+  payload.entry[0].changes[0].value.statuses = [{ id: 'wamid.1', status: 'delivered' }];
+  const res = fakeRes();
+  await handlerCom(db)(reqPost(payload), res);
+  assert.equal(JSON.parse(res.body).criados, 0);
+});

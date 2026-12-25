@@ -29,6 +29,7 @@ import { createAgendamentoHandler } from '../lib/agendamento.js';
 import { createPosVendaHandler } from '../lib/pos-venda.js';
 import { createTecnicoSegurancaHandler } from '../lib/tecnico-seguranca.js';
 import { createCrmLogoHandler } from '../lib/crm-logo-handler.js';
+import { createMetaWhatsappWebhookHandler } from '../lib/meta-whatsapp-webhook.js';
 import { requireActiveMember } from '../lib/firebase-auth.js';
 // Painel é um cliente só (IP do Leonardo): teto geral folgado; balde
 // apertado só para falha de segredo/token, que o uso legítimo não gera.
@@ -108,8 +109,32 @@ function createMetaAlertsHandler({
   const posVendaHandler = createPosVendaHandler({ env, createDb, requireUser, agora: now });
   const tecnicoSegurancaHandler = createTecnicoSegurancaHandler({ env, createDb, requireUser, agora: now });
   const crmLogoHandler = createCrmLogoHandler({ createDb, requireUser: requireActiveMember, now });
+  const metaWhatsappWebhookHandler = createMetaWhatsappWebhookHandler({ env, createDb, sendJson, now });
   return async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
+    // Corpo bruto (bodyParser desligado abaixo): necessário p/ conferir a
+    // assinatura HMAC do webhook Meta sobre os bytes exatos recebidos.
+    // Para as demais ações, o JSON é parseado aqui como antes.
+    if (req.method === 'POST' && req.body === undefined && typeof req.on === 'function') {
+      const chunks = []; let total = 0; let grande = false;
+      for await (const chunk of req) {
+        total += chunk.length;
+        if (total > 2 * 1024 * 1024) { grande = true; break; }
+        chunks.push(chunk);
+      }
+      if (grande) return sendJson(res, 413, { ok: false, error: 'payload_too_large' });
+      req.rawBody = Buffer.concat(chunks);
+      const texto = req.rawBody.toString('utf8');
+      if (!texto) req.body = {};
+      else { try { req.body = JSON.parse(texto); } catch { req.body = texto; } }
+    }
+    // /api/meta-whatsapp-webhook (rewrite -> ?action=meta-whatsapp-webhook):
+    // lead do anúncio Click to WhatsApp nasce no CRM. Rota também pelo
+    // caminho, p/ query hub.* da verificação chegar intacta.
+    if ((req.query || {}).action === 'meta-whatsapp-webhook'
+      || String(req.url || '').split('?')[0].endsWith('/api/meta-whatsapp-webhook')) {
+      return metaWhatsappWebhookHandler(req, res);
+    }
     // /api/equipe (rewrite -> ?action=equipe): equipe gerente/supervisor/
     // vendedor. Consolidado aqui pelo limite de 12 funcoes do Hobby.
     if ((req.query || {}).action === 'equipe') return equipeHandler(req, res);
@@ -445,4 +470,7 @@ function createMetaAlertsHandler({
 }
 
 export { createMetaAlertsHandler };
+// Sem bodyParser: o webhook Meta precisa do corpo bruto p/ HMAC; o
+// handler acima lê o stream e parseia o JSON das demais ações.
+export const config = { api: { bodyParser: false } };
 export default createMetaAlertsHandler();
