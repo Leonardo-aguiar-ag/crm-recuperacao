@@ -28,6 +28,8 @@ import { createEquipeHandler } from '../lib/equipe-handler.js';
 import { createAgendamentoHandler } from '../lib/agendamento.js';
 import { createPosVendaHandler } from '../lib/pos-venda.js';
 import { createTecnicoSegurancaHandler } from '../lib/tecnico-seguranca.js';
+import { createCrmLogoHandler } from '../lib/crm-logo-handler.js';
+import { requireActiveMember } from '../lib/firebase-auth.js';
 // Painel é um cliente só (IP do Leonardo): teto geral folgado; balde
 // apertado só para falha de segredo/token, que o uso legítimo não gera.
 const limitePainelGeral = criarLimitador({ limite: 300 });
@@ -105,6 +107,7 @@ function createMetaAlertsHandler({
   const agendamentoHandler = createAgendamentoHandler({ env, createDb, requireUser, agora: now });
   const posVendaHandler = createPosVendaHandler({ env, createDb, requireUser, agora: now });
   const tecnicoSegurancaHandler = createTecnicoSegurancaHandler({ env, createDb, requireUser, agora: now });
+  const crmLogoHandler = createCrmLogoHandler({ createDb, requireUser: requireActiveMember, now });
   return async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     // /api/equipe (rewrite -> ?action=equipe): equipe gerente/supervisor/
@@ -124,6 +127,8 @@ function createMetaAlertsHandler({
     // /api/push (rewrite -> ?action=push): inscrição push mobile,
     // desativada sem PUSH_ENABLED/VAPID. Consolidado pelo limite de 12 funções.
     if ((req.query || {}).action === 'push') return pushHandler(req, res, { env, createDb, requireUser });
+    // /api/crm-logo (rewrite -> ?action=crm-logo): logo adaptável por upload do gerente.
+    if ((req.query || {}).action === 'crm-logo') return crmLogoHandler(req, res);
     // Logo/icones PWA (rewrite /logo-nd-hv.jpg e /icon-*.png): publico,
     // cache longo; base64 em lib/logo-assets.js (push sem binario).
     if ((req.query || {}).action === 'logo-asset') {

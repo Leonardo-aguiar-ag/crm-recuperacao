@@ -43,7 +43,7 @@
 
 <div class="login-screen" id="loginScreen">
   <div class="login-box">
-    <div class="text-center mb-3"><img src="/logo-nd-hv.png?v=20261225-logo-limpa" alt="NotreDame Saúde e Hapvida" style="max-height:130px;max-width:min(300px,88vw);width:auto;" /></div>
+    <div class="text-center mb-3"><img data-crm-logo src="/logo-nd-hv.png?v=20261225-logo-limpa" alt="NotreDame Saúde e Hapvida" style="max-height:130px;max-width:min(300px,88vw);width:auto;" /></div>
     <h3 class="text-center mb-2 fw-bold" style="color:var(--text);">CRM Recupera AI</h3>
     <p class="text-center small text-muted mb-3">Escolha como entrar: e-mail e senha ou Google. O código do autenticador só é pedido se você tiver ativado o MFA no Meu Perfil.</p>
     <div id="equipeConviteAviso" class="alert alert-info text-center small" style="display:none;">Você foi convidado para a equipe. Entre ou crie sua conta para concluir o convite.</div>
@@ -72,7 +72,7 @@
     <div id="loginError" class="text-danger text-center mt-3 small"></div>
     <div id="sessaoVerificandoBox" class="text-center py-4" style="display:none;" role="status" aria-live="polite"><div class="spinner-border text-primary mb-3" aria-hidden="true"></div><p class="mb-0 fw-semibold">Restaurando sua sessão…</p><p class="small text-muted mb-0">Um instante, sem precisar entrar de novo.</p></div>
     <div id="equipeAcessoBox" class="equipe-acesso-box" style="display:none;" role="status" aria-live="polite">
-      <div class="text-center mb-3"><img src="/logo-nd-hv.png?v=20261225-logo-limpa" alt="NotreDame Saúde e Hapvida" style="max-height:110px;max-width:min(260px,88vw);width:auto;" /></div>
+      <div class="text-center mb-3"><img data-crm-logo src="/logo-nd-hv.png?v=20261225-logo-limpa" alt="NotreDame Saúde e Hapvida" style="max-height:110px;max-width:min(260px,88vw);width:auto;" /></div>
       <h3 id="equipeAcessoTitulo" class="text-center mb-2 fw-bold">Aguardando aprovação</h3>
       <p id="equipeAcessoIdentidade" class="small text-center text-muted mb-2"></p>
       <p id="equipeAcessoMensagem" class="small text-center mb-3"></p>
@@ -94,7 +94,7 @@ function _desarmarWatchdogSessao(){}
 function _armarWatchdogSessao(){}
 </script>
 <div class="sidebar" id="sidebar">
-  <div class="logo"><img src="/logo-nd-hv.png?v=20261225-logo-limpa" alt="NotreDame Saúde e Hapvida" style="max-height:112px;max-width:100%;width:auto;" /></div>
+  <div class="logo"><img data-crm-logo src="/logo-nd-hv.png?v=20261225-logo-limpa" alt="NotreDame Saúde e Hapvida" style="max-height:112px;max-width:100%;width:auto;" /></div>
   <div class="nav-items">
     <div class="nav-group-title">Atendimento</div>
     <a class="nav-link active" data-tab="dashboardTab" data-route="/dashboard" href="/dashboard"><i class="bi bi-grid-1x2"></i><span class="link-text">Dashboard</span></a>
@@ -812,6 +812,24 @@ function _armarWatchdogSessao(){}
           <div class="row g-3">
             <div class="col-md-6"><label>Tema</label><div class="tema-opcoes"><button class="btn" onclick="setTheme('light')" data-theme="light">☀️ Claro</button><button class="btn" onclick="setTheme('dark')" data-theme="dark">🌙 Escuro</button><button class="btn" onclick="setTheme('oled')" data-theme="oled">🌑 Escuro profundo</button></div></div>
             <div class="col-md-6"><label>Fonte</label><div class="fonte-opcoes"><button class="btn" onclick="setFontSize('menor')" data-size="menor">Menor</button><button class="btn" onclick="setFontSize('padrao')" data-size="padrao">Padrão</button><button class="btn" onclick="setFontSize('maior')" data-size="maior">Maior</button><button class="btn" onclick="setFontSize('extra')" data-size="extra">Extra</button></div></div>
+          </div>
+          <div class="row g-3 mt-3 equipe-so-gerente" id="crmLogoSecao">
+            <div class="col-12">
+              <label class="fw-bold mb-2"><i class="bi bi-image me-1"></i> Logo do CRM (só gerente)</label>
+              <div class="d-flex flex-wrap gap-3 align-items-center p-3 rounded" style="background:#f4f7fa;border:1px solid var(--border);">
+                <img id="crmLogoPreview" data-crm-logo src="/logo-nd-hv.png?v=20261225-logo-limpa" alt="Logo atual do CRM" style="max-height:90px;max-width:min(260px,80vw);width:auto;object-fit:contain;" />
+                <div class="d-flex flex-column gap-2">
+                  <div class="d-flex flex-wrap gap-2">
+                    <label class="btn btn-outline-primary btn-sm mb-0" for="crmLogoInput"><i class="bi bi-upload"></i> Enviar logo</label>
+                    <input type="file" id="crmLogoInput" accept="image/png,image/jpeg,image/webp" style="display:none;" />
+                    <button type="button" class="btn btn-primary btn-sm" id="crmLogoSalvar" disabled>Salvar logo</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="crmLogoPadrao">Restaurar padrão Hapvida NotreDame</button>
+                  </div>
+                  <span class="small text-muted" id="crmLogoEstado">Logo padrão Hapvida NotreDame em uso.</span>
+                  <span class="small text-muted">A imagem é adaptada sem distorcer e passa a aparecer na sidebar, no login e no header pra equipe toda.</span>
+                </div>
+              </div>
+            </div>
           </div>
           <div class="row g-3 mt-4">
             <div class="col-12">
@@ -3670,5 +3688,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script defer src="/modules/crm-operacao.js?v=20261225-erros-bestas"></script>
 <script defer src="/modules/crm-melhorias-20261222.js?v=20261222-melhorias"></script>
 <script defer src="/modules/crm-push.js?v=20261222-push"></script>
+<script defer src="/modules/crm-logo.js?v=20261225-logo-adaptavel"></script>
 </body>
 </html>
