@@ -34,7 +34,7 @@ h5{font-size:1.25rem}h6{font-size:1rem}.fw-bold{font-weight:700}.text-muted{colo
 const JS_EXTERNO_STUB = `
 window.Chart = window.Chart || class { constructor(){} destroy(){} static getChart(){return null;} };
 window.Chart.defaults = window.Chart.defaults || {};
-window.L = window.L || { map: () => ({ setView(){return this;}, remove(){} }), tileLayer: () => ({ addTo(){} }), marker: () => ({ addTo(){return this;}, bindPopup(){return this;} }) };
+window.L = window.L || { map: () => ({ setView(){return this;}, remove(){} }), tileLayer: () => ({ addTo(){} }), marker: () => ({ addTo(){return this;}, bindPopup(){return this;}, openPopup(){return this;} }), circleMarker: () => ({ addTo(){return this;}, bindPopup(){return this;} }) };
 window.XLSX = window.XLSX || { utils: {}, read: () => ({ SheetNames: [], Sheets: {} }) };
 window.JSZip = window.JSZip || class { file(){} generateAsync(){return Promise.resolve(new Blob());} };
 if (!window.$) { const chain = new Proxy(function(){}, { get: () => chain, apply: () => chain }); window.$ = window.jQuery = chain; }

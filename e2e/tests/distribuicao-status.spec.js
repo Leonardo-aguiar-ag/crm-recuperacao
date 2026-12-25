@@ -61,7 +61,7 @@ test('vendedor muda status do próprio lead e o histórico registra', async ({ p
   await irParaLeads(page);
   const card = page.locator('.lead-card[data-lead-id="lead-teste-a"]');
   await expect(card).toBeVisible();
-  await card.locator('select[title="Mover para"]').selectOption('Em Negociação');
+  await card.locator('select[title="Mover para outra coluna"]').selectOption('Em Negociação');
   await expect.poll(() => state.collections.leads['lead-teste-a'].status).toBe('Em Negociação');
   const hist = state.collections.leads['lead-teste-a'].historicoStatus;
   expect(hist[hist.length - 1]).toMatchObject({ de: 'Em Atendimento', para: 'Em Negociação', por: 'teste-vendedor-a' });
