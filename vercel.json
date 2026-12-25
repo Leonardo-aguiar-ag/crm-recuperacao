@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/meta-whatsapp-webhook",
+      "destination": "/api/meta-alerts?action=meta-whatsapp-webhook"
+    },
+    {
       "source": "/api/crm-logo",
       "destination": "/api/meta-alerts?action=crm-logo"
     },
