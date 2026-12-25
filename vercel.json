@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/logo-nd-hv.png",
+      "destination": "/api/meta-alerts?action=logo-asset&name=logo"
+    },
+    {
       "source": "/logo-nd-hv.jpg",
       "destination": "/api/meta-alerts?action=logo-asset&name=logo"
     },

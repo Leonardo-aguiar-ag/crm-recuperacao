@@ -9,7 +9,7 @@ const manifest = JSON.parse(fs.readFileSync(new URL('../manifest.json', import.m
 import { LOGO_ASSETS } from '../lib/logo-assets.js';
 function pngSize(nome){const b=Buffer.from(LOGO_ASSETS[nome].base64,'base64');return [b.readUInt32BE(16),b.readUInt32BE(20)];}
 test('logo nova no login/header e icones PWA quadrados',()=>{
-  assert.match(index,/logo-nd-hv\.jpg\?v=20261225-logo-nova/);
+  assert.match(index,/logo-nd-hv\.png\?v=20261225-logo-limpa/);
   assert.deepEqual(pngSize('icon-192'),[192,192]);
   assert.deepEqual(pngSize('icon-512'),[512,512]);
   assert.deepEqual(pngSize('icon-maskable-512'),[512,512]);
