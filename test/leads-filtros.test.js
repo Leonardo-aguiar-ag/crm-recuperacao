@@ -10,7 +10,7 @@ const equipe = fs.readFileSync(new URL('../modules/crm-equipe.js', import.meta.u
 const inicio = html.indexOf('/* LEADS FILTROS INICIO */');
 const fim = html.indexOf('/* LEADS FILTROS FIM */');
 assert.ok(inicio >= 0 && fim > inicio);
-const ctx = {};
+const ctx = { _dataLocalIso: (d) => { const x = d instanceof Date ? d : new Date(d || Date.now()); const p = n => String(n).padStart(2, '0'); return x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate()); } };
 vm.createContext(ctx);
 vm.runInContext(html.slice(inicio, fim) + `
 ;this.api={_leadCampanha,_leadResponsavelId,_leadClienteVinculado,_leadValor,_leadModalidade,_leadTipo,_leadPraca,_leadEtiquetas,_leadWhatsApp,_leadDesconto,_leadFiltroMatch};`, ctx);

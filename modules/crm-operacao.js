@@ -405,7 +405,7 @@
       '<input type="text" id="novoLeadProximaAcao" class="form-control" maxlength="200" placeholder="Ex.: ligar / mandar proposta / cobrar documentos">' +
       '<label class="small fw-bold mt-2" for="novoLeadProximaAcaoData">Data da próxima ação *</label>' +
       '<input type="date" id="novoLeadProximaAcaoData" class="form-control">';
-    obs.closest('.mb-3').after(div);
+    (obs.closest('.mb-3') || obs).after(div);
   }
   function envolverSalvar() {
     if (!global.salvarNovoLead || global.salvarNovoLead.__crmOperacao) return;
@@ -438,5 +438,5 @@
 
   const obs = new MutationObserver(() => { enfeitarCards(); painel(); });
   document.addEventListener('DOMContentLoaded', () => { painel(); enfeitarCards();
-    obs.observe(document.body, { childList: true, subtree: true }); injetarCamposModal(); envolverSalvar(); envolverContatar(); });
+    obs.observe(document.body, { childList: true, subtree: true }); [injetarCamposModal, envolverSalvar, envolverContatar].forEach(fn => { try { fn(); } catch (e) { console.warn('crm-operacao:', e); } }); });
 })(typeof window !== 'undefined' ? window : globalThis);
