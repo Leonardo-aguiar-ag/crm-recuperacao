@@ -1,6 +1,18 @@
 {
   "rewrites": [
     {
+      "source": "/privacidade",
+      "destination": "/privacidade.html"
+    },
+    {
+      "source": "/termos",
+      "destination": "/termos.html"
+    },
+    {
+      "source": "/exclusao-de-dados",
+      "destination": "/exclusao-de-dados.html"
+    },
+    {
       "source": "/api/meta-whatsapp-webhook",
       "destination": "/api/meta-alerts?action=meta-whatsapp-webhook"
     },
