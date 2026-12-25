@@ -1,6 +1,22 @@
 {
   "rewrites": [
     {
+      "source": "/logo-nd-hv.jpg",
+      "destination": "/api/meta-alerts?action=logo-asset&name=logo"
+    },
+    {
+      "source": "/icon-192.png",
+      "destination": "/api/meta-alerts?action=logo-asset&name=icon-192"
+    },
+    {
+      "source": "/icon-512.png",
+      "destination": "/api/meta-alerts?action=logo-asset&name=icon-512"
+    },
+    {
+      "source": "/icon-maskable-512.png",
+      "destination": "/api/meta-alerts?action=logo-asset&name=icon-maskable-512"
+    },
+    {
       "source": "/__/firebase/init.json",
       "destination": "/firebase-init.json"
     },
