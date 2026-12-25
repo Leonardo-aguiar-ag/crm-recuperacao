@@ -5,8 +5,8 @@ const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const index = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const vercel = JSON.parse(fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
 
-test('SW v101: codigo da rede primeiro, cache so offline', () => {
-  assert.match(sw, /crm-recupera-v101-20261225-cache-automatico/);
+test('SW v102: codigo da rede primeiro, cache so offline', () => {
+  assert.match(sw, /crm-recupera-v102-20261225-logo-push/);
   assert.match(sw, /ehCodigo/);
   assert.match(sw, /fetch\(event\.request, \{ cache: 'no-cache' \}\)/);
   assert.match(sw, /ignoreSearch: true/);

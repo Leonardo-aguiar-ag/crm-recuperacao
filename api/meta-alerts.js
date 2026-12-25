@@ -11,6 +11,7 @@ import { requireFirebaseUser, requireOwner, sendJson } from '../lib/firebase-aut
 import { sendPurchaseToMeta } from '../lib/meta-sale.js';
 import { createFirestoreClient } from '../lib/firestore-rest.js';
 import { pushHandler } from '../lib/push-handler.js';
+import { LOGO_ASSETS } from '../lib/logo-assets.js';
 import { hasValidServerSecret, hasValidPainelSecret } from '../lib/server-secret.js';
 import { validarEvento, montarUpsertLead, acharLeadPorTelefone, origemComprovada } from '../lib/painel-sync.js';
 import { validarAcaoPainel, consultasBusca, resumirRegistro, montarLeadManual } from '../lib/painel-crm.js';
@@ -123,6 +124,15 @@ function createMetaAlertsHandler({
     // /api/push (rewrite -> ?action=push): inscrição push mobile,
     // desativada sem PUSH_ENABLED/VAPID. Consolidado pelo limite de 12 funções.
     if ((req.query || {}).action === 'push') return pushHandler(req, res, { env, createDb, requireUser });
+    // Logo/icones PWA (rewrite /logo-nd-hv.jpg e /icon-*.png): publico,
+    // cache longo; base64 em lib/logo-assets.js (push sem binario).
+    if ((req.query || {}).action === 'logo-asset') {
+      const asset = LOGO_ASSETS[String((req.query || {}).name || '')];
+      if (!asset) return sendJson(res, 404, { ok: false, error: 'not_found' });
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.setHeader('Content-Type', asset.mime);
+      return res.status(200).send(Buffer.from(asset.base64, 'base64'));
+    }
     // /api/meta-sale (rewrite -> ?action=meta-sale): venda fechada -> CAPI
     // Purchase. Consolidado aqui porque o plano Hobby da Vercel limita 12
     // funcoes serverless e api/meta-sale.js era a 13a (deploy caia/404).

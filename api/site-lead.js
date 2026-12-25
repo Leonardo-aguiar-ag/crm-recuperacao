@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { buildLeadDocument, toFirestoreFields, buildUpdateFields } from '../lib/site-lead.js';
 import { createFirestoreClient } from '../lib/firestore-rest.js';
 import { aplicarRodizioSiteLead } from '../lib/equipe.js';
+import { dispararPushLeadNovo } from '../lib/push.js';
 import { chaveIp, criarLimitador, responderSeLimitado, corpoMuitoGrande, objetoSimples, logSeguranca } from '../lib/http-security.js';
 // Servidor do site manda todos os leads de um IP só: teto geral folgado
 // (600/min) e balde apertado só para falha de segredo (30/min por IP).
@@ -86,6 +87,9 @@ export default async function handler(req,res){
       if(r.ok) return sendJson(res,200,{ok:true,duplicate:true,updated:true,leadId:built.id});
     }
     if(!r.ok){ console.error('site-lead firestore status',r.status); return sendJson(res,502,{ok:false,error:'firestore_write_failed'}); }
+    // Push de lead novo (so com PUSH_ENABLED+VAPID): falha aqui nunca
+    // desfaz nem atrasa o lead ja gravado.
+    try{ await dispararPushLeadNovo(createFirestoreClient(),{uid:built.doc.responsavelId||ownerUid,nome:built.doc.nome||'',leadId:built.id}); }catch(_e){}
     return sendJson(res,201,{ok:true,duplicate:false,leadId:built.id});
   }catch(error){ console.error('site-lead:',error.message); return sendJson(res,502,{ok:false,error:'crm_lead_ingest_failed'}); }
 };

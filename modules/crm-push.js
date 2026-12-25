@@ -41,7 +41,19 @@
 
   // Ativa SÓ neste aparelho, após clique. Envia a inscrição ao servidor
   // autenticado; se o servidor estiver desligado (501), desfaz a inscrição.
+  async function buscarChavePublica() {
+    if (chavePublica()) return chavePublica();
+    try {
+      var r = await fetch('/api/push');
+      var dados = await r.json().catch(function () { return {}; });
+      if (dados && dados.vapidPublicKey) {
+        window.CRM_PUSH_VAPID_PUBLIC_KEY = String(dados.vapidPublicKey).trim();
+      }
+    } catch (e) { /* sem chave: estado explica o passo manual */ }
+    return chavePublica();
+  }
   async function ativarNesteAparelho() {
+    await buscarChavePublica();
     var atual = estado();
     if (atual.estado === 'nao-suportado' || atual.estado === 'sem-chave' || atual.estado === 'negado') {
       return atual;
@@ -71,7 +83,7 @@
     return { estado: 'ativo', mensagem: 'Push ativado neste aparelho para lead novo e follow-up vencendo.' };
   }
 
-  var api = { chavePublica: chavePublica, suportado: suportado, estado: estado, ativarNesteAparelho: ativarNesteAparelho };
+  var api = { chavePublica: chavePublica, buscarChavePublica: buscarChavePublica, suportado: suportado, estado: estado, ativarNesteAparelho: ativarNesteAparelho };
 
   if (typeof document !== 'undefined') {
     function montarBotao() {
@@ -84,7 +96,7 @@
       painel.innerHTML = '<h6 class="fw-bold">📲 Push mobile (lead novo e follow-up vencendo)</h6>'
         + '<p class="small text-muted" id="crmPushEstado">' + atual.mensagem + '</p>'
         + '<button type="button" class="btn btn-outline-primary" id="crmPushAtivar"'
-        + (atual.estado === 'sem-chave' || atual.estado === 'nao-suportado' ? ' disabled aria-disabled="true"' : '')
+        + (atual.estado === 'nao-suportado' ? ' disabled aria-disabled="true"' : '')
         + '>Ativar push neste aparelho</button>';
       analises.appendChild(painel);
       var btn = document.getElementById('crmPushAtivar');

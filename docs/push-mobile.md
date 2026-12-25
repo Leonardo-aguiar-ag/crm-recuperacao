@@ -1,8 +1,9 @@
 # Push mobile (item 8) — código pronto, desativado
 
-Estado: **não ativado em produção**. Sem os passos abaixo, o botão no CRM
-fica desabilitado explicando a falta da chave, `POST /api/push` responde
-501 e nenhum push é enviado.
+Estado: código completo (biblioteca `web-push` instalada, disparo no lead
+novo do site ligado em `api/site-lead.js`, chave pública servida por
+`GET /api/push`). Falta só o passo manual VAPID abaixo; sem ele nenhum
+push é enviado e o botão explica a falta da chave.
 
 ## O que já está no código
 
@@ -27,18 +28,17 @@ fica desabilitado explicando a falta da chave, `POST /api/push` responde
    - `VAPID_PRIVATE_KEY` = chave privada gerada (só lá)
    - `VAPID_SUBJECT` = `mailto:<seu e-mail>`
    - `PUSH_ENABLED` = `true` (só quando for ativar de verdade)
-3. Instalar a biblioteca no repo (branch aprovada): `npm install web-push`
-   e publicar a chave **pública** no HTML: preencher
-   `<meta name="crm-push-vapid" content="<chave pública>">` no `index.html`
-   (chave pública pode ficar no código; a privada, nunca).
+3. Nada no repo: a biblioteca já está instalada e a chave pública é
+   servida pelo servidor (`GET /api/push` lê `VAPID_PUBLIC_KEY`).
 4. Deploy aprovado por você. Depois: abrir o CRM no celular, Análises →
    “Ativar push neste aparelho” e aceitar a permissão.
    - Android/Chrome: funciona no navegador ou app instalado.
    - iPhone: precisa instalar na tela inicial (Compartilhar → Adicionar à
      Tela de Início), iOS 16.4+.
-5. Ligar o disparo nos eventos (lead novo / follow-up vencendo) chamando
-   `enviarPush` de `lib/push.js` com as inscrições do responsável —
-   hoje nenhum caminho de produção chama o envio.
+5. Disparo de lead novo já ligado: lead criado pelo site chama
+   `dispararPushLeadNovo` para as inscrições do responsável (falha de
+   push nunca perde o lead). Follow-up vencendo segue sem disparo
+   automático.
 
 Firebase Console **não** é necessário nesta rota (Web Push padrão com
 VAPID próprio). Se um dia trocar para FCM, aí sim precisa criar o par

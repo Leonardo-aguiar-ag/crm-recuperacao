@@ -31,9 +31,11 @@ test('listagens filtram por papel sempre dentro da organizacao', () => {
   assert.match(client, /\.where\('organizationId','==',org\)\.where\('responsavelId','==',uid\)/);
   const wheres = [...client.matchAll(/\.where\('([^']+)'/g)].map(m => m[1]);
   assert.ok(wheres.length >= 15);
-  assert.ok(wheres.every(f => ['userId','user_id','responsavelId','supervisorId','organizationId'].includes(f)), wheres.join(','));
+  assert.ok(wheres.every(f => ['userId','user_id','responsavelId','supervisorId','organizationId','telefoneNormalizado'].includes(f)), wheres.join(','));
   assert.equal(wheres.filter(f => f === 'user_id').length, 1);
   assert.match(index, /collection\('import_jobs'\)\.where\('userId','==',currentUser\.uid\)/);
+  // Trava de duplicado: telefone sempre dentro da organizacao.
+  assert.match(index, /\.where\('organizationId','==',_organizationId\(\)\)\.where\('telefoneNormalizado','==',tel\)/);
 });
 
 test('queryClientesOrganizacional filtra por papel (gerente org, supervisor equipe, vendedor dele)', () => {
