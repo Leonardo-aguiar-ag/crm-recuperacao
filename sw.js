@@ -1,9 +1,11 @@
-// Etapa 5 (51/52/55): PWA + offline + velocidade.
-// Online: navegacao sempre da rede (HTML novo, login/App Check novos).
-// Offline: shell em cache como fallback + fichas recentes do app.
-// Estaticos versionados: stale-while-revalidate (rapido, atualiza atras).
-const CACHE_NAME = 'crm-recupera-v100-20261224-login-appcheck-off';
-const SHELL_CACHE = 'crm-recupera-shell-v100-20261224-login-appcheck-off';
+// PWA + offline + atualizacao automatica (sem limpar cache manual).
+// Online: navegacao, JS e CSS SEMPRE da rede primeiro (codigo novo na hora,
+// inclusive login); cache so como fallback offline.
+// Cross-origin (Firebase/CDN): nao intercepta — resposta opaque em cache
+// quebrava script na visita seguinte e forcava limpar o cache.
+// Imagens/fontes proprias: stale-while-revalidate (rapido, atualiza atras).
+const CACHE_NAME = 'crm-recupera-v101-20261225-cache-automatico';
+const SHELL_CACHE = 'crm-recupera-shell-v101-20261225-cache-automatico';
 const URLS_TO_CACHE = [
   './logo.png',
   './manifest.json',
@@ -12,24 +14,35 @@ const URLS_TO_CACHE = [
 ];
 
 self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(URLS_TO_CACHE)).catch(() => {})
-  );
-  self.skipWaiting();
+  event.waitUntil((async () => {
+    try {
+      const cache = await caches.open(CACHE_NAME);
+      // cache:'reload' ignora o HTTP cache: precache sempre com arquivo novo.
+      await cache.addAll(URLS_TO_CACHE.map(u => new Request(u, { cache: 'reload' })));
+    } catch (e) {}
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('message', event => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(
-    caches.keys().then(keys => Promise.all(
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(
       keys.filter(k => k !== CACHE_NAME && k !== SHELL_CACHE).map(k => caches.delete(k))
-    ))
-  );
-  self.clients.claim();
+    );
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.pathname.startsWith('/api/')) return;
+  // Firebase/CDN/fontes externas: direto do navegador, sem cache do SW.
+  if (url.origin !== self.location.origin) return;
   const isNavigation = event.request.mode === 'navigate'
     || url.pathname.endsWith('/') || url.pathname.endsWith('.html');
   if (isNavigation) {
@@ -54,12 +67,32 @@ self.addEventListener('fetch', event => {
     );
     return;
   }
-  // Estaticos: cache primeiro + revalida atras (velocidade sem travar).
+  const destino = event.request.destination;
+  const ehCodigo = destino === 'script' || destino === 'style'
+    || destino === 'worker' || destino === 'manifest'
+    || /\.(?:js|mjs|css|json)$/.test(url.pathname);
+  if (ehCodigo) {
+    // Codigo: rede primeiro (atualizacao automatica); cache so offline.
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      try {
+        const resposta = await fetch(event.request, { cache: 'no-cache' });
+        if (resposta && resposta.ok) cache.put(event.request, resposta.clone());
+        return resposta;
+      } catch (e) {
+        const emCache = await cache.match(event.request, { ignoreSearch: true });
+        if (emCache) return emCache;
+        throw e;
+      }
+    })());
+    return;
+  }
+  // Imagens/fontes proprias: cache primeiro + revalida atras.
   event.respondWith(
     caches.open(CACHE_NAME).then(async cache => {
       const emCache = await cache.match(event.request);
       const daRede = fetch(event.request).then(resposta => {
-        if (resposta && (resposta.ok || resposta.type === 'opaque')) {
+        if (resposta && resposta.ok) {
           cache.put(event.request, resposta.clone());
         }
         return resposta;
