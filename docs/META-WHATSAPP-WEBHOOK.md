@@ -13,8 +13,19 @@ Nenhuma mensagem automática é enviada ao cliente por esta integração.
   no mesmo commit do lead; reentrega da Meta não duplica. Telefone que
   já está no CRM (lead ou cliente) só é atualizado — status existente
   nunca é reaberto pelo webhook.
-- CRM só tráfego pago: lead **novo** só nasce com referral de anúncio.
-  Mensagem sem referral de desconhecido é ignorada.
+- CRM só tráfego pago: lead **novo** nasce com referral de anúncio OU
+  com código de campanha visível na primeira mensagem (SM1/OF1/LEAD1/
+  SITE1/RMKT1, ex.: "(SM1-15)"), caso a coexistência entregue a
+  mensagem sem o objeto referral. Sem referral e sem código, mensagem
+  de desconhecido é ignorada.
+- Diagnóstico: todo POST loga resumo JSON nos logs da Vercel (campos
+  recebidos, referral/código, resultado, telefone mascarado) e cada
+  mensagem/echo vira doc em `meta_whatsapp_events` com `resultado`
+  (`criado`, `criado-codigo`, `atualizado`, `echo`,
+  `ignorado-sem-referral-sem-codigo`). Se um lead não cair: sem log =
+  Meta não chamou (assinatura/app/WABA); log `ignorado...` = chamou
+  sem referral e sem código; só `echo` = inbound não está sendo
+  entregue, só as respostas do app.
 - O número **2666 não é migrado** por este código. Enquanto o passo
   manual abaixo não for feito, nada muda no atendimento atual.
 
@@ -44,7 +55,10 @@ Em Vercel → projeto do CRM → Settings → Environment Variables:
 3. Em WhatsApp → Configuração → Webhook: colar a Callback URL acima e
    o mesmo `META_WHATSAPP_VERIFY_TOKEN`; clicar em verificar (o CRM
    responde o challenge).
-4. Assinar o campo **`messages`** do webhook.
+4. Assinar os campos **`messages`**, **`smb_message_echoes`** e
+   **`standby`** do webhook (echoes/standby são diagnóstico e
+   roteamento; quem cria lead é `messages`/`standby` com referral
+   ou código).
 5. Copiar o **App Secret** para a Vercel (`META_APP_SECRET`) e redeploy.
 6. Teste: clicar num anúncio ativo (ou mandar mensagem de outro número
    pelo link do anúncio) e conferir o lead novo no CRM em

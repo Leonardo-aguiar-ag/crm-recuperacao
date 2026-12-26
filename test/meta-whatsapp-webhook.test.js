@@ -197,3 +197,78 @@ test('statuses da Meta são ignorados', async () => {
   await handlerCom(db)(reqPost(payload), res);
   assert.equal(JSON.parse(res.body).criados, 0);
 });
+
+test('sem referral mas com código SM1 na mensagem cria lead (caso Regina)', async () => {
+  const db = fakeDb();
+  const res = fakeRes();
+  await handlerCom(db)(reqPost(payloadMeta({
+    id: 'wamid.regina', from: '5516991227131', nome: 'Regina Celia',
+    texto: 'Olá! Quero simular o Hapvida Smart Up (SM1-15)', referral: false,
+  })), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(JSON.parse(res.body).criados, 1);
+  const lead = db.docs.get('leads/meta_wa_5516991227131');
+  assert.ok(lead);
+  assert.equal(lead.campanha, 'SM1');
+  assert.equal(lead.origemEvidencia, 'meta-codigo-mensagem');
+  assert.equal(lead.status, 'Em Atendimento');
+});
+
+test('campo standby também cria lead com referral', async () => {
+  const db = fakeDb();
+  const payload = payloadMeta({ id: 'wamid.standby' });
+  payload.entry[0].changes[0].field = 'standby';
+  const res = fakeRes();
+  await handlerCom(db)(reqPost(payload), res);
+  assert.equal(JSON.parse(res.body).criados, 1);
+});
+
+test('echo do app registra evento de diagnóstico e não cria lead', async () => {
+  const db = fakeDb();
+  const payload = {
+    object: 'whatsapp_business_account',
+    entry: [{
+      id: '123',
+      changes: [{
+        field: 'smb_message_echoes',
+        value: {
+          messaging_product: 'whatsapp',
+          metadata: { phone_number_id: '999' },
+          message_echoes: [{
+            from: '5511934152666', to: '5516991227131', id: 'wamid.echo1',
+            timestamp: '1766700000', type: 'text', text: { body: 'oi' },
+          }],
+        },
+      }],
+    }],
+  };
+  const res = fakeRes();
+  await handlerCom(db)(reqPost(payload), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(JSON.parse(res.body).criados, 0);
+  const eventos = [...db.docs.entries()].filter(([k]) => k.startsWith('meta_whatsapp_events/'));
+  assert.equal(eventos.length, 1);
+  assert.equal(eventos[0][1].resultado, 'echo');
+  assert.equal([...db.docs.keys()].filter(k => k.startsWith('leads/')).length, 0);
+});
+
+test('erro real do Firestore retorna 502, precondition vira duplicado', async () => {
+  const dbErro = fakeDb();
+  dbErro.commit = async () => {
+    const e = new Error('firestore_http_400: Invalid argument');
+    e.status = 400; e.firestoreStatus = 'INVALID_ARGUMENT'; throw e;
+  };
+  const resErro = fakeRes();
+  await handlerCom(dbErro)(reqPost(payloadMeta({ id: 'wamid.erro' })), resErro);
+  assert.equal(resErro.statusCode, 502);
+
+  const dbDup = fakeDb();
+  dbDup.commit = async () => {
+    const e = new Error('firestore_http_400: Document already exists');
+    e.status = 400; e.firestoreStatus = 'FAILED_PRECONDITION'; throw e;
+  };
+  const resDup = fakeRes();
+  await handlerCom(dbDup)(reqPost(payloadMeta({ id: 'wamid.dup' })), resDup);
+  assert.equal(resDup.statusCode, 200);
+  assert.equal(JSON.parse(resDup.body).duplicados, 1);
+});
