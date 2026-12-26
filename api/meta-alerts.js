@@ -28,6 +28,7 @@ import { createEquipeHandler } from '../lib/equipe-handler.js';
 import { createAgendamentoHandler } from '../lib/agendamento.js';
 import { createPosVendaHandler } from '../lib/pos-venda.js';
 import { createTecnicoSegurancaHandler } from '../lib/tecnico-seguranca.js';
+import { multiWhatsAppHandler } from '../lib/multiwhatsapp-handler.js';
 import { createCrmLogoHandler } from '../lib/crm-logo-handler.js';
 import { createMetaWhatsappWebhookHandler } from '../lib/meta-whatsapp-webhook.js';
 import { requireActiveMember } from '../lib/firebase-auth.js';
@@ -151,6 +152,7 @@ function createMetaAlertsHandler({
     if ((req.query || {}).action === 'tecnico-seguranca') return tecnicoSegurancaHandler(req, res);
     // /api/push (rewrite -> ?action=push): inscrição push mobile,
     // desativada sem PUSH_ENABLED/VAPID. Consolidado pelo limite de 12 funções.
+    if ((req.query || {}).action === 'multiwhatsapp') return multiWhatsAppHandler(req, res);
     if ((req.query || {}).action === 'push') return pushHandler(req, res, { env, createDb, requireUser });
     // /api/crm-logo (rewrite -> ?action=crm-logo): logo adaptável por upload do gerente.
     if ((req.query || {}).action === 'crm-logo') return crmLogoHandler(req, res);
