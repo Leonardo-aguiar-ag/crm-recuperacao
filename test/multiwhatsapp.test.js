@@ -103,3 +103,12 @@ test('gravação tem parar/cancelar/prévia/enviar e servidor converte webm', ()
   assert.match(handler, /webmParaOggOpus/);
   assert.match(handler, /audio\/ogg/);
 });
+test('audio antigo webm documento vira player inline e voz vai codecs=opus convert', () => {
+  const tela = readFileSync(new URL('../modules/crm-multiwhatsapp.js', import.meta.url), 'utf8');
+  assert.match(tela, /ehAudioArq/);
+  assert.match(tela, /Carregando player/);
+  const handler = readFileSync(new URL('../lib/multiwhatsapp-handler.js', import.meta.url), 'utf8');
+  assert.match(handler, /audio\/ogg; codecs=opus/);
+  assert.match(handler, /convert: true/);
+  assert.match(handler, /mimeExt/);
+});

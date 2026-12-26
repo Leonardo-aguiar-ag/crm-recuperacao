@@ -549,11 +549,15 @@
       var rotuloAntigo=['📎 Mídia','📷 Foto','🎥 Vídeo','🎤 Áudio','📄 Documento','🏷 Figurinha'].indexOf(String(m.texto||'').trim())>=0;
       var ehMidia=m.temMidia||icones[m.tipo]||mini||pareceBase64(m.texto)||rotuloAntigo;
       if(rotuloAntigo&&!m.tipo) m.tipo=m.texto.indexOf('Foto')>=0?'image':'midia';
+      // Áudio antigo enviado como documento (audio.webm): player inline,
+      // não documento. Detecta por nome/mime mesmo com tipo=document.
+      var ehAudioArq=/\.(webm|ogg|opus|mp3|m4a|aac|wav|amr)$/i.test(String(m.midiaNome||''))||String(m.midiaMime||'').indexOf('audio/')===0;
+      if(ehAudioArq&&(m.tipo==='document'||m.tipo==='midia'||!m.tipo)) m.tipo='audio';
       if(ehMidia&&m.id){
         var rotulo=icones[m.tipo]||(mini?'📷 Foto':'📎 Mídia');
         var dentro=mini?'<img alt="Foto" src="'+mini+'" style="max-width:280px;width:100%;border-radius:8px;display:block"><span style="display:block;font-size:12px;color:#aebac1;margin-top:4px">'+rotulo+' · toque para ampliar</span>'
-          :rotulo+(m.midiaNome?' · '+esc(m.midiaNome):'')+'<span style="display:block;font-size:12px;color:#aebac1;margin-top:3px">Toque para abrir</span>';
-        corpo='<button type="button" class="mw-midia'+((m.tipo==='image'||mini)?' mw-midia-auto':'')+'" data-msg="'+esc(m.id)+'" data-tipo="'+esc(m.tipo||(mini?'image':''))+'" onclick="crmMultiWhats.abrirMidia(this)" style="display:block;width:100%;border:0;background:rgba(255,255,255,.08);color:#e9edef;border-radius:8px;padding:'+(mini?'4px':'14px 12px')+';cursor:pointer;font-size:15px;text-align:left">'+dentro+'</button>';
+          :rotulo+(m.midiaNome&&m.tipo!=='audio'?' · '+esc(m.midiaNome):'')+'<span style="display:block;font-size:12px;color:#aebac1;margin-top:3px">'+(m.tipo==='audio'?'Carregando player…':'Toque para abrir')+'</span>';
+        corpo='<button type="button" class="mw-midia'+((m.tipo==='image'||m.tipo==='audio'||m.tipo==='ptt'||mini)?' mw-midia-auto':'')+'" data-msg="'+esc(m.id)+'" data-tipo="'+esc(m.tipo||(mini?'image':''))+'" onclick="crmMultiWhats.abrirMidia(this)" style="display:block;width:100%;border:0;background:rgba(255,255,255,.08);color:#e9edef;border-radius:8px;padding:'+(mini?'4px':'14px 12px')+';cursor:pointer;font-size:15px;text-align:left">'+dentro+'</button>';
       } else if(mini){
         corpo='<img alt="Foto" src="'+mini+'" onclick="crmMultiWhats.ampliarFoto(this.src)" style="max-width:280px;width:100%;border-radius:8px;cursor:zoom-in;display:block">';
       }
@@ -640,8 +644,9 @@
         var mime=d.mimetype||'';
         if(mime.indexOf('image/')===0||tipo==='image'||tipo==='sticker'){
           btn.outerHTML='<img alt="Foto" src="'+d.dataUrl+'" onclick="crmMultiWhats.ampliarFoto(this.src)" style="max-width:280px;width:100%;border-radius:8px;cursor:zoom-in;display:block">';
-        } else if(mime.indexOf('audio/')===0||tipo==='audio'||tipo==='ptt'){
-          btn.outerHTML='<audio controls autoplay src="'+d.dataUrl+'" style="max-width:280px;width:100%"></audio>';
+        } else if(mime.indexOf('audio/')===0||tipo==='audio'||tipo==='ptt'||/\.(webm|ogg|opus|mp3|m4a|aac|wav|amr)$/i.test(String(d.filename||''))){
+          // Player inline; autoplay só no clique manual, nunca no auto-load.
+          btn.outerHTML='<audio controls '+(automatico?'':'autoplay ')+'preload="metadata" src="'+d.dataUrl+'" style="max-width:280px;width:100%"></audio>';
         } else if(mime.indexOf('video/')===0||tipo==='video'){
           btn.outerHTML='<video controls src="'+d.dataUrl+'" style="max-width:320px;width:100%;border-radius:8px"></video>';
         } else {
