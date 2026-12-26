@@ -29,6 +29,10 @@
       "destination": "/api/meta-alerts?action=meta-whatsapp-webhook"
     },
     {
+      "source": "/api/tiktok-lead-webhook",
+      "destination": "/api/meta-alerts?action=tiktok-lead-webhook"
+    },
+    {
       "source": "/api/crm-logo",
       "destination": "/api/meta-alerts?action=crm-logo"
     },
