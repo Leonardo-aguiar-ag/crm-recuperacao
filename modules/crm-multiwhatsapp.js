@@ -46,6 +46,25 @@
   function orientacaoPermissao(qual){
     return '<div style="margin-top:6px">Pra liberar: toque no <strong>cadeado/ícone ao lado do endereço</strong> (no app instalado: segure o ícone do CRM &gt; Informações do app &gt; Permissões) &gt; <strong>'+qual+'</strong> &gt; <strong>Permitir</strong>. Depois feche e abra o CRM e tente de novo. Se não aparecer, abra o CRM pelo Chrome, permita lá e reinstale o app.</div>';
   }
+  // Fallback quando o microfone nao abre (Brave/politica do site/sistema):
+  // enviar um audio ja gravado no aparelho, sem travar o atendimento.
+  function fallbackAudioHtml(){
+    return '<div style="margin-top:8px"><label class="btn btn-light btn-sm" style="min-height:44px;display:inline-flex;align-items:center;cursor:pointer">🎵 Enviar áudio do aparelho<input type="file" accept="audio/*" style="display:none" onchange="crmMultiWhats.anexarAudio(this)"></label></div>';
+  }
+  // Diagnostico: permissao concedida no navegador mas getUserMedia negado
+  // = bloqueio fora do toggle (politica do site ou do sistema), nao adianta
+  // mandar o usuario liberar de novo no cadeado.
+  async function diagnosticoMic(e){
+    var negado=e&&(e.name==='NotAllowedError'||e.name==='SecurityError');
+    if(!negado) return '';
+    try{
+      if(navigator.permissions&&navigator.permissions.query){
+        var r=await navigator.permissions.query({name:'microphone'});
+        if(r.state==='granted') return ' O navegador já mostra o microfone permitido pra este site — o bloqueio veio da política da página ou do sistema. Recarregue o CRM (Ctrl+Shift+R) e tente de novo; se persistir, confira o microfone nas configurações de privacidade do Windows/sistema.';
+      }
+    }catch(err){}
+    return '';
+  }
   function badge(st){
     var cor = st==='conectado'?'success':st==='aguardando_qr'?'warning':st==='falhou'?'danger':'secondary';
     var txt = {conectado:'Conectado',aguardando_qr:'Aguardando QR',falhou:'Falhou',desconectado:'Desconectado'}[st]||st;
@@ -747,6 +766,10 @@
       var f=input.files&&input.files[0]; input.value='';
       if(f) window.crmMultiWhats.enviarArquivo(f);
     },
+    anexarAudio: function(input){
+      var f=input.files&&input.files[0]; input.value='';
+      if(f) window.crmMultiWhats.enviarArquivo(f,'voice');
+    },
     enviarArquivo: async function(f, tipoForcado){
       var out=document.getElementById('mwRespostaOut');
       if(f.size>3*1024*1024){ if(out) out.innerHTML='<div class="alert alert-warning py-2">Arquivo grande demais (máx. ~3 MB aqui).</div>'; return; }
@@ -805,8 +828,11 @@
       }catch(e){
         if(out){
           var negado=e&&(e.name==='NotAllowedError'||e.name==='SecurityError');
-          var semMic=e&&e.name==='NotFoundError';
-          out.innerHTML='<div class="alert alert-danger py-2">'+(semMic?'Nenhum microfone encontrado neste aparelho.':negado?'🎤 Microfone bloqueado para o CRM.':'Microfone não liberado: '+esc(e.message))+(negado?orientacaoPermissao('Microfone'):'')+'</div>';
+          var semMic=e&&e.name==='NotFoundError'||e&&e.name==='OverconstrainedError';
+          var ocupado=e&&e.name==='NotReadableError';
+          diagnosticoMic(e).then(function(extra){
+            out.innerHTML='<div class="alert alert-danger py-2">'+(semMic?'Nenhum microfone encontrado neste aparelho.':ocupado?'🎤 Microfone ocupado por outro programa — feche o outro app e tente de novo.':negado?'🎤 Microfone bloqueado para o CRM.':'Microfone não liberado: '+esc(e.message))+(extra?esc(extra):(negado?orientacaoPermissao('Microfone'):''))+fallbackAudioHtml()+'</div>';
+          });
         }
       }
     },
@@ -854,7 +880,12 @@
       }catch(e){
         var negado=e&&(e.name==='NotAllowedError'||e.name==='SecurityError');
         var nome=qual==='camera'?'Câmera':qual==='microfone'?'Microfone':'Notificações';
-        if(out) out.innerHTML='<div class="alert alert-danger py-2">'+(negado?'⛔ '+nome+' bloqueado para o CRM.':esc(e.message))+(negado?orientacaoPermissao(nome):'')+'</div>';
+        if(out){
+          var mostrar=function(extra){
+            out.innerHTML='<div class="alert alert-danger py-2">'+(negado?'⛔ '+nome+' bloqueado para o CRM.':esc(e.message))+(extra?esc(extra):(negado?orientacaoPermissao(nome):''))+(qual==='microfone'?fallbackAudioHtml():'')+'</div>';
+          };
+          if(qual==='microfone') diagnosticoMic(e).then(mostrar); else mostrar('');
+        }
       }
     },
     marcarLidaAuto: function(chatId){
