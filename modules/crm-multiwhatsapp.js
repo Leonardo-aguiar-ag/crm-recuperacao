@@ -602,6 +602,7 @@
         +'</div>'
         +'<div id="mwPainel" style="display:none;background:#111b21;border-top:1px solid #222d34;padding:12px 16px;max-height:220px;overflow:auto"></div>'
         +'<div style="display:flex;gap:6px;align-items:center;background:#202c33;padding:10px 12px">'
+        +'<button type="button" title="Ferramentas: agendar, proposta, Pix, catálogo e mais" onclick="crmMultiWhats.ferramentas()" style="width:44px;height:44px;flex:0 0 auto;border:0;border-radius:50%;background:transparent;color:#aebac1;font-size:20px;cursor:pointer">🧰</button>'
         +'<button type="button" title="Respostas rápidas" onclick="crmMultiWhats.painelRapidas()" style="width:44px;height:44px;flex:0 0 auto;border:0;border-radius:50%;background:transparent;color:#aebac1;font-size:20px;cursor:pointer">⚡</button>'
         +'<button type="button" title="Etiquetas" onclick="crmMultiWhats.painelEtiquetas()" style="width:44px;height:44px;flex:0 0 auto;border:0;border-radius:50%;background:transparent;color:#aebac1;font-size:19px;cursor:pointer">🏷</button>'
         +'<label title="Tirar foto ou gravar vídeo" style="width:44px;height:44px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;color:#aebac1;font-size:20px;cursor:pointer">📷<input type="file" accept="image/*,video/*" capture="environment" style="display:none" onchange="crmMultiWhats.anexar(this)"></label>'
@@ -1110,6 +1111,7 @@
     }
   };
 
+  window.crmMultiWhats._estado = estado; window.crmMultiWhats._api = api;
   // Atalhos estilo WhatsApp Web: Enter envia (na caixa de resposta),
   // Esc sai da conversa/fecha painel/limpa busca, Ctrl+K foca a busca,
   // ↑↓ navega nas conversas, Ctrl+U filtra não lidas, Alt+N nova conversa.
