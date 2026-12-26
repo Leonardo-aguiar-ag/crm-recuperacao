@@ -1,0 +1,19 @@
+# Gateway MultiWhatsApp gratis: VM Always Free (Oracle/Google) + Docker
+# Uso: WAHA_API_KEY=<token-forte> docker compose -f docker-compose.multiwa.yml up -d
+# Exponha via HTTPS (Caddy/Cloudflare Tunnel) e cadastre na Vercel:
+# MULTIWA_GATEWAY_URL=https://seu-dominio  MULTIWA_GATEWAY_TOKEN=<mesmo token>
+services:
+  waha:
+    image: devlikeapro/waha:latest
+    container_name: multiwhatsapp-gateway
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      WAHA_API_KEY: "${WAHA_API_KEY:?defina WAHA_API_KEY}"
+      WAHA_DASHBOARD_ENABLED: "false"
+      WHATSAPP_DEFAULT_ENGINE: WEBJS
+    volumes:
+      - waha-sessions:/app/.sessions
+volumes:
+  waha-sessions:
