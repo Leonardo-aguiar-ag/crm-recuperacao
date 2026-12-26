@@ -242,7 +242,7 @@
       var hora=m.quando?new Date(m.quando).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
       var icones={image:'📷 Foto',video:'🎥 Vídeo',audio:'🎤 Áudio',ptt:'🎤 Áudio',document:'📄 Documento',sticker:'🏷 Figurinha',location:'📍 Localização',vcard:'👤 Contato'};
       var corpo='';
-      if(m.temMidia&&m.id){
+      if((m.temMidia||icones[m.tipo])&&m.id){
         var rotulo=icones[m.tipo]||'📎 Mídia';
         corpo='<button type="button" class="mw-midia'+(m.tipo==='image'?' mw-midia-auto':'')+'" data-msg="'+esc(m.id)+'" data-tipo="'+esc(m.tipo)+'" onclick="crmMultiWhats.abrirMidia(this)" style="display:block;width:100%;border:0;background:rgba(255,255,255,.08);color:#e9edef;border-radius:8px;padding:14px 12px;cursor:pointer;font-size:15px;text-align:left">'+rotulo+(m.midiaNome?' · '+esc(m.midiaNome):'')+'<span style="display:block;font-size:12px;color:#aebac1;margin-top:3px">Toque para abrir</span></button>';
       }
@@ -310,7 +310,7 @@
       var msgId=btn.dataset.msg, tipo=btn.dataset.tipo;
       if(btn.dataset.abrindo) return;
       var mostrar=function(d){
-        if(!d||!d.ok){ if(!automatico) btn.innerHTML='⚠ '+esc((d&&d.erro)||'Não abriu a mídia.')+'<span style="display:block;font-size:12px;color:#aebac1">Toque para tentar de novo</span>'; btn.dataset.abrindo=''; return; }
+        if(!d||!d.ok){ btn.innerHTML='⚠ '+esc((d&&d.erro)||'Não abriu a mídia.')+'<span style="display:block;font-size:12px;color:#aebac1">Toque para tentar de novo</span>'; btn.dataset.abrindo=''; return; }
         var mime=d.mimetype||'';
         if(mime.indexOf('image/')===0||tipo==='image'||tipo==='sticker'){
           btn.outerHTML='<img alt="Foto" src="'+d.dataUrl+'" onclick="crmMultiWhats.ampliarFoto(this.src)" style="max-width:280px;width:100%;border-radius:8px;cursor:zoom-in;display:block">';

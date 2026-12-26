@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { validarSessao, statusCanonico, chatIdDeTelefone, gatewayConfig, PRESETS, presetDaSessao } from '../lib/multiwhatsapp.js';
+import { validarSessao, statusCanonico, chatIdDeTelefone, gatewayConfig, PRESETS, presetDaSessao, urlsMidiaGateway } from '../lib/multiwhatsapp.js';
 test('sessão do Adicionar número casa com preset pelo número', () => {
   assert.equal(presetDaSessao({ id: 'numero-principal', numero: '5511934152666' }).id, 'oficial-2666');
   assert.equal(presetDaSessao({ id: 'disparos-6740', numero: '' }).id, 'disparos-6740');
@@ -30,4 +30,14 @@ test('IA resumo/objeção/próximo passo', () => {
   assert.equal(analisarConversa('achei caro o valor').objecao, 'preço');
   assert.equal(analisarConversa('não quero, sem interesse').etapa, 'Perfil Inválido');
   assert.equal(distribuirVendedor([{nome:'A'},{nome:'B'}],1).nome,'B');
+});
+
+test('media.url localhost do WAHA reescreve pro gateway público', () => {
+  const urls = urlsMidiaGateway('https://waha.exemplo', 'http://localhost:3000/api/files/true_123@c.us_ABC.jpg', 'oficial-2666', 'true_123@c.us_ABC', 'image/jpeg');
+  assert.equal(urls[0], 'https://waha.exemplo/api/files/true_123@c.us_ABC.jpg?session=oficial-2666');
+  assert.ok(urls.every(u => !u.includes('localhost')));
+});
+test('mídia antiga sem url monta /api/files pelo messageId', () => {
+  const urls = urlsMidiaGateway('https://waha.exemplo', null, 'oficial-2666', 'false_120@g.us_XYZ', 'image/jpeg');
+  assert.equal(urls[0], 'https://waha.exemplo/api/files/false_120%40g.us_XYZ.jpg?session=oficial-2666');
 });
