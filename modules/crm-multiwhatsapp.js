@@ -664,6 +664,10 @@
       document.body.appendChild(ov);
     },
     responderConversa: async function(btn){
+      // Gravando: o botão verde para e mostra a prévia (não envia texto vazio).
+      // Com prévia pronta: o botão verde envia o áudio.
+      if(estado.gravador&&estado.gravador.state==='recording'){ window.crmMultiWhats.pararAudio(); return; }
+      if(estado.audioGravado){ window.crmMultiWhats.enviarAudioGravado(); return; }
       var inp=document.getElementById('mwResposta');
       if(!inp||!inp.value.trim()){ if(inp) inp.focus(); return; }
       var texto=inp.value; inp.value=''; inp.focus();
@@ -797,9 +801,29 @@
       }catch(e){ estado.ultimoArquivo={f:f,tipo:tipoForcado}; if(out) out.innerHTML='<div class="alert alert-danger py-2">Não enviou: '+esc(e.message)+' <button type="button" class="btn btn-light btn-sm" onclick="crmMultiWhats.reenviarArquivo()">Tentar de novo</button></div>'; }
     },
     reenviarArquivo: function(){ if(estado.ultimoArquivo) window.crmMultiWhats.enviarArquivo(estado.ultimoArquivo.f,estado.ultimoArquivo.tipo); },
+    pararAudio: function(){
+      if(estado.gravador&&estado.gravador.state==='recording') estado.gravador.stop();
+    },
+    cancelarAudio: function(){
+      estado.gravCancelado=true;
+      window.crmMultiWhats.pararAudio();
+      window.crmMultiWhats.descartarAudio();
+    },
+    descartarAudio: function(){
+      if(estado.audioGravado&&estado.audioGravado.url) URL.revokeObjectURL(estado.audioGravado.url);
+      estado.audioGravado=null;
+      var out=document.getElementById('mwRespostaOut'); if(out) out.innerHTML='';
+    },
+    enviarAudioGravado: function(){
+      var a=estado.audioGravado; if(!a) return;
+      estado.audioGravado=null;
+      window.crmMultiWhats.enviarArquivo(a.arquivo,'voice');
+    },
     gravarAudio: async function(btn){
       var out=document.getElementById('mwRespostaOut');
-      if(estado.gravador&&estado.gravador.state==='recording'){ estado.gravador.stop(); return; }
+      // Tocando no microfone de novo enquanto grava: para e mostra a prévia.
+      if(estado.gravador&&estado.gravador.state==='recording'){ window.crmMultiWhats.pararAudio(); return; }
+      window.crmMultiWhats.descartarAudio();
       try{
         var stream=await navigator.mediaDevices.getUserMedia({audio:true});
         var mime='';
@@ -809,22 +833,38 @@
         }
         var rec=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
         var partes=[];
+        estado.gravCancelado=false;
         rec.ondataavailable=function(e){ if(e.data.size) partes.push(e.data); };
         rec.onstop=function(){
           stream.getTracks().forEach(function(t){t.stop();});
-          btn.textContent='🎤'; btn.style.background='#2a3942'; btn.style.color='#aebac1';
+          var b=document.getElementById('mwMic');
+          if(b){ b.textContent='🎤'; b.style.background='#2a3942'; b.style.color='#aebac1'; }
           clearInterval(estado.gravTimer);
+          estado.gravador=null;
+          if(estado.gravCancelado){ estado.gravCancelado=false; if(out) out.innerHTML=''; return; }
           var tipo=String(rec.mimeType||mime||'audio/webm').split(';')[0];
           var ext=tipo.indexOf('ogg')>=0?'ogg':tipo.indexOf('mp4')>=0?'m4a':'webm';
-          if(!partes.length){ if(out) out.innerHTML='<div class="alert alert-warning py-2">Áudio vazio, grave de novo.</div>'; return; }
-          window.crmMultiWhats.enviarArquivo(new File([new Blob(partes,{type:tipo})],'audio.'+ext,{type:tipo}),'voice');
+          var blob=new Blob(partes,{type:tipo});
+          if(!partes.length||blob.size<800){ if(out) out.innerHTML='<div class="alert alert-warning py-2">Áudio vazio ou curto demais, grave de novo.</div>'; return; }
+          // Prévia: ouve antes de enviar, igual WhatsApp. O servidor converte
+          // webm/opus pra ogg/opus (voz), então aqui só guarda o arquivo.
+          var arquivo=new File([blob],'audio.'+ext,{type:tipo});
+          estado.audioGravado={arquivo:arquivo,url:URL.createObjectURL(blob)};
+          if(out) out.innerHTML='<div class="alert alert-info py-2" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
+            +'<audio controls src="'+estado.audioGravado.url+'" style="flex:1;min-width:200px;height:40px"></audio>'
+            +'<button type="button" class="btn btn-danger btn-sm" style="min-height:44px" onclick="crmMultiWhats.descartarAudio()">🗑 Descartar</button>'
+            +'<button type="button" class="btn btn-success btn-sm" style="min-height:44px" onclick="crmMultiWhats.enviarAudioGravado()">➤ Enviar áudio</button></div>';
         };
         estado.gravador=rec; rec.start(250);
         btn.textContent='⏹'; btn.style.background='#f44336'; btn.style.color='#fff';
         var seg=0;
-        var mostrarTempo=function(){ if(out) out.innerHTML='<div class="alert alert-info py-2">🎤 Gravando áudio '+Math.floor(seg/60)+':'+String(seg%60).padStart(2,'0')+' — clique no ⏹ pra enviar.</div>'; };
+        var mostrarTempo=function(){
+          if(out) out.innerHTML='<div class="alert alert-info py-2" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>🎤 Gravando '+Math.floor(seg/60)+':'+String(seg%60).padStart(2,'0')+'</span>'
+            +'<button type="button" class="btn btn-light btn-sm" style="min-height:44px" onclick="crmMultiWhats.cancelarAudio()">✖ Cancelar</button>'
+            +'<button type="button" class="btn btn-success btn-sm" style="min-height:44px" onclick="crmMultiWhats.pararAudio()">⏹ Parar e ouvir</button></div>';
+        };
         mostrarTempo();
-        estado.gravTimer=setInterval(function(){ seg++; mostrarTempo(); if(seg>=180) rec.stop(); },1000);
+        estado.gravTimer=setInterval(function(){ seg++; mostrarTempo(); if(seg>=180) window.crmMultiWhats.pararAudio(); },1000);
       }catch(e){
         if(out){
           var negado=e&&(e.name==='NotAllowedError'||e.name==='SecurityError');
@@ -967,6 +1007,8 @@
         if(f){ f.style.display='block'; var t=document.getElementById('mwTel'); if(t) t.focus(); } return;
       }
       if(e.key==='Escape'){
+        if(estado.gravador&&estado.gravador.state==='recording'){ window.crmMultiWhats.cancelarAudio(); return; }
+        if(estado.audioGravado){ window.crmMultiWhats.descartarAudio(); return; }
         var foto=document.getElementById('mwFotoAmpliada');
         if(foto){ foto.remove(); return; }
         if(estado.modoContato){ window.crmMultiWhats.voltarConversa(); return; }
