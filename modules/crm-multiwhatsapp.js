@@ -108,8 +108,25 @@
       if(alvo) alvo.innerHTML='<div class="alert alert-danger py-2">'+esc(e.message)+'</div>';
     }finally{ if(btn){ btn.disabled=false; btn.textContent='Conectar / QR'; } }
   }
+  function horaChat(ts){
+    if(!ts) return '';
+    var d=new Date(ts), hoje=new Date(), ontem=new Date(Date.now()-864e5);
+    var mesmo=function(a,b){return a.getDate()===b.getDate()&&a.getMonth()===b.getMonth()&&a.getFullYear()===b.getFullYear();};
+    if(mesmo(d,hoje)) return d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+    if(mesmo(d,ontem)) return 'Ontem';
+    return d.toLocaleDateString('pt-BR');
+  }
+  function avatarHtml(c, tam){
+    tam=tam||49;
+    if(c.foto) return '<img alt="" src="'+esc(c.foto)+'" style="width:'+tam+'px;height:'+tam+'px;border-radius:50%;object-fit:cover;flex:0 0 auto">';
+    var nome=String(c.nome||'?').replace(/^\+/,'');
+    var ini=nome.split(/\s+/).slice(0,2).map(function(p){return p[0]||'';}).join('').toUpperCase()||'?';
+    var cores=['#00a884','#7f66ff','#e91e63','#ff9800','#2196f3','#009688','#9c27b0','#f44336'];
+    var h=0; for(var i=0;i<nome.length;i++) h=(h*31+nome.charCodeAt(i))>>>0;
+    return '<span style="width:'+tam+'px;height:'+tam+'px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:'+cores[h%cores.length]+';color:#fff;font-weight:600;font-size:'+Math.round(tam*0.36)+'px">'+esc(ini)+'</span>';
+  }
   async function caixa(id, btn){
-    estado.sessaoAtiva=id;
+    estado.sessaoAtiva=id; estado.filtro='tudo';
     if(btn){ btn.disabled=true; btn.textContent='Abrindo…'; }
     var el=document.getElementById('mwCaixa');
     if(el) el.innerHTML='<div class="alert alert-info py-2">Carregando conversas de '+esc(id)+'…</div>';
@@ -120,23 +137,58 @@
     if(!el) return;
     if(d.ok===false){ el.innerHTML='<div class="alert alert-danger py-2">Caixa única de '+esc(id)+' não abriu: '+esc(d.erro||'sessão desconectada')+' Conecte pelo QR primeiro.</div>'; return; }
     var chats=d.chats||[]; estado.chats=chats;
-    el.innerHTML='<div class="card"><div class="card-body"><h6>Caixa única — '+esc(id)+' ('+chats.length+' conversas)</h6>'
-      +'<input id="mwBusca" class="form-control mb-2" placeholder="Buscar conversa por nome ou número" oninput="crmMultiWhats.filtrar(this.value)">'
-      +'<div id="mwLista" style="max-height:480px;overflow:auto">'
-      +(chats.length?chats.map(function(c){return '<button type="button" class="btn btn-light w-100 text-start border-bottom py-2 mw-chat" data-busca="'+esc((c.nome+' '+c.id).toLowerCase())+'" onclick="crmMultiWhats.abrirConversa(\''+esc(c.id)+'\',\''+esc(c.nome).replace(/'/g,'')+'\')"><strong>'+esc(c.nome)+'</strong> '+(c.naoLidas?'<span class="badge bg-success">'+c.naoLidas+'</span>':'')+'<div class="small text-muted text-truncate">'+esc(c.ultima)+'</div></button>';}).join(''):'<p class="text-muted">Sem conversas (sessão desconectada ou vazia).</p>')
-      +'</div><div id="mwConversa" class="mt-2"></div>'
-      +'<div class="row g-2 mt-2"><div class="col-md-4"><input id="mwTel" class="form-control" inputmode="tel" placeholder="Telefone destino (DDD + número)"></div>'
-      +'<div class="col-md-6"><input id="mwTexto" class="form-control" placeholder="Mensagem"></div>'
-      +'<div class="col-md-2"><button type="button" class="btn btn-success w-100" style="min-height:44px" onclick="crmMultiWhats.enviar(this)">Enviar</button></div></div>'
-      +'<div id="mwEnvio" class="mt-2"></div></div></div>';
+    var chip=function(f,txt){return '<button type="button" class="mw-chip" data-filtro="'+f+'" onclick="crmMultiWhats.filtrarTipo(\''+f+'\')" style="border:0;border-radius:999px;padding:6px 14px;background:'+(f==='tudo'?'#00a884':'#202c33')+';color:'+(f==='tudo'?'#111b21':'#aebac1')+';font-size:14px;cursor:pointer">'+txt+'</button>';};
+    el.innerHTML='<style>@media(max-width:768px){.mw-wa{flex-direction:column!important;height:auto!important}.mw-wa-lista{width:100%!important;max-height:55vh}.mw-wa-conv{min-height:55vh}}</style>'
+      +'<div class="mw-wa" style="display:flex;height:660px;border-radius:10px;overflow:hidden;background:#111b21;color:#e9edef;box-shadow:0 2px 12px rgba(0,0,0,.35)">'
+      // lista esquerda, igual WhatsApp Web
+      +'<div class="mw-wa-lista" style="width:370px;max-width:100%;flex:0 0 auto;display:flex;flex-direction:column;border-right:1px solid #222d34;background:#111b21">'
+      +'<div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px"><div><div style="font-size:22px;font-weight:700">WhatsApp</div><div style="font-size:12px;color:#8696a0">'+esc(id)+' · '+chats.length+' conversas</div></div>'
+      +'<button type="button" title="Nova conversa" onclick="var f=document.getElementById(\'mwNova\');f.style.display=f.style.display===\'none\'?\'block\':\'none\'" style="width:44px;height:44px;border:0;border-radius:50%;background:#00a884;color:#111b21;font-size:22px;cursor:pointer">+</button></div>'
+      +'<div id="mwNova" style="display:none;padding:0 12px 10px"><div style="background:#202c33;border-radius:10px;padding:10px">'
+      +'<input id="mwTel" class="form-control mb-2" inputmode="tel" placeholder="Telefone destino (DDD + número)">'
+      +'<input id="mwTexto" class="form-control mb-2" placeholder="Mensagem">'
+      +'<button type="button" class="btn btn-success w-100" style="min-height:44px" onclick="crmMultiWhats.enviar(this)">Enviar</button>'
+      +'<div id="mwEnvio" class="mt-2"></div></div></div>'
+      +'<div style="padding:4px 12px 8px"><input id="mwBusca" placeholder="Pesquisar ou começar uma nova conversa" oninput="crmMultiWhats.filtrar(this.value)" style="width:100%;border:0;border-radius:999px;background:#202c33;color:#e9edef;padding:11px 18px;outline:none"></div>'
+      +'<div style="display:flex;gap:8px;padding:0 12px 10px">'+chip('tudo','Tudo')+chip('naolidas','Não lidas')+chip('grupos','Grupos')+'</div>'
+      +'<div id="mwLista" style="flex:1;overflow:auto">'
+      +(chats.length?chats.map(function(c,i){
+          return '<button type="button" class="mw-chat" data-busca="'+esc((c.nome+' '+c.id).toLowerCase())+'" data-naolidas="'+(c.naoLidas?1:0)+'" data-grupo="'+(c.grupo?1:0)+'" onclick="crmMultiWhats.abrirConversaIdx('+i+')" style="display:flex;gap:13px;align-items:center;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid #1f2c33;color:#e9edef;padding:10px 14px;cursor:pointer">'
+          +avatarHtml(c)
+          +'<span style="flex:1;min-width:0"><span style="display:flex;justify-content:space-between;gap:8px"><strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500;font-size:16px">'+esc(c.nome)+'</strong><span style="font-size:12px;color:'+(c.naoLidas?'#00a884':'#8696a0')+';flex:0 0 auto">'+horaChat(c.quando)+'</span></span>'
+          +'<span style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:2px"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#8696a0;font-size:14px">'+(c.minhaUltima?'<span style="color:#53bdeb">✓✓</span> ':'')+esc(c.ultima||'')+'</span>'
+          +(c.naoLidas?'<span style="background:#00a884;color:#111b21;border-radius:999px;min-width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;padding:0 6px;flex:0 0 auto">'+c.naoLidas+'</span>':'')
+          +'</span></span></button>';
+        }).join(''):'<p style="color:#8696a0;padding:16px">Sem conversas (sessão desconectada ou vazia).</p>')
+      +'</div></div>'
+      // conversa direita
+      +'<div class="mw-wa-conv" id="mwConversa" style="flex:1;min-width:0;display:flex;flex-direction:column;background:#222e35">'
+      +'<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;color:#aebac1"><div style="font-size:44px">💬</div><div style="font-size:24px;color:#e9edef;margin:10px 0 6px">Caixa única do CRM</div><div>Escolha uma conversa à esquerda para ver o histórico<br>e responder sem sair do CRM.</div></div>'
+      +'</div></div>';
     el.scrollIntoView({behavior:'smooth',block:'nearest'});
   }
   window.crmMultiWhats = {
     render: render, conectar: conectar, caixa: caixa,
     adicionar: function(btn){ conectar(document.getElementById('mwNome').value, document.getElementById('mwNumero').value, btn); },
     filtrar: function(q){
-      q=String(q||'').toLowerCase();
-      document.querySelectorAll('.mw-chat').forEach(function(b){ b.style.display=(!q||b.dataset.busca.indexOf(q)>=0)?'':'none'; });
+      estado.busca=String(q||'').toLowerCase();
+      document.querySelectorAll('.mw-chat').forEach(function(b){
+        var okBusca=!estado.busca||b.dataset.busca.indexOf(estado.busca)>=0;
+        var okFiltro=estado.filtro==='tudo'||(estado.filtro==='naolidas'&&b.dataset.naolidas==='1')||(estado.filtro==='grupos'&&b.dataset.grupo==='1');
+        b.style.display=(okBusca&&okFiltro)?'flex':'none';
+      });
+    },
+    filtrarTipo: function(f){
+      estado.filtro=f;
+      document.querySelectorAll('.mw-chip').forEach(function(c){
+        var ativo=c.dataset.filtro===f;
+        c.style.background=ativo?'#00a884':'#202c33';
+        c.style.color=ativo?'#111b21':'#aebac1';
+      });
+      window.crmMultiWhats.filtrar(estado.busca||'');
+    },
+    abrirConversaIdx: function(i){
+      var c=estado.chats[i]; if(c) window.crmMultiWhats.abrirConversa(c.id,c.nome);
     },
     abrirConversa: async function(chatId, nome){
       estado.chatAtivo=chatId;
@@ -147,33 +199,36 @@
       catch(e){ d={ok:false,erro:e.message}; }
       if(d.ok===false){ el.innerHTML='<div class="alert alert-danger py-2">Não abriu: '+esc(d.erro||'erro')+'</div>'; return; }
       var msgs=d.mensagens||[];
-      el.innerHTML='<div class="border rounded p-2"><div class="d-flex justify-content-between align-items-center"><strong>'+esc(nome)+'</strong>'
-        +'<span><button type="button" class="btn btn-sm btn-outline-secondary" onclick="crmMultiWhats.abrirConversa(\''+esc(chatId)+'\',\''+esc(nome).replace(/'/g,'')+'\')">Atualizar</button> '
-        +'<a class="btn btn-sm btn-outline-primary" href="/leads">Card no CRM</a></span></div>'
-        +'<div id="mwHistorico" style="max-height:420px;overflow:auto;background:#ece5dd;border-radius:8px;padding:10px;margin-top:8px">'
+      var chat=estado.chats.find(function(c){return c.id===chatId;})||{nome:nome};
+      el.innerHTML='<div style="display:flex;align-items:center;gap:12px;background:#202c33;padding:10px 16px">'
+        +avatarHtml(chat,40)
+        +'<div style="flex:1;min-width:0"><div style="font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(nome)+'</div><div style="font-size:12px;color:#8696a0">'+esc(chatId.replace(/@.*$/,''))+'</div></div>'
+        +'<button type="button" title="Atualizar" onclick="crmMultiWhats.abrirConversa(\''+esc(chatId)+'\',\''+esc(nome).replace(/'/g,'')+'\')" style="border:0;background:transparent;color:#aebac1;font-size:20px;cursor:pointer;min-width:44px;min-height:44px">↻</button>'
+        +'<a href="/leads" style="color:#00a884;text-decoration:none;font-size:14px;padding:10px 6px">Card no CRM</a></div>'
+        +'<div id="mwHistorico" style="flex:1;overflow:auto;background:#0b141a;padding:16px 6%">'
         +(msgs.length?msgs.map(function(m){
             var hora=m.quando?new Date(m.quando).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
             var texto=m.texto||(m.temMidia?'[mídia]':'['+esc(m.tipo)+']');
-            return '<div style="display:flex;justify-content:'+(m.minha?'flex-end':'flex-start')+';margin:4px 0"><div style="max-width:78%;background:'+(m.minha?'#dcf8c6':'#fff')+';border-radius:8px;padding:6px 10px;white-space:pre-wrap;word-break:break-word">'+esc(texto)+'<div class="text-muted" style="font-size:11px;text-align:right">'+hora+'</div></div></div>';
-          }).join(''):'<p class="text-muted">Sem mensagens nesta conversa.</p>')
+            return '<div style="display:flex;justify-content:'+(m.minha?'flex-end':'flex-start')+';margin:3px 0"><div style="max-width:65%;background:'+(m.minha?'#005c4b':'#202c33')+';color:#e9edef;border-radius:8px;padding:7px 10px 5px;white-space:pre-wrap;word-break:break-word;box-shadow:0 1px 1px rgba(0,0,0,.3)">'+esc(texto)+'<span style="float:right;margin:8px 0 0 12px;font-size:11px;color:#ffffff99">'+hora+(m.minha?' <span style="color:#53bdeb">✓✓</span>':'')+'</span></div></div>';
+          }).join(''):'<p style="color:#8696a0;text-align:center">Sem mensagens nesta conversa.</p>')
         +'</div>'
-        +'<div class="row g-2 mt-2"><div class="col-md-10"><input id="mwResposta" class="form-control" placeholder="Responder nesta conversa" onkeydown="if(event.key===\'Enter\')crmMultiWhats.responderConversa(this)"></div>'
-        +'<div class="col-md-2"><button type="button" class="btn btn-success w-100" style="min-height:44px" onclick="crmMultiWhats.responderConversa(this)">Enviar</button></div></div>'
-        +'<div id="mwRespostaOut" class="mt-2"></div></div>';
+        +'<div style="display:flex;gap:10px;align-items:center;background:#202c33;padding:10px 14px">'
+        +'<input id="mwResposta" placeholder="Digite uma mensagem" onkeydown="if(event.key===\'Enter\')crmMultiWhats.responderConversa(this)" style="flex:1;border:0;border-radius:999px;background:#2a3942;color:#e9edef;padding:13px 18px;outline:none">'
+        +'<button type="button" title="Enviar" onclick="crmMultiWhats.responderConversa(this)" style="width:48px;height:48px;flex:0 0 auto;border:0;border-radius:50%;background:#00a884;color:#111b21;font-size:20px;cursor:pointer">➤</button></div>'
+        +'<div id="mwRespostaOut"></div>';
       var hist=document.getElementById('mwHistorico'); if(hist) hist.scrollTop=hist.scrollHeight;
-      el.scrollIntoView({behavior:'smooth',block:'nearest'});
     },
     responderConversa: async function(btn){
       var inp=document.getElementById('mwResposta'), out=document.getElementById('mwRespostaOut');
       if(!inp||!inp.value.trim()){ if(inp) inp.focus(); return; }
       var texto=inp.value;
-      if(btn&&btn.tagName==='BUTTON'){ btn.disabled=true; btn.textContent='Enviando…'; }
+      if(btn&&btn.tagName==='BUTTON'){ btn.disabled=true; btn.textContent='…'; }
       try{
         var d=await api({action:'send',nome:estado.sessaoAtiva,chatId:estado.chatAtivo,texto:texto});
         if(d.ok){ inp.value=''; var nome=(estado.chats.find(function(c){return c.id===estado.chatAtivo;})||{}).nome||estado.chatAtivo; window.crmMultiWhats.abrirConversa(estado.chatAtivo,nome); }
         else if(out) out.innerHTML='<div class="alert alert-danger py-2">Não enviou: '+esc(d.erro||'sessão desconectada')+'</div>';
       }catch(e){ if(out) out.innerHTML='<div class="alert alert-danger py-2">Não enviou: '+esc(e.message)+'</div>'; }
-      finally{ if(btn&&btn.tagName==='BUTTON'){ btn.disabled=false; btn.textContent='Enviar'; } }
+      finally{ if(btn&&btn.tagName==='BUTTON'){ btn.disabled=false; btn.textContent='➤'; } }
     },
     parar: async function(id, btn){
       if(btn){ btn.disabled=true; btn.textContent='Desconectando…'; }
