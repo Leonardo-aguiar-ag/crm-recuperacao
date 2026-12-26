@@ -259,6 +259,43 @@
       });
       window.crmMultiWhats.filtrar(estado.busca||'');
     },
+    painelContato: function(){
+      var el=document.getElementById('mwConversa'); if(!el||!estado.chatAtivo) return;
+      var chat=estado.chats.find(function(c){return c.id===estado.chatAtivo;})||{nome:estado.chatAtivo,id:estado.chatAtivo};
+      var msgs=estado.msgsCache[estado.chatAtivo]||[];
+      var midias=msgs.filter(function(m){return m.miniatura||miniaturaDe(m.texto);});
+      var etiqueta=(estado.etiquetas||{})[estado.chatAtivo]||'';
+      var numero=String(chat.id||'').replace(/@.*$/,'');
+      var fotoGrande=chat.foto?'<img alt="" src="'+esc(chat.foto)+'" style="width:160px;height:160px;border-radius:50%;object-fit:cover">':avatarHtml(chat,160);
+      el.innerHTML='<div style="display:flex;align-items:center;gap:12px;background:#202c33;padding:10px 16px">'
+        +'<button type="button" title="Voltar (Esc)" onclick="crmMultiWhats.abrirConversa(\''+esc(chat.id)+'\',\''+esc(chat.nome).replace(/'/g,'')+'\')" style="border:0;background:transparent;color:#aebac1;font-size:22px;cursor:pointer;min-width:44px;min-height:44px">←</button>'
+        +'<div style="font-weight:500">Informações do contato</div></div>'
+        +'<div style="flex:1;overflow:auto;background:#111b21;padding:24px 20px">'
+        +'<div style="text-align:center">'+fotoGrande
+        +'<div style="font-size:24px;margin-top:14px">'+esc(chat.nome||numero)+'</div>'
+        +'<div style="color:#8696a0;margin-top:4px">'+(chat.grupo?'Grupo':'+'+esc(numero))+'</div></div>'
+        +'<div style="background:#202c33;border-radius:10px;padding:16px;margin-top:22px">'
+        +'<div style="color:#8696a0;font-size:13px">Sobre</div><div style="margin-top:5px">'+esc(chat.sobre||'—')+'</div>'
+        +'<div style="color:#8696a0;font-size:13px;margin-top:14px">Número</div><div style="margin-top:5px">+'+esc(numero)+'</div>'
+        +(chat.naoLidas?'<div style="color:#8696a0;font-size:13px;margin-top:14px">Não lidas</div><div style="margin-top:5px">'+chat.naoLidas+'</div>':'')
+        +'</div>'
+        +'<div style="background:#202c33;border-radius:10px;padding:16px;margin-top:12px">'
+        +'<div style="display:flex;justify-content:space-between;align-items:center"><span>Mídia da conversa</span><span style="color:#8696a0;font-size:13px">'+midias.length+'</span></div>'
+        +(midias.length?'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;margin-top:12px">'
+          +midias.slice(-30).map(function(m){var src=m.miniatura||miniaturaDe(m.texto);return '<img alt="Foto da conversa" src="'+src+'" onclick="crmMultiWhats.ampliarFoto(this.src)" style="width:100%;height:84px;object-fit:cover;border-radius:8px;cursor:zoom-in">';}).join('')+'</div>'
+          :'<div style="color:#8696a0;margin-top:8px;font-size:14px">Nenhuma foto carregada nesta conversa ainda.</div>')
+        +'</div>'
+        +'<div style="background:#202c33;border-radius:10px;padding:16px;margin-top:12px">'
+        +'<div style="color:#8696a0;font-size:13px">Etiqueta</div>'
+        +'<div style="margin-top:6px">'+(etiqueta?'<span style="background:#005c4b;color:#d9fdd3;border-radius:999px;padding:4px 12px">'+esc(etiqueta)+'</span>':'<span style="color:#8696a0">Sem etiqueta</span>')+'</div>'
+        +'<button type="button" onclick="crmMultiWhats.abrirConversa(\''+esc(chat.id)+'\',\''+esc(chat.nome).replace(/'/g,'')+'\').then(function(){crmMultiWhats.painelEtiquetas();})" style="border:0;border-radius:999px;background:#00a884;color:#111b21;padding:11px 18px;margin-top:14px;cursor:pointer;font-weight:600;min-height:44px">🏷 Etiquetar</button>'
+        +'</div>'
+        +'<div style="background:#202c33;border-radius:10px;padding:16px;margin-top:12px">'
+        +'<div style="color:#8696a0;font-size:13px">CRM</div>'
+        +'<div style="margin-top:6px">Etapa sugerida: <strong>'+esc((chat.insight&&chat.insight.etapa)||'Atendimento')+'</strong></div>'
+        +'<a href="/leads" style="display:inline-block;background:#00a884;color:#111b21;border-radius:999px;padding:11px 18px;margin-top:14px;text-decoration:none;font-weight:600">Abrir card no CRM</a>'
+        +'</div></div>';
+    },
     fecharConversa: function(){
       estado.chatAtivo='';
       var p=document.getElementById('mwPainel'); if(p) p.style.display='none';
@@ -319,8 +356,9 @@
       var rascunho=(document.getElementById('mwResposta')||{}).value||'';
       var chat=estado.chats.find(function(c){return c.id===chatId;})||{nome:nome};
       el.innerHTML='<div style="display:flex;align-items:center;gap:12px;background:#202c33;padding:10px 16px">'
+        +'<button type="button" title="Informações do contato" onclick="crmMultiWhats.painelContato()" style="display:flex;align-items:center;gap:12px;flex:1;min-width:0;border:0;background:transparent;color:#e9edef;cursor:pointer;text-align:left;padding:0">'
         +avatarHtml(chat,40)
-        +'<div style="flex:1;min-width:0"><div style="font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(nome)+'</div><div style="font-size:12px;color:#8696a0">'+esc(chatId.replace(/@.*$/,''))+'</div></div>'
+        +'<span style="flex:1;min-width:0"><span style="display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(nome)+'</span><span style="display:block;font-size:12px;color:#8696a0">'+esc(chatId.replace(/@.*$/,''))+' · toque para informações</span></span></button>'
         +'<button type="button" title="Atualizar" onclick="crmMultiWhats.abrirConversa(\''+esc(chatId)+'\',\''+esc(nome).replace(/'/g,'')+'\')" style="border:0;background:transparent;color:#aebac1;font-size:20px;cursor:pointer;min-width:44px;min-height:44px">↻</button>'
         +'<button type="button" title="Marcar como lida" onclick="crmMultiWhats.marcarLida(this)" style="border:0;background:transparent;color:#aebac1;font-size:17px;cursor:pointer;min-width:44px;min-height:44px">✓✓</button>'
         +'<button type="button" title="Arquivar conversa" onclick="crmMultiWhats.arquivar(this)" style="border:0;background:transparent;color:#aebac1;font-size:18px;cursor:pointer;min-width:44px;min-height:44px">🗄</button>'
