@@ -16,3 +16,9 @@ test('status e chatId', () => {
   assert.equal(gatewayConfig({}).configurado, false);
   assert.equal(gatewayConfig({ MULTIWA_GATEWAY_URL: 'https://gw.exemplo' }).configurado, true);
 });
+import { analisarConversa, distribuirVendedor } from '../lib/multiwhatsapp-insights.js';
+test('IA resumo/objeção/próximo passo', () => {
+  assert.equal(analisarConversa('achei caro o valor').objecao, 'preço');
+  assert.equal(analisarConversa('não quero, sem interesse').etapa, 'Perfil Inválido');
+  assert.equal(distribuirVendedor([{nome:'A'},{nome:'B'}],1).nome,'B');
+});

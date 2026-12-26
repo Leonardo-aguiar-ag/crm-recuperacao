@@ -20,7 +20,7 @@
   async function render(){
     var el = document.getElementById('multiWhatsAppConteudo'); if(!el) return;
     el.innerHTML = '<p class="text-muted">Carregando números…</p>';
-    try { var d = await api({action:'status'}); estado.configurado=!!d.configurado; estado.presets=d.presets||[]; estado.sessoes=d.sessoes||[]; estado.passo=d.passoManual||''; }
+    try { var d = await api({action:'status'}); estado.configurado=!!d.configurado; estado.presets=d.presets||[]; estado.canais=d.canais||[]; estado.sessoes=d.sessoes||[]; estado.passo=d.passoManual||''; }
     catch(e){ el.innerHTML='<div class="alert alert-danger">Erro ao carregar: '+esc(e.message)+'</div>'; return; }
     var porId={}; estado.sessoes.forEach(function(s){porId[s.id]=s;});
     var html = '<div class="alert alert-warning"><strong>Risco:</strong> número conectado por gateway não oficial pode ser restringido/banido, principalmente com disparo. O <strong>2666 oficial</strong> fica fora daqui (coexistência Meta).</div>';
@@ -36,7 +36,7 @@
         + '<button class="btn btn-outline-secondary btn-sm" onclick="crmMultiWhats.parar(\''+esc(p.id)+'\')">Desconectar</button>';
       html += '</div></div></div>';
     });
-    html += '</div>'
+    html += '</div><div class="card mt-3"><div class="card-body"><h6>Canais na caixa única</h6>'+(estado.canais||[]).map(function(c){return '<span class="badge bg-secondary me-1">'+esc(c.nome)+': '+esc(c.status)+'</span>';}).join('')+'<div class="small text-muted mt-1">Conversa vira card do cliente; distribuição por rodízio de vendedor; follow-up automático em 2h30 sem resposta.</div></div></div>'
       + '<div class="card mt-3"><div class="card-body"><h6>Adicionar número</h6>'
       + '<div class="row g-2"><div class="col-md-4"><input id="mwNome" class="form-control" placeholder="Nome (ex.: Loja)"></div>'
       + '<div class="col-md-4"><input id="mwNumero" class="form-control" placeholder="DDD + número"></div>'
@@ -63,7 +63,9 @@
     var el=document.getElementById('mwCaixa');
     var chats=d.chats||[];
     el.innerHTML='<div class="card"><div class="card-body"><h6>Caixa única — '+esc(id)+'</h6>'
-      +(chats.length?chats.map(function(c){return '<div class="border-bottom py-2"><strong>'+esc(c.nome)+'</strong> '+(c.naoLidas?'<span class="badge bg-success">'+c.naoLidas+'</span>':'')+'<div class="small text-muted">'+esc(c.ultima)+'</div></div>';}).join(''):'<p class="text-muted">Sem conversas (sessão desconectada ou vazia).</p>')
+      +(chats.length?chats.map(function(c){return '<div class="border-bottom py-2"><strong>'+esc(c.nome)+'</strong> '+(c.naoLidas?'<span class="badge bg-success">'+c.naoLidas+'</span>':'')+'<div class="small text-muted">'+esc(c.ultima)+'</div>'
+        +(c.insight?'<div class="small mt-1"><strong>IA:</strong> '+esc(c.insight.objecao)+' · <strong>Próximo:</strong> '+esc(c.insight.proximo)+' · <strong>Etapa:</strong> '+esc(c.insight.etapa)+(c.insight.followUpHoras?' · follow-up '+c.insight.followUpHoras+'h':'')+'</div>':'')
+        +'<div class="mt-1"><a class="btn btn-sm btn-outline-primary" href="/leads">Abrir card no CRM</a></div></div>';}).join(''):'<p class="text-muted">Sem conversas (sessão desconectada ou vazia).</p>')
       +'<div class="row g-2 mt-2"><div class="col-md-4"><input id="mwTel" class="form-control" placeholder="Telefone destino"></div>'
       +'<div class="col-md-6"><input id="mwTexto" class="form-control" placeholder="Mensagem"></div>'
       +'<div class="col-md-2"><button class="btn btn-success w-100" onclick="crmMultiWhats.enviar()">Enviar</button></div></div></div></div>';
