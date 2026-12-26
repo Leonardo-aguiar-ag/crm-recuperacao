@@ -118,3 +118,13 @@ test('gravação mostra nível do mic, duração real e player próprio (sem 0:0
   for (const marca of ['playerAudioHtml','alternarAudio','buscarAudio','audioMeta','mwNivelMic','createAnalyser','echoCancellation','autoGainControl','Fale agora','Voz captando','Quase não captou voz']) assert.ok(tela.includes(marca), marca);
   assert.doesNotMatch(tela, /<audio controls/);
 });
+
+test('ferramentas WhatsApp: 14 itens ligados na tela', () => {
+  const feat = readFileSync(new URL('../modules/crm-multiwa-features.js', import.meta.url), 'utf8');
+  for (const fn of ['telaAgendar','confirmarAgendar','telaProposta','montarProposta','telaTranscrever','ditar','resumoConversa','telaParados','telaCatalogo','telaPix','montarPix','telaAniversario','telaReativacao','confirmarReativacao','telaRelatorio','baixarRelatorio','telaBuscaGlobal','alternarTema','filtrarEtiqueta','processarFila']) assert.ok(feat.includes(fn), fn);
+  const tela = readFileSync(new URL('../modules/crm-multiwhatsapp.js', import.meta.url), 'utf8');
+  assert.ok(tela.includes('crmMultiWhats.ferramentas()'));
+  assert.ok(tela.includes('_estado = estado'));
+  const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(index.includes('crm-multiwa-features.js'));
+});
