@@ -57,3 +57,17 @@ test('id de mensagem antiga sem _serialized é reconstruído', () => {
   assert.equal(idMensagem({ id: { fromMe: true, remote: '120@g.us', id: 'ABC123' } }, '120@g.us'), 'true_120@g.us_ABC123');
   assert.equal(idMensagem({ _data: { id: { _serialized: 'false_5511@c.us_XYZ' } } }, '5511@c.us'), 'false_5511@c.us_XYZ');
 });
+
+import { temMidiaMensagem } from '../lib/multiwhatsapp.js';
+test('foto base64 grande/data-url continua foto clicável, nunca texto', () => {
+  const grande = '/9j/4AAQ' + 'A'.repeat(300000);
+  assert.equal(tipoMensagem({ type: 'chat', body: grande }), 'image');
+  assert.equal(temMidiaMensagem({ type: 'chat', body: grande }), true);
+  assert.ok(miniaturaDe(grande).startsWith('data:image/jpeg;base64,'));
+  const dataUrl = 'data:image/jpeg;base64,/9j/4AAQ' + 'A'.repeat(200);
+  assert.equal(tipoMensagem({ body: dataUrl }), 'image');
+  assert.ok(miniaturaDe(dataUrl).startsWith('data:image/jpeg;base64,/9j/'));
+  assert.equal(temMidiaMensagem({ hasMedia: true, body: '' }), true);
+  assert.equal(tipoMensagem({ hasMedia: true, body: '' }), 'midia');
+  assert.equal(temMidiaMensagem({ type: 'chat', body: 'combinado' }), false);
+});
