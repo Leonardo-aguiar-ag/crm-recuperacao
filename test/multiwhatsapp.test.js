@@ -71,3 +71,17 @@ test('foto base64 grande/data-url continua foto clicável, nunca texto', () => {
   assert.equal(tipoMensagem({ hasMedia: true, body: '' }), 'midia');
   assert.equal(temMidiaMensagem({ type: 'chat', body: 'combinado' }), false);
 });
+
+import { readFileSync } from 'node:fs';
+test('Permissions-Policy libera microfone/camera pro proprio CRM (self)', () => {
+  const vercel = readFileSync(new URL('../vercel.json', import.meta.url), 'utf8');
+  assert.match(vercel, /microphone=\(self\)/);
+  assert.match(vercel, /camera=\(self\)/);
+  assert.doesNotMatch(vercel, /microphone=\(\)/);
+});
+test('fallback de audio do aparelho existe na tela', () => {
+  const tela = readFileSync(new URL('../modules/crm-multiwhatsapp.js', import.meta.url), 'utf8');
+  assert.match(tela, /anexarAudio/);
+  assert.match(tela, /accept="audio\/\*"/);
+  assert.match(tela, /diagnosticoMic/);
+});
