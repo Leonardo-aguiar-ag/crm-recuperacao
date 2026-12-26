@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { validarSessao, statusCanonico, chatIdDeTelefone, gatewayConfig, PRESETS } from '../lib/multiwhatsapp.js';
+import { validarSessao, statusCanonico, chatIdDeTelefone, gatewayConfig, PRESETS, presetDaSessao } from '../lib/multiwhatsapp.js';
+test('sessão do Adicionar número casa com preset pelo número', () => {
+  assert.equal(presetDaSessao({ id: 'numero-principal', numero: '5511934152666' }).id, 'oficial-2666');
+  assert.equal(presetDaSessao({ id: 'disparos-6740', numero: '' }).id, 'disparos-6740');
+  assert.equal(presetDaSessao({ id: 'loja', numero: '5585999998888' }), null);
+});
 test('2666 oficial conecta por QR com aviso de risco', () => {
   const v = validarSessao('oficial-2666', '5511934152666');
   assert.equal(v.ok, true); assert.equal(v.numero, '5511934152666');
