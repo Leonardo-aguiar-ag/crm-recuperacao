@@ -187,6 +187,17 @@
       if(alvo) alvo.innerHTML='<div class="alert alert-danger py-2">'+esc(e.message)+'</div>';
     }finally{ if(btn){ btn.disabled=false; btn.textContent='Conectar / QR'; } }
   }
+  // Ticks igual WhatsApp: relógio enviando, ✓ enviada, ✓✓ entregue,
+  // ✓✓ azul lida (ack do gateway: 1 servidor, 2 aparelho, 3 lida, 4 ouvida).
+  function ticksHtml(ack, pendente){
+    if(pendente) return '<span title="Enviando" style="color:#ffffff99">🕐</span>';
+    if(ack==null) return '<span title="Enviada" style="color:#ffffff99">✓✓</span>';
+    if(ack<0) return '<span title="Falhou" style="color:#f2b8b5">⚠</span>';
+    if(ack===0) return '<span title="Enviando" style="color:#ffffff99">🕐</span>';
+    if(ack===1) return '<span title="Enviada" style="color:#ffffff99">✓</span>';
+    if(ack===2) return '<span title="Entregue" style="color:#ffffff99">✓✓</span>';
+    return '<span title="Lida" style="color:#53bdeb">✓✓</span>';
+  }
   function horaChat(ts){
     if(!ts) return '';
     var d=new Date(ts), hoje=new Date(), ontem=new Date(Date.now()-864e5);
@@ -209,7 +220,7 @@
     return '<button type="button" class="mw-chat" data-idx="'+i+'" data-busca="'+esc((c.nome+' '+c.id+' '+et).toLowerCase())+'" data-naolidas="'+(c.naoLidas?1:0)+'" data-grupo="'+(c.grupo?1:0)+'" data-etiqueta="'+(et?1:0)+'" onclick="crmMultiWhats.abrirConversaIdx('+i+')" style="display:flex;gap:13px;align-items:center;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid #1f2c33;color:#e9edef;padding:10px 14px;cursor:pointer">'
       +avatarHtml(c)
       +'<span style="flex:1;min-width:0"><span style="display:flex;justify-content:space-between;gap:8px"><strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500;font-size:16px">'+esc(c.nome)+'</strong><span style="font-size:12px;color:'+(c.naoLidas?'#00a884':'#8696a0')+';flex:0 0 auto">'+horaChat(c.quando)+'</span></span>'
-      +'<span style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:2px"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#8696a0;font-size:14px">'+(et?'<span style="background:#005c4b;color:#d9fdd3;border-radius:999px;padding:1px 8px;font-size:11px;margin-right:6px">'+esc(et)+'</span>':'')+(c.minhaUltima?'<span style="color:#53bdeb">✓✓</span> ':'')+esc(previaLimpa(c.ultima||''))+'</span>'
+      +'<span style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:2px"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#8696a0;font-size:14px">'+(et?'<span style="background:#005c4b;color:#d9fdd3;border-radius:999px;padding:1px 8px;font-size:11px;margin-right:6px">'+esc(et)+'</span>':'')+(c.minhaUltima?ticksHtml(c.ackUltima)+' ':'')+esc(previaLimpa(c.ultima||''))+'</span>'
       +(c.naoLidas?'<span style="background:#00a884;color:#111b21;border-radius:999px;min-width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;padding:0 6px;flex:0 0 auto">'+c.naoLidas+'</span>':'')
       +'</span></span></button>';
   }
@@ -529,9 +540,8 @@
       }
       if(textoLimpo) corpo+=(corpo?'<div style="margin-top:5px">':'')+esc(textoLimpo)+(corpo?'</div>':'');
       if(!corpo) corpo=esc(icones[m.tipo]||'📎 Mídia');
-      var status=m.pendente?' <span class="mw-status" style="color:#ffffff99">enviando…</span>'
-        :m.falhou?' <button type="button" onclick="crmMultiWhats.reenviarTemp(\''+esc(m.id)+'\')" style="border:0;background:transparent;color:#f2b8b5;cursor:pointer;padding:0">falhou — tocar pra reenviar</button>'
-        :(m.minha?' <span style="color:#53bdeb">✓✓</span>':'');
+      var status=m.falhou?' <button type="button" onclick="crmMultiWhats.reenviarTemp(\''+esc(m.id)+'\')" style="border:0;background:transparent;color:#f2b8b5;cursor:pointer;padding:0">falhou — tocar pra reenviar</button>'
+        :(m.minha?' '+ticksHtml(m.ack,m.pendente):'');
       return '<div class="mw-bolha" title="Botão direito: favoritar" oncontextmenu="event.preventDefault();crmMultiWhats.favoritarMensagem(this)" id="bolha-'+esc(m.id||'')+'" style="display:flex;justify-content:'+(m.minha?'flex-end':'flex-start')+';margin:3px 0"><div style="max-width:65%;background:'+(m.minha?'#005c4b':'#202c33')+';color:#e9edef;border-radius:8px;padding:7px 10px 5px;white-space:pre-wrap;word-break:break-word;box-shadow:0 1px 1px rgba(0,0,0,.3)">'+corpo+'<span style="float:right;margin:8px 0 0 12px;font-size:11px;color:#ffffff99">'+hora+status+'</span></div></div>';
     },
     montarConversa: function(chatId, nome, msgs){
@@ -579,7 +589,7 @@
       var el=document.getElementById('mwConversa'); if(!el) return;
       var chave='mw-cache2-msgs-'+estado.sessaoAtiva+'-'+chatId;
       var cache=lerCache(chave);
-      if(cache&&cache.dados&&cache.dados.length) window.crmMultiWhats.montarConversa(chatId,nome,cache.dados);
+      if(cache&&cache.dados&&cache.dados.length){ window.crmMultiWhats.montarConversa(chatId,nome,cache.dados); window.crmMultiWhats.marcarLidaAuto(chatId); }
       else el.innerHTML='<div class="alert alert-info py-2">Abrindo conversa com '+esc(nome)+'…</div>';
       var d;
       try{ d=await api({action:'messages',nome:estado.sessaoAtiva,chatId:chatId,limit:100}); }
@@ -592,6 +602,7 @@
       var msgs=d.mensagens||[];
       estado.msgsCache[chatId]=msgs;
       gravarCache(chave, msgs.slice(-100));
+      window.crmMultiWhats.marcarLidaAuto(chatId);
       if(estado.modoContato) return; // não fecha o painel de contato aberto
       window.crmMultiWhats.montarConversa(chatId,nome,msgs);
     },
@@ -662,6 +673,7 @@
         gravarCache('mw-cache2-msgs-'+estado.sessaoAtiva+'-'+estado.chatAtivo, msgs.slice(-100));
         gravarCache('mw-cache2-chats-'+estado.sessaoAtiva, estado.chats.slice(0,150));
         montarLista();
+        window.crmMultiWhats.marcarLidaAuto(estado.chatAtivo);
       }
     },
     reenviarTemp: function(id){
@@ -845,11 +857,25 @@
         if(out) out.innerHTML='<div class="alert alert-danger py-2">'+(negado?'⛔ '+nome+' bloqueado para o CRM.':esc(e.message))+(negado?orientacaoPermissao(nome):'')+'</div>';
       }
     },
+    marcarLidaAuto: function(chatId){
+      // Entrar na conversa / enviar = lida: zera o selo na hora e avisa
+      // o gateway (ticks azuis pro outro lado), sem travar a tela.
+      var c=estado.chats.find(function(x){return x.id===chatId;});
+      var tinha=c&&c.naoLidas;
+      if(c) c.naoLidas=0;
+      if(tinha) montarLista();
+      var agora=Date.now();
+      estado.ultimaLeitura=estado.ultimaLeitura||{};
+      if(agora-(estado.ultimaLeitura[chatId]||0)<5000) return;
+      estado.ultimaLeitura[chatId]=agora;
+      api({action:'read',nome:estado.sessaoAtiva,chatId:chatId}).catch(function(){});
+    },
     marcarLida: async function(btn){
       var out=document.getElementById('mwRespostaOut');
       var d=await api({action:'read',nome:estado.sessaoAtiva,chatId:estado.chatAtivo}).catch(function(e){return {ok:false,erro:e.message};});
       var c=estado.chats.find(function(x){return x.id===estado.chatAtivo;});
       if(c) c.naoLidas=0;
+      montarLista();
       if(out) out.innerHTML='<div class="alert alert-'+(d.ok?'success':'warning')+' py-2">'+(d.ok?'Conversa marcada como lida.':'Gateway não confirmou a leitura: '+esc(d.erro||''))+'</div>';
     },
     arquivar: async function(btn){
