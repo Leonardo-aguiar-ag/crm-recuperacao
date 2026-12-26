@@ -41,3 +41,19 @@ test('mídia antiga sem url monta /api/files pelo messageId', () => {
   const urls = urlsMidiaGateway('https://waha.exemplo', null, 'oficial-2666', 'false_120@g.us_XYZ', 'image/jpeg');
   assert.equal(urls[0], 'https://waha.exemplo/api/files/false_120%40g.us_XYZ.jpg?session=oficial-2666');
 });
+
+import { previaMensagem, textoMensagem, tipoMensagem, idMensagem, miniaturaDe } from '../lib/multiwhatsapp.js';
+test('prévia da lista: foto base64 vira rótulo, nunca vaza', () => {
+  const b64 = '/9j/4AAQSkZJRgABAQAAAQABAAD' + 'A'.repeat(200);
+  assert.equal(previaMensagem({ type: 'image', body: b64 }), '📷 Foto');
+  assert.equal(previaMensagem({ body: b64 }), '📷 Foto');
+  assert.equal(previaMensagem({ type: 'image', body: b64, caption: 'segue a foto' }), 'segue a foto');
+  assert.equal(previaMensagem({ type: 'chat', body: 'combinado' }), 'combinado');
+  assert.equal(textoMensagem({ type: 'image', body: b64 }), '');
+  assert.ok(miniaturaDe(b64).startsWith('data:image/jpeg;base64,/9j/'));
+  assert.equal(tipoMensagem({ type: 'chat', body: b64 }), 'image');
+});
+test('id de mensagem antiga sem _serialized é reconstruído', () => {
+  assert.equal(idMensagem({ id: { fromMe: true, remote: '120@g.us', id: 'ABC123' } }, '120@g.us'), 'true_120@g.us_ABC123');
+  assert.equal(idMensagem({ _data: { id: { _serialized: 'false_5511@c.us_XYZ' } } }, '5511@c.us'), 'false_5511@c.us_XYZ');
+});
