@@ -10,7 +10,7 @@
     var user = (window.auth && auth.currentUser) || window.currentUser;
     var token = user ? await user.getIdToken() : '';
     var r = await fetch('/api/multiwhatsapp',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(payload)});
-    return r.json();
+    var d=await r.json().catch(function(){return {};}); if(!r.ok && !d.erro) d.erro='Erro '+r.status; return d;
   }
   function badge(st){
     var cor = st==='conectado'?'success':st==='aguardando_qr'?'warning':st==='falhou'?'danger':'secondary';
@@ -31,7 +31,7 @@
       html += '<div class="col-md-4"><div class="card h-100"><div class="card-body">'
         + '<h6>'+esc(p.nome)+' '+badge(st)+'</h6><div class="text-muted small">+'+esc(p.numero)+'</div>'
         + '<p class="small mt-2">'+esc(p.aviso)+'</p><div id="qr-'+esc(p.id)+'"></div>';
-      if(p.tipo==='gateway') html += '<button class="btn btn-success btn-sm" onclick="crmMultiWhats.conectar(\''+esc(p.id)+'\',\''+esc(p.numero)+'\')">Conectar / QR</button> '
+      if(p.tipo==='gateway') html += '<button class="btn btn-success btn-sm" onclick="crmMultiWhats.conectar(\''+esc(p.id)+'\',\''+esc(p.numero)+'\',this)">Conectar / QR</button> '
         + '<button class="btn btn-outline-primary btn-sm" onclick="crmMultiWhats.caixa(\''+esc(p.id)+'\')">Caixa única</button> '
         + '<button class="btn btn-outline-secondary btn-sm" onclick="crmMultiWhats.parar(\''+esc(p.id)+'\')">Desconectar</button>';
       html += '</div></div></div>';
@@ -40,22 +40,31 @@
       + '<div class="card mt-3"><div class="card-body"><h6>Adicionar número</h6>'
       + '<div class="row g-2"><div class="col-md-4"><input id="mwNome" class="form-control" placeholder="Nome (ex.: Loja)"></div>'
       + '<div class="col-md-4"><input id="mwNumero" class="form-control" placeholder="DDD + número"></div>'
-      + '<div class="col-md-4"><button class="btn btn-primary" onclick="crmMultiWhats.adicionar()">Conectar novo</button></div></div><div id="qr-novo"></div></div></div>'
+      + '<div class="col-md-4"><button class="btn btn-primary" onclick="crmMultiWhats.adicionar(this)">Conectar novo</button></div></div><div id="qr-novo"></div></div></div>'
       + '<div id="mwCaixa" class="mt-3"></div>';
     el.innerHTML = html;
   }
-  async function conectar(id, numero){
-    await api({action:'start',nome:id,numero:numero});
+  async function conectar(id, numero, btn){
     var alvo=document.getElementById('qr-'+id)||document.getElementById('qr-novo');
-    for(var i=0;i<12;i++){
-      var d=await api({action:'qr',nome:id});
-      if(d.qr){ if(alvo) alvo.innerHTML='<img alt="QR WhatsApp" style="max-width:220px" src="'+d.qr+'"><div class="small">Escaneie 1x: WhatsApp &gt; Aparelhos conectados. Depois a sessão fica salva.</div>'; }
-      var s=await api({action:'status'});
-      var sess=(s.sessoes||[]).find(function(x){return x.id===id;});
-      if(sess&&sess.status==='conectado'){ render(); return; }
-      await new Promise(function(r){setTimeout(r,5000);});
-    }
-    render();
+    if(btn){ btn.disabled=true; btn.textContent='Iniciando…'; }
+    if(alvo) alvo.innerHTML='<div class="alert alert-info py-2">Iniciando sessão e gerando QR…</div>';
+    try{
+      var ini=await api({action:'start',nome:id,numero:numero});
+      if(!ini.ok) throw new Error(ini.erro||'Gateway não iniciou a sessão.');
+      for(var i=0;i<45;i++){
+        var d=await api({action:'qr',nome:id});
+        if(d.qr && alvo) alvo.innerHTML='<img alt="QR WhatsApp" style="max-width:240px;width:100%" src="'+d.qr+'"><div class="small">Escaneie: WhatsApp &gt; Aparelhos conectados &gt; Conectar aparelho.</div>';
+        else if(alvo && i>2) alvo.innerHTML='<div class="alert alert-warning py-2">Aguardando QR… '+(d.erro?esc(d.erro):'')+'</div>';
+        var st=await api({action:'status'});
+        var sess=(st.sessoes||[]).find(function(x){return x.id===id;});
+        if(sess&&sess.status==='conectado'){ if(alvo) alvo.innerHTML='<div class="alert alert-success py-2">Conectado!</div>'; setTimeout(render,800); return; }
+        if(sess&&sess.status==='falhou') throw new Error('Sessão falhou no gateway. Clique de novo para recriar.');
+        await new Promise(function(r){setTimeout(r,2000);});
+      }
+      throw new Error('QR não apareceu em 90s. Clique de novo.');
+    }catch(e){
+      if(alvo) alvo.innerHTML='<div class="alert alert-danger py-2">'+esc(e.message)+'</div>';
+    }finally{ if(btn){ btn.disabled=false; btn.textContent='Conectar / QR'; } }
   }
   async function caixa(id){
     estado.sessaoAtiva=id;
@@ -72,7 +81,7 @@
   }
   window.crmMultiWhats = {
     render: render, conectar: conectar, caixa: caixa,
-    adicionar: function(){ conectar(document.getElementById('mwNome').value, document.getElementById('mwNumero').value); },
+    adicionar: function(btn){ conectar(document.getElementById('mwNome').value, document.getElementById('mwNumero').value, btn); },
     parar: async function(id){ await api({action:'stop',nome:id}); render(); },
     enviar: async function(){
       var d=await api({action:'send',nome:estado.sessaoAtiva,telefone:document.getElementById('mwTel').value,texto:document.getElementById('mwTexto').value});
