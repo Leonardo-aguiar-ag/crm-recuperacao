@@ -13,6 +13,10 @@ Railway com volume persistente para `/app/.sessions`).
    A sessão fica salva no gateway; não gera QR toda hora.
 
 ## Regras
-- 2666 oficial (coexistência Meta) nunca conecta por QR/gateway.
+- 2666 oficial (coexistência Meta) pode conectar por QR a pedido do dono,
+  com aviso de risco na tela: gateway não oficial pode restringir/banir o
+  número e afetar a coexistência. Sem disparo neste número.
+- Sessão que falha aguardando QR é recriada automaticamente pela tela
+  (até 3x); o servidor apaga, espera sumir e recria.
 - 3328 banido: não reconectar. 9676 restringiu: não forçar.
 - Gateway não oficial = risco de restrição/banimento, pior com disparo.

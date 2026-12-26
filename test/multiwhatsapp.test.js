@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { validarSessao, statusCanonico, chatIdDeTelefone, gatewayConfig, PRESETS } from '../lib/multiwhatsapp.js';
-test('2666 oficial nunca entra no gateway', () => {
-  assert.equal(validarSessao('principal', '5511934152666').ok, false);
-  assert.equal(PRESETS.find(p => p.numero === '5511934152666').tipo, 'oficial');
+test('2666 oficial conecta por QR com aviso de risco', () => {
+  const v = validarSessao('oficial-2666', '5511934152666');
+  assert.equal(v.ok, true); assert.equal(v.numero, '5511934152666');
+  const p = PRESETS.find(p => p.numero === '5511934152666');
+  assert.equal(p.tipo, 'gateway');
+  assert.match(p.aviso, /coexistência/i);
+  assert.match(p.aviso, /restringir\/banir/i);
 });
 test('sessão válida e slug', () => {
   const v = validarSessao('Disparos Loja!', '11942876740');
