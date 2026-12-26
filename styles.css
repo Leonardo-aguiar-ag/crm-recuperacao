@@ -2027,3 +2027,15 @@ body.dark-mode .crm360e5-card .alert-warning{background:#3a2f14;color:#f0d48a;bo
 i.bi,span.bi{display:inline-flex;align-items:center;justify-content:center;line-height:1;font-style:normal}
 i.bi>svg.bi-svg,span.bi>svg.bi-svg{width:1em;height:1em;fill:currentColor;flex:0 0 auto}
 .dashboard-card .icon>svg.bi-svg{width:1em;height:1em}
+
+/* Animações leves (25/12/2026) */
+.crm-revelar{opacity:0;transform:translateY(14px);transition:opacity .55s ease-out,transform .55s ease-out}
+.crm-revelar.crm-revelado{opacity:1;transform:none}
+.dashboard-card.crm-tilt{transition:transform .18s ease-out,box-shadow .18s ease-out;will-change:transform}
+.dashboard-card.crm-tilt:hover{box-shadow:0 12px 28px rgba(0,0,0,.18)}
+.progress-meta .bar{transition:width .8s ease-out}
+@media (prefers-reduced-motion: reduce){
+  .crm-revelar{opacity:1;transform:none;transition:none}
+  .dashboard-card.crm-tilt{transition:none}
+  .progress-meta .bar{transition:none}
+}
