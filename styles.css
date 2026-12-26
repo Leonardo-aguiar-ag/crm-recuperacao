@@ -2046,3 +2046,10 @@ button[onclick*="toggleModoApresentacao"]{width:52px;min-width:52px;height:40px;
 .input-group{flex-wrap:nowrap}.input-group-text{white-space:nowrap}
 #multiwa-root .card{height:100%}#multiwa-root .card-body{display:flex;flex-direction:column}#multiwa-root .card-body>.d-flex{margin-top:auto;padding-top:.75rem}#multiwa-root .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:.35rem}#multiwa-root .form-control,#multiwa-root .form-select{min-height:44px}
 @media(max-width:768px){.btn{min-height:44px}#multiwa-root .card-body>.d-flex{flex-wrap:wrap}#multiwa-root .card-body>.d-flex .btn{flex:1 1 100%}#multiwa-root .row .btn{width:100%}}
+
+/* Logo sidebar 26/12: placa branca contida, sem vazar/cortar */
+.sidebar .logo{flex:0 0 auto;box-sizing:border-box;width:calc(100% - 20px);margin:0 10px 12px;padding:10px 14px;background:#fff;border:0;border-radius:14px;overflow:hidden;min-height:0}
+.sidebar .logo img{display:block;width:100%!important;max-width:210px!important;height:auto!important;max-height:92px!important;object-fit:contain;margin:0 auto}
+body.menu-recolhido .sidebar .logo{width:calc(100% - 12px);margin:0 6px 10px;padding:6px}
+body.menu-recolhido .sidebar .logo img{max-height:44px!important}
+@media(max-width:992px){.sidebar .logo{width:calc(100% - 20px)}.sidebar .logo img{max-width:200px!important;max-height:88px!important}}
