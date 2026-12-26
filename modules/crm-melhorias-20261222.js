@@ -270,10 +270,14 @@
       if (!host) return;
       var fila = filaFollowUp(leadsAtuais());
       var rotuloFaixa = { vencido: '🔴 vencido', hoje: '🟠 hoje', 'proximos-7d': '🟡 até 7d', 'sem-data': '⚪ sem data', futuro: '⚪ futuro' };
+      var recolhida = false;
+      try { recolhida = localStorage.getItem('crmFilaRecolhida') === '1'; } catch (e) {}
       host.innerHTML =
         '<div class="d-flex justify-content-between align-items-center flex-wrap gap-2">'
         + '<h6 class="fw-bold m-0">🎯 Fila de follow-up (prioridade explicada)</h6>'
-        + '<button type="button" class="btn btn-outline-secondary btn-sm" id="crmFilaAtualizar">Atualizar</button></div>'
+        + '<span class="d-flex gap-2"><button type="button" class="btn btn-outline-secondary btn-sm" id="crmFilaToggle" aria-expanded="' + (!recolhida) + '">' + (recolhida ? 'Expandir' : 'Recolher') + '</button>'
+        + '<button type="button" class="btn btn-outline-secondary btn-sm" id="crmFilaAtualizar">Atualizar</button></span></div>'
+        + '<div id="crmFilaCorpo"' + (recolhida ? ' hidden' : '') + '>'
         + '<p class="small text-muted mt-2 mb-2">Vencidos: <strong>' + fila.faixas.vencido + '</strong> · Hoje: <strong>'
         + fila.faixas.hoje + '</strong> · Até 7d: <strong>' + fila.faixas['proximos-7d']
         + '</strong> · Sem data: <strong>' + fila.faixas['sem-data'] + '</strong>. '
@@ -291,7 +295,16 @@
           }).join('') + '</ol>'
           : '<p class="small text-muted mb-0">Nenhum lead aberto no seu escopo.</p>')
         + '<details class="small mt-2"><summary>Como a prioridade é calculada</summary><ul>'
-        + REGRAS_FILA.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul></details>';
+        + REGRAS_FILA.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul></details></div>';
+      var toggle = document.getElementById('crmFilaToggle');
+      if (toggle) toggle.addEventListener('click', function () {
+        var corpo = document.getElementById('crmFilaCorpo');
+        var abrir = corpo && corpo.hidden;
+        if (corpo) corpo.hidden = !abrir;
+        toggle.textContent = abrir ? 'Recolher' : 'Expandir';
+        toggle.setAttribute('aria-expanded', String(!!abrir));
+        try { localStorage.setItem('crmFilaRecolhida', abrir ? '0' : '1'); } catch (e) {}
+      });
       var btn = document.getElementById('crmFilaAtualizar');
       if (btn) btn.addEventListener('click', renderFila);
       host.querySelectorAll('[data-fila-lead]').forEach(function (b) {
