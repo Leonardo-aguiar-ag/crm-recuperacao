@@ -22,6 +22,28 @@
     try{ localStorage.setItem(chave, JSON.stringify({quando:Date.now(), dados:dados})); }
     catch(e){ try{ localStorage.removeItem(chave); }catch(_){} }
   }
+
+  // Cache antigo guardou base64 de foto como texto/prévia: limpa na tela
+  // mesmo antes da lista nova chegar do servidor.
+  function pareceBase64(t){
+    t=String(t||'').trim(); if(t.length<80) return false;
+    if(/^data:[^;,]+;base64,/i.test(t)) return true;
+    return /^[A-Za-z0-9+/=_-]+$/.test(t.replace(/\s+/g,''));
+  }
+  function miniaturaDe(t){
+    t=String(t||'').trim().replace(/\s+/g,'');
+    if(!t||t.length>160000) return '';
+    var p=[['/9j/','image/jpeg'],['iVBOR','image/png'],['R0lGOD','image/gif'],['UklGR','image/webp']];
+    for(var i=0;i<p.length;i++) if(t.indexOf(p[i][0])===0) return 'data:'+p[i][1]+';base64,'+t;
+    return '';
+  }
+  function previaLimpa(t){
+    if(pareceBase64(t)) return miniaturaDe(t)?'📷 Foto':'📎 Mídia';
+    return String(t||'');
+  }
+  function orientacaoPermissao(qual){
+    return '<div style="margin-top:6px">Pra liberar: toque no <strong>cadeado/ícone ao lado do endereço</strong> (no app instalado: segure o ícone do CRM &gt; Informações do app &gt; Permissões) &gt; <strong>'+qual+'</strong> &gt; <strong>Permitir</strong>. Depois feche e abra o CRM e tente de novo. Se não aparecer, abra o CRM pelo Chrome, permita lá e reinstale o app.</div>';
+  }
   function badge(st){
     var cor = st==='conectado'?'success':st==='aguardando_qr'?'warning':st==='falhou'?'danger':'secondary';
     var txt = {conectado:'Conectado',aguardando_qr:'Aguardando QR',falhou:'Falhou',desconectado:'Desconectado'}[st]||st;
@@ -150,7 +172,7 @@
     return '<button type="button" class="mw-chat" data-busca="'+esc((c.nome+' '+c.id+' '+et).toLowerCase())+'" data-naolidas="'+(c.naoLidas?1:0)+'" data-grupo="'+(c.grupo?1:0)+'" data-etiqueta="'+(et?1:0)+'" onclick="crmMultiWhats.abrirConversaIdx('+i+')" style="display:flex;gap:13px;align-items:center;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid #1f2c33;color:#e9edef;padding:10px 14px;cursor:pointer">'
       +avatarHtml(c)
       +'<span style="flex:1;min-width:0"><span style="display:flex;justify-content:space-between;gap:8px"><strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500;font-size:16px">'+esc(c.nome)+'</strong><span style="font-size:12px;color:'+(c.naoLidas?'#00a884':'#8696a0')+';flex:0 0 auto">'+horaChat(c.quando)+'</span></span>'
-      +'<span style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:2px"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#8696a0;font-size:14px">'+(et?'<span style="background:#005c4b;color:#d9fdd3;border-radius:999px;padding:1px 8px;font-size:11px;margin-right:6px">'+esc(et)+'</span>':'')+(c.minhaUltima?'<span style="color:#53bdeb">✓✓</span> ':'')+esc(c.ultima||'')+'</span>'
+      +'<span style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:2px"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#8696a0;font-size:14px">'+(et?'<span style="background:#005c4b;color:#d9fdd3;border-radius:999px;padding:1px 8px;font-size:11px;margin-right:6px">'+esc(et)+'</span>':'')+(c.minhaUltima?'<span style="color:#53bdeb">✓✓</span> ':'')+esc(previaLimpa(c.ultima||''))+'</span>'
       +(c.naoLidas?'<span style="background:#00a884;color:#111b21;border-radius:999px;min-width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;padding:0 6px;flex:0 0 auto">'+c.naoLidas+'</span>':'')
       +'</span></span></button>';
   }
@@ -172,7 +194,7 @@
       +'<div class="mw-wa" style="display:flex;height:660px;border-radius:10px;overflow:hidden;background:#111b21;color:#e9edef;box-shadow:0 2px 12px rgba(0,0,0,.35)">'
       +'<div class="mw-wa-lista" style="width:370px;max-width:100%;flex:0 0 auto;display:flex;flex-direction:column;border-right:1px solid #222d34;background:#111b21">'
       +'<div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px"><div><div style="font-size:22px;font-weight:700">WhatsApp'+(totalNaoLidas?' <span style="background:#00a884;color:#111b21;border-radius:999px;font-size:13px;padding:2px 9px;vertical-align:middle">'+totalNaoLidas+'</span>':'')+'</div><div id="mwContagem" style="font-size:12px;color:#8696a0">'+esc(id)+' · '+chats.length+' conversas</div></div>'
-      +'<span><button type="button" title="Atualizar conversas" onclick="crmMultiWhats.caixa(\''+esc(id)+'\')" style="width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:#aebac1;font-size:22px;cursor:pointer">↻</button>'
+      +'<span><button type="button" title="Permissões: microfone, câmera e notificações" onclick="crmMultiWhats.painelPermissoes()" style="width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:#aebac1;font-size:19px;cursor:pointer">🔔</button><button type="button" title="Atualizar conversas" onclick="crmMultiWhats.caixa(\''+esc(id)+'\')" style="width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:#aebac1;font-size:22px;cursor:pointer">↻</button>'
       +'<button type="button" title="Nova conversa" onclick="var f=document.getElementById(\'mwNova\');f.style.display=f.style.display===\'none\'?\'block\':\'none\'" style="width:44px;height:44px;border:0;border-radius:50%;background:#00a884;color:#111b21;font-size:22px;cursor:pointer">+</button></span></div>'
       +'<div id="mwNova" style="display:none;padding:0 12px 10px"><div style="background:#202c33;border-radius:10px;padding:10px">'
       +'<input id="mwTel" class="form-control mb-2" inputmode="tel" placeholder="Telefone destino (DDD + número)">'
@@ -181,7 +203,7 @@
       +'<div id="mwEnvio" class="mt-2"></div></div></div>'
       +'<div style="padding:4px 12px 8px"><input id="mwBusca" placeholder="Pesquisar ou começar uma nova conversa" oninput="crmMultiWhats.filtrar(this.value)" style="width:100%;border:0;border-radius:999px;background:#202c33;color:#e9edef;padding:11px 18px;outline:none"></div>'
       +'<div style="display:flex;gap:8px;padding:0 12px 10px;flex-wrap:wrap">'+chip('tudo','Tudo')+chip('naolidas','Não lidas')+chip('grupos','Grupos')+chip('etiquetadas','Etiquetas')+'</div>'
-      +'<div id="mwLista" style="flex:1;overflow:auto"></div></div>'
+      +'<div id="mwPermOut" style="padding:0 12px"></div><div id="mwLista" style="flex:1;overflow:auto"></div></div>'
       +'<div class="mw-wa-conv" id="mwConversa" style="flex:1;min-width:0;display:flex;flex-direction:column;background:#222e35">'
       +'<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;color:#aebac1"><div style="font-size:44px">💬</div><div style="font-size:24px;color:#e9edef;margin:10px 0 6px">Caixa única do CRM</div><div>Escolha uma conversa à esquerda para ver o histórico<br>e responder sem sair do CRM.</div></div>'
       +'</div></div>';
@@ -252,12 +274,19 @@
       var hora=m.quando?new Date(m.quando).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
       var icones={image:'📷 Foto',video:'🎥 Vídeo',audio:'🎤 Áudio',ptt:'🎤 Áudio',document:'📄 Documento',sticker:'🏷 Figurinha',location:'📍 Localização',vcard:'👤 Contato'};
       var corpo='';
-      if((m.temMidia||icones[m.tipo])&&m.id){
-        var rotulo=icones[m.tipo]||'📎 Mídia';
-        corpo='<button type="button" class="mw-midia'+(m.tipo==='image'?' mw-midia-auto':'')+'" data-msg="'+esc(m.id)+'" data-tipo="'+esc(m.tipo)+'" onclick="crmMultiWhats.abrirMidia(this)" style="display:block;width:100%;border:0;background:rgba(255,255,255,.08);color:#e9edef;border-radius:8px;padding:14px 12px;cursor:pointer;font-size:15px;text-align:left">'+rotulo+(m.midiaNome?' · '+esc(m.midiaNome):'')+'<span style="display:block;font-size:12px;color:#aebac1;margin-top:3px">Toque para abrir</span></button>';
+      var mini=m.miniatura||miniaturaDe(m.texto);
+      var textoLimpo=pareceBase64(m.texto)?'':String(m.texto||'');
+      var ehMidia=m.temMidia||icones[m.tipo]||mini;
+      if(ehMidia&&m.id){
+        var rotulo=icones[m.tipo]||(mini?'📷 Foto':'📎 Mídia');
+        var dentro=mini?'<img alt="Foto" src="'+mini+'" style="max-width:280px;width:100%;border-radius:8px;display:block"><span style="display:block;font-size:12px;color:#aebac1;margin-top:4px">'+rotulo+' · toque para ampliar</span>'
+          :rotulo+(m.midiaNome?' · '+esc(m.midiaNome):'')+'<span style="display:block;font-size:12px;color:#aebac1;margin-top:3px">Toque para abrir</span>';
+        corpo='<button type="button" class="mw-midia'+((m.tipo==='image'||mini)?' mw-midia-auto':'')+'" data-msg="'+esc(m.id)+'" data-tipo="'+esc(m.tipo||(mini?'image':''))+'" onclick="crmMultiWhats.abrirMidia(this)" style="display:block;width:100%;border:0;background:rgba(255,255,255,.08);color:#e9edef;border-radius:8px;padding:'+(mini?'4px':'14px 12px')+';cursor:pointer;font-size:15px;text-align:left">'+dentro+'</button>';
+      } else if(mini){
+        corpo='<img alt="Foto" src="'+mini+'" onclick="crmMultiWhats.ampliarFoto(this.src)" style="max-width:280px;width:100%;border-radius:8px;cursor:zoom-in;display:block">';
       }
-      if(m.texto) corpo+=(corpo?'<div style="margin-top:5px">':'')+esc(m.texto)+(corpo?'</div>':'');
-      if(!corpo) corpo=esc(icones[m.tipo]||('['+m.tipo+']'));
+      if(textoLimpo) corpo+=(corpo?'<div style="margin-top:5px">':'')+esc(textoLimpo)+(corpo?'</div>':'');
+      if(!corpo) corpo=esc(icones[m.tipo]||'📎 Mídia');
       var status=m.pendente?' <span class="mw-status" style="color:#ffffff99">enviando…</span>'
         :m.falhou?' <button type="button" onclick="crmMultiWhats.reenviarTemp(\''+esc(m.id)+'\')" style="border:0;background:transparent;color:#f2b8b5;cursor:pointer;padding:0">falhou — tocar pra reenviar</button>'
         :(m.minha?' <span style="color:#53bdeb">✓✓</span>':'');
@@ -281,6 +310,7 @@
         +'<div style="display:flex;gap:6px;align-items:center;background:#202c33;padding:10px 12px">'
         +'<button type="button" title="Respostas rápidas" onclick="crmMultiWhats.painelRapidas()" style="width:44px;height:44px;flex:0 0 auto;border:0;border-radius:50%;background:transparent;color:#aebac1;font-size:20px;cursor:pointer">⚡</button>'
         +'<button type="button" title="Etiquetas" onclick="crmMultiWhats.painelEtiquetas()" style="width:44px;height:44px;flex:0 0 auto;border:0;border-radius:50%;background:transparent;color:#aebac1;font-size:19px;cursor:pointer">🏷</button>'
+        +'<label title="Tirar foto ou gravar vídeo" style="width:44px;height:44px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;color:#aebac1;font-size:20px;cursor:pointer">📷<input type="file" accept="image/*,video/*" capture="environment" style="display:none" onchange="crmMultiWhats.anexar(this)"></label>'
         +'<label title="Anexar foto, vídeo, áudio ou documento" style="width:44px;height:44px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;color:#aebac1;font-size:21px;cursor:pointer">📎<input type="file" style="display:none" onchange="crmMultiWhats.anexar(this)"></label>'
         +'<input id="mwResposta" placeholder="Digite uma mensagem" onkeydown="if(event.key===\'Enter\')crmMultiWhats.responderConversa(this)" style="flex:1;min-width:0;border:0;border-radius:999px;background:#2a3942;color:#e9edef;padding:13px 18px;outline:none">'
         +'<button type="button" id="mwMic" title="Gravar áudio" onclick="crmMultiWhats.gravarAudio(this)" style="width:48px;height:48px;flex:0 0 auto;border:0;border-radius:50%;background:#2a3942;color:#aebac1;font-size:20px;cursor:pointer">🎤</button>'
@@ -319,8 +349,15 @@
     abrirMidia: async function(btn, automatico){
       var msgId=btn.dataset.msg, tipo=btn.dataset.tipo;
       if(btn.dataset.abrindo) return;
+      var original=btn.innerHTML;
+      var tinhaFoto=!!btn.querySelector('img');
       var mostrar=function(d){
-        if(!d||!d.ok){ btn.innerHTML='⚠ '+esc((d&&d.erro)||'Não abriu a mídia.')+'<span style="display:block;font-size:12px;color:#aebac1">Toque para tentar de novo</span>'; btn.dataset.abrindo=''; return; }
+        if(!d||!d.ok){
+          btn.dataset.abrindo='';
+          if(tinhaFoto){ btn.innerHTML=original+(automatico?'':'<span style="display:block;font-size:12px;color:#f2b8b5;margin-top:4px">⚠ Foto em tamanho maior não baixou. Toque para tentar de novo.</span>'); }
+          else btn.innerHTML='⚠ '+esc((d&&d.erro)||'Não abriu a mídia.')+'<span style="display:block;font-size:12px;color:#aebac1">Toque para tentar de novo</span>';
+          return;
+        }
         var mime=d.mimetype||'';
         if(mime.indexOf('image/')===0||tipo==='image'||tipo==='sticker'){
           btn.outerHTML='<img alt="Foto" src="'+d.dataUrl+'" onclick="crmMultiWhats.ampliarFoto(this.src)" style="max-width:280px;width:100%;border-radius:8px;cursor:zoom-in;display:block">';
@@ -334,11 +371,9 @@
       };
       if(estado.midiaCache[msgId]){ mostrar(estado.midiaCache[msgId]); return; }
       btn.dataset.abrindo='1';
-      var original=btn.innerHTML;
-      btn.innerHTML='⏳ Abrindo mídia…';
+      if(!tinhaFoto) btn.innerHTML='⏳ Abrindo mídia…';
       var d=await api({action:'media',nome:estado.sessaoAtiva,chatId:estado.chatAtivo,messageId:msgId}).catch(function(e){return {ok:false,erro:e.message};});
       if(d.ok) estado.midiaCache[msgId]=d;
-      else btn.innerHTML=original;
       mostrar(d);
     },
     ampliarFoto: function(src){
@@ -493,7 +528,60 @@
         estado.gravador=rec; rec.start();
         btn.textContent='⏹'; btn.style.background='#f44336'; btn.style.color='#fff';
         if(out) out.innerHTML='<div class="alert alert-info py-2">Gravando áudio… clique no ⏹ pra enviar.</div>';
-      }catch(e){ if(out) out.innerHTML='<div class="alert alert-danger py-2">Microfone não liberado: '+esc(e.message)+'</div>'; }
+      }catch(e){
+        if(out){
+          var negado=e&&(e.name==='NotAllowedError'||e.name==='SecurityError');
+          var semMic=e&&e.name==='NotFoundError';
+          out.innerHTML='<div class="alert alert-danger py-2">'+(semMic?'Nenhum microfone encontrado neste aparelho.':negado?'🎤 Microfone bloqueado para o CRM.':'Microfone não liberado: '+esc(e.message))+(negado?orientacaoPermissao('Microfone'):'')+'</div>';
+        }
+      }
+    },
+
+    painelPermissoes: async function(){
+      var out=document.getElementById('mwPermOut')||document.getElementById('mwRespostaOut');
+      if(!out) return;
+      var estadoPerm=async function(nome){
+        try{ if(navigator.permissions&&navigator.permissions.query){ var r=await navigator.permissions.query({name:nome}); return r.state; } }catch(e){}
+        return 'desconhecido';
+      };
+      var mic=await estadoPerm('microphone');
+      var cam=await estadoPerm('camera');
+      var notif=('Notification' in window)?Notification.permission:'não suportado';
+      var rotulo=function(v){ return v==='granted'?'✅ permitido':v==='denied'?'⛔ bloqueado':v==='prompt'||v==='default'?'⏳ ainda não perguntado':'ℹ️ '+esc(v); };
+      var negados=[];
+      if(mic==='denied') negados.push('Microfone');
+      if(cam==='denied') negados.push('Câmera');
+      if(notif==='denied') negados.push('Notificações');
+      out.innerHTML='<div class="alert alert-info py-2" style="font-size:14px"><strong>Permissões do CRM neste aparelho</strong>'
+        +'<div style="margin-top:6px">🎤 Microfone (áudio): '+rotulo(mic)+'<br>📷 Câmera (foto/vídeo): '+rotulo(cam)+'<br>🔔 Notificações: '+rotulo(notif)+'</div>'
+        +(!window.isSecureContext?'<div style="margin-top:6px">⚠ Página sem HTTPS: microfone/câmera não funcionam. Abra pelo endereço oficial do CRM.</div>':'')
+        +(negados.length?orientacaoPermissao(negados.join(' e ')):'<div style="margin-top:6px">Toque num botão abaixo pra liberar agora:</div>')
+        +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'
+        +'<button type="button" class="btn btn-success btn-sm" style="min-height:44px" onclick="crmMultiWhats.pedirPermissao(\'microfone\')">🎤 Permitir microfone</button>'
+        +'<button type="button" class="btn btn-success btn-sm" style="min-height:44px" onclick="crmMultiWhats.pedirPermissao(\'camera\')">📷 Permitir câmera</button>'
+        +'<button type="button" class="btn btn-success btn-sm" style="min-height:44px" onclick="crmMultiWhats.pedirPermissao(\'notificacao\')">🔔 Ativar notificações</button>'
+        +'</div></div>';
+    },
+    pedirPermissao: async function(qual){
+      var out=document.getElementById('mwPermOut')||document.getElementById('mwRespostaOut');
+      try{
+        if(qual==='notificacao'){
+          if(!('Notification' in window)) throw new Error('Notificações não suportadas neste navegador.');
+          var p=await Notification.requestPermission();
+          if(p!=='granted'){ if(out) out.innerHTML='<div class="alert alert-warning py-2">🔔 Notificações bloqueadas.'+orientacaoPermissao('Notificações')+'</div>'; return; }
+          try{ localStorage.setItem('notifOptIn','granted'); }catch(e){}
+          new Notification('CRM Recupera AI',{body:'Notificações ativadas! 🔔',icon:'/icon-192.png'});
+        } else {
+          if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia) throw new Error('Este navegador não libera '+(qual==='camera'?'câmera':'microfone')+' aqui. Abra pelo Chrome atualizado.');
+          var stream=await navigator.mediaDevices.getUserMedia(qual==='camera'?{video:true}:{audio:true});
+          stream.getTracks().forEach(function(t){t.stop();});
+        }
+        window.crmMultiWhats.painelPermissoes();
+      }catch(e){
+        var negado=e&&(e.name==='NotAllowedError'||e.name==='SecurityError');
+        var nome=qual==='camera'?'Câmera':qual==='microfone'?'Microfone':'Notificações';
+        if(out) out.innerHTML='<div class="alert alert-danger py-2">'+(negado?'⛔ '+nome+' bloqueado para o CRM.':esc(e.message))+(negado?orientacaoPermissao(nome):'')+'</div>';
+      }
     },
     marcarLida: async function(btn){
       var out=document.getElementById('mwRespostaOut');
