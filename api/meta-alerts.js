@@ -31,6 +31,7 @@ import { createTecnicoSegurancaHandler } from '../lib/tecnico-seguranca.js';
 import { multiWhatsAppHandler } from '../lib/multiwhatsapp-handler.js';
 import { createCrmLogoHandler } from '../lib/crm-logo-handler.js';
 import { createMetaWhatsappWebhookHandler } from '../lib/meta-whatsapp-webhook.js';
+import { createTiktokLeadWebhookHandler } from '../lib/tiktok-lead-webhook.js';
 import { requireActiveMember } from '../lib/firebase-auth.js';
 // Painel é um cliente só (IP do Leonardo): teto geral folgado; balde
 // apertado só para falha de segredo/token, que o uso legítimo não gera.
@@ -111,6 +112,7 @@ function createMetaAlertsHandler({
   const tecnicoSegurancaHandler = createTecnicoSegurancaHandler({ env, createDb, requireUser, agora: now });
   const crmLogoHandler = createCrmLogoHandler({ createDb, requireUser: requireActiveMember, now });
   const metaWhatsappWebhookHandler = createMetaWhatsappWebhookHandler({ env, createDb, sendJson, now });
+  const tiktokLeadWebhookHandler = createTiktokLeadWebhookHandler({ env, createDb, sendJson, now });
   return async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     // Corpo bruto (bodyParser desligado abaixo): necessário p/ conferir a
@@ -135,6 +137,13 @@ function createMetaAlertsHandler({
     if ((req.query || {}).action === 'meta-whatsapp-webhook'
       || String(req.url || '').split('?')[0].endsWith('/api/meta-whatsapp-webhook')) {
       return metaWhatsappWebhookHandler(req, res);
+    }
+    // /api/tiktok-lead-webhook (rewrite -> ?action=tiktok-lead-webhook):
+    // lead do formulário TikTok Ads nasce no CRM. Consolidado aqui pelo
+    // limite de 12 funções do Hobby; assinatura/token fail-closed.
+    if ((req.query || {}).action === 'tiktok-lead-webhook'
+      || String(req.url || '').split('?')[0].endsWith('/api/tiktok-lead-webhook')) {
+      return tiktokLeadWebhookHandler(req, res);
     }
     // /api/equipe (rewrite -> ?action=equipe): equipe gerente/supervisor/
     // vendedor. Consolidado aqui pelo limite de 12 funcoes do Hobby.
