@@ -65,6 +65,23 @@
     }catch(err){}
     return '';
   }
+
+  // Player de áudio próprio (bolha e prévia): o player nativo
+  // com webm do MediaRecorder (sem duração nos metadados) fica 0:00 e
+  // colapsa numa pílula vazia no Brave/Chrome. Aqui: botão play, barra,
+  // tempo, e seek forçado pra descobrir a duração real.
+  function fmtTempo(seg){
+    seg=Math.max(0,Math.round(Number(seg)||0));
+    return Math.floor(seg/60)+':'+String(seg%60).padStart(2,'0');
+  }
+  function playerAudioHtml(src, duracaoConhecida){
+    var dur=Number(duracaoConhecida)||0;
+    return '<span class="mw-player" style="display:flex;align-items:center;gap:8px;width:260px;max-width:100%;min-width:220px">'
+      +'<button type="button" title="Ouvir" onclick="crmMultiWhats.alternarAudio(this)" style="width:40px;height:40px;flex:0 0 auto;border:0;border-radius:50%;background:rgba(255,255,255,.15);color:#e9edef;font-size:16px;cursor:pointer">▶</button>'
+      +'<input type="range" min="0" max="1000" value="0" oninput="crmMultiWhats.buscarAudio(this)" style="flex:1;min-width:80px;accent-color:#00a884;cursor:pointer">'
+      +'<span class="mw-player-tempo" style="font-size:12px;color:#aebac1;min-width:64px;text-align:right">0:00 / '+(dur?fmtTempo(dur):'--:--')+'</span>'
+      +'<audio preload="metadata" src="'+src+'" data-dur="'+dur+'" onloadedmetadata="crmMultiWhats.audioMeta(this)" ontimeupdate="crmMultiWhats.audioTempo(this)" onended="crmMultiWhats.audioFim(this)" style="display:none"></audio></span>';
+  }
   function badge(st){
     var cor = st==='conectado'?'success':st==='aguardando_qr'?'warning':st==='falhou'?'danger':'secondary';
     var txt = {conectado:'Conectado',aguardando_qr:'Aguardando QR',falhou:'Falhou',desconectado:'Desconectado'}[st]||st;
@@ -629,6 +646,51 @@
       if(estado.modoContato) return; // não fecha o painel de contato aberto
       window.crmMultiWhats.montarConversa(chatId,nome,msgs);
     },
+
+    audioMeta: function(a){
+      // WebM gravado no navegador não traz duração: seek pro fim força o
+      // navegador a calcular; volta pro início em seguida.
+      if(!isFinite(a.duration)||a.duration===0){
+        var conhecido=Number(a.dataset.dur)||0;
+        if(conhecido){ window.crmMultiWhats.audioTempo(a); return; }
+        a.dataset.buscandoDur='1';
+        try{ a.currentTime=1e10; }catch(e){}
+        a.ondurationchange=function(){
+          if(isFinite(a.duration)&&a.duration>0){
+            a.dataset.dur=String(a.duration); a.ondurationchange=null;
+            try{ a.currentTime=0; }catch(e){}
+            window.crmMultiWhats.audioTempo(a);
+          }
+        };
+      } else { a.dataset.dur=String(a.duration); window.crmMultiWhats.audioTempo(a); }
+    },
+    audioTempo: function(a){
+      var caixa=a.parentNode; if(!caixa) return;
+      var dur=Number(a.dataset.dur)||(isFinite(a.duration)?a.duration:0);
+      var barra=caixa.querySelector('input[type=range]');
+      var rotulo=caixa.querySelector('.mw-player-tempo');
+      if(barra&&dur>0&&document.activeElement!==barra) barra.value=String(Math.round((a.currentTime/dur)*1000));
+      if(rotulo) rotulo.textContent=fmtTempo(a.currentTime)+' / '+(dur?fmtTempo(dur):'--:--');
+    },
+    audioFim: function(a){
+      var caixa=a.parentNode; if(!caixa) return;
+      var b=caixa.querySelector('button'); if(b) b.textContent='▶';
+      try{ a.currentTime=0; }catch(e){}
+      window.crmMultiWhats.audioTempo(a);
+    },
+    alternarAudio: function(btn){
+      var caixa=btn.parentNode; var a=caixa&&caixa.querySelector('audio'); if(!a) return;
+      document.querySelectorAll('.mw-player audio').forEach(function(outro){
+        if(outro!==a&&!outro.paused){ outro.pause(); var ob=outro.parentNode.querySelector('button'); if(ob) ob.textContent='▶'; }
+      });
+      if(a.paused){ a.play().catch(function(){}); btn.textContent='⏸'; }
+      else { a.pause(); btn.textContent='▶'; }
+    },
+    buscarAudio: function(barra){
+      var caixa=barra.parentNode; var a=caixa&&caixa.querySelector('audio'); if(!a) return;
+      var dur=Number(a.dataset.dur)||(isFinite(a.duration)?a.duration:0);
+      if(dur>0){ try{ a.currentTime=(Number(barra.value)/1000)*dur; }catch(e){} window.crmMultiWhats.audioTempo(a); }
+    },
     abrirMidia: async function(btn, automatico){
       var msgId=btn.dataset.msg, tipo=btn.dataset.tipo;
       if(btn.dataset.abrindo) return;
@@ -646,7 +708,7 @@
           btn.outerHTML='<img alt="Foto" src="'+d.dataUrl+'" onclick="crmMultiWhats.ampliarFoto(this.src)" style="max-width:280px;width:100%;border-radius:8px;cursor:zoom-in;display:block">';
         } else if(mime.indexOf('audio/')===0||tipo==='audio'||tipo==='ptt'||/\.(webm|ogg|opus|mp3|m4a|aac|wav|amr)$/i.test(String(d.filename||''))){
           // Player inline; autoplay só no clique manual, nunca no auto-load.
-          btn.outerHTML='<audio controls '+(automatico?'':'autoplay ')+'preload="metadata" src="'+d.dataUrl+'" style="max-width:280px;width:100%"></audio>';
+          btn.outerHTML=playerAudioHtml(d.dataUrl, d.duracao||0);
         } else if(mime.indexOf('video/')===0||tipo==='video'){
           btn.outerHTML='<video controls src="'+d.dataUrl+'" style="max-width:320px;width:100%;border-radius:8px"></video>';
         } else {
@@ -794,7 +856,7 @@
         if(hist){
           var ehFoto=(f.type||'').indexOf('image/')===0;
           var ehAudio=(f.type||'').indexOf('audio/')===0;
-          var previa=ehFoto?'<img alt="Foto enviada" src="data:'+esc(f.type)+';base64,'+dados+'" style="max-width:280px;width:100%;border-radius:8px;display:block">':ehAudio?'<audio controls src="data:'+esc(f.type)+';base64,'+dados+'" style="max-width:280px;width:100%"></audio>':'📎 '+esc(f.name);
+          var previa=ehFoto?'<img alt="Foto enviada" src="data:'+esc(f.type)+';base64,'+dados+'" style="max-width:280px;width:100%;border-radius:8px;display:block">':ehAudio?playerAudioHtml('data:'+esc(f.type)+';base64,'+dados,0):'📎 '+esc(f.name);
           hist.insertAdjacentHTML('beforeend','<div style="display:flex;justify-content:flex-end;margin:3px 0"><div style="max-width:65%;background:#005c4b;color:#e9edef;border-radius:8px;padding:7px 10px 5px">'+previa+(legenda?'<div style="margin-top:5px">'+esc(legenda)+'</div>':'')+'</div></div>');
           hist.scrollTop=hist.scrollHeight;
         }
@@ -824,56 +886,118 @@
       estado.audioGravado=null;
       window.crmMultiWhats.enviarArquivo(a.arquivo,'voice');
     },
-    gravarAudio: async function(btn){
+    gravarAudio: async function(btn, deviceId){
       var out=document.getElementById('mwRespostaOut');
       // Tocando no microfone de novo enquanto grava: para e mostra a prévia.
       if(estado.gravador&&estado.gravador.state==='recording'){ window.crmMultiWhats.pararAudio(); return; }
       window.crmMultiWhats.descartarAudio();
       try{
-        var stream=await navigator.mediaDevices.getUserMedia({audio:true});
+        if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia) throw new Error('Este navegador não libera microfone aqui. Abra pelo Chrome/Brave atualizado.');
+        // Constraints explícitas de voz: sem isso o Brave pode entregar
+        // faixa muda/processada demais. Se o aparelho recusar, cai pro simples.
+        var audioCons={echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1,sampleRate:{ideal:48000}};
+        var salvo=deviceId||'';
+        try{ if(!salvo) salvo=localStorage.getItem('mwMicDevice')||''; }catch(e){}
+        if(salvo) audioCons.deviceId={exact:salvo};
+        var stream;
+        try{ stream=await navigator.mediaDevices.getUserMedia({audio:audioCons}); }
+        catch(e1){
+          if(salvo){ try{ localStorage.removeItem('mwMicDevice'); }catch(e){} }
+          stream=await navigator.mediaDevices.getUserMedia({audio:true});
+        }
+        var trilha=stream.getAudioTracks()[0];
+        if(!trilha||trilha.readyState!=='live') throw new Error('Microfone não entregou áudio. Confira o aparelho selecionado no Windows/Brave.');
+        var rotuloMic=trilha.label||'microfone padrão';
         var mime='';
         if(window.MediaRecorder){
           var candidatos=['audio/ogg;codecs=opus','audio/webm;codecs=opus','audio/mp4'];
           for(var i=0;i<candidatos.length;i++) if(MediaRecorder.isTypeSupported(candidatos[i])){ mime=candidatos[i]; break; }
         }
-        var rec=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
+        var opcoes=mime?{mimeType:mime,audioBitsPerSecond:32000}:{audioBitsPerSecond:32000};
+        var rec;
+        try{ rec=new MediaRecorder(stream,opcoes); }catch(e2){ rec=new MediaRecorder(stream); }
         var partes=[];
         estado.gravCancelado=false;
-        rec.ondataavailable=function(e){ if(e.data.size) partes.push(e.data); };
+        rec.ondataavailable=function(e){ if(e.data&&e.data.size) partes.push(e.data); };
+        // Medidor de nível: prova na tela se a voz está entrando. Sem isso
+        // gravava "0:00 sem voz" e só descobria depois de enviar.
+        var pico=0, nivelAtual=0, ctxAudio=null, rafNivel=0;
+        try{
+          var AC=window.AudioContext||window.webkitAudioContext;
+          if(AC){
+            ctxAudio=new AC();
+            if(ctxAudio.state==='suspended') ctxAudio.resume().catch(function(){});
+            var fonte=ctxAudio.createMediaStreamSource(stream);
+            var analisador=ctxAudio.createAnalyser(); analisador.fftSize=1024;
+            fonte.connect(analisador);
+            var dadosNivel=new Float32Array(analisador.fftSize);
+            var medir=function(){
+              analisador.getFloatTimeDomainData(dadosNivel);
+              var soma=0;
+              for(var j=0;j<dadosNivel.length;j++) soma+=dadosNivel[j]*dadosNivel[j];
+              nivelAtual=Math.sqrt(soma/dadosNivel.length);
+              if(nivelAtual>pico) pico=nivelAtual;
+              var barra=document.getElementById('mwNivelMic');
+              if(barra) barra.style.width=Math.min(100,Math.round(nivelAtual*400))+'%';
+              var aviso=document.getElementById('mwNivelAviso');
+              if(aviso&&pico>0.015) aviso.textContent='✅ Voz captando';
+              rafNivel=requestAnimationFrame(medir);
+            };
+            medir();
+          }
+        }catch(e3){}
+        var inicio=Date.now();
         rec.onstop=function(){
+          cancelAnimationFrame(rafNivel);
+          if(ctxAudio) ctxAudio.close().catch(function(){});
           stream.getTracks().forEach(function(t){t.stop();});
           var b=document.getElementById('mwMic');
           if(b){ b.textContent='🎤'; b.style.background='#2a3942'; b.style.color='#aebac1'; }
           clearInterval(estado.gravTimer);
           estado.gravador=null;
           if(estado.gravCancelado){ estado.gravCancelado=false; if(out) out.innerHTML=''; return; }
+          var duracao=Math.max(1,Math.round((Date.now()-inicio)/1000));
           var tipo=String(rec.mimeType||mime||'audio/webm').split(';')[0];
           var ext=tipo.indexOf('ogg')>=0?'ogg':tipo.indexOf('mp4')>=0?'m4a':'webm';
           var blob=new Blob(partes,{type:tipo});
-          if(!partes.length||blob.size<800){ if(out) out.innerHTML='<div class="alert alert-warning py-2">Áudio vazio ou curto demais, grave de novo.</div>'; return; }
-          // Prévia: ouve antes de enviar, igual WhatsApp. O servidor converte
-          // webm/opus pra ogg/opus (voz), então aqui só guarda o arquivo.
+          if(!partes.length||blob.size<800){ if(out) out.innerHTML='<div class="alert alert-warning py-2">Áudio vazio ou curto demais, grave de novo.'+fallbackAudioHtml()+'</div>'; return; }
           var arquivo=new File([blob],'audio.'+ext,{type:tipo});
-          estado.audioGravado={arquivo:arquivo,url:URL.createObjectURL(blob)};
-          if(out) out.innerHTML='<div class="alert alert-info py-2" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
-            +'<audio controls src="'+estado.audioGravado.url+'" style="flex:1;min-width:200px;height:40px"></audio>'
+          estado.audioGravado={arquivo:arquivo,url:URL.createObjectURL(blob),duracao:duracao,pico:pico};
+          var semVoz=pico>0&&pico<0.008;
+          if(out) out.innerHTML='<div class="alert alert-'+(semVoz?'warning':'info')+' py-2" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
+            +playerAudioHtml(estado.audioGravado.url,duracao)
+            +'<span style="font-size:13px">'+(semVoz?'⚠ Quase não captou voz ('+esc(rotuloMic)+'). Ouça: se estiver mudo, descarte, confira o microfone padrão do Windows/Brave e grave de novo.':'Ouça antes de enviar · '+fmtTempo(duracao))+'</span>'
             +'<button type="button" class="btn btn-danger btn-sm" style="min-height:44px" onclick="crmMultiWhats.descartarAudio()">🗑 Descartar</button>'
-            +'<button type="button" class="btn btn-success btn-sm" style="min-height:44px" onclick="crmMultiWhats.enviarAudioGravado()">➤ Enviar áudio</button></div>';
+            +'<button type="button" class="btn btn-success btn-sm" style="min-height:44px" onclick="crmMultiWhats.enviarAudioGravado()">➤ Enviar áudio</button>'
+            +(semVoz?'<span style="flex-basis:100%">'+fallbackAudioHtml()+'</span>':'')
+            +'</div>';
+        };
+        rec.onerror=function(){
+          if(out) out.innerHTML='<div class="alert alert-danger py-2">A gravação falhou no navegador. Tente de novo.'+fallbackAudioHtml()+'</div>';
+        };
+        trilha.onmute=function(){
+          var aviso=document.getElementById('mwNivelAviso');
+          if(aviso) aviso.textContent='⚠ Microfone silenciado pelo sistema/aparelho';
         };
         estado.gravador=rec; rec.start(250);
-        btn.textContent='⏹'; btn.style.background='#f44336'; btn.style.color='#fff';
-        var seg=0;
+        if(btn){ btn.textContent='⏹'; btn.style.background='#f44336'; btn.style.color='#fff'; }
         var mostrarTempo=function(){
-          if(out) out.innerHTML='<div class="alert alert-info py-2" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>🎤 Gravando '+Math.floor(seg/60)+':'+String(seg%60).padStart(2,'0')+'</span>'
+          var seg=Math.floor((Date.now()-inicio)/1000);
+          var relogio=document.getElementById('mwGravTempo');
+          if(relogio&&estado.gravador===rec){ relogio.textContent='🎤 Gravando '+fmtTempo(seg); if(seg>=180) window.crmMultiWhats.pararAudio(); return; }
+          if(out&&estado.gravador===rec) out.innerHTML='<div class="alert alert-info py-2" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span id="mwGravTempo">🎤 Gravando '+fmtTempo(seg)+'</span>'
+            +'<span style="flex:1;min-width:110px;height:10px;background:#2a3942;border-radius:99px;overflow:hidden;display:inline-block"><span id="mwNivelMic" style="display:block;height:100%;width:0;background:#00a884;transition:width .08s"></span></span>'
+            +'<span id="mwNivelAviso" style="font-size:13px">Fale agora… ('+esc(rotuloMic)+')</span>'
             +'<button type="button" class="btn btn-light btn-sm" style="min-height:44px" onclick="crmMultiWhats.cancelarAudio()">✖ Cancelar</button>'
             +'<button type="button" class="btn btn-success btn-sm" style="min-height:44px" onclick="crmMultiWhats.pararAudio()">⏹ Parar e ouvir</button></div>';
+          if(seg>=180) window.crmMultiWhats.pararAudio();
         };
         mostrarTempo();
-        estado.gravTimer=setInterval(function(){ seg++; mostrarTempo(); if(seg>=180) window.crmMultiWhats.pararAudio(); },1000);
+        estado.gravTimer=setInterval(mostrarTempo,500);
       }catch(e){
         if(out){
           var negado=e&&(e.name==='NotAllowedError'||e.name==='SecurityError');
-          var semMic=e&&e.name==='NotFoundError'||e&&e.name==='OverconstrainedError';
+          var semMic=e&&(e.name==='NotFoundError'||e.name==='OverconstrainedError');
           var ocupado=e&&e.name==='NotReadableError';
           diagnosticoMic(e).then(function(extra){
             out.innerHTML='<div class="alert alert-danger py-2">'+(semMic?'Nenhum microfone encontrado neste aparelho.':ocupado?'🎤 Microfone ocupado por outro programa — feche o outro app e tente de novo.':negado?'🎤 Microfone bloqueado para o CRM.':'Microfone não liberado: '+esc(e.message))+(extra?esc(extra):(negado?orientacaoPermissao('Microfone'):''))+fallbackAudioHtml()+'</div>';
@@ -881,7 +1005,6 @@
         }
       }
     },
-
     painelPermissoes: async function(){
       var out=document.getElementById('mwPermOut')||document.getElementById('mwRespostaOut');
       if(!out) return;
