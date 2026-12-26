@@ -123,6 +123,14 @@ test('verificação GET devolve challenge só com token certo', async () => {
   assert.equal(ruim.statusCode, 403);
 });
 
+test('assinatura aceita segredo com espaço/quebra/aspas (colado na Vercel)', () => {
+  const corpo = JSON.stringify(payloadMeta());
+  const sig = 'sha256=' + crypto.createHmac('sha256', APP_SECRET).update(corpo).digest('hex');
+  assert.equal(assinaturaValida(corpo, sig, `  ${APP_SECRET}\n`), true);
+  assert.equal(assinaturaValida(corpo, sig, `"${APP_SECRET}"`), true);
+  assert.equal(assinaturaValida(corpo, sig, `'${APP_SECRET}'`), true);
+});
+
 test('assinatura HMAC obrigatória e fail-closed sem segredo', async () => {
   assert.equal(assinaturaValida('abc', 'sha256=x', ''), false);
   const db = fakeDb();
