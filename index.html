@@ -106,6 +106,7 @@ function _armarWatchdogSessao(){}
     <a class="nav-link" data-tab="calculadoraTab" data-route="/calculadora" href="/calculadora"><i class="bi bi-calculator"></i><span class="link-text">Calculadora</span></a>
     <a class="nav-link" data-tab="propostasTab" data-route="/propostas" href="/propostas"><i class="bi bi-file-earmark-text"></i><span class="link-text">Propostas</span></a>
     <a class="nav-link" data-tab="whatsapp360Tab" data-route="/comparador-whatsapp" href="/comparador-whatsapp"><i class="bi bi-whatsapp"></i><span class="link-text">Comparador e WhatsApp</span></a>
+    <a class="nav-link" data-tab="multiWhatsAppTab" data-route="/multi-whatsapp" href="/multi-whatsapp"><i class="bi bi-whatsapp"></i><span class="link-text">MultiWhatsApp</span></a>
     <a class="nav-link" data-tab="redeTab" data-route="/rede" href="/rede"><i class="bi bi-hospital"></i><span class="link-text">Rede de Atendimento</span></a>
     <a class="nav-link" data-tab="siteHapvidaTab" data-route="/site-hapvida" href="/site-hapvida" id="navSiteHapvida" style="display:none;"><i class="bi bi-globe2"></i><span class="link-text">Site Hapvida</span></a>
     <a class="nav-link" data-tab="analisesTab" data-route="/analises" href="/analises"><i class="bi bi-graph-up-arrow"></i><span class="link-text">Análises</span></a>
@@ -619,6 +620,7 @@ function _armarWatchdogSessao(){}
 
 
     <!-- REDE DE ATENDIMENTO -->
+    <div class="tab-pane fade" id="multiWhatsAppTab"><div class="container-fluid py-3"><h4>MultiWhatsApp</h4><p class="text-muted">Todos os WhatsApps ao mesmo tempo, sessão salva sem gerar QR toda hora.</p><div id="multiWhatsAppConteudo"></div></div></div>
     <div class="tab-pane fade" id="redeTab">
       <div class="calc-shell">
         <div class="calc-hero">
@@ -2402,7 +2404,7 @@ function toggleMobileSidebar(){document.getElementById('sidebar').classList.togg
 function toggleTheme(){const atual=localStorage.getItem('theme')||'light';setTheme(atual==='light'?'dark':atual==='dark'?'oled':'light');}
 function toggleModoApresentacao(){document.body.classList.toggle('modo-apresentacao');const ativo=document.body.classList.contains('modo-apresentacao');showToast(ativo?'Modo apresentação ATIVO (ESC para sair)':'Desativado','info',3000);localStorage.setItem('modoApresentacao',ativo?'1':'0');}
 
-const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'},calculadoraTab:{route:'/calculadora',title:'Calculadora'},propostasTab:{route:'/propostas',title:'Propostas'},boletosTab:{route:'/boletos',title:'Boletos'},redeTab:{route:'/rede',title:'Rede de Atendimento'},equipeTab:{route:'/equipe',title:'Equipe'},posVenda360Tab:{route:'/equipe-pos-venda',title:'Equipe e Pós-venda'},whatsapp360Tab:{route:'/comparador-whatsapp',title:'Comparador e WhatsApp'},tecnico360Tab:{route:'/tecnico-seguranca',title:'Técnico e Segurança'}};
+const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'},calculadoraTab:{route:'/calculadora',title:'Calculadora'},propostasTab:{route:'/propostas',title:'Propostas'},boletosTab:{route:'/boletos',title:'Boletos'},redeTab:{route:'/rede',title:'Rede de Atendimento'},equipeTab:{route:'/equipe',title:'Equipe'},posVenda360Tab:{route:'/equipe-pos-venda',title:'Equipe e Pós-venda'},whatsapp360Tab:{route:'/comparador-whatsapp',title:'Comparador e WhatsApp'},tecnico360Tab:{route:'/tecnico-seguranca',title:'Técnico e Segurança'},multiWhatsAppTab:{route:'/multi-whatsapp',title:'MultiWhatsApp'}};
 const CRM_ROUTE_TO_TAB=Object.fromEntries(Object.entries(CRM_PAGES).map(([t,p])=>[p.route,t]));
 function crmTabFromLocation(){const bruto=location.pathname||'/';const limpo=bruto.replace(/\/+$/,'').replace(/\.html$/,'')||'/';const tab=CRM_ROUTE_TO_TAB[limpo]||'dashboardTab';const canonica=CRM_PAGES[tab].route;if(bruto!==canonica){try{history.replaceState({tab},'',canonica+location.search+location.hash);}catch(e){}}return tab;}
 function crmApplyRoute(id,replace=false){const page=CRM_PAGES[id];if(!page)return;document.title=page.title+' | CRM Recupera AI';if(location.pathname!==page.route){history[replace?'replaceState':'pushState']({tab:id},'',page.route);}}
@@ -2455,6 +2457,7 @@ function switchTab(id,opts={}){
      if(id==='propostasTab'&&window.renderPropostasCRM)window.renderPropostasCRM();
     if(id==='boletosTab'&&window.renderCalendarioBoletos)window.renderCalendarioBoletos();
     if(id==='redeTab'&&window.renderRedeConsulta)window.renderRedeConsulta();
+    if(id==='multiWhatsAppTab'&&window.crmMultiWhats)window.crmMultiWhats.render();
     if(id==='equipeTab'&&window.crmEquipe){if(window.crmEquipe.init)window.crmEquipe.init();if(window.crmEquipe.render)window.crmEquipe.render();}
     if(['dashboardTab','equipeTab','leadsTab','analisesTab'].includes(id)&&_dadosUidCarregado!==currentUser?.uid&&!isLoading&&Date.now()-_ultimaTentativaLoadAll>30000)loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true})).catch(e=>console.warn('loadAll:',e));
   } catch (error) {
@@ -3690,5 +3693,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script defer src="/modules/crm-push.js?v=20261222-push"></script>
 <script defer src="/modules/crm-logo.js?v=20261225-logo-adaptavel"></script>
 <script defer src="/modules/crm-animacoes.js?v=20261225-animacoes"></script>
+<script defer src="/modules/crm-multiwhatsapp.js?v=20261226-multiwhatsapp"></script>
 </body>
 </html>

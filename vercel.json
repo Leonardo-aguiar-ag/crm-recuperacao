@@ -1,6 +1,18 @@
 {
   "rewrites": [
     {
+      "source": "/api/multiwhatsapp",
+      "destination": "/api/meta-alerts?action=multiwhatsapp"
+    },
+    {
+      "source": "/multi-whatsapp.html",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/multi-whatsapp",
+      "destination": "/index.html"
+    },
+    {
       "source": "/privacidade",
       "destination": "/privacidade.html"
     },
