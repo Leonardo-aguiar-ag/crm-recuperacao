@@ -94,22 +94,32 @@
       var ini=await api({action:'start',nome:id,numero:numero});
       if(!ini.ok) throw new Error(ini.erro||'Gateway não iniciou a sessão.');
       id=ini.id||id; // id real (slug) devolvido pelo servidor
-      var recriacoes=0, semQr=0;
+      var recriacoes=0, semQr=0, qrMostrado=false, falhasSeguidas=0;
       for(var i=0;i<90;i++){
         var d=await api({action:'qr',nome:id});
-        if(d.qr){ semQr=0; if(alvo) alvo.innerHTML='<img alt="QR WhatsApp" style="max-width:240px;width:100%" src="'+d.qr+'"><div class="small">Escaneie: WhatsApp &gt; Aparelhos conectados &gt; Conectar aparelho.</div>'; }
+        if(d.qr){ semQr=0; qrMostrado=true; falhasSeguidas=0; if(alvo) alvo.innerHTML='<img alt="QR WhatsApp" style="max-width:240px;width:100%" src="'+d.qr+'"><div class="small">Escaneie: WhatsApp &gt; Aparelhos conectados &gt; Conectar aparelho.</div>'; }
         else { semQr++; if(alvo && i>2) alvo.innerHTML='<div class="alert alert-warning py-2">Aguardando QR… '+(d.erro?esc(d.erro):'')+'</div>'; }
         var st=await api({action:'status'});
         var sess=(st.sessoes||[]).find(function(x){return x.id===id;});
         if(sess&&sess.status==='conectado'){ if(alvo) alvo.innerHTML='<div class="alert alert-success py-2">Conectado! Abrindo conversas…</div>'; estado.sessaoAtiva=''; setTimeout(function(){ render(); },800); return; }
-        // Sessão falhou aguardando QR (caso 6740) ou QR não veio em ~30s:
-        // recria automaticamente, sem precisar clicar de novo.
-        if(((sess&&sess.status==='falhou')||semQr>=15) && recriacoes<3){
-          recriacoes++; semQr=0;
-          if(alvo) alvo.innerHTML='<div class="alert alert-info py-2">Sessão falhou no gateway — recriando automaticamente ('+recriacoes+'/3)…</div>';
-          var re=await api({action:'start',nome:id,numero:numero,recriar:true});
-          if(!re.ok) throw new Error(re.erro||'Gateway não recriou a sessão.');
+        // QR estável: depois que o QR apareceu, NUNCA recriar (apagaria a
+        // sessão e trocaria o QR antes de escanear — loop do 6740).
+        // Falha transitória: reinicia a mesma sessão; recriar é último
+        // recurso, 1x, e só se nenhum QR chegou a aparecer.
+        if(sess&&sess.status==='falhou') falhasSeguidas++; else if(sess) falhasSeguidas=0;
+        if(falhasSeguidas>=3 && recriacoes<2){
+          recriacoes++; falhasSeguidas=0; semQr=0;
+          var ultimoRecurso=!qrMostrado && recriacoes>=2;
+          if(alvo) alvo.innerHTML='<div class="alert alert-info py-2">'+(ultimoRecurso?'Recriando a sessão uma vez…':'Reiniciando a sessão, sem trocar o QR…')+'</div>';
+          var re=await api({action:'start',nome:id,numero:numero,recriar:ultimoRecurso});
+          if(!re.ok) throw new Error(re.erro||'Gateway não reiniciou a sessão.');
           id=re.id||id;
+        } else if(semQr>=30 && !qrMostrado && recriacoes<1){
+          recriacoes++; semQr=0;
+          if(alvo) alvo.innerHTML='<div class="alert alert-info py-2">QR demorou — reiniciando a sessão…</div>';
+          var re2=await api({action:'start',nome:id,numero:numero});
+          if(!re2.ok) throw new Error(re2.erro||'Gateway não reiniciou a sessão.');
+          id=re2.id||id;
         }
         await new Promise(function(r){setTimeout(r,2000);});
       }
@@ -242,7 +252,7 @@
       var hora=m.quando?new Date(m.quando).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
       var icones={image:'📷 Foto',video:'🎥 Vídeo',audio:'🎤 Áudio',ptt:'🎤 Áudio',document:'📄 Documento',sticker:'🏷 Figurinha',location:'📍 Localização',vcard:'👤 Contato'};
       var corpo='';
-      if(m.temMidia&&m.id){
+      if((m.temMidia||icones[m.tipo])&&m.id){
         var rotulo=icones[m.tipo]||'📎 Mídia';
         corpo='<button type="button" class="mw-midia'+(m.tipo==='image'?' mw-midia-auto':'')+'" data-msg="'+esc(m.id)+'" data-tipo="'+esc(m.tipo)+'" onclick="crmMultiWhats.abrirMidia(this)" style="display:block;width:100%;border:0;background:rgba(255,255,255,.08);color:#e9edef;border-radius:8px;padding:14px 12px;cursor:pointer;font-size:15px;text-align:left">'+rotulo+(m.midiaNome?' · '+esc(m.midiaNome):'')+'<span style="display:block;font-size:12px;color:#aebac1;margin-top:3px">Toque para abrir</span></button>';
       }
@@ -310,7 +320,7 @@
       var msgId=btn.dataset.msg, tipo=btn.dataset.tipo;
       if(btn.dataset.abrindo) return;
       var mostrar=function(d){
-        if(!d||!d.ok){ if(!automatico) btn.innerHTML='⚠ '+esc((d&&d.erro)||'Não abriu a mídia.')+'<span style="display:block;font-size:12px;color:#aebac1">Toque para tentar de novo</span>'; btn.dataset.abrindo=''; return; }
+        if(!d||!d.ok){ btn.innerHTML='⚠ '+esc((d&&d.erro)||'Não abriu a mídia.')+'<span style="display:block;font-size:12px;color:#aebac1">Toque para tentar de novo</span>'; btn.dataset.abrindo=''; return; }
         var mime=d.mimetype||'';
         if(mime.indexOf('image/')===0||tipo==='image'||tipo==='sticker'){
           btn.outerHTML='<img alt="Foto" src="'+d.dataUrl+'" onclick="crmMultiWhats.ampliarFoto(this.src)" style="max-width:280px;width:100%;border-radius:8px;cursor:zoom-in;display:block">';
