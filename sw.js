@@ -4,8 +4,8 @@
 // Cross-origin (Firebase/CDN): nao intercepta — resposta opaque em cache
 // quebrava script na visita seguinte e forcava limpar o cache.
 // Imagens/fontes proprias: stale-while-revalidate (rapido, atualiza atras).
-const CACHE_NAME = 'crm-recupera-v110-20261226-multiwa-2666';
-const SHELL_CACHE = 'crm-recupera-shell-v110-20261226-multiwa-2666';
+const CACHE_NAME = 'crm-recupera-v111-20261226-multiwa-caixa';
+const SHELL_CACHE = 'crm-recupera-shell-v111-20261226-multiwa-caixa';
 const URLS_TO_CACHE = [
   './logo-nd-hv.png',
   './icon-192.png',
