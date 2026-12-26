@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: multiwhatsapp-gateway
+    runtime: image
+    image:
+      url: devlikeapro/waha:latest
+    plan: starter
+    region: virginia
+    healthCheckPath: /ping
+    disk:
+      name: waha-sessions
+      mountPath: /app/.sessions
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: "3000"
+      - key: WAHA_API_KEY
+        generateValue: true
+      - key: WAHA_DASHBOARD_ENABLED
+        value: "false"
+      - key: WHATSAPP_DEFAULT_ENGINE
+        value: WEBJS
