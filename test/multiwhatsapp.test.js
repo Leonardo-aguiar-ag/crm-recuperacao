@@ -112,3 +112,9 @@ test('audio antigo webm documento vira player inline e voz vai codecs=opus conve
   assert.match(handler, /convert: true/);
   assert.match(handler, /mimeExt/);
 });
+
+test('gravação mostra nível do mic, duração real e player próprio (sem 0:00)', () => {
+  const tela = readFileSync(new URL('../modules/crm-multiwhatsapp.js', import.meta.url), 'utf8');
+  for (const marca of ['playerAudioHtml','alternarAudio','buscarAudio','audioMeta','mwNivelMic','createAnalyser','echoCancellation','autoGainControl','Fale agora','Voz captando','Quase não captou voz']) assert.ok(tela.includes(marca), marca);
+  assert.doesNotMatch(tela, /<audio controls/);
+});
