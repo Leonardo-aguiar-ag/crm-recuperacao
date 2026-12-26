@@ -32,7 +32,9 @@
   }
   function miniaturaDe(t){
     t=String(t||'').trim().replace(/\s+/g,'');
-    if(!t||t.length>160000) return '';
+    var du=t.match(/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i);
+    if(du) return du[2].length<=900000?'data:'+du[1]+';base64,'+du[2]:'';
+    if(!t||t.length>900000) return '';
     var p=[['/9j/','image/jpeg'],['iVBOR','image/png'],['R0lGOD','image/gif'],['UklGR','image/webp']];
     for(var i=0;i<p.length;i++) if(t.indexOf(p[i][0])===0) return 'data:'+p[i][1]+';base64,'+t;
     return '';
@@ -169,7 +171,7 @@
   }
   function linhaChat(c,i){
     var et=(estado.etiquetas||{})[c.id]||'';
-    return '<button type="button" class="mw-chat" data-busca="'+esc((c.nome+' '+c.id+' '+et).toLowerCase())+'" data-naolidas="'+(c.naoLidas?1:0)+'" data-grupo="'+(c.grupo?1:0)+'" data-etiqueta="'+(et?1:0)+'" onclick="crmMultiWhats.abrirConversaIdx('+i+')" style="display:flex;gap:13px;align-items:center;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid #1f2c33;color:#e9edef;padding:10px 14px;cursor:pointer">'
+    return '<button type="button" class="mw-chat" data-idx="'+i+'" data-busca="'+esc((c.nome+' '+c.id+' '+et).toLowerCase())+'" data-naolidas="'+(c.naoLidas?1:0)+'" data-grupo="'+(c.grupo?1:0)+'" data-etiqueta="'+(et?1:0)+'" onclick="crmMultiWhats.abrirConversaIdx('+i+')" style="display:flex;gap:13px;align-items:center;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid #1f2c33;color:#e9edef;padding:10px 14px;cursor:pointer">'
       +avatarHtml(c)
       +'<span style="flex:1;min-width:0"><span style="display:flex;justify-content:space-between;gap:8px"><strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500;font-size:16px">'+esc(c.nome)+'</strong><span style="font-size:12px;color:'+(c.naoLidas?'#00a884':'#8696a0')+';flex:0 0 auto">'+horaChat(c.quando)+'</span></span>'
       +'<span style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:2px"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#8696a0;font-size:14px">'+(et?'<span style="background:#005c4b;color:#d9fdd3;border-radius:999px;padding:1px 8px;font-size:11px;margin-right:6px">'+esc(et)+'</span>':'')+(c.minhaUltima?'<span style="color:#53bdeb">✓✓</span> ':'')+esc(previaLimpa(c.ultima||''))+'</span>'
@@ -201,7 +203,7 @@
       +'<input id="mwTexto" class="form-control mb-2" placeholder="Mensagem">'
       +'<button type="button" class="btn btn-success w-100" style="min-height:44px" onclick="crmMultiWhats.enviar(this)">Enviar</button>'
       +'<div id="mwEnvio" class="mt-2"></div></div></div>'
-      +'<div style="padding:4px 12px 8px"><input id="mwBusca" placeholder="Pesquisar ou começar uma nova conversa" oninput="crmMultiWhats.filtrar(this.value)" style="width:100%;border:0;border-radius:999px;background:#202c33;color:#e9edef;padding:11px 18px;outline:none"></div>'
+      +'<div style="padding:4px 12px 8px"><input id="mwBusca" placeholder="Pesquisar ou começar uma nova conversa (Ctrl+K)" oninput="crmMultiWhats.filtrar(this.value)" style="width:100%;border:0;border-radius:999px;background:#202c33;color:#e9edef;padding:11px 18px;outline:none"></div>'
       +'<div style="display:flex;gap:8px;padding:0 12px 10px;flex-wrap:wrap">'+chip('tudo','Tudo')+chip('naolidas','Não lidas')+chip('grupos','Grupos')+chip('etiquetadas','Etiquetas')+'</div>'
       +'<div id="mwPermOut" style="padding:0 12px"></div><div id="mwLista" style="flex:1;overflow:auto"></div></div>'
       +'<div class="mw-wa-conv" id="mwConversa" style="flex:1;min-width:0;display:flex;flex-direction:column;background:#222e35">'
@@ -214,7 +216,7 @@
     estado.sessaoAtiva=id; estado.filtro='tudo'; estado.busca='';
     try{ estado.etiquetas=JSON.parse(localStorage.getItem('mw-etiquetas')||'{}'); }catch(e){ estado.etiquetas={}; }
     var el=document.getElementById('mwCaixa');
-    var cache=lerCache('mw-cache-chats-'+id);
+    var cache=lerCache('mw-cache2-chats-'+id);
     if(cache&&cache.dados&&cache.dados.length){
       // Mostra o cache na hora; busca a lista nova em segundo plano.
       estado.chats=cache.dados; estado.atualizando=true;
@@ -233,7 +235,7 @@
       el.innerHTML='<div class="alert alert-danger py-2">Caixa única de '+esc(id)+' não abriu: '+esc(d.erro||'sessão desconectada')+' Conecte pelo QR primeiro.</div>'; return;
     }
     estado.chats=d.chats||[];
-    gravarCache('mw-cache-chats-'+id, estado.chats.slice(0,150));
+    gravarCache('mw-cache2-chats-'+id, estado.chats.slice(0,150));
     if(!document.getElementById('mwLista')){ montarCaixa(id); el.scrollIntoView({behavior:'smooth',block:'nearest'}); }
     else montarLista(); // atualiza só a lista, sem fechar a conversa aberta
   }
@@ -257,6 +259,24 @@
       });
       window.crmMultiWhats.filtrar(estado.busca||'');
     },
+    fecharConversa: function(){
+      estado.chatAtivo='';
+      var p=document.getElementById('mwPainel'); if(p) p.style.display='none';
+      var el=document.getElementById('mwConversa');
+      if(el) el.innerHTML='<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;color:#aebac1"><div style="font-size:44px">💬</div><div style="font-size:24px;color:#e9edef;margin:10px 0 6px">Caixa única do CRM</div><div>Escolha uma conversa à esquerda (↑↓ navega, Enter abre).<br>Ctrl+K busca · Esc sai da conversa.</div></div>';
+      document.querySelectorAll('.mw-chat').forEach(function(b){ b.style.background='transparent'; });
+      var busca=document.getElementById('mwBusca'); if(busca) busca.focus();
+    },
+    navegar: function(delta){
+      var visiveis=Array.prototype.filter.call(document.querySelectorAll('.mw-chat'),function(b){return b.style.display!=='none';});
+      if(!visiveis.length) return;
+      var atual=visiveis.findIndex(function(b){ return estado.chats[+b.dataset.idx] && estado.chats[+b.dataset.idx].id===estado.chatAtivo; });
+      var prox=atual<0?(delta>0?0:visiveis.length-1):Math.min(visiveis.length-1,Math.max(0,atual+delta));
+      var alvo=visiveis[prox];
+      document.querySelectorAll('.mw-chat').forEach(function(b){ b.style.background=b===alvo?'#202c33':'transparent'; });
+      alvo.scrollIntoView({block:'nearest'});
+      window.crmMultiWhats.abrirConversaIdx(+alvo.dataset.idx);
+    },
     abrirConversaIdx: function(i){
       var c=estado.chats[i]; if(c) window.crmMultiWhats.abrirConversa(c.id,c.nome);
     },
@@ -266,17 +286,19 @@
       if(d.ok&&d.chats&&d.chats.length){
         var vistos={}; estado.chats.forEach(function(c){vistos[c.id]=1;});
         estado.chats=estado.chats.concat(d.chats.filter(function(c){return !vistos[c.id];}));
-        gravarCache('mw-cache-chats-'+estado.sessaoAtiva, estado.chats.slice(0,150));
+        gravarCache('mw-cache2-chats-'+estado.sessaoAtiva, estado.chats.slice(0,150));
       }
       montarLista();
     },
     bolhaHtml: function(m){
       var hora=m.quando?new Date(m.quando).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
-      var icones={image:'📷 Foto',video:'🎥 Vídeo',audio:'🎤 Áudio',ptt:'🎤 Áudio',document:'📄 Documento',sticker:'🏷 Figurinha',location:'📍 Localização',vcard:'👤 Contato'};
+      var icones={midia:'📎 Mídia',image:'📷 Foto',video:'🎥 Vídeo',audio:'🎤 Áudio',ptt:'🎤 Áudio',document:'📄 Documento',sticker:'🏷 Figurinha',location:'📍 Localização',vcard:'👤 Contato'};
       var corpo='';
       var mini=m.miniatura||miniaturaDe(m.texto);
-      var textoLimpo=pareceBase64(m.texto)?'':String(m.texto||'');
-      var ehMidia=m.temMidia||icones[m.tipo]||mini;
+      var textoLimpo=(pareceBase64(m.texto)||['📎 Mídia','📷 Foto','🎥 Vídeo','🎤 Áudio','📄 Documento','🏷 Figurinha'].indexOf(String(m.texto||'').trim())>=0)?'':String(m.texto||'');
+      var rotuloAntigo=['📎 Mídia','📷 Foto','🎥 Vídeo','🎤 Áudio','📄 Documento','🏷 Figurinha'].indexOf(String(m.texto||'').trim())>=0;
+      var ehMidia=m.temMidia||icones[m.tipo]||mini||pareceBase64(m.texto)||rotuloAntigo;
+      if(rotuloAntigo&&!m.tipo) m.tipo=m.texto.indexOf('Foto')>=0?'image':'midia';
       if(ehMidia&&m.id){
         var rotulo=icones[m.tipo]||(mini?'📷 Foto':'📎 Mídia');
         var dentro=mini?'<img alt="Foto" src="'+mini+'" style="max-width:280px;width:100%;border-radius:8px;display:block"><span style="display:block;font-size:12px;color:#aebac1;margin-top:4px">'+rotulo+' · toque para ampliar</span>'
@@ -312,7 +334,7 @@
         +'<button type="button" title="Etiquetas" onclick="crmMultiWhats.painelEtiquetas()" style="width:44px;height:44px;flex:0 0 auto;border:0;border-radius:50%;background:transparent;color:#aebac1;font-size:19px;cursor:pointer">🏷</button>'
         +'<label title="Tirar foto ou gravar vídeo" style="width:44px;height:44px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;color:#aebac1;font-size:20px;cursor:pointer">📷<input type="file" accept="image/*,video/*" capture="environment" style="display:none" onchange="crmMultiWhats.anexar(this)"></label>'
         +'<label title="Anexar foto, vídeo, áudio ou documento" style="width:44px;height:44px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;color:#aebac1;font-size:21px;cursor:pointer">📎<input type="file" style="display:none" onchange="crmMultiWhats.anexar(this)"></label>'
-        +'<input id="mwResposta" placeholder="Digite uma mensagem" onkeydown="if(event.key===\'Enter\')crmMultiWhats.responderConversa(this)" style="flex:1;min-width:0;border:0;border-radius:999px;background:#2a3942;color:#e9edef;padding:13px 18px;outline:none">'
+        +'<input id="mwResposta" placeholder="Digite uma mensagem (Enter envia)" onkeydown="if(event.key===\'Enter\')crmMultiWhats.responderConversa(this)" style="flex:1;min-width:0;border:0;border-radius:999px;background:#2a3942;color:#e9edef;padding:13px 18px;outline:none">'
         +'<button type="button" id="mwMic" title="Gravar áudio" onclick="crmMultiWhats.gravarAudio(this)" style="width:48px;height:48px;flex:0 0 auto;border:0;border-radius:50%;background:#2a3942;color:#aebac1;font-size:20px;cursor:pointer">🎤</button>'
         +'<button type="button" title="Enviar" onclick="crmMultiWhats.responderConversa(this)" style="width:48px;height:48px;flex:0 0 auto;border:0;border-radius:50%;background:#00a884;color:#111b21;font-size:20px;cursor:pointer">➤</button></div>'
         +'<div id="mwRespostaOut"></div>';
@@ -328,8 +350,12 @@
     },
     abrirConversa: async function(chatId, nome){
       estado.chatAtivo=chatId;
+      document.querySelectorAll('.mw-chat').forEach(function(b){
+        var c=estado.chats[+b.dataset.idx];
+        b.style.background=(c&&c.id===chatId)?'#202c33':'transparent';
+      });
       var el=document.getElementById('mwConversa'); if(!el) return;
-      var chave='mw-cache-msgs-'+estado.sessaoAtiva+'-'+chatId;
+      var chave='mw-cache2-msgs-'+estado.sessaoAtiva+'-'+chatId;
       var cache=lerCache(chave);
       if(cache&&cache.dados&&cache.dados.length) window.crmMultiWhats.montarConversa(chatId,nome,cache.dados);
       else el.innerHTML='<div class="alert alert-info py-2">Abrindo conversa com '+esc(nome)+'…</div>';
@@ -409,8 +435,8 @@
         var msgs=estado.msgsCache[estado.chatAtivo]||[];
         msgs.push({id:id,texto:texto,minha:true,quando:m.quando,tipo:'chat'});
         estado.msgsCache[estado.chatAtivo]=msgs;
-        gravarCache('mw-cache-msgs-'+estado.sessaoAtiva+'-'+estado.chatAtivo, msgs.slice(-100));
-        gravarCache('mw-cache-chats-'+estado.sessaoAtiva, estado.chats.slice(0,150));
+        gravarCache('mw-cache2-msgs-'+estado.sessaoAtiva+'-'+estado.chatAtivo, msgs.slice(-100));
+        gravarCache('mw-cache2-chats-'+estado.sessaoAtiva, estado.chats.slice(0,150));
         montarLista();
       }
     },
@@ -622,4 +648,45 @@
       finally{ if(btn){ btn.disabled=false; btn.textContent='Enviar'; } }
     }
   };
+
+  // Atalhos estilo WhatsApp Web: Enter envia (na caixa de resposta),
+  // Esc sai da conversa/fecha painel/limpa busca, Ctrl+K foca a busca,
+  // ↑↓ navega nas conversas, Ctrl+U filtra não lidas, Alt+N nova conversa.
+  if(!window.__mwAtalhos){
+    window.__mwAtalhos=true;
+    document.addEventListener('keydown',function(e){
+      if(!document.getElementById('mwLista')) return; // caixa única fechada
+      var alvo=e.target, id=alvo&&alvo.id;
+      var digitando=alvo&&(/INPUT|TEXTAREA|SELECT/.test(alvo.tagName)||alvo.isContentEditable);
+      if((e.ctrlKey||e.metaKey)&&String(e.key).toLowerCase()==='k'){
+        e.preventDefault(); var b=document.getElementById('mwBusca'); if(b){ b.focus(); b.select(); } return;
+      }
+      if((e.ctrlKey||e.metaKey)&&String(e.key).toLowerCase()==='u'){
+        e.preventDefault(); window.crmMultiWhats.filtrarTipo('naolidas'); return;
+      }
+      if(e.altKey&&String(e.key).toLowerCase()==='n'){
+        e.preventDefault(); var f=document.getElementById('mwNova');
+        if(f){ f.style.display='block'; var t=document.getElementById('mwTel'); if(t) t.focus(); } return;
+      }
+      if(e.key==='Escape'){
+        var painel=document.getElementById('mwPainel');
+        if(painel&&painel.style.display!=='none'){ painel.style.display='none'; return; }
+        var busca=document.getElementById('mwBusca');
+        if(id==='mwBusca'&&busca.value){ busca.value=''; window.crmMultiWhats.filtrar(''); return; }
+        if(estado.chatAtivo){ window.crmMultiWhats.fecharConversa(); return; }
+        if(alvo&&alvo.blur) alvo.blur();
+        return;
+      }
+      if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+        if(digitando&&id!=='mwBusca') return; // setas editam texto na resposta
+        e.preventDefault();
+        window.crmMultiWhats.navegar(e.key==='ArrowDown'?1:-1);
+        return;
+      }
+      if(e.key==='Enter'&&id==='mwBusca'){
+        var primeira=document.querySelector('.mw-chat:not([style*="display: none"])')||document.querySelector('.mw-chat');
+        if(primeira){ e.preventDefault(); window.crmMultiWhats.abrirConversaIdx(+primeira.dataset.idx); }
+      }
+    });
+  }
 })();
