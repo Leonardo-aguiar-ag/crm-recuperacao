@@ -1,6 +1,7 @@
 // Webhook Meta WhatsApp -> CRM (25/12/2026): verificação, assinatura,
-// referral/campanha, dedupe por message.id e por telefone, sem referral
-// não cria lead novo, status existente nunca é sobrescrito.
+// referral/campanha, dedupe por message.id e por telefone, qualquer
+// primeira mensagem cria lead (sem sinal = origem a confirmar),
+// status existente nunca é sobrescrito.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -92,13 +93,13 @@ function handlerCom(db, envExtra = {}) {
   });
 }
 
-function reqPost(payload, { assinatura = true } = {}) {
+function reqPost(payload, { assinatura = true, segredo = APP_SECRET } = {}) {
   const raw = JSON.stringify(payload);
   return {
     method: 'POST', url: '/api/meta-whatsapp-webhook', query: {},
     headers: assinatura ? {
       'x-hub-signature-256': 'sha256='
-        + crypto.createHmac('sha256', APP_SECRET).update(raw).digest('hex'),
+        + crypto.createHmac('sha256', segredo).update(raw).digest('hex'),
     } : {},
     rawBody: Buffer.from(raw), body: payload,
   };
@@ -186,14 +187,106 @@ test('telefone já no CRM só atualiza, sem reabrir status', async () => {
   assert.equal(lead.historico.length, 1);
 });
 
-test('sem referral e fora do CRM não cria lead', async () => {
+test('sem referral e sem código cria lead origem a confirmar (não perde o cliente)', async () => {
   const db = fakeDb();
   const res = fakeRes();
   await handlerCom(db)(reqPost(payloadMeta({ id: 'wamid.3', referral: false, texto: 'oi' })), res);
   const body = JSON.parse(res.body);
-  assert.equal(body.criados, 0);
-  assert.equal(body.ignorados, 1);
-  assert.equal([...db.docs.keys()].filter(k => k.startsWith('leads/')).length, 0);
+  assert.equal(body.criados, 1);
+  assert.equal(body.ignorados, 0);
+  const lead = db.docs.get('leads/meta_wa_5511987654321');
+  assert.ok(lead);
+  assert.equal(lead.status, 'Em Atendimento');
+  assert.equal(lead.origem, 'A confirmar');
+  assert.equal(lead.campanha, '');
+  assert.equal(lead.origemEvidencia, 'meta-sem-referral-sem-codigo');
+  const evento = [...db.docs.values()].find(d => d.resultado);
+  assert.equal(evento.resultado, 'criado-origem-a-confirmar');
+});
+
+test('standby sem referral só com emoji cria lead a confirmar (caso Paulo sm1-15)', async () => {
+  const db = fakeDb();
+  const base = payloadMeta({
+    id: 'wamid.paulo', from: '5511945499424', nome: 'Paulo',
+    texto: '❤️❤️', referral: false,
+  });
+  const v = base.entry[0].changes[0].value;
+  const payload = {
+    object: 'whatsapp_business_account',
+    entry: [{ id: '123', changes: [{ field: 'standby', value: {
+      messaging_product: 'whatsapp', metadata: v.metadata,
+      standby: { contacts: v.contacts, messages: v.messages },
+    } }] }],
+  };
+  const res = fakeRes();
+  await handlerCom(db)(reqPost(payload), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(JSON.parse(res.body).criados, 1);
+  const lead = db.docs.get('leads/meta_wa_5511945499424');
+  assert.ok(lead);
+  assert.equal(lead.nome, 'Paulo');
+  assert.equal(lead.origem, 'A confirmar');
+  assert.equal(lead.campanha, '');
+  assert.match(lead.historico[0].texto, /origem a confirmar/);
+});
+
+test('áudio sem código em messages cria lead a confirmar com tipo no histórico', async () => {
+  const db = fakeDb();
+  const payload = payloadMeta({ id: 'wamid.audio', referral: false });
+  const msg = payload.entry[0].changes[0].value.messages[0];
+  msg.type = 'audio';
+  delete msg.text;
+  msg.audio = { id: 'media1', mime_type: 'audio/ogg' };
+  const res = fakeRes();
+  await handlerCom(db)(reqPost(payload), res);
+  assert.equal(JSON.parse(res.body).criados, 1);
+  const lead = db.docs.get('leads/meta_wa_5511987654321');
+  assert.equal(lead.origemEvidencia, 'meta-sem-referral-sem-codigo');
+  assert.match(lead.historico[0].texto, /\[áudio\]/);
+  assert.equal(lead.ultimaMensagemPreview, '[áudio]');
+});
+
+test('código AMP1 na mensagem qualifica campanha AMP1', async () => {
+  const db = fakeDb();
+  const res = fakeRes();
+  await handlerCom(db)(reqPost(payloadMeta({
+    id: 'wamid.amp1', referral: false,
+    texto: 'Olá! Quero simular o plano empresarial (AMP1)',
+  })), res);
+  assert.equal(JSON.parse(res.body).criados, 1);
+  const lead = db.docs.get('leads/meta_wa_5511987654321');
+  assert.equal(lead.campanha, 'AMP1');
+  assert.equal(lead.origem, 'Tráfego Pago');
+  assert.equal(lead.origemEvidencia, 'meta-codigo-mensagem');
+});
+
+test('referral.source_id conhecido mapeia campanha mesmo sem código no texto', async () => {
+  const db = fakeDb();
+  const payload = payloadMeta({ id: 'wamid.sourceid', texto: 'quero saber mais' });
+  const ref = payload.entry[0].changes[0].value.messages[0].referral;
+  ref.headline = 'Plano de saúde'; ref.body = 'Simule agora';
+  const res = fakeRes();
+  await handlerCom(db)(reqPost(payload), res);
+  assert.equal(JSON.parse(res.body).criados, 1);
+  const lead = db.docs.get('leads/meta_wa_5511987654321');
+  assert.equal(lead.campanha, 'SM1');
+  assert.equal(lead.origemEvidencia, 'meta-referral');
+});
+
+test('assinatura aceita o segundo segredo configurado', async () => {
+  const db = fakeDb();
+  const handler = handlerCom(db, {
+    META_APP_SECRET: 'segredo-velho-desatualizado',
+    META_WHATSAPP_APP_SECRET: APP_SECRET,
+  });
+  const res = fakeRes();
+  await handler(reqPost(payloadMeta({ id: 'wamid.segundo' })), res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(JSON.parse(res.body).criados, 1);
+  const resRuim = fakeRes();
+  await handler(reqPost(payloadMeta({ id: 'wamid.terceiro' }),
+    { segredo: 'segredo-que-nao-esta-na-vercel' }), resRuim);
+  assert.equal(resRuim.statusCode, 401);
 });
 
 test('statuses da Meta são ignorados', async () => {
