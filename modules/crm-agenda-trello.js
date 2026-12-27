@@ -44,11 +44,16 @@
   function itens() {
     var lista = [];
     (window.tarefas || []).forEach(function (t) {
-      if (t.status === 'cancelada') return;
+      // Cadência e cancelada entram também: a Lista mostra todas as
+      // tarefas, então Quadro/Linha do tempo têm que somar igual.
+      // Cancelada cai na coluna Concluídas com selo próprio.
+      var cancelada = t.status === 'cancelada';
       lista.push({
         chave: 'tarefa:' + t.id, id: t.id, fonte: 'tarefa',
         titulo: t.titulo || 'Sem título', tipo: t.tipo || 'Tarefa',
-        data: t.data || '', hora: t.hora || '', concluida: !!t.concluida,
+        data: t.data || '', hora: t.hora || '',
+        concluida: !!t.concluida || cancelada, cancelada: cancelada,
+        cadencia: !!t.cadencia,
         urgencia: t.urgencia || 'Normal', leadNome: t.leadNome || '',
         descricao: t.descricao || ''
       });
@@ -101,7 +106,9 @@
       '<div class="small text-muted">' + esc(i.tipo) +
       (i.data ? ' · 📅 ' + fmtData(i.data) : ' · sem data') +
       (i.hora ? ' · ' + esc(i.hora) : '') +
-      (i.leadNome && i.fonte === 'tarefa' ? ' · 🔗 ' + esc(i.leadNome) : '') + '</div>' +
+      (i.leadNome && i.fonte === 'tarefa' ? ' · 🔗 ' + esc(i.leadNome) : '') +
+      (i.cadencia ? ' · ⚡ Cadência' : '') +
+      (i.cancelada ? ' · 🚫 Cancelada' : '') + '</div>' +
       (i.descricao ? '<div class="small text-muted text-truncate">' + esc(i.descricao) + '</div>' : '') +
       '<div class="d-flex gap-1 mt-2">' +
       '<button class="btn btn-sm btn-outline-secondary py-0 px-2" data-acao="menos" title="Um dia antes">◀</button>' +
@@ -199,7 +206,7 @@
       var data = addDias(iso(seg), idx);
       var doDia = todos.filter(function (i) { return i.data === data; });
       return '<div class="d-flex gap-2 mb-2 align-items-stretch">' +
-        '<div class="text-center" style="flex:0 0 64px;border-radius:10px;padding:8px 2px;' +
+        '<div class="agenda-dia-rotulo text-center" style="flex:0 0 64px;border-radius:10px;padding:8px 2px;' +
         (data === h ? 'background:#0984e3;color:#fff;' : 'background:var(--bs-tertiary-bg,#f1f3f5);') + '">' +
         '<div class="fw-bold small">' + nome + '</div><div class="small">' + fmtData(data) + '</div>' +
         '<span class="badge ' + (data === h ? 'bg-light text-dark' : 'bg-secondary') + '">' + doDia.length + '</span></div>' +
@@ -268,6 +275,19 @@
     var subTabs = document.getElementById('tarefaSubTabs');
     var container = document.getElementById('tarefaViewContainer');
     if (!subTabs || !container || document.getElementById('agendaQuadroView')) return false;
+
+    if (!document.getElementById('agendaTrelloStyle')) {
+      var style = document.createElement('style');
+      style.id = 'agendaTrelloStyle';
+      style.textContent =
+        '.agenda-card{word-break:break-word}' +
+        '.agenda-card .d-flex{flex-wrap:wrap}' +
+        '@media (max-width:576px){' +
+        '.agenda-coluna{flex-basis:82vw!important}' +
+        '.agenda-dia-rotulo{flex-basis:52px!important}' +
+        '#agendaTimelineTitulo{font-size:1rem}}';
+      document.head.appendChild(style);
+    }
 
     function botao(view, rotulo) {
       var li = document.createElement('li');
