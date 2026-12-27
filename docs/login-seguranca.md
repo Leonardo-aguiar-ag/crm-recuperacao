@@ -32,3 +32,31 @@
 4. Depois de ativar o MFA: Meu Perfil → Configurar aplicativo
    autenticador → escanear QR → confirmar código → sair e entrar de
    novo para validar. Guardar a chave manual em local seguro.
+
+## v2 (27/12/2026, vídeos @ayres.sec + @edusites)
+
+- **Spraying/distribuído:** contadores `login_contadores/{conta,faixa}_*`
+  (HMAC, sem e-mail/IP crus): conta com teto baixo de 60s (ninguém trava
+  o dono de propósito), faixa de IP /24·/64 até 10min, espera sempre
+  temporária e combinada com o v1 conta+IP. Sem `CRM_LOGIN_HASH_SECRET`
+  (ou `PROPOSTAS_CPF_HMAC_SECRET`) os contadores v2 não gravam, por
+  desenho, e vale só o v1. Sucesso autenticado zera conta+faixa.
+  Contador pela senha tentada NÃO foi implementado: exige a senha passar
+  pelo servidor (hoje login é direto no Firebase e a API recusa senha);
+  só com aprovação específica do dono da mudança de arquitetura.
+- **Senha vazada (stuffing):** k-anonymity HIBP no navegador
+  (`modules/crm-senha-vazada.js`, só prefixo SHA-1 sai): bloqueia no
+  cadastro e na troca de senha; no login é sinal — avisa e sugere troca,
+  sem bloquear o dono. Falha de rede não trava login.
+- **Troca de e-mail/senha:** exige senha atual (reauth); e-mail novo via
+  `verifyBeforeUpdateEmail` (só muda após confirmar no novo e-mail).
+- **Código de confirmação:** biblioteca pronta (6 dígitos/10min/uso
+  único/invalida após 5 erros, contador único `login_codigos`) — nenhuma
+  rota própria usa código hoje além do TOTP do Firebase; regras já
+  fecham a coleção para o cliente.
+- **Regras:** publicar `firebase/firestore.rules` atualizado
+  (`login_contadores` leitura só dono, `login_codigos` fechada).
+- Passkey: não nativo neste fluxo Firebase; evolução à parte, TOTP cobre.
+- Exclusão de conta no app apagando dados pessoais: não implementada
+  (página `exclusao-de-dados.html` segue o caminho); ação destrutiva
+  precisa de desenho/aprovação próprios.

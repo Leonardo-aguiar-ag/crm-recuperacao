@@ -17,6 +17,7 @@ import {
   registrarFalha, registrarSucesso, categoriaFalha,
 } from '../lib/login-seguranca.js';
 import { corpoMuitoGrande, logSeguranca } from '../lib/http-security.js';
+import { chavesContadores, esperaCombinada, registrarFalhaContador } from '../lib/login-seguranca-v2.js';
 
 const COLECAO = 'login_tentativas';
 // Teto por IP em memória para o endpoint público não queimar quota.
@@ -53,6 +54,25 @@ function origemPermitida(req) {
       || host.endsWith('.vercel.app')
       || host === 'localhost' || host === '127.0.0.1';
   } catch { return false; }
+}
+
+
+// Contadores v2 (spraying/distribuido): conta (teto baixo anti-DoS) e
+// faixa de IP. Sem CRM_LOGIN_HASH_SECRET nao gravam (por desenho) e
+// vale so o v1 conta+IP. Senha tentada NUNCA entra aqui: payload com
+// senha e recusado acima e contador por senha exige arquitetura nova
+// aprovada pelo dono.
+async function lerContadores(db, email, ip, segredo) {
+  const chaves = chavesContadores({ email, ip }, segredo);
+  const docs = {};
+  for (const c of chaves) docs[c.tipo] = await db.getDoc('login_contadores/' + c.id);
+  return { chaves, docs };
+}
+function estadoCombinado(docV1, docsV2, agoraMs) {
+  const v1 = estadoTentativas(docV1, agoraMs);
+  const v2 = esperaCombinada(docsV2, agoraMs);
+  const aguardarSegundos = Math.max(v1.aguardarSegundos, v2.aguardarSegundos);
+  return { permitido: aguardarSegundos <= 0, aguardarSegundos };
 }
 
 export default async function handler(req, res) {
@@ -104,7 +124,8 @@ export default async function handler(req, res) {
         db.commit([{ path: caminho, delete: true }]).catch(() => {});
         return sendJson(res, 200, { permitido: true, aguardarSegundos: 0 });
       }
-      return sendJson(res, 200, estadoTentativas(doc, agoraMs));
+      const { docs } = await lerContadores(db, email, ip, segredo);
+      return sendJson(res, 200, estadoCombinado(doc, docs, agoraMs));
     }
 
     if (acao === 'falha') {
@@ -113,7 +134,13 @@ export default async function handler(req, res) {
         contaHash, ipHash, ownerUid, metodo, categoria: categoriaFalha(body.codigo),
       }, agoraMs);
       await db.setDoc(caminho, novo);
-      return sendJson(res, 200, estadoTentativas(novo, agoraMs));
+      const { chaves, docs } = await lerContadores(db, email, ip, segredo);
+      const novos = {};
+      for (const c of chaves) {
+        novos[c.tipo] = { ...registrarFalhaContador(docs[c.tipo], c.tipo, agoraMs), ownerUid };
+        await db.setDoc('login_contadores/' + c.id, novos[c.tipo]);
+      }
+      return sendJson(res, 200, estadoCombinado(novo, novos, agoraMs));
     }
 
     // sucesso: só com token Firebase válido e do mesmo e-mail.
@@ -124,6 +151,14 @@ export default async function handler(req, res) {
     const doc = await db.getDoc(caminho);
     const novo = registrarSucesso(doc, { contaHash, ipHash, ownerUid, metodo }, agoraMs);
     await db.setDoc(caminho, novo);
+    const { chaves, docs } = await lerContadores(db, email, ip, segredo);
+    for (const c of chaves) {
+      if (!docs[c.tipo]) continue;
+      await db.setDoc('login_contadores/' + c.id, {
+        ...docs[c.tipo], ownerUid, falhasNaJanela: 0, bloqueadoAteMs: 0,
+        ultimoSucessoMs: agoraMs, atualizadoEmMs: agoraMs,
+      });
+    }
     return sendJson(res, 200, { permitido: true, aguardarSegundos: 0 });
   } catch {
     // Fail-open deliberado (ver cabeçalho): não tranca o dono.

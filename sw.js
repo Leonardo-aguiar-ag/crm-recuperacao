@@ -4,8 +4,8 @@
 // Cross-origin (Firebase/CDN): nao intercepta — resposta opaque em cache
 // quebrava script na visita seguinte e forcava limpar o cache.
 // Imagens/fontes proprias: stale-while-revalidate (rapido, atualiza atras).
-const CACHE_NAME = 'crm-recupera-v124-20261227-agenda-trello';
-const SHELL_CACHE = 'crm-recupera-shell-v124-20261227-agenda-trello';
+const CACHE_NAME = 'crm-recupera-v125-20261227-login-seguranca-v2';
+const SHELL_CACHE = 'crm-recupera-shell-v125-20261227-login-seguranca-v2';
 const URLS_TO_CACHE = [
   './logo-nd-hv.png',
   './icon-192.png',
