@@ -374,6 +374,18 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    // Contadores v2 anti-spraying e codigos de confirmacao: escrita so
+    // servidor, leitura so do dono (mesmo padrao de login_tentativas).
+    match /login_contadores/{id} {
+      allow read: if isActiveMember()
+        && resource.data.keys().hasAny(['ownerUid'])
+        && resource.data.ownerUid == uid();
+      allow create, update, delete: if false;
+    }
+    match /login_codigos/{id} {
+      allow read, create, update, delete: if false;
+    }
+
     match /audit_events/{eventId} {
       allow create: if safeAudit();
       // Proprio (where userId == uid) ou gerente da org

@@ -10,7 +10,7 @@ test('agenda Trello: módulo carregado depois das ferramentas WhatsApp', () => {
   const features = html.indexOf('crm-multiwa-features.js');
   const agenda = html.indexOf('crm-agenda-trello.js?v=20261227-agenda-trello');
   assert.ok(features > -1 && agenda > features);
-  assert.match(sw, /v124-20261227-agenda-trello/);
+  assert.match(sw, /v12[45]-20261227-(agenda-trello|login-seguranca-v2)/); // cache bumpado pela frente seguinte
 });
 
 test('agenda Trello: quadro e linha do tempo na tela de tarefas existente', () => {
