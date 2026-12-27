@@ -56,9 +56,18 @@ Em Vercel → projeto do CRM → Settings → Environment Variables:
    o mesmo `META_WHATSAPP_VERIFY_TOKEN`; clicar em verificar (o CRM
    responde o challenge).
 4. Assinar os campos **`messages`**, **`smb_message_echoes`** e
-   **`standby`** do webhook (echoes/standby são diagnóstico e
-   roteamento; quem cria lead é `messages`/`standby` com referral
-   ou código).
+   **`standby`** do webhook (echoes são diagnóstico; quem cria lead é
+   `messages`/`standby` com referral ou código). Atenção ao shape:
+   em `standby` as mensagens vêm em `value.standby.messages` (não
+   `value.messages`) — o parser lê os dois desde 27/12/2026.
+   Se a saudação automática/Meta Business Agent for o primary da
+   conversa, este app só recebe cópia em `standby` se o negócio
+   conceder **visibilidade standby** ao app em Meta Business Suite →
+   Configurações → Roteamento de conversas (o app não se concede
+   sozinho). Conferir também `GET /{WABA_ID}/subscribed_apps`:
+   o app precisa estar assinado na WABA, não só com o campo marcado
+   no painel; e `GET /{PHONE_NUMBER_ID}?fields=webhook_configuration`
+   p/ garantir que nenhum override aponta p/ outra URL.
 5. Copiar o **App Secret** para a Vercel (`META_APP_SECRET`) e redeploy.
 6. Teste: clicar num anúncio ativo (ou mandar mensagem de outro número
    pelo link do anúncio) e conferir o lead novo no CRM em

@@ -222,13 +222,55 @@ test('sem referral mas com código SM1 na mensagem cria lead (caso Regina)', asy
   assert.equal(lead.status, 'Em Atendimento');
 });
 
-test('campo standby também cria lead com referral', async () => {
+test('campo standby (shape real value.standby.messages) cria lead com referral', async () => {
   const db = fakeDb();
-  const payload = payloadMeta({ id: 'wamid.standby' });
-  payload.entry[0].changes[0].field = 'standby';
+  const base = payloadMeta({ id: 'wamid.standby', texto: 'Quero simular meu plano' });
+  const v = base.entry[0].changes[0].value;
+  const payload = {
+    object: 'whatsapp_business_account',
+    entry: [{ id: '123', changes: [{ field: 'standby', value: {
+      messaging_product: 'whatsapp', metadata: v.metadata,
+      standby: { contacts: v.contacts, messages: v.messages },
+    } }] }],
+  };
   const res = fakeRes();
   await handlerCom(db)(reqPost(payload), res);
+  assert.equal(res.statusCode, 200);
   assert.equal(JSON.parse(res.body).criados, 1);
+  const lead = db.docs.get('leads/meta_wa_5511987654321');
+  assert.ok(lead);
+  assert.equal(lead.status, 'Em Atendimento');
+  assert.equal(lead.origemEvidencia, 'meta-referral');
+});
+
+test('phone_number_id trocado na env não descarta lead do 2666 (display confere)', async () => {
+  const db = fakeDb();
+  const res = fakeRes();
+  await handlerCom(db, { META_WHATSAPP_PHONE_NUMBER_ID: 'id-trocado' })(
+    reqPost(payloadMeta({ id: 'wamid.display' })), res);
+  assert.equal(JSON.parse(res.body).criados, 1);
+});
+
+test('echo standby (value.standby.message_echoes) registra diagnóstico', async () => {
+  const db = fakeDb();
+  const payload = {
+    object: 'whatsapp_business_account',
+    entry: [{ id: '123', changes: [{ field: 'standby', value: {
+      messaging_product: 'whatsapp',
+      metadata: { phone_number_id: '999', display_phone_number: '5511934152666' },
+      standby: { message_echoes: [{
+        id: 'wamid.echo-standby', timestamp: '1766700000',
+        message: { to: '5511987654321', type: 'text', text: { body: 'saudação' } },
+      }] },
+    } }] }],
+  };
+  const res = fakeRes();
+  await handlerCom(db)(reqPost(payload), res);
+  assert.equal(res.statusCode, 200);
+  const eventos = [...db.docs.values()];
+  assert.equal(eventos.length, 1);
+  assert.equal(eventos[0].resultado, 'echo');
+  assert.equal(eventos[0].campo, 'standby');
 });
 
 test('echo do app registra evento de diagnóstico e não cria lead', async () => {
