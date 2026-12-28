@@ -29,3 +29,17 @@ test('servidor persiste razaoSocial e normaliza dependentes sem escopo do corpo'
   assert.equal(out.dependentes[1].dataNascimento, '');
   assert.equal(out.dependentes[1].aproveitamentoCarencia, '');
 });
+
+test('data nascimento exibida sem deslocar dia por fuso', () => {
+  const fn = html.split('\n').find(l => l.startsWith('function formatarDataBr'));
+  const formatarDataBr = new Function(fn + '; return formatarDataBr;')();
+  assert.equal(formatarDataBr('2000-01-02'), '02/01/2000');
+  assert.equal(formatarDataBr('2026-12-28'), '28/12/2026');
+  assert.equal(formatarDataBr(''), '-');
+});
+
+test('dependentes: labels em todos campos e grid alinhado', () => {
+  for (const id of ['depNome','depCpf','depEmail','depTelefone','depDataNascimento','depAproveitamentoCarencia','depValorPlano'])
+    assert.match(html, new RegExp('for="'+id+'"'));
+  assert.match(html, /id="dependentesTab"[\s\S]*align-items-end/);
+});
