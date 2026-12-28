@@ -108,6 +108,7 @@ function _armarWatchdogSessao(){}
     <a class="nav-link" data-tab="whatsapp360Tab" data-route="/comparador-whatsapp" href="/comparador-whatsapp"><i class="bi bi-whatsapp"></i><span class="link-text">Comparador e WhatsApp</span></a>
     <a class="nav-link" data-tab="multiWhatsAppTab" data-route="/multi-whatsapp" href="/multi-whatsapp"><i class="bi bi-whatsapp"></i><span class="link-text">MultiWhatsApp</span></a>
     <a class="nav-link" data-tab="redeTab" data-route="/rede" href="/rede"><i class="bi bi-hospital"></i><span class="link-text">Rede de Atendimento</span></a>
+    <a class="nav-link" data-tab="operadorasTab" data-route="/operadoras-carencia" href="/operadoras-carencia"><i class="bi bi-arrow-repeat"></i><span class="link-text">Operadoras Carência</span></a>
     <a class="nav-link" data-tab="siteHapvidaTab" data-route="/site-hapvida" href="/site-hapvida" id="navSiteHapvida" style="display:none;"><i class="bi bi-globe2"></i><span class="link-text">Site Hapvida</span></a>
     <a class="nav-link" data-tab="analisesTab" data-route="/analises" href="/analises"><i class="bi bi-graph-up-arrow"></i><span class="link-text">Análises</span></a>
     <div class="nav-group-title">Financeiro</div>
@@ -628,6 +629,17 @@ function _armarWatchdogSessao(){}
           <div class="calc-hero-texto"><h5>Rede de Atendimento</h5><p>Consulte por cidade, praça + plano ou nome do hospital/unidade.</p></div>
         </div>
         <section class="calc-card"><div id="redeConsultaConteudo"><p class="text-muted">Carregando consulta de rede…</p></div></section>
+      </div>
+    </div>
+
+    <!-- OPERADORAS QUE APROVEITAM CARENCIA -->
+    <div class="tab-pane fade" id="operadorasTab">
+      <div class="calc-shell">
+        <div class="calc-hero">
+          <div class="calc-hero-icone"><i class="bi bi-arrow-repeat"></i></div>
+          <div class="calc-hero-texto"><h5>Operadoras que aproveitam carência</h5><p>Pesquise por nome, código Planium ou número ANS se a operadora anterior do cliente consta na lista de aproveitamento.</p></div>
+        </div>
+        <section class="calc-card"><div id="operadorasCarenciaConteudo"><p class="text-muted">Carregando pesquisa de operadoras…</p></div></section>
       </div>
     </div>
 
@@ -2407,7 +2419,7 @@ function toggleMobileSidebar(){document.getElementById('sidebar').classList.togg
 function toggleTheme(){const atual=localStorage.getItem('theme')||'light';setTheme(atual==='light'?'dark':atual==='dark'?'oled':'light');}
 function toggleModoApresentacao(){document.body.classList.toggle('modo-apresentacao');const ativo=document.body.classList.contains('modo-apresentacao');showToast(ativo?'Modo apresentação ATIVO (ESC para sair)':'Desativado','info',3000);localStorage.setItem('modoApresentacao',ativo?'1':'0');}
 
-const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'},calculadoraTab:{route:'/calculadora',title:'Calculadora'},propostasTab:{route:'/propostas',title:'Propostas'},boletosTab:{route:'/boletos',title:'Boletos'},redeTab:{route:'/rede',title:'Rede de Atendimento'},equipeTab:{route:'/equipe',title:'Equipe'},posVenda360Tab:{route:'/equipe-pos-venda',title:'Equipe e Pós-venda'},whatsapp360Tab:{route:'/comparador-whatsapp',title:'Comparador e WhatsApp'},tecnico360Tab:{route:'/tecnico-seguranca',title:'Técnico e Segurança'},multiWhatsAppTab:{route:'/multi-whatsapp',title:'MultiWhatsApp'}};
+const CRM_PAGES={dashboardTab:{route:'/dashboard',title:'Dashboard'},clientesTab:{route:'/ficha-cliente',title:'Ficha Cliente'},pesquisaTab:{route:'/pesquisar',title:'Pesquisar'},leadsTab:{route:'/leads',title:'Leads'},tarefasTab:{route:'/minhas-tarefas',title:'Minhas Tarefas'},analisesTab:{route:'/analises',title:'Análises'},parcelasTab:{route:'/parcelas',title:'Parcelas'},importarTab:{route:'/importar-csv',title:'Importar CSV'},perfilTab:{route:'/meu-perfil',title:'Meu Perfil'},siteHapvidaTab:{route:'/site-hapvida',title:'Site Hapvida'},calculadoraTab:{route:'/calculadora',title:'Calculadora'},propostasTab:{route:'/propostas',title:'Propostas'},boletosTab:{route:'/boletos',title:'Boletos'},redeTab:{route:'/rede',title:'Rede de Atendimento'},operadorasTab:{route:'/operadoras-carencia',title:'Operadoras que aproveitam carência'},equipeTab:{route:'/equipe',title:'Equipe'},posVenda360Tab:{route:'/equipe-pos-venda',title:'Equipe e Pós-venda'},whatsapp360Tab:{route:'/comparador-whatsapp',title:'Comparador e WhatsApp'},tecnico360Tab:{route:'/tecnico-seguranca',title:'Técnico e Segurança'},multiWhatsAppTab:{route:'/multi-whatsapp',title:'MultiWhatsApp'}};
 const CRM_ROUTE_TO_TAB=Object.fromEntries(Object.entries(CRM_PAGES).map(([t,p])=>[p.route,t]));
 function crmTabFromLocation(){const bruto=location.pathname||'/';const limpo=bruto.replace(/\/+$/,'').replace(/\.html$/,'')||'/';const tab=CRM_ROUTE_TO_TAB[limpo]||'dashboardTab';const canonica=CRM_PAGES[tab].route;if(bruto!==canonica){try{history.replaceState({tab},'',canonica+location.search+location.hash);}catch(e){}}return tab;}
 function crmApplyRoute(id,replace=false){const page=CRM_PAGES[id];if(!page)return;document.title=page.title+' | CRM Recupera AI';if(location.pathname!==page.route){history[replace?'replaceState':'pushState']({tab:id},'',page.route);}}
@@ -2460,6 +2472,7 @@ function switchTab(id,opts={}){
      if(id==='propostasTab'&&window.renderPropostasCRM)window.renderPropostasCRM();
     if(id==='boletosTab'&&window.renderCalendarioBoletos)window.renderCalendarioBoletos();
     if(id==='redeTab'&&window.renderRedeConsulta)window.renderRedeConsulta();
+    if(id==='operadorasTab'&&window.renderOperadorasCarencia)window.renderOperadorasCarencia();
     if(id==='multiWhatsAppTab'&&window.crmMultiWhats)window.crmMultiWhats.render();
     if(id==='equipeTab'&&window.crmEquipe){if(window.crmEquipe.init)window.crmEquipe.init();if(window.crmEquipe.render)window.crmEquipe.render();}
     if(['dashboardTab','equipeTab','leadsTab','analisesTab'].includes(id)&&_dadosUidCarregado!==currentUser?.uid&&!isLoading&&Date.now()-_ultimaTentativaLoadAll>30000)loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true})).catch(e=>console.warn('loadAll:',e));
@@ -3699,5 +3712,6 @@ document.addEventListener('DOMContentLoaded',function(){
 <script defer src="/modules/crm-multiwhatsapp.js?v=20261226-ferramentas"></script>
 <script defer src="/modules/crm-multiwa-features.js?v=20261226-ferramentas"></script>
 <script defer src="/modules/crm-agenda-trello.js?v=20261227-agenda-cadencia"></script>
+<script defer src="/modules/crm-operadoras-carencia.js?v=20261228-operadoras-carencia"></script>
 </body>
 </html>
