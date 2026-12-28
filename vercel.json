@@ -251,6 +251,14 @@
     {
       "source": "/tecnico-seguranca.html",
       "destination": "/index.html"
+    },
+    {
+      "source": "/operadoras-carencia",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/operadoras-carencia.html",
+      "destination": "/index.html"
     }
   ],
   "headers": [

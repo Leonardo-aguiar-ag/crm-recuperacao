@@ -1,0 +1,128 @@
+// Pesquisa de operadoras que constam na lista de aproveitamento de carência
+// do Planium GNDI (levantamento 28/12/2026, cruzado com cadastro ANS/CADOP).
+// Somente leitura: não lê nem grava dados de cliente/lead, não toca em login,
+// papéis ou isolamento. A lista é carregada sob demanda ao abrir a aba.
+(function () {
+  'use strict';
+  var dados = null;
+  var carregando = null;
+
+  function norm(s) {
+    return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  // Linha: [codigoPlanium, operadora, ans, confianca, nomeOficialAns, situacaoAns]
+  function buscar(termo, lista) {
+    var q = norm(termo);
+    if (!q) return [];
+    var tokens = q.split(' ').filter(Boolean);
+    var achados = [];
+    for (var i = 0; i < lista.length; i++) {
+      var r = lista[i];
+      var alvo = norm(r[0] + ' ' + r[1] + ' ' + r[2] + ' ' + r[4]);
+      var ok = tokens.every(function (t) { return alvo.indexOf(t) !== -1; });
+      if (!ok) continue;
+      var pontos = 0;
+      if (String(r[0]) === q) pontos += 100;
+      if (r[2] && String(r[2]) === q) pontos += 100;
+      if (norm(r[1]).indexOf(q) === 0) pontos += 40;
+      if (norm(r[4]).indexOf(q) === 0) pontos += 30;
+      if (alvo.indexOf(q) !== -1) pontos += 10;
+      achados.push({ r: r, pontos: pontos });
+    }
+    achados.sort(function (a, b) { return b.pontos - a.pontos || a.r[0] - b.r[0]; });
+    return achados.map(function (a) { return a.r; });
+  }
+
+  function seloConfianca(c) {
+    if (c === 'exata') return '<span class="badge bg-success">ANS exata</span>';
+    if (c === 'aproximada') return '<span class="badge bg-warning text-dark">ANS aproximada</span>';
+    return '<span class="badge bg-secondary">ANS não localizada</span>';
+  }
+  function seloSituacao(s) {
+    if (s === 'ativa') return '<span class="badge bg-primary">ativa na ANS</span>';
+    if (s === 'cancelada') return '<span class="badge bg-danger">cancelada na ANS</span>';
+    return '';
+  }
+
+  function renderResultados(termo) {
+    var box = document.getElementById('operadorasCarenciaResultados');
+    var resumo = document.getElementById('operadorasCarenciaResumo');
+    if (!box || !dados) return;
+    var q = String(termo || '').trim();
+    if (!q) {
+      resumo.textContent = dados.length + ' operadoras na lista. Digite nome, código Planium ou número ANS.';
+      box.innerHTML = '<p class="text-muted mb-0">Exemplos: PLENA, AMIL, 364 ou 348830. Sem acento também encontra.</p>';
+      return;
+    }
+    var res = buscar(q, dados);
+    if (!res.length) {
+      resumo.textContent = 'Nenhuma operadora encontrada para "' + q + '".';
+      box.innerHTML = '<div class="alert alert-warning mb-0">Não consta na lista de aproveitamento do Planium. Confira a grafia ou o nome na carteirinha do cliente antes de concluir que não aproveita.</div>';
+      return;
+    }
+    var mostrar = res.slice(0, 100);
+    resumo.textContent = res.length + (res.length === 1 ? ' operadora encontrada' : ' operadoras encontradas') +
+      (res.length > mostrar.length ? ' (mostrando as 100 primeiras — refine a busca)' : '') + ' para "' + q + '".';
+    var html = '<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr>' +
+      '<th>Código Planium</th><th>Operadora anterior</th><th>Número ANS</th><th>Nome oficial ANS</th><th>Conferência</th>' +
+      '</tr></thead><tbody>';
+    mostrar.forEach(function (r) {
+      html += '<tr><td><strong>' + esc(r[0]) + '</strong></td><td>' + esc(r[1]) + '</td><td>' +
+        (r[2] ? '<strong>' + esc(r[2]) + '</strong>' : '<span class="text-muted">—</span>') + '</td><td>' +
+        (r[4] ? esc(r[4]) : '<span class="text-muted">—</span>') + '</td><td>' +
+        seloConfianca(r[3]) + ' ' + seloSituacao(r[5]) + '</td></tr>';
+    });
+    box.innerHTML = html + '</tbody></table></div>';
+  }
+
+  function montar() {
+    var alvo = document.getElementById('operadorasCarenciaConteudo');
+    if (!alvo || alvo.dataset.montado) return;
+    alvo.dataset.montado = '1';
+    alvo.innerHTML =
+      '<div class="row g-2 align-items-end mb-3">' +
+      '<div class="col-12 col-md-9"><label class="form-label" for="operadorasCarenciaBusca">Buscar operadora anterior</label>' +
+      '<input id="operadorasCarenciaBusca" class="form-control form-control-lg" type="search" autocomplete="off" ' +
+      'placeholder="Nome, código Planium ou número ANS — ex.: PLENA, 364, 348830" aria-label="Buscar operadora que aproveita carência"></div>' +
+      '<div class="col-12 col-md-3"><button type="button" class="btn btn-outline-secondary w-100" id="operadorasCarenciaLimpar">Limpar busca</button></div></div>' +
+      '<p class="small text-muted" id="operadorasCarenciaResumo" role="status">Carregando lista de operadoras…</p>' +
+      '<div id="operadorasCarenciaResultados"></div>' +
+      '<div class="alert alert-info mt-3 mb-0 small">Constar nesta lista significa que a operadora aparece em “Com aproveitamento de carências” no Planium GNDI (levantamento de 28/12/2026, ANS cruzado com o cadastro oficial). Isso não confirma sozinho o aproveitamento do cliente: depende de tempo de plano, segmentação, documentos (carta de permanência, carteirinha e boletos pagos) e da análise da operadora.</div>';
+    var input = document.getElementById('operadorasCarenciaBusca');
+    input.addEventListener('input', function () { renderResultados(input.value); });
+    document.getElementById('operadorasCarenciaLimpar').addEventListener('click', function () {
+      input.value = ''; renderResultados(''); input.focus();
+    });
+  }
+
+  function carregar() {
+    if (dados) return Promise.resolve(dados);
+    if (!carregando) {
+      carregando = fetch('/modules/operadoras-carencia-dados.json?v=20261228-operadoras-carencia', { credentials: 'same-origin' })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (j) { dados = j; return j; })
+        .catch(function (e) { carregando = null; throw e; });
+    }
+    return carregando;
+  }
+
+  window.renderOperadorasCarencia = function () {
+    montar();
+    var resumo = document.getElementById('operadorasCarenciaResumo');
+    carregar().then(function () {
+      var input = document.getElementById('operadorasCarenciaBusca');
+      renderResultados(input ? input.value : '');
+      if (input && !input.value) input.focus();
+    }).catch(function () {
+      if (resumo) resumo.textContent = 'Não foi possível carregar a lista agora. Verifique a internet e abra a aba de novo.';
+    });
+  };
+
+  // Exportado só para teste automatizado da lógica de busca.
+  window.__crmOperadorasCarenciaBusca = buscar;
+})();
