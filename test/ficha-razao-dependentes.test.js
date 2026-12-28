@@ -6,7 +6,7 @@ const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 test('ficha: titular pessoa e razao social separada do CNPJ', () => {
   assert.match(html, /id="cNomeTitular"[^>]*placeholder="Pessoa titular"/);
   assert.match(html, /id="campoRazaoSocial"[\s\S]*Razão social \(CNPJ\)[\s\S]*id="cRazaoSocial"/);
-  assert.match(html, /razaoSocial:\(document\.getElementById\('cRazaoSocial'\)/);
+  assert.match(html, /razaoSocial:document\.getElementById\('cTipoCliente'\)\.value==='PJ'/);
   assert.match(html, /cRazaoSocial:'razaoSocial'/);
   assert.match(html, /razao\.style\.display=pj\?'':'none'/);
 });
