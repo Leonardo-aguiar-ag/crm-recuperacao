@@ -315,18 +315,15 @@ function _armarWatchdogSessao(){}
             </div>
           </div>
           <div class="tab-pane" id="dependentesTab" style="display:none;">
-            <div class="row g-2 mb-3">
-              <div class="col-md-3"><input type="text" id="depNome" class="form-control" placeholder="Nome *"></div>
-              <div class="col-md-2"><input type="text" id="depCpf" class="form-control" placeholder="CPF" inputmode="numeric" maxlength="14" oninput="this.value=formatarCPF(this.value)"></div>
-              <div class="col-md-2"><input type="email" id="depEmail" class="form-control" placeholder="E-mail"></div>
-              <div class="col-md-2"><input type="text" id="depTelefone" class="form-control" placeholder="Telefone"></div>
-              <div class="col-md-2"><label class="form-label small mb-1">Data de nascimento</label><input type="date" id="depDataNascimento" class="form-control"></div>
-              <div class="col-md-2"><label class="form-label small mb-1">Aproveitamento de carência</label><select id="depAproveitamentoCarencia" class="form-select"><option value="">Selecione</option><option value="sim">Sim</option><option value="nao">Não</option></select></div>
-              <div class="col-md-3"><input type="text" id="depValorPlano" class="form-control" placeholder="Valor do Plano (R$)" onblur="formatarValorInput(this)" onfocus="this.value=this.value.replace(/\./g,'').replace(',','.')"></div>
-            </div>
-            <div class="d-flex gap-2 mb-3">
-              <button class="btn btn-success btn-sm" onclick="adicionarDependente()"><i class="bi bi-plus"></i> Adicionar</button>
-              <button class="btn btn-secondary btn-sm" onclick="limparCamposDependente()"><i class="bi bi-eraser"></i> Limpar</button>
+            <div class="row g-3 mb-3 align-items-end">
+              <div class="col-12 col-md-4"><label class="form-label small mb-1" for="depNome">Nome *</label><input type="text" id="depNome" class="form-control" placeholder="Nome do dependente"></div>
+              <div class="col-6 col-md-2"><label class="form-label small mb-1" for="depCpf">CPF</label><input type="text" id="depCpf" class="form-control" placeholder="000.000.000-00" inputmode="numeric" maxlength="14" oninput="this.value=formatarCPF(this.value)"></div>
+              <div class="col-12 col-md-3"><label class="form-label small mb-1" for="depEmail">E-mail</label><input type="email" id="depEmail" class="form-control" placeholder="email@exemplo.com"></div>
+              <div class="col-6 col-md-3"><label class="form-label small mb-1" for="depTelefone">Telefone</label><input type="text" id="depTelefone" class="form-control" placeholder="(00) 00000-0000"></div>
+              <div class="col-6 col-md-3"><label class="form-label small mb-1" for="depDataNascimento">Data de nascimento</label><input type="date" id="depDataNascimento" class="form-control"></div>
+              <div class="col-6 col-md-3"><label class="form-label small mb-1" for="depAproveitamentoCarencia">Aproveitamento de carência</label><select id="depAproveitamentoCarencia" class="form-select"><option value="">Selecione</option><option value="sim">Sim</option><option value="nao">Não</option></select></div>
+              <div class="col-6 col-md-3"><label class="form-label small mb-1" for="depValorPlano">Valor do plano (R$)</label><input type="text" id="depValorPlano" class="form-control" placeholder="R$ 0,00" onblur="formatarValorInput(this)" onfocus="this.value=this.value.replace(/\./g,'').replace(',','.')"></div>
+              <div class="col-12 col-md-3 d-flex gap-2"><button class="btn btn-success btn-sm flex-fill" onclick="adicionarDependente()"><i class="bi bi-plus"></i> Adicionar</button><button class="btn btn-secondary btn-sm flex-fill" onclick="limparCamposDependente()"><i class="bi bi-eraser"></i> Limpar</button></div>
             </div>
             <div id="dependentesList"></div>
           </div>
@@ -3522,7 +3519,7 @@ function formatarValorInput(el){
         el.value = '';
     }
 }
-function formatarDataBr(d){if(!d)return '-';return new Date(d).toLocaleDateString('pt-BR');}
+function formatarDataBr(d){if(!d)return '-';const m=String(d).match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[3]+'/'+m[2]+'/'+m[1];const dt=new Date(d);return isNaN(dt)?'-':dt.toLocaleDateString('pt-BR');}
 
 function gerarRelatorio(){const agora=new Date();const praca=document.getElementById('filtroPraca')?.value||'';let base=clients.slice();if(praca)base=base.filter(c=>c.praca===praca);const totalProp=base.length,desistiu=base.filter(c=>c.status==='Desistiu').length,implantados=base.filter(c=>c.status==='Implantado').length;const vidas=base.filter(c=>c.status==='Implantado').reduce((a,c)=>a+(parseInt(c.qtdVidas)||0),0);const valorTotal=base.reduce((a,c)=>a+_getValorEfetivo(c),0);const ticket=(totalProp-desistiu)>0?valorTotal/(totalProp-desistiu):0;const ps={};base.forEach(c=>{const s=c.status||'(sem)';ps[s]=(ps[s]||0)+1;});const pp={};base.forEach(c=>{const p=c.praca||'(sem)';pp[p]=(pp[p]||0)+1;});const win=window.open('','_blank');if(!win)return showToast('Permita pop-ups para gerar o relatório.','warning');win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Relatório ${agora.toLocaleDateString('pt-BR')}</title><link rel="stylesheet" href="${'/styles.css?v=20261223-visual-limpo'}"></head><body class="report-page"><h1>📊 Relatório CRM</h1><p><strong>Data:</strong> ${agora.toLocaleString('pt-BR')} | <strong>Usuário:</strong> ${_esc(currentUser?.email||'-')} | <strong>Praça:</strong> ${_esc(praca||'Todas')}</p><h2>Resumo</h2><div class="kpi"><div><strong>${totalProp}</strong>Propostas</div><div><strong>${implantados}</strong>Implantados</div><div><strong>${desistiu}</strong>Desistiu</div><div><strong>${vidas}</strong>Vidas</div><div><strong>${formatarMoeda(valorTotal)}</strong>Valor</div><div><strong>${formatarMoeda(ticket)}</strong>Ticket</div></div><h2>Por Status</h2><table><thead><tr><th>Status</th><th>Qtd</th></tr></thead><tbody>${Object.entries(ps).map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table><h2>Por Praça</h2><table><thead><tr><th>Praça</th><th>Qtd</th></tr></thead><tbody>${Object.entries(pp).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${_esc(k)}</td><td>${v}</td></tr>`).join('')}</tbody></table><div class="footer">Gerado em ${agora.toLocaleString('pt-BR')}</div></body></html>`);win.document.close();setTimeout(()=>{win.focus();win.print();},500);}
 
