@@ -6,6 +6,7 @@
   'use strict';
   var dados = null;
   var carregando = null;
+  var filtro = 'todas'; // todas | cce | comum
 
   function norm(s) {
     return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
@@ -59,12 +60,19 @@
     var resumo = document.getElementById('operadorasCarenciaResumo');
     if (!box || !dados) return;
     var q = String(termo || '').trim();
-    if (!q) {
-      resumo.textContent = dados.length + ' operadoras na lista. Digite nome, código Planium ou número ANS.';
+    var base = dados.filter(function (r) {
+      if (filtro === 'cce') return !!r[6];
+      if (filtro === 'comum') return !r[6];
+      return true;
+    });
+    if (!q && filtro === 'todas') {
+      resumo.textContent = dados.length + ' operadoras na lista (' +
+        dados.filter(function (r) { return r[6]; }).length +
+        ' CCE cópia total especial). Digite nome, código Planium ou número ANS, ou use o filtro CCE.';
       box.innerHTML = '<p class="text-muted mb-0">Exemplos: PLENA, AMIL, 364, 348830 ou CCE. Sem acento também encontra.</p>';
       return;
     }
-    var res = buscar(q, dados);
+    var res = q ? buscar(q, base) : base.slice();
     if (!res.length) {
       resumo.textContent = 'Nenhuma operadora encontrada para "' + q + '".';
       box.innerHTML = '<div class="alert alert-warning mb-0">Não consta na lista de aproveitamento do Planium. Confira a grafia ou o nome na carteirinha do cliente antes de concluir que não aproveita.</div>';
@@ -74,12 +82,14 @@
     resumo.textContent = res.length + (res.length === 1 ? ' operadora encontrada' : ' operadoras encontradas') +
       (res.length > mostrar.length ? ' (mostrando as 100 primeiras — refine a busca)' : '') + ' para "' + q + '".';
     var html = '<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr>' +
-      '<th>Código Planium</th><th>Operadora anterior</th><th>Número ANS</th><th>Nome oficial ANS</th><th>Conferência</th>' +
+      '<th>Código Planium</th><th>Operadora anterior</th><th>Número ANS</th><th>Nome oficial ANS</th><th>Tipo</th><th>Conferência</th>' +
       '</tr></thead><tbody>';
     mostrar.forEach(function (r) {
       html += '<tr><td><strong>' + esc(r[0]) + '</strong></td><td>' + esc(r[1]) + '</td><td>' +
         (r[2] ? '<strong>' + esc(r[2]) + '</strong>' : '<span class="text-muted">—</span>') + '</td><td>' +
         (r[4] ? esc(r[4]) : '<span class="text-muted">—</span>') + '</td><td>' +
+        (r[6] ? '<strong>CCE cópia total especial</strong><br><span class="small text-muted">convênio ' + esc(r[7]) + ' · até ' + esc(r[8]) + '</span>'
+              : '<span class="text-muted">Aproveitamento comum</span>') + '</td><td>' +
         seloCce(r) + (r[6] ? ' ' : '') + seloConfianca(r[3]) + ' ' + seloSituacao(r[5]) + '</td></tr>';
     });
     box.innerHTML = html + '</tbody></table></div>';
@@ -95,13 +105,32 @@
       '<input id="operadorasCarenciaBusca" class="form-control form-control-lg" type="search" autocomplete="off" ' +
       'placeholder="Nome, código Planium, número ANS ou CCE — ex.: PLENA, 364, 348830, CCE" aria-label="Buscar operadora que aproveita carência"></div>' +
       '<div class="col-12 col-md-3"><button type="button" class="btn btn-outline-secondary w-100" id="operadorasCarenciaLimpar">Limpar busca</button></div></div>' +
+      '<div class="btn-group mb-3" role="group" aria-label="Filtrar por tipo de aproveitamento">' +
+      '<button type="button" class="btn btn-primary" data-filtro-carencia="todas">Todas</button>' +
+      '<button type="button" class="btn btn-outline-dark" data-filtro-carencia="cce">⭐ CCE cópia total especial</button>' +
+      '<button type="button" class="btn btn-outline-secondary" data-filtro-carencia="comum">Aproveitamento comum</button></div>' +
       '<p class="small text-muted" id="operadorasCarenciaResumo" role="status">Carregando lista de operadoras…</p>' +
       '<div id="operadorasCarenciaResultados"></div>' +
       '<div class="alert alert-info mt-3 mb-0 small">Constar nesta lista significa que a operadora aparece em “Com aproveitamento de carências” no Planium GNDI (levantamento de 28/12/2026, ANS cruzado com o cadastro oficial). Operadoras com selo CCE têm cópia de carência especial PF/SS 2026 até 31/12/2026 (inclui parto e CPT, exceto terapias, até 74 anos). Isso não confirma sozinho o aproveitamento do cliente: depende de tempo de plano, segmentação, documentos (carta de permanência, carteirinha e boletos pagos) e da análise da operadora.</div>';
     var input = document.getElementById('operadorasCarenciaBusca');
     input.addEventListener('input', function () { renderResultados(input.value); });
     document.getElementById('operadorasCarenciaLimpar').addEventListener('click', function () {
-      input.value = ''; renderResultados(''); input.focus();
+      input.value = ''; filtro = 'todas'; pintarFiltro(); renderResultados(''); input.focus();
+    });
+    function pintarFiltro() {
+      alvo.querySelectorAll('[data-filtro-carencia]').forEach(function (b) {
+        var ativo = b.getAttribute('data-filtro-carencia') === filtro;
+        b.classList.toggle('btn-primary', ativo);
+        b.classList.toggle('btn-outline-dark', !ativo && b.getAttribute('data-filtro-carencia') === 'cce');
+        b.classList.toggle('btn-outline-secondary', !ativo && b.getAttribute('data-filtro-carencia') !== 'cce');
+      });
+    }
+    alvo.querySelectorAll('[data-filtro-carencia]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        filtro = b.getAttribute('data-filtro-carencia');
+        pintarFiltro();
+        renderResultados(input.value);
+      });
     });
   }
 

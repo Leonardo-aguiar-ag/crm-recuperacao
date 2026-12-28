@@ -52,3 +52,10 @@ test('CCE cópia total especial PF/SS 2026: 17 marcadas sem duplicar', () => {
   assert.equal(buscar('422029', dados).find((r) => r[0] === 396)[7], 396);
   assert.match(modulo, /CCE cópia total especial/);
 });
+
+test('filtro e coluna Tipo separam CCE de aproveitamento comum', () => {
+  assert.match(modulo, /data-filtro-carencia="cce"/);
+  assert.match(modulo, /data-filtro-carencia="comum"/);
+  assert.match(modulo, /Aproveitamento comum/);
+  assert.match(modulo, /<th>Tipo<\/th>/);
+});
