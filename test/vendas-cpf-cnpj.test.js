@@ -5,7 +5,10 @@ import fs from 'node:fs';
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 test('vendas: coluna CPF nao cai para CNPJ e CNPJ tem coluna propria', () => {
-  assert.match(html, /data-col="cpfTitular">CPF<\/th><th data-col="cnpjTitular">CNPJ<\/th>/);
+  assert.match(html, /id="pesquisaTable"[^>]*min-width:1320px/);
+  assert.match(html, /data-col="cpfTitular"[^>]*>CPF<\/th><th data-col="cnpjTitular"[^>]*>CNPJ<\/th>/);
+  assert.match(html, /white-space:nowrap">\$\{_celulaDocumento\(c,11\)\}/);
+  assert.match(html, /white-space:nowrap">\$\{_celulaDocumento\(c,14\)\}/);
   assert.match(html, /_celulaDocumento\(c,11\)/);
   assert.match(html, /_celulaDocumento\(c,14\)/);
   assert.doesNotMatch(html, /formatarDocumento\(c\.cpfTitular\|\|c\.cnpjTitular\)/);
