@@ -2839,7 +2839,9 @@ function mudarPaginaCliente(delta){
   if(delta>0&&clientesPaginacao.hasMore){if(clientesPaginacao.semeada&&!clientesPaginacao.nextCursor){clientesPaginacao.semeada=false;carregarPaginaClientesVisual({reset:true}).then(()=>mudarPaginaCliente(1));return;}clientesPaginacao.cursorStack[paginaClientes]=clientesPaginacao.nextCursor;paginaClientes++;carregarPaginaClientesVisual({cursor:clientesPaginacao.nextCursor});}
   else if(delta<0&&paginaClientes>1){paginaClientes--;clientesPaginacao.cursorStack.length=paginaClientes;carregarPaginaClientesVisual({cursor:clientesPaginacao.cursorStack[paginaClientes-1]||null});}
 }
-function _documentoColuna(c,tamanho){const candidatos=[c.cpfTitular,c.cnpjTitular];for(const v of candidatos){const d=String(v||'').replace(/\D/g,'');if(d.length===tamanho)return formatarDocumento(d);}return '-';}
+function _documentosCliente(c){return [c.cpfTitular,c.cnpjTitular,c.cpf,c.cnpj,c.searchCpf,c.cpf_cnpj,c.documentoEmpresa];}
+function _sincronizarPaginaClientes(id,dados){const i=clientesPaginacao.currentDocs.findIndex(c=>c.id===id);if(i!==-1)clientesPaginacao.currentDocs[i]={...clientesPaginacao.currentDocs[i],...dados};}
+function _documentoColuna(c,tamanho){const candidatos=_documentosCliente(c);for(const v of candidatos){const d=String(v||'').replace(/\D/g,'');if(d.length===tamanho)return formatarDocumento(d);}return '-';}
 function _celulaDocumento(c,tamanho){const v=_documentoColuna(c,tamanho);return _esc(window.crm360Tecnico?crm360Tecnico.documentoPorPapel(v):v);}
 function renderTable(){
   const s=document.getElementById('search')?.value.toLowerCase()||'',cod=document.getElementById('filterCodigo')?.value||'',st=document.getElementById('filterStatus')?.value||'ALL',mod=document.getElementById('filterModalidade')?.value||'ALL',praca=document.getElementById('filterPraca')?.value||'ALL',adm=document.getElementById('filterAdministradora')?.value||'ALL',tipo=document.getElementById('filterTipo')?.value||'ALL',vMin=parseFloat(document.getElementById('filterValorMin')?.value||0)||0,vMax=parseFloat(document.getElementById('filterValorMax')?.value||Infinity)||Infinity,dIni=document.getElementById('filterDataIni')?.value||'',dFim=document.getElementById('filterDataFim')?.value||'',mes=document.getElementById('filterMes')?.value||'',fonte=document.getElementById('filterFonte')?.value||'ALL',etiqueta=document.getElementById('filterEtiqueta')?.value||'ALL',whatsAppAtendimento=document.getElementById('filterWhatsAppAtendimento')?.value||'ALL',uCont=parseInt(document.getElementById('filterUltimoContatoDias')?.value)||0,descFilter=document.getElementById('filterDesconto')?.value||'ALL';
@@ -2850,7 +2852,7 @@ function renderTable(){
   if(_acessoEquipeAtivo()&&!clientesTemFiltros()&&!clientesPaginacao.currentDocs.length&&!clientesPaginacao.loading){carregarPaginaClientesVisual({reset:true});}
   const fonteClientes=clientesTemFiltros()?clients:clientesPaginacao.currentDocs;
   let f=fonteClientes.filter(c=>{
-    const _norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const _texto=_norm([c.nomeTitular,c.numeroProposta,c.cpfTitular,c.cnpjTitular,c.telefoneTitular,c.telefoneNormalizado,c.emailTitular,c.codigo,c.praca,c.status].filter(Boolean).join(' '));const _dig=String([c.cpfTitular,c.cnpjTitular,c.telefoneTitular,c.numeroProposta].filter(Boolean).join(' ')).replace(/\D/g,'');const ms=_norm(s).split(/\s+/).filter(Boolean).every(t=>_texto.includes(t)||(t.replace(/\D/g,'').length>=3&&_dig.includes(t.replace(/\D/g,''))));
+    const _norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const _texto=_norm([c.nomeTitular,c.numeroProposta,..._documentosCliente(c),c.telefoneTitular,c.telefoneNormalizado,c.emailTitular,c.codigo,c.praca,c.status].filter(Boolean).join(' '));const _dig=String([..._documentosCliente(c),c.telefoneTitular,c.numeroProposta].filter(Boolean).join(' ')).replace(/\D/g,'');const ms=_norm(s).split(/\s+/).filter(Boolean).every(t=>_texto.includes(t)||(t.replace(/\D/g,'').length>=3&&_dig.includes(t.replace(/\D/g,''))));
     const mc=cod===''||(c.codigo||'')===cod,mst=st==='ALL'||c.status===st,mm=mod==='ALL'||c.modalidadePlano===mod,mp=praca==='ALL'||c.praca===praca,ma=adm==='ALL'||c.administradora===adm,mt=tipo==='ALL'||c.tipoCliente===tipo,mf=fonte==='ALL'||c.fonteVenda===fonte;
     const v=_getValorEfetivo(c);const mv=v>=vMin&&v<=vMax;
     let md=true;if(dIni&&c.data)md=md&&c.data>=dIni;if(dFim&&c.data)md=md&&c.data<=dFim;if(mes&&c.data)md=md&&c.data.startsWith(mes);
@@ -3017,8 +3019,8 @@ async function saveClient(){
     const respSalvar=await _apiEquipe({action:'salvar-cliente',id:id||undefined,data:cleanData});
     const clientId=respSalvar.id;
     cleanData.responsavelId=respSalvar.responsavelId;cleanData.vendedorId=respSalvar.vendedorId;cleanData.supervisorId=respSalvar.supervisorId;
-    if(id){const i=clients.findIndex(c=>c.id===id);if(i!==-1)clients[i]={...clients[i],...cleanData};}
-    else{cleanData.createdAt=new Date().toISOString();cleanData.createdBy=currentUser.uid;clients.push({id:clientId,...cleanData});}
+    if(id){const i=clients.findIndex(c=>c.id===id);if(i!==-1)clients[i]={...clients[i],...cleanData};_sincronizarPaginaClientes(id,cleanData);}
+    else{cleanData.createdAt=new Date().toISOString();cleanData.createdBy=currentUser.uid;clients.push({id:clientId,...cleanData});clientesPaginacao.currentDocs.unshift({id:clientId,...cleanData});}
     const pends=anexosTemp.filter(a=>a.file&&!a.url);let uploadFailures=[];
     if(pends.length){const up=[];const failed=[];for(let i=0;i<pends.length;i++){const it=pends[i];try{up.push(await enviarAnexoCliente(clientId,it,i+1,pends.length));}catch(uploadErr){failed.push({...it,erro:mensagemErroUpload(uploadErr)});console.warn('Upload falhou:',uploadErr);}}uploadFailures=failed;anexosTemp=anexosTemp.filter(a=>!a.file).concat(up,failed);if(failed.length){renderAnexos();document.getElementById('clientId').value=clientId;}}
     const cleanAnexos=anexosTemp.filter(a=>a&&a.url).map(a=>({nome:String(a.nome||'arquivo'),url:String(a.url),pathname:a.pathname||null,contentType:a.contentType||null,size:Number(a.size||0),storage:a.storage||'firebase',tipo:a.tipo||'Outro'}));await _apiEquipe({action:'salvar-cliente',id:clientId,anexosOnly:true,anexos:cleanAnexos});const ix=clients.findIndex(c=>c.id===clientId);if(ix!==-1)clients[ix].anexos=cleanAnexos.slice();window.crmNotificarVendaMeta?.(existenteAntes,{id:clientId,...existenteAntes,...cleanData});
@@ -3044,7 +3046,7 @@ function editarCliente(id){
   }
 
   if(!c.boletoValor&&c.portalBoletoValor)document.getElementById('cBoletoValor').value=c.portalBoletoValor;if(!c.boletoVencimento&&c.portalBoletoVencimento)document.getElementById('cBoletoVencimento').value=c.portalBoletoVencimento;
-  {const _cpfD=String(c.cpfTitular||'').replace(/\D/g,''),_cnpjD=String(c.cnpjTitular||'').replace(/\D/g,'');document.getElementById('cCpfTitular').value=formatarCPF(_cpfD.length===11?_cpfD:(_cnpjD.length===11?_cnpjD:''));document.getElementById('cCnpjTitular').value=formatarCNPJ(_cnpjD.length===14?_cnpjD:(_cpfD.length===14?_cpfD:''));}sincronizarTipoPessoa(c.tipoCliente||(c.cnpjTitular?'PJ':'PF'));
+  {const _docs=_documentosCliente(c).map(v=>String(v||'').replace(/\D/g,''));document.getElementById('cCpfTitular').value=formatarCPF(_docs.find(d=>d.length===11)||'');document.getElementById('cCnpjTitular').value=formatarCNPJ(_docs.find(d=>d.length===14)||'');}sincronizarTipoPessoa(c.tipoCliente||(c.cnpjTitular?'PJ':'PF'));
   // SETA O BOTÃO SIM/NÃO BASEADO NO BANCO (LEGACY OU NOVO)
   const isDesconto = c.temDesconto !== false && c.temDesconto !== 'nao';
   document.getElementById('temDescontoSim').checked = isDesconto;
