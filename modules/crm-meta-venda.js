@@ -7,10 +7,21 @@
   ];
   const SALE = new Set(['convertido', 'implantado', 'vendido']);
   const isSale = (r) => SALE.has(String(r?.status || '').trim().toLowerCase());
-  // Consentimento especifico Meta: cookie aceito ou metaConsentimento.
-  // LGPD generico do atendimento nao autoriza compartilhar com a Meta.
-  const hasConsent = (r) => r?.metaConsentimento !== false && (r?.metaConsentimento === true
-    || String(r?.cookie_consent || r?.cookieConsent || '').toLowerCase() === 'accepted');
+  // Consentimento especifico Meta (espelho de lib/meta-consentimento.js):
+  // sim so com tupla completa (data/fonte/versao conhecidas) ou cookie
+  // aceito sem decisao contraria; nao/revogacao barra tudo. LGPD
+  // generico do atendimento nao autoriza compartilhar com a Meta.
+  const FONTES = ['whatsapp-triagem', 'cookie-site'];
+  const VERSOES = ['meta-whatsapp-v1-20261228', 'cookie-site-v1-20261228'];
+  const hasConsent = (r) => {
+    if (!r || r.metaConsentimento === false) return false;
+    if (r.metaConsentimento === true) {
+      return FONTES.includes(r.metaConsentimentoFonte)
+        && VERSOES.includes(r.metaConsentimentoTextoVersao)
+        && Number.isFinite(Date.parse(r.metaConsentimentoEm || ''));
+    }
+    return String(r.cookie_consent || r.cookieConsent || '').toLowerCase() === 'accepted';
+  };
 
   // Apos salvar transicao: envia cada etapa nova uma vez (dedupe no
   // servidor/Meta pelo event_id estavel). Fire-and-forget.

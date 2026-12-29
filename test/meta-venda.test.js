@@ -7,7 +7,8 @@ const sale = {
   id: 'cliente-1', status: 'Implantado', nomeTitular: 'Maria Silva',
   emailTitular: ' Maria@Example.com ', telefoneTitular: '(11) 98765-4321',
   cidade: 'São Paulo', uf: 'SP', valorComDesconto: '1.234,56',
-  codigoAnuncio: 'LEAD1', metaConsentimento: true, dataImplantacao: new Date().toISOString(),
+  codigoAnuncio: 'LEAD1', metaConsentimento: true, metaConsentimentoEm: new Date().toISOString(),
+  metaConsentimentoFonte: 'whatsapp-triagem', metaConsentimentoTextoVersao: 'meta-whatsapp-v1-20261228', dataImplantacao: new Date().toISOString(),
 };
 
 test('Purchase CRM: hashed, valor BRL, dedupe estável', () => {
@@ -46,7 +47,7 @@ test('parseMoney e hooks no index', () => {
   assert.equal(parseMoney(0), null);
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /crm-meta-venda\.js/);
-  assert.equal((html.match(/crmNotificarVendaMeta/g) || []).length, 5);
+  assert.equal((html.match(/crmNotificarVendaMeta/g) || []).length, 6); // + criacao do lead ja carimbado
 });
 
 test('busca CPF/e-mail/telefone igual lista/pipeline/global e ficha mostra CPF', () => {
