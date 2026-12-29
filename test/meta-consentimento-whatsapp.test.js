@@ -225,5 +225,5 @@ test('UI organizada lead+cliente, wiring, clone sem consentimento, playbook com 
   assert.match(docs, /whatsapp-triagem/);
   assert.match(docs, /SIM ou NÃO/);
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /crm-recupera-v137-20261228-meta-consentimento/);
+  assert.match(sw, /crm-recupera-v138-20261228-capi-360/);
 });

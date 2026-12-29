@@ -203,6 +203,6 @@ test('LGPD autosave: sem CPF/CNPJ e purga maior que 24h na abertura', () => {
 
 test('cache v137 meta-consentimento', () => {
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /crm-recupera-v137-20261228-meta-consentimento/);
-  assert.match(sw, /crm-recupera-shell-v137-20261228-meta-consentimento/);
+  assert.match(sw, /crm-recupera-v138-20261228-capi-360/);
+  assert.match(sw, /crm-recupera-shell-v138-20261228-capi-360/);
 });
