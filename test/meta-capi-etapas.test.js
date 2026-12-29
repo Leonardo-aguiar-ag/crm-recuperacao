@@ -52,3 +52,19 @@ test('cliente minimo e hooks', () => {
   const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
   assert.ok((html.match(/crmNotificarVendaMeta/g)||[]).length>=5);
 });
+
+test('360: WABA env/default nao e apagada por campo vazio; rede nao derruba', async () => {
+  let body;
+  const ok = async (u, o) => { body = JSON.parse(o.body); return { ok: true, status: 200, json: async () => ({ events_received: 1 }) }; };
+  const r1 = await sendStageToMeta({ ...base, ctwaClid: 'clid-9', whatsappBusinessAccountId: '', wabaId: '' }, 'triagem',
+    { env: { META_CAPI_ACCESS_TOKEN: 't', META_WABA_ID: '1234567890' }, fetchImpl: ok });
+  assert.equal(r1.sent, true);
+  assert.equal(body.data[0].user_data.whatsapp_business_account_id, '1234567890');
+  const r2 = await sendStageToMeta({ ...base, ctwaClid: 'clid-9', whatsappBusinessAccountId: '' }, 'triagem',
+    { env: { META_CAPI_ACCESS_TOKEN: 't' }, fetchImpl: ok });
+  assert.equal(r2.sent, true);
+  assert.equal(body.data[0].user_data.whatsapp_business_account_id, '1167088532317090');
+  const r3 = await sendStageToMeta(base, 'triagem',
+    { env: { META_CAPI_ACCESS_TOKEN: 't' }, fetchImpl: async () => { throw new Error('timeout'); } });
+  assert.deepEqual([r3.sent, r3.reason], [false, 'network_error']);
+});
