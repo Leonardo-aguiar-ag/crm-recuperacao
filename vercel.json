@@ -1,6 +1,18 @@
 {
   "rewrites": [
     {
+      "source": "/api/google-ads-stage",
+      "destination": "/api/meta-alerts?action=google-ads-stage"
+    },
+    {
+      "source": "/api/avaliacao-pos-venda",
+      "destination": "/api/meta-alerts?action=avaliacao-pos-venda"
+    },
+    {
+      "source": "/api/avaliacao-asset",
+      "destination": "/api/meta-alerts?action=avaliacao-asset"
+    },
+    {
       "source": "/api/multiwhatsapp",
       "destination": "/api/meta-alerts?action=multiwhatsapp"
     },

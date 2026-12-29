@@ -34,6 +34,27 @@ async function googleToken(sa){
   _tokenCache={value:data.access_token,exp:Date.now()+(Number(data.expires_in)||3600)*1000};
   return data.access_token;
 }
+
+// Dedupe telefone/e-mail (planos.html/GOOGLE1 e quiz): mesmo contato
+// atualiza o registro existente da organizacao, nao cria outro.
+// Telefone manda; e-mail so casa se nao houver telefone igual.
+// Falha na busca nao perde o lead: segue p/ criacao idempotente.
+async function encontrarExistente(db, built, ownerUid, organizationId){
+  if(!db) return null;
+  const daOrg=d=>d&&(d.organizationId===organizationId||d.organizationId===ownerUid
+    ||(!d.organizationId&&(d.userId===ownerUid||d.userId===organizationId)));
+  const buscas=[['telefone','searchTelefone',built.doc.telefone]];
+  if(built.doc.email) buscas.push(['email','searchEmail',built.doc.searchEmail]);
+  for(const [por,campo,valor] of buscas){
+    for(const colecao of ['leads','clients']){
+      const rows=await db.query(colecao,{where:{field:campo,op:'EQUAL',value:valor},limit:5});
+      const achado=(rows||[]).find(r=>r.id!==built.id&&daOrg(r.data));
+      if(achado) return {colecao,id:achado.id,data:achado.data,por};
+    }
+  }
+  return null;
+}
+
 export default async function handler(req,res){
   res.setHeader('Cache-Control','no-store');
   if(req.method!=='POST') return sendJson(res,405,{ok:false,error:'method_not_allowed'});
@@ -60,6 +81,47 @@ export default async function handler(req,res){
   if(built.error){
     logSeguranca({evento:'payload_rejeitado',endpoint:'site-lead',status:400,motivo:built.error});
     return sendJson(res,400,{ok:false,error:built.error});
+  }
+  const organizationId=process.env.CRM_LEAD_ORGANIZATION_ID||ownerUid;
+  // Dedupe antes do rodizio: contato ja conhecido atualiza a ficha.
+  try{
+    const existente=await encontrarExistente(createFirestoreClient(),built,ownerUid,organizationId);
+    if(existente){
+      const db=createFirestoreClient();
+      if(existente.colecao==='clients'){
+        const patch={simulacao:built.doc.simulacao,idades:built.doc.idades,
+          planoEscolhido:built.doc.planoEscolhido,ultimoContato:built.iso,updatedAt:built.iso};
+        if(built.doc.gclid){patch.gclid=built.doc.gclid;patch.gclidCapturadoEm=built.doc.gclidCapturadoEm;patch.googleAds=built.doc.googleAds;}
+        if(built.doc.googleConsentimento===true||built.doc.googleConsentimento===false){
+          for(const k of ['googleConsentimento','googleConsentimentoEm','googleConsentimentoFonte','googleConsentimentoTextoVersao','googleConsentimentoRevogadoEm'])patch[k]=built.doc[k];
+        }
+        await db.patchDoc(`clients/${existente.id}`,patch);
+        return sendJson(res,200,{ok:true,duplicate:true,updated:true,cliente:true,dedupePor:existente.por,leadId:existente.id});
+      }
+      const fields=buildUpdateFields(built.doc,built.iso);
+      // Atribuicao/identidade ja gravadas nao sao sobrescritas pelo
+      // reenvio da calculadora (origem original continua valendo).
+      for(const k of ['nome','searchNome','origem','fonte','fonteVenda','origin','origin_id','codigoAnuncio','campanha','codigoOrigem','origemEvidencia','arteCodigo','arteId','arteNome','arteEvidencia']){
+        if(existente.data[k]) delete fields[k];
+      }
+      const obsAntiga=String(existente.data.obs||'');
+      const obsNova=built.doc.obs||'';
+      const obsFinal=obsAntiga&&obsNova&&!obsAntiga.includes(obsNova.split('\n').slice(1).join('\n')||obsNova)
+        ? `${obsAntiga}\n---\n${obsNova}`.slice(0,4000) : (obsAntiga||obsNova);
+      fields.obs={stringValue:obsFinal};
+      const quizMesclado={...(existente.data.quiz||{})};
+      for(const [k,v] of Object.entries(built.doc.quiz||{})) if(v) quizMesclado[k]=v;
+      fields.quiz=toFirestoreFields({quiz:quizMesclado},built.iso).quiz;
+      const project=sa.project_id||process.env.FIREBASE_PROJECT_ID||'crm-recuperacao';
+      const token=await googleToken(sa);
+      const base=`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(project)}/databases/(default)/documents/leads`;
+      const mask=Object.keys(fields).map(k=>`updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&');
+      const r=await fetch(`${base}/${encodeURIComponent(existente.id)}?${mask}`,{method:'PATCH',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({fields})});
+      if(!r.ok){ console.error('site-lead dedupe firestore status',r.status); return sendJson(res,502,{ok:false,error:'firestore_write_failed'}); }
+      return sendJson(res,200,{ok:true,duplicate:true,updated:true,dedupePor:existente.por,leadId:existente.id});
+    }
+  }catch(error){
+    logSeguranca({evento:'dedupe_falha',endpoint:'site-lead',status:200,motivo:'segue_criacao'});
   }
   // Rodízio opcional da equipe (equipe_config/{ownerUid}): lead novo pode
   // cair direto para o próximo vendedor/supervisor ativo. Qualquer falha
