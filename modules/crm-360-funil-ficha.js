@@ -269,6 +269,45 @@
     return { recebidos, total: itens.length, completo: recebidos === itens.length };
   }
 
+  // ---------- Carimbos de etapa (28/12/2026) ----------
+  // Mesma regra do servidor (lib/origem.js): carimba uma vez, na
+  // transição que completa a etapa; legado sem carimbo não ganha
+  // data retroativa. antes/depois são visões do lead (depois mesclado).
+  const STATUS_PROPOSTA = ['Em Negociação', 'Proposta enviada', 'Em análise',
+    'Documentação pendente', 'Negociação'];
+  const STATUS_VENDA = ['Convertido', 'Implantado', 'Vendido'];
+  function triagemCompletaDados(registro) {
+    if (!registro) return false;
+    const quiz = registro.quiz || {};
+    const cidade = String(registro.cidade || quiz.cidadeUf || '').trim();
+    const idades = String(registro.idades || quiz.idades || '').trim();
+    if (!cidade || !idades) return false;
+    if (String(registro.documentoEmpresa || registro.cnpj || '').trim()) return true;
+    return /so eu|familia|pessoa fisica|^pf$/.test(
+      norm(registro.paraQuem || quiz.paraQuem || quiz.modalidade || ''));
+  }
+  function carimbosTransicao(antes, depois, agora) {
+    const a = antes || {};
+    const d = depois || {};
+    const patch = {};
+    if (!a.triagemCompletaEm && !triagemCompletaDados(a) && triagemCompletaDados(d)) {
+      patch.triagemCompletaEm = agora;
+    }
+    const propostaAntes = STATUS_PROPOSTA.includes(a.status) || STATUS_VENDA.includes(a.status);
+    const propostaDepois = STATUS_PROPOSTA.includes(d.status) || STATUS_VENDA.includes(d.status);
+    if (!a.propostaEnviadaEm && propostaDepois && !propostaAntes) {
+      patch.propostaEnviadaEm = agora;
+    }
+    if (!a.documentosRecebidosEm && !resumoChecklist(a).completo
+      && resumoChecklist(d).completo) {
+      patch.documentosRecebidosEm = agora;
+    }
+    if (!a.vendaEm && !STATUS_VENDA.includes(a.status) && STATUS_VENDA.includes(d.status)) {
+      patch.vendaEm = agora;
+    }
+    return patch;
+  }
+
   // ---------- 10) Acoes em massa (plano puro, testavel) ----------
   // acao: {tipo:'mover', coluna, motivo} | {tipo:'etiqueta', etiqueta}
   //       | {tipo:'atribuir', responsavelId}
@@ -290,7 +329,8 @@
       if (acao.tipo === 'mover') {
         const coluna = COLUNAS.find(c => c.nome === acao.coluna);
         if (!coluna || colunaLead(lead.status) === acao.coluna) return { id: lead.id, antes, depois, historico };
-        depois = { status: coluna.status };
+        depois = { status: coluna.status,
+          ...carimbosTransicao(lead, { ...lead, status: coluna.status }, agora) };
         if (acao.coluna === 'Perfil Inválido' && acao.motivo) {
           depois.motivoPerda = acao.motivo.motivoPerda;
           depois.motivoPerdaCodigo = acao.motivo.motivoPerdaCodigo;
@@ -969,6 +1009,7 @@
   async function gravarChecklist(lead, checklist, detalhe) {
     await gravarLead(lead.id, {
       documentosChecklist: checklist,
+      ...carimbosTransicao(lead, { ...lead, documentosChecklist: checklist }, agoraIso()),
       updatedAt: agoraIso(), updatedBy: window.currentUser.uid,
       historicoAcoes: [...(lead.historicoAcoes || []), {
         acao: 'documento', detalhe, em: agoraIso(),
@@ -1158,7 +1199,8 @@
     diasSemContato, foraDaReativacao, faixaReativacao, filaReativacao, abordagemReativacao,
     STATUS_CARTEIRA, clienteVinculado, carteiraDe,
     DOCS_BASE, DOCS_PJ, STATUS_DOC, ehPj, itensChecklist, checklistDe, resumoChecklist,
-    planoMassa, podeAtribuir, renderReativacao, renderSecoesFicha, sincronizar
+    planoMassa, podeAtribuir, renderReativacao, renderSecoesFicha, sincronizar,
+    carimbosTransicao, triagemCompletaDados
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

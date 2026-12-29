@@ -76,11 +76,11 @@ test('21-27 quente/resumo/sugestão/comparador/docs/agenda/rede', () => {
   assert.equal(op.redePorCepOuCidade([{name:'H',city:'Rio - RJ',cep:'20000-000'}], '01310').length, 0);
 });
 
-test('correções live: código em observacoes/etiquetas e linhas SM1/OF1/LEAD1 sem gasto', () => {
+test('correções live: código em observacoes/etiquetas e linhas SM1/OF1/LEAD1/AMP1 sem gasto', () => {
   assert.equal(op.codigoLead({ observacoes: 'Campanha: SM1' }), 'SM1');
   assert.equal(op.codigoLead({ etiquetas: ['Cliente Tráfego pago', 'OF1'] }), 'OF1');
   const r = op.custoPorCodigo([{ observacoes: 'LEAD1' }], {});
-  assert.equal(r.map(x => x.codigo).sort().join(','), 'LEAD1,OF1,SM1');
+  assert.equal(r.map(x => x.codigo).sort().join(','), 'AMP1,LEAD1,OF1,SM1');
   assert.ok(r.every(x => x.gasto === null));
 });
 test('correções live: origem/meta/pivot no enhancements', () => {
