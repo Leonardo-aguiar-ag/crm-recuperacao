@@ -38,7 +38,7 @@ test('layout do print: painel, linhas de campos, presets e Lista/Pipeline', () =
   for (const fora of ['filterTipoLead','filterValorMinLead','filterValorMaxLead','filterMesLead','filterOrigemLead','filterDescontoLead','filterWhatsAppLead','>🏢 Admin.</label>']) {
     assert.ok(!secaoLeads.includes(fora), 'removido: ' + fora);
   }
-  assert.match(html, /placeholder="Nome, CPF, proposta\.\.\."/);
+  assert.match(html, /placeholder="Nome, CPF, CNPJ, proposta\.\.\."/);
   assert.match(css, /\.lead-filtros-grid\{display:grid;grid-template-columns:repeat\(12/);
   assert.match(css, /@media\(max-width:430px\)[\s\S]*?\.lead-filtro[^{]*\{grid-column:span 12\}/);
 });

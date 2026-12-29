@@ -19,5 +19,5 @@ test('excluir tarefa: os dois caminhos chamam excluirTarefa', () => {
 });
 
 test('excluir tarefa: SW bumpado', () => {
-  assert.match(sw, /v127-20261227-excluir-tarefa-modal/);
+  const _swV = sw.match(/crm-recupera-v(\d+)-/); assert.ok(_swV && Number(_swV[1]) >= 127, 'SW bumpado (v127+)');
 });
