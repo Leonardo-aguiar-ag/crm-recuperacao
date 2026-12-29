@@ -7,7 +7,7 @@ const sale = {
   id: 'cliente-1', status: 'Implantado', nomeTitular: 'Maria Silva',
   emailTitular: ' Maria@Example.com ', telefoneTitular: '(11) 98765-4321',
   cidade: 'São Paulo', uf: 'SP', valorComDesconto: '1.234,56',
-  codigoAnuncio: 'LEAD1', consentimentoLgpd: true, dataImplantacao: '2026-12-16',
+  codigoAnuncio: 'LEAD1', metaConsentimento: true, dataImplantacao: new Date().toISOString(),
 };
 
 test('Purchase CRM: hashed, valor BRL, dedupe estável', () => {
@@ -24,7 +24,7 @@ test('Purchase CRM: hashed, valor BRL, dedupe estável', () => {
 });
 
 test('sem consentimento ou status não-venda não envia', async () => {
-  assert.equal(buildPurchaseEvent({ ...sale, consentimentoLgpd: false }).error, 'consent_required');
+  assert.equal(buildPurchaseEvent({ ...sale, metaConsentimento: false }).error, 'consent_required');
   assert.equal(buildPurchaseEvent({ ...sale, status: 'Novo' }).error, 'not_sale_status');
   const r = await sendPurchaseToMeta(sale, { env: {}, fetchImpl: async () => { throw new Error('não deve chamar'); } });
   assert.deepEqual({ configured: r.configured, sent: r.sent, reason: r.reason }, { configured: false, sent: false, reason: 'missing_token' });
@@ -46,7 +46,7 @@ test('parseMoney e hooks no index', () => {
   assert.equal(parseMoney(0), null);
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /crm-meta-venda\.js/);
-  assert.equal((html.match(/crmNotificarVendaMeta/g) || []).length, 4);
+  assert.equal((html.match(/crmNotificarVendaMeta/g) || []).length, 5);
 });
 
 test('busca CPF/e-mail/telefone igual lista/pipeline/global e ficha mostra CPF', () => {
@@ -72,5 +72,7 @@ test('meta-sale consolidado em meta-alerts (limite 12 funcoes Hobby)', () => {
   assert.ok(vercel.rewrites.some(r => r.source === '/api/meta-sale' && r.destination.includes('action=meta-sale')));
   const alerts = fs.readFileSync(new URL('../api/meta-alerts.js', import.meta.url), 'utf8');
   assert.match(alerts, /action === 'meta-sale'/);
-  assert.match(alerts, /requireOwner\(req\)/);
+  assert.match(alerts, /requireActiveMember\(req\)/);
+  assert.match(alerts, /getDoc\(`leads\//); assert.match(alerts, /getDoc\(`clients\//);
+  assert.doesNotMatch(alerts, /planoEscolhido','produto'/);
 });

@@ -378,9 +378,13 @@
   function podeAtribuir() { return ['gerente', 'supervisor'].includes(papelAtual()); }
 
   async function gravarLead(id, campos) {
+    const antes = leadPorId(id) ? { ...leadPorId(id) } : null;
     await window.db.collection('leads').doc(id).update(campos);
     const lead = leadPorId(id);
     if (lead) Object.assign(lead, campos);
+    // Sinal qualificado CRM->Meta na transicao de etapa (consentimento
+    // e payload minimo tratados em crm-meta-venda.js/servidor).
+    if (antes) window.crmNotificarVendaMeta?.(antes, { ...antes, ...campos, id });
   }
   async function auditar(acao, detalhes) {
     try {
@@ -1007,6 +1011,8 @@
   }
 
   async function gravarChecklist(lead, checklist, detalhe) {
+    const antesMeta = { ...lead };
+    const carimbosMeta = carimbosTransicao(lead, { ...lead, documentosChecklist: checklist }, agoraIso());
     await gravarLead(lead.id, {
       documentosChecklist: checklist,
       ...carimbosTransicao(lead, { ...lead, documentosChecklist: checklist }, agoraIso()),
