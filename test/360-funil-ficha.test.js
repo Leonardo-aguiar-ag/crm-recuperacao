@@ -172,7 +172,7 @@ test('item 17: checklist PF/PJ, status, foto privada c/ camera e exclusao', () =
 });
 
 test('etapa 2: modulo ligado, CSS claro/escuro e celular, sem Portais', () => {
-  assert.match(html, /crm-360-funil-ficha\.js\?v=20261223-360-funil-ficha/);
+  assert.match(html, /crm-360-funil-ficha\.js\?v=20261228-arte-carimbos/);
   assert.match(css, /\.crm360-barra-massa\.show\{display:flex\}/);
   assert.match(css, /\.crm360-doc-img\{/);
   assert.match(css, /@media \(max-width:576px\)\{[\s\S]*\.crm360-motivos\{grid-template-columns:1fr\}/);

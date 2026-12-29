@@ -97,7 +97,7 @@
     const q = x.quiz || {};
     // Estruturado primeiro (item 11), legado como fallback.
     const codigo = String(x.codigoOrigem || x.campanha || q.codigo || x.codigoAnuncio || '').trim().toUpperCase();
-    if (/^(SM1|OF1|LEAD1|SITE1|RMKT1)$/.test(codigo)) return codigo;
+    if (/^(SM1|OF1|LEAD1|SITE1|RMKT1|AMP1)$/.test(codigo)) return codigo;
     if (x.origem) return String(x.origem);
     const fonte = String(x.fonte || x.fonteVenda || q.origem || '').trim();
     if (x.origin === 'site-hapvida' || x.createdBy === 'site-hapvida'

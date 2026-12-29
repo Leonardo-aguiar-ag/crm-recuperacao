@@ -60,29 +60,52 @@
     };
   }
 
-  /* 7 — custo por triagem/proposta por código; gasto informado/importado, nunca inventado */
+  /* 7 — custo por triagem/proposta por código e por arte; gasto
+     informado/importado, nunca inventado. Etapa conta pelo carimbo
+     (triagemCompletaEm/propostaEnviadaEm/vendaEm); legado sem carimbo
+     entra pela heurística antiga, contado à parte como estimado. */
   function codigoLead(l) {
-    const fontes = [l.codigoOrigem, l.campanha, l.codigo, l.codigoAnuncio, l.origem, l.fonte, l.fonteVenda, l.obs, l.observacoes, l.observacao, l.etiquetas, l.labels, l.quiz && l.quiz.codigo, l.quiz && l.quiz.origem];
-    for (const f of fontes) for (const t of (Array.isArray(f) ? f : [f])) { const m = String(t || '').toUpperCase().match(/\b(SM1|OF1|LEAD1|SITE1|RMKT1)\b/); if (m) return m[1]; }
+    const fontes = [l.codigoOrigem, l.campanha, l.codigo, l.codigoAnuncio, l.arteCodigo, l.origem, l.fonte, l.fonteVenda, l.obs, l.observacoes, l.observacao, l.etiquetas, l.labels, l.quiz && l.quiz.codigo, l.quiz && l.quiz.origem, l.quiz && l.quiz.utmContent];
+    for (const f of fontes) for (const t of (Array.isArray(f) ? f : [f])) { const m = String(t || '').toUpperCase().match(/\b(SM1|OF1|LEAD1|SITE1|RMKT1|AMP1)\b/); if (m) return m[1]; }
     return 'SEM_CODIGO';
   }
-  function triagemCompleta(l) { return !!(l.cidade && (l.idades || (l.quiz && l.quiz.idades) || /idade|cnpj|mei/i.test(String(l.obs || '')))); }
-  function temProposta(l) { return /negocia|proposta|convertido|implantado/i.test(String(l.status || '')) || Number(l.valorProposta || 0) > 0; }
-  function custoPorCodigo(leads, gastos) {
-    const out = {}; ['SM1','OF1','LEAD1'].forEach(c => { out[c] = { codigo: c, leads: 0, triagens: 0, propostas: 0, vendas: 0 }; });
-    (leads || []).forEach(l => { const c = codigoLead(l); out[c] = out[c] || { codigo: c, leads: 0, triagens: 0, propostas: 0, vendas: 0 };
-      out[c].leads++; if (triagemCompleta(l)) out[c].triagens++; if (temProposta(l)) out[c].propostas++;
-      if (/convertido|implantado|vendido/i.test(String(l.status || ''))) out[c].vendas++; });
-    Object.values(out).forEach(r => { const g = Number((gastos || {})[r.codigo]);
+  function arteLead(l) {
+    const direta = String(l.arteCodigo || '').toLowerCase().match(/\b(sm1|of1|lead1|site1|rmkt1|amp1)-\d{1,4}\b/);
+    if (direta) return direta[0];
+    const utm = String((l.quiz && l.quiz.utmContent) || '').toLowerCase().match(/\b(sm1|of1|lead1|site1|rmkt1|amp1)-\d{1,4}\b/);
+    return utm ? utm[0] : 'SEM_ARTE';
+  }
+  function triagemCompleta(l) { return !!(l.triagemCompletaEm || (l.cidade && (l.idades || (l.quiz && l.quiz.idades) || /idade|cnpj|mei/i.test(String(l.obs || ''))))); }
+  function temProposta(l) { return !!l.propostaEnviadaEm || /negocia|proposta|convertido|implantado/i.test(String(l.status || '')) || Number(l.valorProposta || 0) > 0; }
+  function temVenda(l) { return !!l.vendaEm || /convertido|implantado|vendido/i.test(String(l.status || '')); }
+  function agruparCusto(leads, gastos, chaveDe, rotulo, preSemeia) {
+    const out = {};
+    (preSemeia || []).forEach(c => { out[c] = { [rotulo]: c, leads: 0, triagens: 0, propostas: 0, vendas: 0, triagensEstimadas: 0, propostasEstimadas: 0, vendasEstimadas: 0 }; });
+    (leads || []).forEach(l => { const c = chaveDe(l);
+      out[c] = out[c] || { [rotulo]: c, leads: 0, triagens: 0, propostas: 0, vendas: 0, triagensEstimadas: 0, propostasEstimadas: 0, vendasEstimadas: 0 };
+      out[c].leads++;
+      if (triagemCompleta(l)) { out[c].triagens++; if (!l.triagemCompletaEm) out[c].triagensEstimadas++; }
+      if (temProposta(l)) { out[c].propostas++; if (!l.propostaEnviadaEm) out[c].propostasEstimadas++; }
+      if (temVenda(l)) { out[c].vendas++; if (!l.vendaEm) out[c].vendasEstimadas++; } });
+    Object.values(out).forEach(r => { const g = Number((gastos || {})[r[rotulo]]);
       r.gasto = isFinite(g) && g > 0 ? g : null;
       r.custoTriagem = r.gasto && r.triagens ? r.gasto / r.triagens : null;
       r.custoProposta = r.gasto && r.propostas ? r.gasto / r.propostas : null;
       r.custoVenda = r.gasto && r.vendas ? r.gasto / r.vendas : null; });
     return Object.values(out).sort((a, b) => b.leads - a.leads);
   }
-  function parseGastoCsv(texto) { /* linhas CODIGO;valor ou CODIGO,valor */
+  function custoPorCodigo(leads, gastos) {
+    return agruparCusto(leads, gastos, codigoLead, 'codigo', ['SM1', 'OF1', 'LEAD1', 'AMP1']);
+  }
+  function custoPorArte(leads, gastos) {
+    return agruparCusto(leads, gastos, arteLead, 'arte', []);
+  }
+  function parseGastoCsv(texto) { /* linhas CODIGO;valor, AMP1 90 ou sm1-15;120 */
     const out = {};
-    String(texto || '').split(/\r?\n/).forEach(linha => { const m = linha.toUpperCase().match(/(SM1|OF1|LEAD1|SITE1)[^0-9]*([0-9]+(?:[.,][0-9]{1,2})?)/);
+    String(texto || '').split(/\r?\n/).forEach(linha => {
+      const arte = linha.toLowerCase().match(/\b(sm1|of1|lead1|site1|rmkt1|amp1)-\d{1,4}\b[^0-9]*([0-9]+(?:[.,][0-9]{1,2})?)/);
+      if (arte) { out[arte[0].match(/\b(?:sm1|of1|lead1|site1|rmkt1|amp1)-\d{1,4}\b/)[0]] = Number(arte[2].replace(',', '.')); return; }
+      const m = linha.toUpperCase().match(/(SM1|OF1|LEAD1|SITE1|RMKT1|AMP1)[^0-9]*([0-9]+(?:[.,][0-9]{1,2})?)/);
       if (m) out[m[1]] = Number(m[2].replace(',', '.')); });
     return out;
   }
@@ -177,7 +200,7 @@
       String(u.city || '').toLowerCase().includes(t) || String(u.address || '').toLowerCase().includes(t)).slice(0, 10);
   }
 
-  const api = { leadQuente, resumoConversa, sugestaoMensagem, comparadorPropostas, DOCUMENTOS, documentosStatus, agendaRetornos, redePorCepOuCidade, proximaAcaoStatus, registrarHistorico, parseImportacaoWhatsApp, telNorm, gruposDuplicados, planoMescla, scoreLead, slaLead, codigoLead, triagemCompleta, temProposta, custoPorCodigo, parseGastoCsv, RESPOSTAS, preencherResposta };
+  const api = { leadQuente, resumoConversa, sugestaoMensagem, comparadorPropostas, DOCUMENTOS, documentosStatus, agendaRetornos, redePorCepOuCidade, proximaAcaoStatus, registrarHistorico, parseImportacaoWhatsApp, telNorm, gruposDuplicados, planoMescla, scoreLead, slaLead, codigoLead, arteLead, triagemCompleta, temProposta, temVenda, custoPorCodigo, custoPorArte, parseGastoCsv, RESPOSTAS, preencherResposta };
   global.crmOperacao = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document === 'undefined') return;
@@ -216,6 +239,7 @@
     const alertas = ls.map(l => ({ l, s: slaLead(l, agora) })).filter(x => x.s.alerta)
       .sort((a, b) => (b.s.paradoHoras || 0) - (a.s.paradoHoras || 0)).slice(0, 10);
     const custos = custoPorCodigo(ls, gastosSalvos());
+    const custosArte = custoPorArte(ls, gastosSalvos()).filter(r => r.arte !== 'SEM_ARTE' || r.leads);
     const dups = gruposDuplicados(ls);
     el.innerHTML =
       '<div class="row g-3"><div class="col-lg-5"><strong>⏰ SLA / parados (' + alertas.length + ')</strong>' +
@@ -225,7 +249,12 @@
       '<div class="col-lg-7"><strong>💸 Custo Meta × CRM por código</strong><div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Código</th><th>Leads</th><th>Triagens</th><th>Propostas</th><th>Vendas</th><th>Gasto</th><th>R$/triagem</th><th>R$/proposta</th></tr></thead><tbody>' +
       custos.map(r => '<tr><td>' + r.codigo + '</td><td>' + r.leads + '</td><td>' + r.triagens + '</td><td>' + r.propostas + '</td><td>' + r.vendas + '</td><td>' +
         (r.gasto ? moeda(r.gasto) : '<span class="text-muted">informar abaixo</span>') + '</td><td>' + (r.custoTriagem ? moeda(r.custoTriagem) : '—') + '</td><td>' + (r.custoProposta ? moeda(r.custoProposta) : '—') + '</td></tr>').join('') +
-      '</tbody></table></div></div></div>' +
+      '</tbody></table></div>' +
+      '<strong class="d-block mt-2">🎨 Por arte</strong><div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Arte</th><th>Leads</th><th>Triagens</th><th>Propostas</th><th>Vendas</th><th>Gasto</th><th>R$/triagem</th><th>R$/proposta</th></tr></thead><tbody>' +
+      (custosArte.length ? custosArte.map(r => '<tr><td>' + esc(r.arte) + '</td><td>' + r.leads + '</td><td>' + r.triagens + (r.triagensEstimadas ? ' <span class="text-muted">(' + r.triagensEstimadas + ' est.)</span>' : '') + '</td><td>' + r.propostas + '</td><td>' + r.vendas + '</td><td>' +
+        (r.gasto ? moeda(r.gasto) : '<span class="text-muted">informar abaixo</span>') + '</td><td>' + (r.custoTriagem ? moeda(r.custoTriagem) : '—') + '</td><td>' + (r.custoProposta ? moeda(r.custoProposta) : '—') + '</td></tr>').join('')
+        : '<tr><td colspan="8" class="text-muted">Sem arte registrada ainda (entra pelo anúncio Meta ou utm_content do site).</td></tr>') +
+      '</tbody></table></div><div class="text-muted">Etapa pelo carimbo da transição; (est.) = legado sem carimbo, pela heurística antiga. Gasto por arte: cole ex. sm1-15;120.</div></div></div>' +
       '<div class="mt-3"><strong>🔥 Leads quentes:</strong> ' + (ls.filter(l=>leadQuente(l,agora).quente).slice(0,10).map(l=>esc(l.nome||'Lead')+' ('+leadQuente(l,agora).score+')').join(', ') || 'nenhum') + '</div>' +
       '<div class="mt-2"><strong>📅 Agenda de retornos:</strong> ' + (agendaRetornos(ls,agora).slice(0,10).map(x=>esc(x.data)+' '+esc(x.lead.nome||'Lead')+' — '+esc(x.acao)).join(' · ') || 'vazia') + '</div>' +
       '<div class="mt-2"><strong>⚖️ Comparador (valores registrados):</strong> ' + (comparadorPropostas(ls, global.clients||[]).slice(0,10).map(r=>esc(r.nome)+' '+esc(r.plano)+' '+moeda(r.valor)).join(' · ') || 'sem valores registrados') + '</div>' +
