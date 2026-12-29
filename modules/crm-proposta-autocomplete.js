@@ -313,6 +313,9 @@
   function limparVinculo() {
     estado.vinculado = null;
     window._crmPropostaVinculo = null;
+    // Consentimento era da pessoa vinculada: sem vinculo, volta a
+    // "nao perguntado" (nunca herda sim/nao de outra pessoa).
+    window.crmMetaConsentimento?.preencher('c', null);
     mostrarVinculo();
   }
 
@@ -349,9 +352,24 @@
     }
     estado.aplicando = false;
     estado.vinculado = candidato;
+    const registro = candidato.registro || {};
+    // Consentimento Meta e arte acompanham a mesma pessoa do lead p/
+    // a proposta (data/fonte/versao originais; revogacao tambem).
+    window.crmMetaConsentimento?.preencher('c', registro);
     window._crmPropostaVinculo = {
       leadId: candidato.leadId || '',
-      clienteOrigemId: candidato.clienteOrigemId || ''
+      clienteOrigemId: candidato.clienteOrigemId || '',
+      metaConsentimentoRegistro: typeof registro.metaConsentimento === 'boolean' ? {
+        metaConsentimento: registro.metaConsentimento,
+        metaConsentimentoEm: registro.metaConsentimentoEm || '',
+        metaConsentimentoFonte: registro.metaConsentimentoFonte || '',
+        metaConsentimentoTextoVersao: registro.metaConsentimentoTextoVersao || '',
+        metaConsentimentoRevogadoEm: registro.metaConsentimentoRevogadoEm || ''
+      } : null,
+      arteCodigo: registro.arteCodigo || '',
+      arteId: registro.arteId || '',
+      arteNome: registro.arteNome || '',
+      arteEvidencia: registro.arteEvidencia || ''
     };
     fecharSugestoes();
     mostrarVinculo();

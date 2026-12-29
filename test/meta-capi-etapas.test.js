@@ -5,7 +5,7 @@ import { buildStageEvent, sendStageToMeta, hasMetaConsent } from '../lib/meta-ca
 import { buildLeadDocument } from '../lib/site-lead.js';
 
 const base = { id:'lead-1', email:'a@b.com', telefone:'11987654321', arteCodigo:'sm1-a',
-  metaConsentimento:true, triagemCompletaEm:new Date().toISOString(),
+  metaConsentimento:true, metaConsentimentoEm:new Date().toISOString(), metaConsentimentoFonte:'whatsapp-triagem', metaConsentimentoTextoVersao:'meta-whatsapp-v1-20261228', triagemCompletaEm:new Date().toISOString(),
   propostaEnviadaEm:new Date().toISOString(), documentosRecebidosEm:new Date().toISOString(),
   vendaEm:new Date().toISOString(), valor:300, planoEscolhido:'Smart Up', cpf:'52998224725' };
 
