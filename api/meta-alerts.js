@@ -9,6 +9,7 @@
 // Ver docs/ALERTAS-WHATSAPP.md.
 import { requireFirebaseUser, requireOwner, sendJson } from '../lib/firebase-auth.js';
 import { sendPurchaseToMeta } from '../lib/meta-sale.js';
+import { sendStageToMeta, META_STAGES } from '../lib/meta-capi.js';
 import { createFirestoreClient } from '../lib/firestore-rest.js';
 import { pushHandler } from '../lib/push-handler.js';
 import { LOGO_ASSETS } from '../lib/logo-assets.js';
@@ -177,17 +178,35 @@ function createMetaAlertsHandler({
     // /api/meta-sale (rewrite -> ?action=meta-sale): venda fechada -> CAPI
     // Purchase. Consolidado aqui porque o plano Hobby da Vercel limita 12
     // funcoes serverless e api/meta-sale.js era a 13a (deploy caia/404).
-    // Somente dono logado; sem token na Vercel nada e enviado.
+    // Membro ativo logado; sem token na Vercel nada e enviado.
     if ((req.query || {}).action === 'meta-sale') {
       if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
       try {
-        await requireOwner(req);
+        // Membro ativo (dono ou equipe): transicao de vendedor tambem sinaliza.
+        const member = await requireActiveMember(req);
         let body = req.body;
         if (typeof body === 'string') { try { body = JSON.parse(body); } catch { return sendJson(res, 400, { ok: false, error: 'invalid_json' }); } }
         if (!body || typeof body !== 'object') return sendJson(res, 400, { ok: false, error: 'invalid_sale' });
-        const ALLOWED = ['id','recordId','numeroProposta','status','nome','nomeTitular','email','emailTitular','telefone','telefoneTitular','whatsapp','cidade','uf','valor','valorComDesconto','valorSemDesconto','valorProposta','planoEscolhido','produto','codigo','codigoAnuncio','dataImplantacao','dataVenda','updatedAt','consentimentoLgpd','consentimento_lgpd','metaConsentimento','cookie_consent','cookieConsent'];
-        const record = Object.fromEntries(ALLOWED.filter((k) => k in body).map((k) => [k, body[k]]));
-        const result = await sendPurchaseToMeta(record);
+        // Cliente manda SO id+etapa. Consentimento, carimbo, contato e
+        // valor vem do documento gravado (leads/clients), nunca do payload:
+        // payload forjado nao cria evento nem consentimento.
+        const recordId = String(body.id || body.recordId || '').trim().slice(0, 160);
+        const stage = META_STAGES[body.stage] ? body.stage : 'venda';
+        if (!recordId || /[\s/]/.test(recordId)) return sendJson(res, 400, { ok: false, error: 'invalid_record' });
+        const db = createDb();
+        if (!db) return sendJson(res, 200, { ok: true, configured: Boolean(env.META_CAPI_ACCESS_TOKEN), sent: false, stage, reason: 'db_unavailable' });
+        const doc = (await db.getDoc(`leads/${recordId}`).catch(() => null))
+          || (await db.getDoc(`clients/${recordId}`).catch(() => null));
+        if (!doc) return sendJson(res, 200, { ok: true, configured: Boolean(env.META_CAPI_ACCESS_TOKEN), sent: false, stage, reason: 'record_not_found' });
+        const ownerUid = member.ownerUid || env.CRM_LEAD_OWNER_UID || '';
+        const docOrg = doc.organizationId || doc.userId || '';
+        if (ownerUid && docOrg && docOrg !== ownerUid) {
+          return sendJson(res, 403, { ok: false, error: 'forbidden' });
+        }
+        const record = { ...doc, id: recordId };
+        const result = stage === 'venda' && !body.stage
+          ? await sendPurchaseToMeta(record, { env })
+          : await sendStageToMeta(record, stage, { env });
         return sendJson(res, 200, { ok: true, ...result });
       } catch (error) {
         if (error.statusCode) {

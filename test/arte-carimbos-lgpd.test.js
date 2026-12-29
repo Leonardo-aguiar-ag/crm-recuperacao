@@ -203,6 +203,6 @@ test('LGPD autosave: sem CPF/CNPJ e purga maior que 24h na abertura', () => {
 
 test('cache v135 arte/carimbos/lgpd', () => {
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /crm-recupera-v135-20261228-arte-carimbos-lgpd/);
-  assert.match(sw, /crm-recupera-shell-v135-20261228-arte-carimbos-lgpd/);
+  assert.match(sw, /crm-recupera-v136-20261228-meta-capi-etapas/);
+  assert.match(sw, /crm-recupera-shell-v136-20261228-meta-capi-etapas/);
 });

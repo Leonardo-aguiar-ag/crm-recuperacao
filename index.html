@@ -3353,7 +3353,7 @@ async function moverLeadColuna(id,coluna){const col=COLUNAS_LEADS.find(c=>c.nome
  const novo=col.status,now=_nowIso(),hist=[...(l.historicoStatus||[]),{de:l.status||'Novo',para:novo,em:now,por:currentUser.uid,motivo}].slice(-50);
  const carimbos=window.crm360Funil?crm360Funil.carimbosTransicao(l,{...l,status:novo},now):{};
  try{await db.collection('leads').doc(id).update({status:novo,motivoPerda:motivo,motivoPerdaCodigo:motivoCodigo,updatedAt:now,updatedAtTs:_serverNow(),updatedBy:currentUser.uid,historicoStatus:hist,...carimbos});
- Object.assign(l,{status:novo,motivoPerda:motivo,motivoPerdaCodigo:motivoCodigo,updatedAt:now,historicoStatus:hist,...carimbos});
+ const _antesMeta={...l};Object.assign(l,{status:novo,motivoPerda:motivo,motivoPerdaCodigo:motivoCodigo,updatedAt:now,historicoStatus:hist,...carimbos});window.crmNotificarVendaMeta?.(_antesMeta,{...l});
  if(_statusFinal(novo))await cancelarTarefasDoLead(id);
  renderPipeline();renderLeads();carregarNotificacoes();showToast(`Lead movido para ${coluna}`,'success');await logAuditoria('MOVE_LEAD',{leadId:id,to:novo});}
  catch(err){showToast(mensagemErroAmigavel(err),'danger');renderPipeline();}}
@@ -3724,7 +3724,7 @@ document.addEventListener('DOMContentLoaded',function(){
 <script src="/modules/crm-funil-meta-aniv.js?v=20261218-seletor2"></script>
 <script src="/vendor/qrcode.js?v=1.4.4"></script>
 <script src="/modules/crm-calc-cal-docs.js?v=20261221-foto-perfil"></script>
-<script src="/modules/crm-meta-venda.js?v=20261216-meta-venda"></script>
+<script src="/modules/crm-meta-venda.js?v=20261228-meta-capi-etapas"></script>
 <script src="/modules/crm-melhorias-6.js?v=20261228-amp1"></script>
 <script src="/modules/crm-equipe.js?v=20261221-foto-perfil"></script>
 <script defer src="/modules/crm-operacao.js?v=20261228-arte-carimbos"></script>
