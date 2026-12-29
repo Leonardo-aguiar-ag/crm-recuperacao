@@ -48,7 +48,7 @@ test('envio mockado e site grava consentimento Meta so com cookie', async () => 
 test('cliente minimo e hooks', () => {
   const client=fs.readFileSync(new URL('../modules/crm-meta-venda.js',import.meta.url),'utf8');
   assert.doesNotMatch(client,/consentimentoLgpd|nomeTitular|telefoneTitular/);
-  assert.match(client,/const base = \{ id: merged\.id \}/); assert.match(client,/triagemCompletaEm/);
+  assert.match(client,/\{ id: merged\.id, stage \}/); assert.doesNotMatch(client,/cpf|emailTitular/); assert.match(client,/triagemCompletaEm/);
   const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
   assert.ok((html.match(/crmNotificarVendaMeta/g)||[]).length>=5);
 });

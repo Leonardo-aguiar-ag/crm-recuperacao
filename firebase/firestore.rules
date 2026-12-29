@@ -610,6 +610,14 @@ service cloud.firestore {
     match /satisfacao_links/{id} {
       allow read, write: if false;
     }
+    // Fila Google Ads offline + fila avaliacao pos-venda (29/12/2026):
+    // somente servidor (API com membro ativo); cliente nao le gclid/fila.
+    match /fila_google_ads/{id} {
+      allow read, write: if false;
+    }
+    match /fila_avaliacao_pos_venda/{id} {
+      allow read, write: if false;
+    }
     // Etapa 5 (tecnico e seguranca): somente servidor.
     match /tecnico_sessoes/{id} {
       allow read, write: if false;

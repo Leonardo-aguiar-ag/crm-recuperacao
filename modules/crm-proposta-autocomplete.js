@@ -366,6 +366,18 @@
         metaConsentimentoTextoVersao: registro.metaConsentimentoTextoVersao || '',
         metaConsentimentoRevogadoEm: registro.metaConsentimentoRevogadoEm || ''
       } : null,
+      googleRegistro: typeof registro.googleConsentimento === 'boolean' || registro.gclid ? {
+        gclid: registro.gclid || '',
+        gclidCapturadoEm: registro.gclidCapturadoEm || '',
+        googleAds: registro.googleAds || null,
+        googleConsentimento: registro.googleConsentimento,
+        googleConsentimentoEm: registro.googleConsentimentoEm || '',
+        googleConsentimentoFonte: registro.googleConsentimentoFonte || '',
+        googleConsentimentoTextoVersao: registro.googleConsentimentoTextoVersao || '',
+        googleConsentimentoRevogadoEm: registro.googleConsentimentoRevogadoEm || '',
+        simulacao: registro.simulacao || null,
+        idades: registro.idades || ''
+      } : null,
       arteCodigo: registro.arteCodigo || '',
       arteId: registro.arteId || '',
       arteNome: registro.arteNome || '',

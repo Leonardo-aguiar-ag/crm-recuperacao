@@ -201,8 +201,8 @@ test('LGPD autosave: sem CPF/CNPJ e purga maior que 24h na abertura', () => {
   assert.equal(guardado.has('rascunhoFichaCliente'), true);
 });
 
-test('cache v137 meta-consentimento', () => {
+test('cache v139 google-avaliacao', () => {
   const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /crm-recupera-v138-20261228-capi-360/);
-  assert.match(sw, /crm-recupera-shell-v138-20261228-capi-360/);
+  assert.match(sw, /crm-recupera-v139-20261229-google-avaliacao/);
+  assert.match(sw, /crm-recupera-shell-v139-20261229-google-avaliacao/);
 });

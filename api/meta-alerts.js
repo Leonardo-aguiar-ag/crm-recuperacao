@@ -27,7 +27,10 @@ import { resolverPeriodo } from '../lib/periodos.js';
 import { chaveIp, criarLimitador, responderSeLimitado, logSeguranca } from '../lib/http-security.js';
 import { createEquipeHandler } from '../lib/equipe-handler.js';
 import { createAgendamentoHandler } from '../lib/agendamento.js';
-import { createPosVendaHandler } from '../lib/pos-venda.js';
+import { createPosVendaHandler, podeAcessarRegistro } from '../lib/pos-venda.js';
+import { GOOGLE_STAGES, buildGoogleQueueDoc, sendOfflineConversion, googleQueueCsv } from '../lib/google-ads.js';
+import { buildFilaAvaliacao, marcaAvaliacaoEnviada, ehVenda } from '../lib/avaliacao-pos-venda.js';
+import { AVALIACAO_ASSETS } from '../lib/avaliacao-assets.js';
 import { createTecnicoSegurancaHandler } from '../lib/tecnico-seguranca.js';
 import { multiWhatsAppHandler } from '../lib/multiwhatsapp-handler.js';
 import { createCrmLogoHandler } from '../lib/crm-logo-handler.js';
@@ -214,6 +217,158 @@ function createMetaAlertsHandler({
           if (responderSeLimitado(res, limiteFalhaAuth.consumir(chaveIp(req, 'meta-alerts-auth')), sendJson)) return;
         }
         return sendJson(res, error.statusCode || 502, { ok: false, error: error.statusCode ? 'unauthorized' : 'meta_sale_failed' });
+      }
+    }
+    // Artes pos-venda (cartao v3 + Indique & Ganhe): publico, cache
+    // longo, sem PII (mesmo padrao do logo-asset).
+    if ((req.query || {}).action === 'avaliacao-asset') {
+      const asset = AVALIACAO_ASSETS[String((req.query || {}).name || '')];
+      if (!asset) return sendJson(res, 404, { ok: false, error: 'not_found' });
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.setHeader('Content-Type', asset.mime);
+      return res.status(200).send(Buffer.from(asset.base64, 'base64'));
+    }
+    // /api/google-ads-stage: etapa triagem/proposta/venda -> fila
+    // offline (dedupe) + envio so com env/credencial (fail-closed).
+    // Cliente manda SO id+etapa; gclid/consentimento vem do documento.
+    if ((req.query || {}).action === 'google-ads-stage') {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+      try {
+        const member = await requireActiveMember(req);
+        let body = req.body;
+        if (typeof body === 'string') { try { body = JSON.parse(body); } catch { return sendJson(res, 400, { ok: false, error: 'invalid_json' }); } }
+        if (!body || typeof body !== 'object') return sendJson(res, 400, { ok: false, error: 'invalid_stage' });
+        const db = createDb();
+        if (!db) return sendJson(res, 200, { ok: true, configured: false, sent: false, queued: false, reason: 'db_unavailable' });
+        // Exportacao manual da fila (fallback sem API): so gerente.
+        if (body.op === 'exportar-csv') {
+          if (member.role !== 'gerente' && !member.isOwner) return sendJson(res, 403, { ok: false, error: 'forbidden' });
+          const rows = await db.query('fila_google_ads', {
+            where: { field: 'organizationId', op: 'EQUAL', value: member.ownerUid }, limit: 500,
+          });
+          const pendentes = rows.map(r => ({ id: r.id, ...r.data }))
+            .filter(d => ['pendente_config', 'pendente', 'erro'].includes(d.status));
+          const csv = googleQueueCsv(pendentes, { conversionName: env.GOOGLE_ADS_CONVERSION_NAME || '' });
+          res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+          res.setHeader('Content-Disposition', 'attachment; filename="google-ads-conversoes-offline.csv"');
+          return res.status(200).send(csv);
+        }
+        const recordId = String(body.id || body.recordId || '').trim().slice(0, 160);
+        const stage = GOOGLE_STAGES[body.stage] ? body.stage : '';
+        if (!recordId || /[\s/]/.test(recordId) || !stage) return sendJson(res, 400, { ok: false, error: 'invalid_record' });
+        const colecao = (await db.getDoc(`leads/${recordId}`).catch(() => null)) ? 'leads' : 'clients';
+        const doc = await db.getDoc(`${colecao}/${recordId}`).catch(() => null);
+        if (!doc) return sendJson(res, 200, { ok: true, sent: false, queued: false, stage, reason: 'record_not_found' });
+        if (!podeAcessarRegistro({ uid: member.uid, role: member.role, ownerUid: member.ownerUid, registro: doc })) {
+          return sendJson(res, 403, { ok: false, error: 'forbidden' });
+        }
+        const record = { ...doc, id: recordId };
+        const fila = buildGoogleQueueDoc(record, stage, { now: now(), env, organizationId: member.ownerUid });
+        if (fila.error) return sendJson(res, 200, { ok: true, sent: false, queued: false, stage, reason: fila.error });
+        const criou = await db.createDocIfAbsent(`fila_google_ads/${fila.id}`, fila.doc);
+        const existente = criou ? fila.doc : await db.getDoc(`fila_google_ads/${fila.id}`).catch(() => null);
+        if (existente?.status === 'enviado') {
+          return sendJson(res, 200, { ok: true, sent: true, queued: true, duplicate: true, stage, orderId: fila.id });
+        }
+        const resultado = await sendOfflineConversion(record, stage, { env, fetchImpl, now: now() });
+        const iso = now().toISOString();
+        const statusFila = resultado.sent ? 'enviado' : (resultado.configured ? 'erro' : 'pendente_config');
+        await db.patchDoc(`fila_google_ads/${fila.id}`, {
+          status: statusFila, atualizadoEm: iso,
+          enviadoEm: resultado.sent ? iso : (existente?.enviadoEm || ''),
+          tentativas: (Number(existente?.tentativas) || 0) + (resultado.configured ? 1 : 0),
+          ultimoErro: resultado.sent ? '' : (resultado.reason || ''),
+        }).catch(() => {});
+        // Marca na ficha (visibilidade + dedupe entre telas).
+        const marcas = { ...(doc.googleAdsConversoes || {}), [stage]: { orderId: fila.id, status: statusFila, em: iso } };
+        await db.patchDoc(`${colecao}/${recordId}`, { googleAdsConversoes: marcas }).catch(() => {});
+        return sendJson(res, 200, {
+          ok: true, queued: true, duplicate: !criou, stage, orderId: fila.id,
+          configured: resultado.configured, sent: resultado.sent,
+          ...(resultado.sent ? {} : { reason: resultado.reason, missing: resultado.missing || [] }),
+        });
+      } catch (error) {
+        if (error.statusCode) {
+          logSeguranca({ evento: 'auth_falha', endpoint: 'google-ads-stage', status: error.statusCode, motivo: 'token_invalido' });
+          if (responderSeLimitado(res, limiteFalhaAuth.consumir(chaveIp(req, 'meta-alerts-auth')), sendJson)) return;
+        }
+        return sendJson(res, error.statusCode || 502, { ok: false, error: error.statusCode ? 'unauthorized' : 'google_ads_failed' });
+      }
+    }
+    // /api/avaliacao-pos-venda: fila de aprovacao 1 clique ao fechar
+    // venda (cartao v3 + Indique & Ganhe + link Google). Nada e
+    // enviado sozinho; marcar-enviado e a aprovacao humana.
+    if ((req.query || {}).action === 'avaliacao-pos-venda') {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'method_not_allowed' });
+      try {
+        const member = await requireActiveMember(req);
+        let body = req.body;
+        if (typeof body === 'string') { try { body = JSON.parse(body); } catch { return sendJson(res, 400, { ok: false, error: 'invalid_json' }); } }
+        if (!body || typeof body !== 'object') return sendJson(res, 400, { ok: false, error: 'invalid_payload' });
+        const db = createDb();
+        if (!db) return sendJson(res, 503, { ok: false, error: 'db_unavailable' });
+        const iso = now().toISOString();
+        const noEscopo = (d) => member.role === 'gerente' || member.isOwner
+          || d.responsavelId === member.uid;
+        if (body.op === 'listar') {
+          const rows = await db.query('fila_avaliacao_pos_venda', {
+            where: { field: 'organizationId', op: 'EQUAL', value: member.ownerUid }, limit: 200,
+          });
+          const itens = rows.map(r => ({ id: r.id, ...r.data })).filter(noEscopo)
+            .sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
+          return sendJson(res, 200, { ok: true, itens });
+        }
+        if (body.op === 'enfileirar') {
+          const recordId = String(body.id || body.recordId || '').trim().slice(0, 160);
+          if (!recordId || /[\s/]/.test(recordId)) return sendJson(res, 400, { ok: false, error: 'invalid_record' });
+          const lead = await db.getDoc(`leads/${recordId}`).catch(() => null);
+          const colecao = lead ? 'leads' : 'clients';
+          const doc = lead || await db.getDoc(`clients/${recordId}`).catch(() => null);
+          if (!doc) return sendJson(res, 200, { ok: true, queued: false, reason: 'record_not_found' });
+          if (!podeAcessarRegistro({ uid: member.uid, role: member.role, ownerUid: member.ownerUid, registro: doc })) {
+            return sendJson(res, 403, { ok: false, error: 'forbidden' });
+          }
+          if (!ehVenda(doc)) return sendJson(res, 200, { ok: true, queued: false, reason: 'not_sale' });
+          const fila = buildFilaAvaliacao({ ...doc, id: recordId }, {
+            organizationId: member.ownerUid,
+            registroTipo: colecao === 'clients' ? 'cliente' : 'lead',
+            agoraIso: iso,
+          });
+          if (fila.error) return sendJson(res, 200, { ok: true, queued: false, reason: fila.error });
+          const criou = await db.createDocIfAbsent(`fila_avaliacao_pos_venda/${fila.id}`, fila.doc);
+          const item = criou ? fila.doc : await db.getDoc(`fila_avaliacao_pos_venda/${fila.id}`).catch(() => fila.doc);
+          return sendJson(res, 200, { ok: true, queued: true, duplicate: !criou, item: { id: fila.id, ...item } });
+        }
+        if (body.op === 'marcar-enviado') {
+          const filaId = String(body.filaId || '').trim().slice(0, 160);
+          if (!/^aval_[a-f0-9]{40}$/.test(filaId)) return sendJson(res, 400, { ok: false, error: 'invalid_queue_id' });
+          const item = await db.getDoc(`fila_avaliacao_pos_venda/${filaId}`).catch(() => null);
+          if (!item || item.organizationId !== member.ownerUid || !noEscopo(item)) {
+            return sendJson(res, 403, { ok: false, error: 'forbidden' });
+          }
+          if (item.status === 'enviado') {
+            return sendJson(res, 200, { ok: true, duplicate: true, item: { id: filaId, ...item } });
+          }
+          const atualizado = {
+            ...item, status: 'enviado', atualizadoEm: iso,
+            aprovadoEm: iso, aprovadoPor: member.uid, enviadoEm: iso, enviadoPor: member.uid,
+          };
+          await db.patchDoc(`fila_avaliacao_pos_venda/${filaId}`, {
+            status: 'enviado', atualizadoEm: iso, aprovadoEm: iso,
+            aprovadoPor: member.uid, enviadoEm: iso, enviadoPor: member.uid,
+          });
+          const colecao = item.registroTipo === 'cliente' ? 'clients' : 'leads';
+          await db.patchDoc(`${colecao}/${item.registroId}`,
+            marcaAvaliacaoEnviada(filaId, { uid: member.uid, agoraIso: iso })).catch(() => {});
+          return sendJson(res, 200, { ok: true, duplicate: false, item: { id: filaId, ...atualizado } });
+        }
+        return sendJson(res, 400, { ok: false, error: 'invalid_op' });
+      } catch (error) {
+        if (error.statusCode) {
+          logSeguranca({ evento: 'auth_falha', endpoint: 'avaliacao-pos-venda', status: error.statusCode, motivo: 'token_invalido' });
+          if (responderSeLimitado(res, limiteFalhaAuth.consumir(chaveIp(req, 'meta-alerts-auth')), sendJson)) return;
+        }
+        return sendJson(res, error.statusCode || 502, { ok: false, error: error.statusCode ? 'unauthorized' : 'avaliacao_failed' });
       }
     }
     // /api/painel-sync (rewrite -> ?action=painel-sync): Painel
