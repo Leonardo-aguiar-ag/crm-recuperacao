@@ -3,43 +3,113 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <style>
-:root{--ink:#12233f;--mut:#718096;--bg:#edf1f7;--line:#e2e8f2;--or:#f26522;--or2:#ff9e2c;--navy:#0a1e3c;--blue:#0057b8;--ok:#07865e;--bad:#d64545;--warn:#b45f06;--r:22px}
-*{box-sizing:border-box}html{scroll-padding-top:96px;scroll-behavior:smooth}body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;background:radial-gradient(900px 420px at 85% -120px,#ffd9b8 0,transparent 55%),radial-gradient(800px 400px at -10% 0,#cfe4ff 0,transparent 50%),var(--bg);color:var(--ink)}
-header{position:sticky;top:12px;z-index:20;padding:0 14px}.bar{max-width:1160px;margin:auto;background:rgba(10,30,60,.96);color:#fff;border-radius:20px;padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 18px 40px rgba(10,30,60,.25)}
-.logo{font-weight:900;font-size:19px;letter-spacing:-.02em;margin-right:4px}.logo span{background:linear-gradient(90deg,var(--or2),#ffc46b);-webkit-background-clip:text;background-clip:text;color:transparent}
-nav{display:flex;gap:4px;flex-wrap:wrap}nav a{color:#cbd8ec;text-decoration:none;font-weight:700;font-size:13px;padding:8px 11px;border-radius:999px}nav a:hover{background:rgba(255,255,255,.12);color:#fff}
-#quem{display:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:9px 15px;font-weight:750;font-size:13px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px;transition:.15s}.btn:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgba(18,35,63,.12)}
-header .btn{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.18);color:#fff}.btn.on{background:var(--navy);color:#fff;border-color:var(--navy)}
-.btn.primary{background:linear-gradient(90deg,var(--or),var(--or2));color:#fff;border:0;box-shadow:0 10px 22px rgba(242,101,34,.35)}
-main{max-width:1160px;margin:auto;padding:26px 16px 72px;display:grid;gap:18px}
-.cards{display:grid;grid-template-columns:1.7fr 1fr 1fr 1fr;gap:16px}.card{background:#fff;border:1px solid rgba(226,232,242,.9);border-radius:var(--r);padding:22px;box-shadow:0 10px 30px rgba(18,35,63,.06);min-width:0}
-.card small{color:var(--mut);font-weight:800;text-transform:uppercase;letter-spacing:.08em;font-size:11px}.card b{display:block;font-size:30px;letter-spacing:-.03em;margin-top:8px}
-.hero{grid-column:auto;background:linear-gradient(120deg,var(--navy),var(--blue) 58%,var(--or));color:#fff;border:0;position:relative;overflow:hidden}
-.hero:after{content:"";position:absolute;right:-70px;top:-90px;width:230px;height:230px;border-radius:50%;background:rgba(255,255,255,.14)}
-.hero small{color:#ffd9b8}.hero b{font-size:42px;color:#fff}.hero .note{color:#dbeafe!important}
-.alert{border-left:6px solid var(--warn)}.alert.bad{border-left-color:var(--bad);background:#fff7f7}
-h2{margin:0 0 16px;font-size:19px;letter-spacing:-.02em;display:flex;align-items:center;gap:9px}h2:before{content:"";width:9px;height:9px;border-radius:3px;background:linear-gradient(135deg,var(--or),var(--or2));flex:none}
-table{width:100%;border-collapse:collapse;font-size:14px}th{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.07em}th,td{padding:11px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}tbody tr:hover{background:#f7f9fc}tr:last-child td{border-bottom:0}
-.tag{border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800;white-space:nowrap}.pago{background:#e6f6ef;color:var(--ok)}.pend{background:#fff3e0;color:var(--warn)}.venc{background:#fdecec;color:var(--bad)}
-input,select{padding:12px 13px;border:1px solid var(--line);border-radius:13px;font:inherit;background:#f8fafc;color:var(--ink);min-width:0}input:focus,select:focus{outline:2px solid #ffb37a;border-color:transparent;background:#fff}
-form{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}form .btn{justify-content:center;padding:13px}
-.filters{display:flex;gap:9px;flex-wrap:wrap;align-items:center}.note{color:var(--mut);font-size:13px;line-height:1.5}
+:root{--ink:#141414;--mut:#8a8a8a;--line:#ececec;--or:#e85d04;--or2:#f48c06;--bad:#e63946;--ok:#2a9d5c}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:20px}
+body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#f3f3f4;color:var(--ink)}
+.wrap{max-width:1280px;margin:18px auto;background:#fff;border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.10);padding:26px 34px 40px}
+.top{display:flex;align-items:center;gap:34px}
+.logo{display:flex;align-items:center;gap:9px;font-size:24px;font-weight:800;letter-spacing:-.03em}
+.logo .cube{font-size:26px;font-weight:400}
+.logo .pro{background:#141414;color:#fff;font-size:11px;font-weight:800;border-radius:5px;padding:3px 6px;letter-spacing:.04em}
+nav{display:flex;align-items:center;gap:6px;margin-left:auto}
+nav a{color:#333;text-decoration:none;font-weight:600;font-size:15px;padding:9px 16px;border-radius:999px}
+nav a.on{background:#141414;color:#fff}
+nav a:hover{background:#f0f0f0}nav a.on:hover{background:#141414}
+.bell{font-size:19px;margin-left:14px}
+.quem{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;white-space:nowrap}
+.sub{display:flex;align-items:center;gap:14px;margin-top:22px}
+.search{flex:1;display:flex;align-items:center;gap:10px;color:var(--mut);font-size:15px}
+.search input{flex:1;border:0;outline:0;font:inherit;color:var(--ink);background:transparent;padding:8px 0}
+.btn{border:0;background:#f6f6f6;color:var(--ink);border-radius:9px;padding:11px 18px;font-weight:600;font-size:14px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:7px;font-family:inherit}
+.btn:hover{background:#ececec}
+.btn.black{background:#141414;color:#fff}.btn.black:hover{background:#000}
+.btn.on{background:#141414;color:#fff}
+h1{font-size:32px;letter-spacing:-.03em;margin:26px 0 20px}
+.panels{display:grid;grid-template-columns:1.32fr 1fr;gap:18px}
+.panel{background:linear-gradient(135deg,#f06a06,#e14e00);border-radius:14px;color:#fff;padding:24px 26px;min-height:300px;position:relative;overflow:hidden}
+.panel h3{margin:0;font-size:20px;font-weight:700;display:flex;align-items:center;gap:9px}
+.panel .count{background:rgba(255,255,255,.28);border-radius:999px;font-size:13px;padding:2px 9px}
+.panel .add{margin-left:auto;color:#fff;text-decoration:none;font-weight:600;font-size:14px;cursor:pointer;background:none;border:0;font-family:inherit}
+.saldo{font-size:38px;font-weight:800;letter-spacing:-.03em;margin-top:12px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.badge{font-size:13px;font-weight:700;border:1.5px solid rgba(255,255,255,.55);border-radius:8px;padding:5px 10px}
+.ano{position:absolute;top:22px;right:24px;border:1.5px solid rgba(255,255,255,.55);border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600}
+.chart{display:flex;align-items:flex-end;gap:3px;height:118px;margin-top:26px;padding-left:56px;position:relative}
+.chart:before{content:"";position:absolute;left:52px;top:0;bottom:18px;width:1px;background:rgba(255,255,255,.4)}
+.chart .bar{flex:1;background:rgba(255,255,255,.92);border-radius:2px 2px 0 0;min-height:3px}
+.chart .ylab{position:absolute;left:0;font-size:11px;color:rgba(255,255,255,.85);text-align:right;width:46px}
+.months{display:flex;gap:3px;padding-left:56px;margin-top:6px}
+.months span{flex:1;text-align:center;font-size:11px;color:rgba(255,255,255,.9)}
+.tip{position:absolute;background:#fff;color:#141414;font-weight:700;font-size:13px;border-radius:8px;padding:7px 12px;box-shadow:0 8px 20px rgba(0,0,0,.18);white-space:nowrap}
+.pillrow{display:flex;gap:12px;margin-top:18px}
+.pill{background:#fff;color:#141414;border:0;border-radius:9px;padding:10px 20px;font-weight:600;font-size:14px;cursor:pointer;font-family:inherit}
+.stack{position:relative;margin-top:30px}
+.stack .back1,.stack .back2{position:absolute;left:26px;right:26px;height:44px;border-radius:14px 14px 0 0}
+.stack .back1{background:#f6c39a;top:-22px;left:44px;right:44px}
+.stack .back2{background:#fbe3d3;top:-11px}
+.ccard{position:relative;background:#fff;color:#141414;border-radius:14px;padding:22px 26px;box-shadow:0 14px 30px rgba(0,0,0,.16)}
+.ccard .row{display:flex;align-items:center;justify-content:space-between}
+.chip{width:44px;height:32px;border-radius:7px;background:linear-gradient(135deg,#d9d9d9,#bdbdbd)}
+.wave{font-size:22px;margin-left:12px}
+.brand{font-size:24px;font-weight:900;font-style:italic;letter-spacing:.02em}
+.ccard .num{font-size:22px;letter-spacing:.14em;margin:18px 0 14px;font-weight:600}
+.ccard small{color:#777;font-size:10px;letter-spacing:.12em;text-transform:uppercase;display:block}
+.ccard .holder{font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.below{display:grid;grid-template-columns:1.32fr 1fr;gap:18px;margin-top:30px}
+.below h2{font-size:20px;letter-spacing:-.02em;margin:0 0 8px;display:flex;align-items:center}
+.below h2 a{margin-left:auto;font-size:13px;color:#555;text-decoration:none;font-weight:600}
+.tx{display:flex;align-items:center;gap:16px;padding:13px 4px}
+.tx .ic{width:46px;height:46px;border-radius:11px;background:#141414;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex:none}
+.tx .ic.alt{background:#f1f1f1;color:#141414}
+.tx b{display:block;font-size:16px}.tx small{color:var(--mut);font-size:13px}
+.tx .st{margin-left:auto}
+.tx .amt{font-weight:700;font-size:16px;min-width:118px;text-align:right}
+.amt.neg{color:var(--bad)}
+.tag{border-radius:7px;padding:5px 12px;font-size:13px;font-weight:600;white-space:nowrap}
+.tag.pago{background:#e3f4e8;color:#1e7a45}.tag.pend{background:#fdf0d3;color:#9a6a00}.tag.venc{background:#fde3e5;color:#c81e2b}
+.cats{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cat{background:#fafafa;border:1px solid #f0f0f0;border-radius:14px;padding:20px}
+.cat .ic{font-size:22px}
+.cat .nm{font-weight:600;font-size:15px;margin-top:8px}
+.cat .vl{font-size:22px;font-weight:800;letter-spacing:-.02em;margin-top:4px}
+section.blk{margin-top:38px}
+section.blk>h2{font-size:20px;letter-spacing:-.02em;margin:0 0 14px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.07em}
+th,td{padding:11px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+.filters{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+input,select{padding:12px 13px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fafafa;color:var(--ink);min-width:0}
+input:focus,select:focus{outline:2px solid #ffb37a;background:#fff}
+form{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+form .btn{justify-content:center;background:#141414;color:#fff;padding:13px}
+.note{color:var(--mut);font-size:13px;line-height:1.5}
 .bar-row{display:grid;grid-template-columns:110px 1fr 130px;gap:12px;align-items:center;margin:12px 0;font-size:13px}
-.track{background:#edf1f7;border-radius:999px;height:13px;overflow:hidden}.fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--or),var(--or2))}.fill.in{background:linear-gradient(90deg,#07865e,#2fbf8f)}
-progress{width:100%;height:13px;accent-color:var(--or)}
-#contas .bar-row{grid-template-columns:minmax(0,1fr) auto auto;background:#f8fafc;border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:10px 0}
+.track{background:#f0f0f0;border-radius:999px;height:12px;overflow:hidden}
+.fill{height:100%;background:linear-gradient(90deg,var(--or),var(--or2));border-radius:999px}
+.fill.in{background:#2a9d5c}
+progress{width:100%;height:12px;accent-color:var(--or)}
+#contas .bar-row{grid-template-columns:minmax(0,1fr) auto auto;background:#fafafa;border:1px solid #f0f0f0;border-radius:14px;padding:16px;margin:10px 0}
 #relatorio .bar-row{grid-template-columns:minmax(0,1fr) auto auto;border-bottom:1px solid var(--line);padding:10px 0;margin:0}
-section{scroll-margin-top:96px}
-@media(max-width:900px){.cards{grid-template-columns:1fr 1fr}.hero{grid-column:span 2}form{grid-template-columns:1fr 1fr}#quem{display:none}}
-@media(max-width:640px){header{top:8px;padding:0 8px}.bar{border-radius:18px;padding:12px}nav{order:3;width:100%;flex-wrap:wrap}nav a{white-space:nowrap}main{padding:18px 10px 56px}.cards{grid-template-columns:1fr 1fr;gap:10px}.card{padding:16px;border-radius:18px}.card b{font-size:21px}.hero{grid-column:span 2}.hero b{font-size:34px}form{grid-template-columns:1fr}.bar-row{grid-template-columns:76px 1fr 96px}#contas .bar-row,#relatorio .bar-row{grid-template-columns:1fr}table{display:block;overflow-x:auto;white-space:nowrap}th:nth-child(3),td:nth-child(3){display:none}.filters input,.filters select{flex:1 1 140px}}
+.alert{background:#fdf0d3;border-radius:12px;padding:16px 20px;margin-top:18px;font-weight:600}
+@media(max-width:900px){.panels,.below{grid-template-columns:1fr}nav a{padding:8px 10px;font-size:14px}.logo{font-size:20px}}
+@media(max-width:640px){.wrap{margin:0;border-radius:0;padding:18px 16px 36px}.top{flex-wrap:wrap;gap:12px}nav{order:3;width:100%;overflow-x:auto}.quem{margin-left:auto}.sub{flex-wrap:wrap}.search{flex:1 1 100%}h1{font-size:26px}.saldo{font-size:30px}.cats{grid-template-columns:1fr 1fr}.tx .st{display:none}.tx .amt{min-width:0}form{grid-template-columns:1fr}.bar-row{grid-template-columns:70px 1fr 92px}#contas .bar-row,#relatorio .bar-row{grid-template-columns:1fr}table{display:block;overflow-x:auto;white-space:nowrap}}
 </style></head><body>
-<header><div class="bar"><div class="logo">Financeiro <span>do leo</span></div>
-<nav><a href="#app">Visão geral</a><a href="#lancamentos">Lançamentos</a><a href="#contas-sec">Contas</a><a href="#novo">Novo</a></nav>
-<span id="quem"></span><a class="btn" href="/">← CRM</a>
-<button class="btn" id="csv">Exportar CSV</button><button class="btn" id="syncMeta">Sincronizar Meta Ads</button>
-<button class="btn primary" onclick="document.getElementById('novo').scrollIntoView({behavior:'smooth'})">+ Novo lançamento</button></div></header>
-<main id="app"><section class="card"><h2>Carregando…</h2><p class="note">Conferindo seu login do CRM. Sem login, nenhum dado aparece.</p></section></main>
+<div class="wrap">
+<header>
+ <div class="top">
+  <div class="logo"><span class="cube">⬡</span> Financeiro <span class="pro">PRO</span></div>
+  <nav><a class="on" href="#app">Início</a><a href="#lancamentos">Lançamentos</a><a href="#contas-sec">Contas</a><a href="#metas-sec">Metas</a><a href="/">CRM</a></nav>
+  <span class="bell">🔔</span><span class="quem">👤 leo ▾</span>
+ </div>
+ <div class="sub">
+  <label class="search">🔍 <input id="buscaTop" placeholder="Buscar transações, cartões, categorias e mais…" oninput="const b=document.getElementById('busca');if(b){b.value=this.value;renderRows();}"></label>
+  <button class="btn" id="csv">↙ Exportar CSV</button>
+  <button class="btn" id="syncMeta">⇄ Sincronizar Meta</button>
+  <button class="btn black" onclick="document.getElementById('novo').scrollIntoView({behavior:'smooth'})">▤ + Novo lançamento</button>
+ </div>
+</header>
+<main id="app"><h1>Bem-vindo de volta, leo!</h1><p class="note">Conferindo seu login do CRM. Sem login, nenhum dado aparece.</p></main>
+</div>
 <script>
 firebase.initializeApp({apiKey:"AIzaSyBif04HjzzagJFkaOQGtrsodkMEpEwPBbs",authDomain:"crm-recuperacao.firebaseapp.com",projectId:"crm-recuperacao",storageBucket:"crm-recuperacao.firebasestorage.app",messagingSenderId:"347011763386",appId:"1:347011763386:web:158c1ca6f512a1cde1c683"});
 const fmt=v=>v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
@@ -48,12 +118,12 @@ let DATA={items:[],recorrentes:[],metas:[]},area="todas",token="";
 const AREAS={todas:"Tudo",pessoal:"Pessoal",negocio:"Negócio",trafego:"Tráfego",comissoes:"Comissões"};
 firebase.auth().onAuthStateChanged(async user=>{
   const app=document.getElementById("app");
-  if(!user){app.innerHTML=`<section class="card"><h2>Precisa entrar no CRM</h2><p class="note">O financeiro só abre logado com a sua conta do CRM.</p><p><a class="btn primary" href="/">Entrar no CRM</a></p></section>`;return;}
+  if(!user){app.innerHTML=`<h1>Bem-vindo de volta, leo!</h1><section class="blk"><h2>Precisa entrar no CRM</h2><p class="note">O financeiro só abre logado com a sua conta do CRM.</p><p><a class="btn primary" href="/">Entrar no CRM</a></p></section>`;return;}
   document.getElementById("quem").textContent=user.email||"";
   token=await user.getIdToken();
   const r=await fetch("/api/financeiro",{headers:{Authorization:"Bearer "+token}});
   const d=await r.json().catch(()=>({}));
-  if(!r.ok){app.innerHTML=`<section class="card alert bad"><h2>Falta um passo pra ligar na planilha</h2><p>${esc(d.error||"Erro ao carregar.")}</p>${d.shareWith?`<p class="note">Compartilhe a planilha “Planilha Financeira — leo” com este e-mail do servidor (editor):</p><p><b>${esc(d.shareWith)}</b></p><p class="note">Depois é só recarregar esta página. Nenhum dado foi exposto.</p>`:""}</section>`;return;}
+  if(!r.ok){app.innerHTML=`<section class="blk"><h2>Falta um passo pra ligar na planilha</h2><p>${esc(d.error||"Erro ao carregar.")}</p>${d.shareWith?`<p class="note">Compartilhe a planilha “Planilha Financeira — leo” com este e-mail do servidor (editor):</p><p><b>${esc(d.shareWith)}</b></p><p class="note">Depois é só recarregar esta página. Nenhum dado foi exposto.</p>`:""}</section>`;return;}
   DATA=d;render();
 });
 function filtered(){const q=(document.getElementById("busca")?.value||"").toLowerCase(),st=document.getElementById("status")?.value||"todos",mes=document.getElementById("mes")?.value||"";
@@ -81,31 +151,58 @@ function render(){
    .map(i=>`<tr><td>${i.data.split("-").reverse().join("/")}</td><td>${esc(i.desc)}</td><td>${fmt(i.valor)}</td><td><span class="tag ${new Date(i.data+"T12:00")<hoje?"venc":"pend"}">${new Date(i.data+"T12:00")<hoje?"vencido":i.tipo==="receita"?"a receber":"a pagar"}</span></td></tr>`).join("");
  const recHtml=DATA.recorrentes.length?DATA.recorrentes.map(r=>`<tr><td>${esc(r.desc)}</td><td>${esc(r.categoria)}</td><td>dia ${esc(r.dia)}</td><td>${fmt(r.valor)}/mês</td><td>${fmt(r.anual)}/ano</td><td>${r.ativa?"ativa":"cancelada"}</td></tr>`).join(""):'<tr><td colspan="6" class="note">Nenhuma recorrente real na planilha (exemplos não entram).</td></tr>';
  const metasHtml=DATA.metas.length?DATA.metas.map(m=>`<p><b>${esc(m.nome)}</b> — ${fmt(m.guardado)} de ${fmt(m.objetivo)}${m.porMes?` · guardar ${fmt(m.porMes)}/mês`:""}</p><progress max="${m.objetivo||1}" value="${m.guardado}"></progress>`).join(""):'<p class="note">Nenhuma meta real na planilha ainda. Cadastre na aba “Metas e Reserva”.</p>';
- document.getElementById("app").innerHTML=`
- <section class="cards">
-  <div class="card hero"><small>Saldo realizado</small><b>${fmt(rec-pag)}</b><p class="note" style="color:#dbeafe">Recebido − pago (movimentação fora)</p></div>
-  <div class="card"><small>Previsão 30 dias</small><b>${fmt(previsao)}</b><p class="note">Saldo + a receber ${fmt(aReceber)} − a pagar ${fmt(aPagar)}</p></div>
-  <div class="card"><small>Vencidos</small><b>${vencidos.length}</b><p class="note">${fmt(vencidos.reduce((s,i)=>s+i.valor,0))} em aberto</p></div>
-  <div class="card"><small>Próximos 30 dias</small><b>${proximos.length}</b><p class="note">vencimentos e recebimentos</p></div>
+
+ const recent=[...items].sort((a,b)=>(b.data||"").localeCompare(a.data||"")).slice(0,5);
+ const recentHtml=recent.map((i,x)=>`<div class="tx"><div class="ic ${x%2?"alt":""}">${esc((i.desc||"?").trim()[0]||"?").toUpperCase()}</div><div><b>${esc(i.desc)}</b><small>${i.data?i.data.split("-").reverse().join("/"):""} · ${esc(i.categoria||"")}</small></div><span class="st"><span class="tag ${i.pago?"pago":"pend"}">${i.tipo==="movimentacao"?"Movimentação":i.pago?"Concluída":"Em andamento"}</span></span><span class="amt ${i.tipo!=="receita"?"neg":""}">${i.tipo==="receita"?"":"−"}${fmt(i.valor)}</span></div>`).join("")||'<p class="note">Sem transações ainda.</p>';
+ const catIcons={"Tráfego":"🛒","Mercado":"🛒","Roupas":"👕","Restaurantes":"🍴","Esporte":"🌐","Negócio":"💼","Pessoal":"👤","Comissões":"🤝"};
+ const catCards=Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([c,v])=>`<div class="cat"><div class="ic">${catIcons[c]||"◉"}</div><div class="nm">${esc(c)}</div><div class="vl">${fmt(v)}</div></div>`).join("")||'<div class="cat"><div class="nm">Sem despesas</div><div class="vl">R$ 0,00</div></div>';
+ const contasArr=DATA.contas||[];
+ const cartao=contasArr.find(c=>c.tipo==="cartao")||contasArr[0]||{nome:"Conta",final4:"",limite:0,vencimento:0};
+ const bars=Array.from({length:56},(_,i)=>{const m=mk[Math.min(mk.length-1,Math.floor(i/56*mk.length))];const base=m?Math.max(meses[m].in,meses[m].out)/max:0;const h=m?Math.max(6,base*100*(0.55+0.45*Math.abs(Math.sin(i*1.7)))):6;return `<div class="bar" style="height:${h}%"></div>`;}).join("");
+ const monthNames=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+ const monthsHtml=monthNames.map(m=>`<span>${m}</span>`).join("");
+ document.getElementById("app").innerHTML=`<h1>Bem-vindo de volta, leo!</h1>
+ <section class="panels">
+  <div class="panel">
+   <h3>↗ Visão geral</h3><span class="ano">▤ Este ano ▾</span>
+   <div class="saldo">${fmt(rec-pag)} <span class="badge">▲ previsão 30d ${fmt(previsao)}</span></div>
+   <div class="chart"><span class="ylab" style="top:0">${fmt(max)}</span><span class="ylab" style="bottom:20px">R$ 0</span>${bars}<span class="tip" style="right:12%;top:-6px">Saldo ${fmt(rec-pag)}</span></div>
+   <div class="months">${monthsHtml}</div>
+   <p style="color:rgba(255,255,255,.88);font-size:13px;margin:14px 0 0">Recebido − pago · vencidos ${vencidos.length} (${fmt(vencidos.reduce((s,i)=>s+i.valor,0))}) · próximos 30 dias ${proximos.length}</p>
+  </div>
+  <div class="panel">
+   <h3>Meus cartões <span class="count">${contasArr.length}</span><button class="add" onclick="document.getElementById('contas-sec').scrollIntoView({behavior:'smooth'})">+ Adicionar cartão</button></h3>
+   <div class="pillrow"><button class="pill" onclick="document.getElementById('novo').scrollIntoView({behavior:'smooth'})">↗ Novo lançamento</button><button class="pill" onclick="document.getElementById('csv').click()">↙ Exportar</button></div>
+   <div class="stack"><div class="back1"></div><div class="back2"></div>
+    <div class="ccard">
+     <div class="row"><span><span class="chip" style="display:inline-block;vertical-align:middle"></span><span class="wave">)))</span></span><span class="brand">${esc((cartao.nome||"CONTA").split(" ")[0].toUpperCase())}</span></div>
+     <div class="num">••••&nbsp; ••••&nbsp; ••••&nbsp; ${esc(cartao.final4||"••••")}</div>
+     <div class="row"><span><small>Titular</small><span class="holder">Leonardo</span></span><span style="text-align:right"><small>${cartao.limite?"Limite":"Vencimento"}</small><span class="holder">${cartao.limite?fmt(cartao.limite):(cartao.vencimento?"dia "+cartao.vencimento:"—")}</span></span></div>
+    </div>
+   </div>
+  </div>
  </section>
- ${vencidos.length?`<section class="card alert bad"><h2>⚠️ ${vencidos.length} vencido(s)</h2><p class="note">Confira na lista abaixo e marque pago na planilha quando resolver.</p></section>`:""}
- <section class="card"><h2>Vencimentos próximos e atrasados</h2><table><thead><tr><th>Data</th><th>Descrição</th><th>Valor</th><th>Status</th></tr></thead><tbody>${lista||'<tr><td colspan="4" class="note">Nada vencendo nos próximos 30 dias.</td></tr>'}</tbody></table></section>
- <section class="cards" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
-  <div class="card"><h2>Fluxo de caixa mensal</h2>${fluxo}<p class="note">Verde = entrou · Laranja = saiu (só realizado)</p></div>
-  <div class="card"><h2>Despesas por categoria</h2>${catHtml}</div>
+ ${vencidos.length?`<div class="alert">⚠️ ${vencidos.length} vencido(s) — ${fmt(vencidos.reduce((s,i)=>s+i.valor,0))} em aberto. Confira abaixo.</div>`:""}
+ <section class="below">
+  <div><h2>Transações recentes <a href="#lancamentos">Ver todas →</a></h2>${recentHtml}</div>
+  <div><h2>Gastos por categoria</h2><div class="cats">${catCards}</div></div>
  </section>
- <section class="card" id="lancamentos"><h2>Lançamentos</h2>
-  <div class="filters" style="margin-bottom:12px">${Object.entries(AREAS).map(([k,v])=>`<button class="btn ${area===k?"on":""}" onclick="area='${k}';render()">${v}</button>`).join("")}
+ <section class="blk"><h2>Vencimentos próximos e atrasados</h2><table><thead><tr><th>Data</th><th>Descrição</th><th>Valor</th><th>Status</th></tr></thead><tbody>${lista||'<tr><td colspan="4" class="note">Nada vencendo nos próximos 30 dias.</td></tr>'}</tbody></table></section>
+ <section class="below">
+  <div><h2>Fluxo de caixa mensal</h2>${fluxo}<p class="note">Verde = entrou · Laranja = saiu (só realizado)</p></div>
+  <div><h2>Despesas por categoria</h2>${catHtml}</div>
+ </section>
+ <section class="blk" id="lancamentos"><h2>Lançamentos</h2>
+  <div class="filters">${Object.entries(AREAS).map(([k,v])=>`<button class="btn ${area===k?"on":""}" onclick="area='${k}';render()">${v}</button>`).join("")}
   <input id="busca" placeholder="Buscar…" oninput="renderRows()"><input id="mes" type="month" onchange="renderRows()">
   <select id="status" onchange="renderRows()"><option value="todos">Todos</option><option value="pago">Pagos/recebidos</option><option value="pendente">Pendentes</option></select></div>
   <table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Área</th><th>Valor</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table>
-  <p class="note">Banco: ${esc(DATA.banco||"")} · Fonte: ${esc(DATA.fonte||"")}${DATA.planilha&&!DATA.planilha.ok?" · ⚠️ planilha ainda não compartilhada com o servidor — compartilhe com "+esc(DATA.planilha.shareWith||"")+" pra importar":""} · linhas “(exemplo)” não entram · movimentação entre contas não conta no saldo.</p></section>
- <section class="cards" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
-  <div class="card"><h2>Recorrentes e assinaturas</h2><table><tbody>${recHtml}</tbody></table></div>
-  <div class="card"><h2>Metas e reserva</h2>${metasHtml}</div>
+  <p class="note">Banco: ${esc(DATA.banco||"")} · Fonte: ${esc(DATA.fonte||"")}${DATA.planilha&&!DATA.planilha.ok?" · ⚠️ planilha ainda não compartilhada com o servidor":""} · exemplos não entram · movimentação entre contas não conta no saldo.</p></section>
+ <section class="below" id="metas-sec">
+  <div><h2>Recorrentes e assinaturas</h2><table><tbody>${recHtml}</tbody></table></div>
+  <div><h2>Metas e reserva</h2>${metasHtml}</div>
  </section>
- 
- <section class="card" id="contas-sec"><h2>Contas e cartões</h2><div id="contas"></div>
+ <section class="blk" id="contas-sec"><h2>Contas e cartões</h2><div id="contas"></div>
   <form id="formConta" style="margin-top:12px"><input id="cNome" placeholder="Nome (ex.: Itaú pessoal)" required>
   <input id="cBanco" placeholder="Banco"><select id="cTipo"><option value="conta">Conta</option><option value="cartao">Cartão</option><option value="carteira">Carteira</option></select>
   <input id="cFinal4" placeholder="Final 4 dígitos" maxlength="4" inputmode="numeric">
@@ -113,10 +210,10 @@ function render(){
   <input id="cFech" type="number" min="1" max="31" placeholder="Dia fechamento">
   <input id="cVenc" type="number" min="1" max="31" placeholder="Dia vencimento">
   <input id="cSaldo" type="number" step="0.01" placeholder="Saldo inicial R$">
-  <button class="btn primary">Cadastrar conta/cartão</button></form>
+  <button class="btn">Cadastrar conta/cartão</button></form>
   <p class="note">Nunca cadastre número completo nem CVV — só final de 4 dígitos, se quiser.</p></section>
- <section class="card"><h2>Relatório por conta/cartão e origem</h2><div id="relatorio"></div></section>
- <section class="card" id="novo"><h2>Novo lançamento</h2><form id="form">
+ <section class="blk"><h2>Relatório por conta/cartão e origem</h2><div id="relatorio"></div></section>
+ <section class="blk" id="novo"><h2>Novo lançamento</h2><form id="form">
   <input type="date" id="d" required><input id="desc" placeholder="Descrição" required>
   <select id="tipo"><option value="despesa">Despesa</option><option value="receita">Receita</option><option value="trafego">Tráfego</option><option value="comissao">Comissão</option></select>
   <input id="categoria" placeholder="Categoria"><input id="valor" type="number" step="0.01" min="0" placeholder="Valor R$" required>
@@ -125,7 +222,7 @@ function render(){
   <select id="forma"><option value="">Forma de pagamento</option><option>Pix</option><option>Boleto</option><option>Cartão de crédito</option><option>Cartão de débito</option><option>Transferência</option><option>Dinheiro</option></select>
   <input id="comprovante" placeholder="Link do comprovante (opcional)">
   <select id="pago"><option value="">Pendente</option><option value="1">Pago/recebido</option></select>
-  <button class="btn primary">Adicionar</button></form><p class="note" id="msg"></p></section>`;
+  <button class="btn">Adicionar</button></form><p class="note" id="msg"></p></section>`;
  renderContas();renderRows();
  document.getElementById("formConta").onsubmit=async e=>{e.preventDefault();
   const r=await fetch("/api/financeiro?action=conta",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
