@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/financeiro",
+      "destination": "/api/meta-alerts?rota=financeiro"
+    },
+    {
       "source": "/api/google-ads-stage",
       "destination": "/api/meta-alerts?action=google-ads-stage"
     },
