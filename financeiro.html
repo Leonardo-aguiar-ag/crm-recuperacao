@@ -28,7 +28,7 @@ form,.filters{display:flex;gap:10px;flex-wrap:wrap}.note{color:var(--mut);font-s
 </style></head><body>
 <header><div class="bar"><div class="logo">Financeiro <span>do leo</span></div>
 <a class="btn" href="/">← CRM</a><span class="note" id="quem"></span>
-<button class="btn" id="csv">Exportar CSV</button>
+<button class="btn" id="csv">Exportar CSV</button><button class="btn" id="syncMeta">Sincronizar Meta Ads</button>
 <button class="btn primary" onclick="document.getElementById('novo').scrollIntoView({behavior:'smooth'})">+ Novo lançamento</button></div></header>
 <main id="app"><section class="card"><h2>Carregando…</h2><p class="note">Conferindo seu login do CRM. Sem login, nenhum dado aparece.</p></section></main>
 <script>
@@ -90,25 +90,61 @@ function render(){
   <input id="busca" placeholder="Buscar…" oninput="renderRows()"><input id="mes" type="month" onchange="renderRows()">
   <select id="status" onchange="renderRows()"><option value="todos">Todos</option><option value="pago">Pagos/recebidos</option><option value="pendente">Pendentes</option></select></div>
   <table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Área</th><th>Valor</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table>
-  <p class="note">Fonte: ${esc(DATA.fonte||"planilha Google")} · linhas “(exemplo)” não entram · movimentação entre contas não conta no saldo.</p></section>
+  <p class="note">Banco: ${esc(DATA.banco||"")} · Fonte: ${esc(DATA.fonte||"")}${DATA.planilha&&!DATA.planilha.ok?" · ⚠️ planilha ainda não compartilhada com o servidor — compartilhe com "+esc(DATA.planilha.shareWith||"")+" pra importar":""} · linhas “(exemplo)” não entram · movimentação entre contas não conta no saldo.</p></section>
  <section class="cards" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
   <div class="card"><h2>Recorrentes e assinaturas</h2><table><tbody>${recHtml}</tbody></table></div>
   <div class="card"><h2>Metas e reserva</h2>${metasHtml}</div>
  </section>
+ 
+ <section class="card"><h2>Contas e cartões</h2><div id="contas"></div>
+  <form id="formConta" style="margin-top:12px"><input id="cNome" placeholder="Nome (ex.: Itaú pessoal)" required>
+  <input id="cBanco" placeholder="Banco"><select id="cTipo"><option value="conta">Conta</option><option value="cartao">Cartão</option><option value="carteira">Carteira</option></select>
+  <input id="cFinal4" placeholder="Final 4 dígitos" maxlength="4" inputmode="numeric">
+  <input id="cLimite" type="number" step="0.01" placeholder="Limite R$ (cartão)">
+  <input id="cFech" type="number" min="1" max="31" placeholder="Dia fechamento">
+  <input id="cVenc" type="number" min="1" max="31" placeholder="Dia vencimento">
+  <input id="cSaldo" type="number" step="0.01" placeholder="Saldo inicial R$">
+  <button class="btn primary">Cadastrar conta/cartão</button></form>
+  <p class="note">Nunca cadastre número completo nem CVV — só final de 4 dígitos, se quiser.</p></section>
+ <section class="card"><h2>Relatório por conta/cartão e origem</h2><div id="relatorio"></div></section>
  <section class="card" id="novo"><h2>Novo lançamento (grava na planilha)</h2><form id="form">
   <input type="date" id="d" required><input id="desc" placeholder="Descrição" required>
   <select id="tipo"><option value="despesa">Despesa</option><option value="receita">Receita</option><option value="trafego">Tráfego</option><option value="comissao">Comissão</option></select>
   <input id="categoria" placeholder="Categoria"><input id="valor" type="number" step="0.01" min="0" placeholder="Valor R$" required>
+  <select id="contaSel"><option value="">Conta/cartão…</option></select>
+  <input id="origem" placeholder="Origem (de onde veio)"><input id="destino" placeholder="Destino (pra onde foi)">
+  <select id="forma"><option value="">Forma de pagamento</option><option>Pix</option><option>Boleto</option><option>Cartão de crédito</option><option>Cartão de débito</option><option>Transferência</option><option>Dinheiro</option></select>
+  <input id="comprovante" placeholder="Link do comprovante (opcional)">
   <select id="pago"><option value="">Pendente</option><option value="1">Pago/recebido</option></select>
   <button class="btn primary">Adicionar</button></form><p class="note" id="msg"></p></section>`;
- renderRows();
+ renderContas();renderRows();
+ document.getElementById("formConta").onsubmit=async e=>{e.preventDefault();
+  const r=await fetch("/api/financeiro?action=conta",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
+   body:JSON.stringify({nome:cNome.value,banco:cBanco.value,tipo:cTipo.value,final4:cFinal4.value,limite:+cLimite.value||0,fechamento:+cFech.value||0,vencimento:+cVenc.value||0,saldoInicial:+cSaldo.value||0})});
+  if(r.ok)location.reload();else alert("Não consegui cadastrar.");};
  document.getElementById("form").onsubmit=async e=>{e.preventDefault();const msg=document.getElementById("msg");msg.textContent="Gravando na planilha…";
   const r=await fetch("/api/financeiro",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
-   body:JSON.stringify({data:d.value,desc:desc.value,tipo:tipo.value,categoria:categoria.value,valor:+valor.value,pago:!!pago.value})});
-  if(r.ok){msg.textContent="Gravado. Recarregando…";location.reload();}else{const dd=await r.json().catch(()=>({}));msg.textContent=dd.error||"Falhou ao gravar.";}};
+   body:JSON.stringify({data:d.value,desc:desc.value,tipo:tipo.value,categoria:categoria.value,valor:+valor.value,pago:!!pago.value,contaId:contaSel.value,contaNome:contaSel.selectedOptions[0]?.textContent||"",origem:origem.value,destino:destino.value,forma:forma.value,comprovante:comprovante.value})});
+  if(r.ok){msg.textContent="Gravado no banco. Recarregando…";location.reload();}else{const dd=await r.json().catch(()=>({}));msg.textContent=dd.error||"Falhou ao gravar.";}};
 }
 function renderRows(){const rows=document.getElementById("rows");if(!rows)return;
- rows.innerHTML=filtered().sort((a,b)=>b.data.localeCompare(a.data)).map(i=>`<tr><td>${i.data?i.data.split("-").reverse().join("/"):"—"}</td><td>${esc(i.desc)}</td><td>${esc(i.categoria)}</td><td>${AREAS[i.area]||i.area}</td><td>${i.tipo==="receita"?"+":"−"} ${fmt(i.valor)}</td><td><span class="tag ${i.pago?"pago":"pend"}">${i.tipo==="movimentacao"?"movimentação":i.pago?(i.tipo==="receita"?"recebido":"pago"):"pendente"}</span></td></tr>`).join("")||'<tr><td colspan="6" class="note">Nada nesse filtro.</td></tr>';}
+ rows.innerHTML=filtered().sort((a,b)=>b.data.localeCompare(a.data)).map(i=>`<tr><td>${i.data?i.data.split("-").reverse().join("/"):"—"}</td><td>${esc(i.desc)}</td><td>${esc(i.categoria)}</td><td>${AREAS[i.area]||i.area}</td><td>${i.tipo==="receita"?"+":"−"} ${fmt(i.valor)}</td><td><span class="tag ${i.pago?"pago":"pend"}">${i.tipo==="movimentacao"?"movimentação":i.pago?(i.tipo==="receita"?"recebido":"pago"):"pendente"}</span> <button class="btn" onclick="togglePago('${i.id}',${!i.pago})">${i.pago?"Desmarcar":"Marcar pago"}</button> <button class="btn" onclick="excluir('${i.id}')">Excluir</button>${i.comprovante?` <a class="btn" href="${esc(i.comprovante)}" target="_blank" rel="noopener">Comprovante</a>`:""}</td></tr>`).join("")||'<tr><td colspan="6" class="note">Nada nesse filtro.</td></tr>';}
+
+function renderContas(){const el=document.getElementById("contas");if(!el)return;
+ const sel=document.getElementById("contaSel");
+ if(sel)sel.innerHTML='<option value="">Conta/cartão…</option>'+(DATA.contas||[]).map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join("");
+ el.innerHTML=(DATA.contas||[]).map(c=>{const mov=DATA.items.filter(i=>i.pago&&(i.contaId===c.id||i.contaNome===c.nome));
+  const saldo=(c.saldoInicial||0)+mov.reduce((s,i)=>s+(i.tipo==="receita"?i.valor:-i.valor),0);
+  const fatura=DATA.items.filter(i=>!i.pago&&(i.contaId===c.id||i.contaNome===c.nome)&&i.tipo!=="receita").reduce((s,i)=>s+i.valor,0);
+  return `<div class="bar-row"><span><b>${esc(c.nome)}</b>${c.final4?" •••• "+esc(c.final4):""}<br><span class="note">${c.tipo==="cartao"?"Cartão":"Conta"}${c.limite?" · limite "+fmt(c.limite):""}${c.fechamento?" · fecha dia "+c.fechamento:""}${c.vencimento?" · vence dia "+c.vencimento:""}</span></span><span>${c.tipo==="cartao"?"Fatura aberta: <b>"+fmt(fatura)+"</b>":"Saldo: <b>"+fmt(saldo)+"</b>"}</span><span class="note">${mov.length} lançamento(s)</span></div>`;}).join("")||'<p class="note">Nenhuma conta cadastrada.</p>';
+ const por={};DATA.items.forEach(i=>{const k=i.contaNome||i.origem||i.fonte||"Sem origem";por[k]=por[k]||{in:0,out:0,n:0};por[k].n++;if(i.pago){if(i.tipo==="receita")por[k].in+=i.valor;else if(i.tipo!=="movimentacao")por[k].out+=i.valor;}});
+ document.getElementById("relatorio").innerHTML=Object.entries(por).sort((a,b)=>(b[1].in+b[1].out)-(a[1].in+a[1].out))
+  .map(([k,v])=>`<div class="bar-row"><span>${esc(k)}</span><span>entrou ${fmt(v.in)} · saiu ${fmt(v.out)}</span><span class="note">${v.n} lançamento(s)</span></div>`).join("")||'<p class="note">Sem lançamentos.</p>';}
+async function togglePago(id,pago){await fetch("/api/financeiro",{method:"PATCH",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({id,pago})});location.reload();}
+async function excluir(id){if(!confirm("Excluir este lançamento do banco?"))return;await fetch("/api/financeiro",{method:"DELETE",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({id})});location.reload();}
+document.getElementById("syncMeta").onclick=async()=>{const b=document.getElementById("syncMeta");b.textContent="Sincronizando…";
+ const r=await fetch("/api/financeiro?action=sync-meta",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:"{}"});
+ const d=await r.json().catch(()=>({}));alert(r.ok?`Meta sincronizado: ${d.novos} lançamento(s) novo(s). ${d.google||""}`:(d.error||"Falhou a sincronização."));if(r.ok)location.reload();else b.textContent="Sincronizar Meta Ads";};
 document.getElementById("csv").onclick=()=>{const rows=[["data","descricao","categoria","area","tipo","valor","status"],...filtered().map(i=>[i.data,i.desc,i.categoria,i.area,i.tipo,String(i.valor).replace(".",","),i.pago?"pago":"pendente"])];
  const csv=rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(";")).join("\n");
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download="financeiro-leo.csv";a.click();};
