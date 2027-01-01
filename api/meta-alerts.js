@@ -37,6 +37,7 @@ import { createCrmLogoHandler } from '../lib/crm-logo-handler.js';
 import { createMetaWhatsappWebhookHandler } from '../lib/meta-whatsapp-webhook.js';
 import { createTiktokLeadWebhookHandler } from '../lib/tiktok-lead-webhook.js';
 import { requireActiveMember } from '../lib/firebase-auth.js';
+import { financeiroHandler } from '../lib/financeiro-handler.js';
 // Painel é um cliente só (IP do Leonardo): teto geral folgado; balde
 // apertado só para falha de segredo/token, que o uso legítimo não gera.
 const limitePainelGeral = criarLimitador({ limite: 300 });
@@ -122,7 +123,7 @@ function createMetaAlertsHandler({
     // Corpo bruto (bodyParser desligado abaixo): necessário p/ conferir a
     // assinatura HMAC do webhook Meta sobre os bytes exatos recebidos.
     // Para as demais ações, o JSON é parseado aqui como antes.
-    if (req.method === 'POST' && req.body === undefined && typeof req.on === 'function') {
+    if (['POST','PATCH','DELETE'].includes(req.method) && req.body === undefined && typeof req.on === 'function') {
       const chunks = []; let total = 0; let grande = false;
       for await (const chunk of req) {
         total += chunk.length;
@@ -135,6 +136,9 @@ function createMetaAlertsHandler({
       if (!texto) req.body = {};
       else { try { req.body = JSON.parse(texto); } catch { req.body = texto; } }
     }
+    // /api/financeiro (rewrite -> ?rota=financeiro; action=conta/sync-meta
+    // preservado): consolidado aqui pelo limite de 12 funcoes do Hobby.
+    if ((req.query || {}).rota === 'financeiro') return financeiroHandler(req, res);
     // /api/meta-whatsapp-webhook (rewrite -> ?action=meta-whatsapp-webhook):
     // lead do anúncio Click to WhatsApp nasce no CRM. Rota também pelo
     // caminho, p/ query hub.* da verificação chegar intacta.
