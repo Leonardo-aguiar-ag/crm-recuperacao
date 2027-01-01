@@ -362,10 +362,10 @@ async function confirmarOcr(){
  if(ocrArquivo){
   const up=await fetch("/api/financeiro?action=comprovante",{method:"POST",
    headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
-   body:JSON.stringify(ocrArquivo)});
+   body:JSON.stringify({...ocrArquivo,categoria:oCategoria.value,data:oData.value})});
   const ud=await up.json().catch(()=>({}));
   if(!up.ok){msg.textContent=ud.error||"Falhou salvar comprovante. Nada lançado.";return;}
-  comprovanteId=ud.id;
+  comprovanteId=ud.id;if(ud.avisoDrive)msg.textContent=ud.avisoDrive;
  }
  msg.textContent="Lançando…";
  const r=await fetch("/api/financeiro",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
