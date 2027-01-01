@@ -99,7 +99,7 @@ progress{width:100%;height:12px;accent-color:var(--or)}
  <div class="top">
   <div class="logo"><span class="cube">⬡</span> Financeiro <span class="pro">PRO</span></div>
   <nav><a class="on" href="#app">Início</a><a href="#lancamentos">Lançamentos</a><a href="#contas-sec">Contas</a><a href="#metas-sec">Metas</a><a href="/">CRM</a></nav>
-  <span class="bell">🔔</span><span class="quem">👤 leo ▾</span>
+  <span class="bell">🔔</span><span class="quem" id="quem">👤 leo ▾</span>
  </div>
  <div class="sub">
   <label class="search">🔍 <input id="buscaTop" placeholder="Buscar transações, cartões, categorias e mais…" oninput="const b=document.getElementById('busca');if(b){b.value=this.value;renderRows();}"></label>
@@ -125,7 +125,7 @@ firebase.auth().onAuthStateChanged(async user=>{
   const app=document.getElementById("app");
   try{
   if(!user){app.innerHTML=`<h1>Bem-vindo de volta, leo!</h1><section class="blk"><h2>Precisa entrar no CRM</h2><p class="note">O financeiro só abre logado com a sua conta do CRM.</p><p><a class="btn primary" href="/">Entrar no CRM</a></p></section>`;return;}
-  document.getElementById("quem").textContent=user.email||"";
+  const quem=document.getElementById("quem");if(quem)quem.textContent="👤 "+(user.email||"leo")+" ▾";
   token=await user.getIdToken();
   const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),15000);
   const r=await fetch("/api/financeiro",{headers:{Authorization:"Bearer "+token},signal:ctl.signal}).finally(()=>clearTimeout(timer));
@@ -232,11 +232,11 @@ function render(){
   <select id="pago"><option value="">Pendente</option><option value="1">Pago/recebido</option></select>
   <button class="btn">Adicionar</button></form><p class="note" id="msg"></p></section>`;
  renderContas();renderRows();
- document.getElementById("formConta").onsubmit=async e=>{e.preventDefault();
+ const fc=document.getElementById("formConta");if(fc)fc.onsubmit=async e=>{e.preventDefault();
   const r=await fetch("/api/financeiro?action=conta",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
    body:JSON.stringify({nome:cNome.value,banco:cBanco.value,tipo:cTipo.value,final4:cFinal4.value,limite:+cLimite.value||0,fechamento:+cFech.value||0,vencimento:+cVenc.value||0,saldoInicial:+cSaldo.value||0})});
   if(r.ok)location.reload();else alert("Não consegui cadastrar.");};
- document.getElementById("form").onsubmit=async e=>{e.preventDefault();const msg=document.getElementById("msg");msg.textContent="Gravando…";
+ const ff=document.getElementById("form");if(ff)ff.onsubmit=async e=>{e.preventDefault();const msg=document.getElementById("msg");msg.textContent="Gravando…";
   const r=await fetch("/api/financeiro",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
    body:JSON.stringify({data:d.value,desc:desc.value,tipo:tipo.value,categoria:categoria.value,valor:+valor.value,pago:!!pago.value,contaId:contaSel.value,contaNome:contaSel.selectedOptions[0]?.textContent||"",origem:origem.value,destino:destino.value,forma:forma.value,comprovante:comprovante.value})});
   if(r.ok){msg.textContent="Gravado no banco. Recarregando…";location.reload();}else{const dd=await r.json().catch(()=>({}));msg.textContent=dd.error||"Falhou ao gravar.";}};
@@ -252,14 +252,14 @@ function renderContas(){const el=document.getElementById("contas");if(!el)return
   const fatura=DATA.items.filter(i=>!i.pago&&(i.contaId===c.id||i.contaNome===c.nome)&&i.tipo!=="receita").reduce((s,i)=>s+i.valor,0);
   return `<div class="bar-row"><span><b>${esc(c.nome)}</b>${c.final4?" •••• "+esc(c.final4):""}<br><span class="note">${c.tipo==="cartao"?"Cartão":"Conta"}${c.limite?" · limite "+fmt(c.limite):""}${c.fechamento?" · fecha dia "+c.fechamento:""}${c.vencimento?" · vence dia "+c.vencimento:""}</span></span><span>${c.tipo==="cartao"?"Fatura aberta: <b>"+fmt(fatura)+"</b>":"Saldo: <b>"+fmt(saldo)+"</b>"}</span><span class="note">${mov.length} lançamento(s)</span></div>`;}).join("")||'<p class="note">Nenhuma conta cadastrada.</p>';
  const por={};DATA.items.forEach(i=>{const k=i.contaNome||i.origem||i.fonte||"Sem origem";por[k]=por[k]||{in:0,out:0,n:0};por[k].n++;if(i.pago){if(i.tipo==="receita")por[k].in+=i.valor;else if(i.tipo!=="movimentacao")por[k].out+=i.valor;}});
- document.getElementById("relatorio").innerHTML=Object.entries(por).sort((a,b)=>(b[1].in+b[1].out)-(a[1].in+a[1].out))
+ const rel=document.getElementById("relatorio");if(rel)rel.innerHTML=Object.entries(por).sort((a,b)=>(b[1].in+b[1].out)-(a[1].in+a[1].out))
   .map(([k,v])=>`<div class="bar-row"><span>${esc(k)}</span><span>entrou ${fmt(v.in)} · saiu ${fmt(v.out)}</span><span class="note">${v.n} lançamento(s)</span></div>`).join("")||'<p class="note">Sem lançamentos.</p>';}
 async function togglePago(id,pago){await fetch("/api/financeiro",{method:"PATCH",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({id,pago})});location.reload();}
 async function excluir(id){if(!confirm("Excluir este lançamento do banco?"))return;await fetch("/api/financeiro",{method:"DELETE",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({id})});location.reload();}
-document.getElementById("syncMeta").onclick=async()=>{const b=document.getElementById("syncMeta");b.textContent="Sincronizando…";
+const syncBtn=document.getElementById("syncMeta");if(syncBtn)syncBtn.onclick=async()=>{const b=document.getElementById("syncMeta");b.textContent="Sincronizando…";
  const r=await fetch("/api/financeiro?action=sync-meta",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:"{}"});
  const d=await r.json().catch(()=>({}));alert(r.ok?`Meta sincronizado: ${d.novos} lançamento(s) novo(s). ${d.google||""}`:(d.error||"Falhou a sincronização."));if(r.ok)location.reload();else b.textContent="Sincronizar Meta Ads";};
-document.getElementById("csv").onclick=()=>{const rows=[["data","descricao","categoria","area","tipo","valor","status"],...filtered().map(i=>[i.data,i.desc,i.categoria,i.area,i.tipo,String(i.valor).replace(".",","),i.pago?"pago":"pendente"])];
+const csvBtn=document.getElementById("csv");if(csvBtn)csvBtn.onclick=()=>{const rows=[["data","descricao","categoria","area","tipo","valor","status"],...filtered().map(i=>[i.data,i.desc,i.categoria,i.area,i.tipo,String(i.valor).replace(".",","),i.pago?"pago":"pendente"])];
  const csv=rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(";")).join("\n");
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download="financeiro-leo.csv";a.click();};
 </script></body></html>
