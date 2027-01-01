@@ -111,20 +111,28 @@ progress{width:100%;height:12px;accent-color:var(--or)}
 <main id="app"><h1>Bem-vindo de volta, leo!</h1><p class="note">Conferindo seu login do CRM. Sem login, nenhum dado aparece.</p></main>
 </div>
 <script>
-firebase.initializeApp({apiKey:"AIzaSyBif04HjzzagJFkaOQGtrsodkMEpEwPBbs",authDomain:"crm-recuperacao.firebaseapp.com",projectId:"crm-recuperacao",storageBucket:"crm-recuperacao.firebasestorage.app",messagingSenderId:"347011763386",appId:"1:347011763386:web:158c1ca6f512a1cde1c683"});
+firebase.initializeApp({apiKey:"AIzaSyBif04HjzzagJFkaOQGtrsodkMEpEwPBbs",authDomain:(location.hostname==="crm-recuperacao.vercel.app"?"crm-recuperacao.vercel.app":"crm-recuperacao.firebaseapp.com"),projectId:"crm-recuperacao",storageBucket:"crm-recuperacao.firebasestorage.app",messagingSenderId:"347011763386",appId:"1:347011763386:web:158c1ca6f512a1cde1c683"});
 const fmt=v=>v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let DATA={items:[],recorrentes:[],metas:[]},area="todas",token="";
 const AREAS={todas:"Tudo",pessoal:"Pessoal",negocio:"Negócio",trafego:"Tráfego",comissoes:"Comissões"};
+function erroLogin(msg){document.getElementById("app").innerHTML=`<h1>Bem-vindo de volta, leo!</h1><section class="blk"><h2>Não consegui confirmar seu login</h2><p class="note">${esc(msg)}</p><p><a class="btn primary" href="/">Entrar no CRM</a> <button class="btn" onclick="location.reload()">Tentar de novo</button></p></section>`;}
+let authResolvido=false;
+setTimeout(()=>{if(!authResolvido)erroLogin("A verificação demorou demais. Entre no CRM nesta mesma aba e volte, ou toque em Tentar de novo.");},9000);
+firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});
 firebase.auth().onAuthStateChanged(async user=>{
+  authResolvido=true;
   const app=document.getElementById("app");
+  try{
   if(!user){app.innerHTML=`<h1>Bem-vindo de volta, leo!</h1><section class="blk"><h2>Precisa entrar no CRM</h2><p class="note">O financeiro só abre logado com a sua conta do CRM.</p><p><a class="btn primary" href="/">Entrar no CRM</a></p></section>`;return;}
   document.getElementById("quem").textContent=user.email||"";
   token=await user.getIdToken();
-  const r=await fetch("/api/financeiro",{headers:{Authorization:"Bearer "+token}});
+  const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),15000);
+  const r=await fetch("/api/financeiro",{headers:{Authorization:"Bearer "+token},signal:ctl.signal}).finally(()=>clearTimeout(timer));
   const d=await r.json().catch(()=>({}));
   if(!r.ok){app.innerHTML=`<section class="blk"><h2>Falta um passo pra ligar na planilha</h2><p>${esc(d.error||"Erro ao carregar.")}</p>${d.shareWith?`<p class="note">Compartilhe a planilha “Planilha Financeira — leo” com este e-mail do servidor (editor):</p><p><b>${esc(d.shareWith)}</b></p><p class="note">Depois é só recarregar esta página. Nenhum dado foi exposto.</p>`:""}</section>`;return;}
   DATA=d;render();
+  }catch(e){erroLogin(e&&e.name==="AbortError"?"O servidor demorou pra responder. Toque em Tentar de novo.":"Erro ao carregar: "+(e&&e.message||e));}
 });
 function filtered(){const q=(document.getElementById("busca")?.value||"").toLowerCase(),st=document.getElementById("status")?.value||"todos",mes=document.getElementById("mes")?.value||"";
  return DATA.items.filter(i=>(area==="todas"||i.area===area)&&(st==="todos"||(st==="pago")===!!i.pago)&&(!mes||i.data.startsWith(mes))&&(!q||(i.desc+" "+i.categoria).toLowerCase().includes(q)));}
