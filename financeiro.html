@@ -221,6 +221,22 @@ function render(){
   <button class="btn">Cadastrar conta/cartão</button></form>
   <p class="note">Nunca cadastre número completo nem CVV — só final de 4 dígitos, se quiser.</p></section>
  <section class="blk"><h2>Relatório por conta/cartão e origem</h2><div id="relatorio"></div></section>
+ <section class="blk" id="comprovante-sec"><h2>Importar comprovante</h2>
+  <p class="note">Foto ou PDF do comprovante. Eu leio valor, data, pagador e recebedor, você confere, escolhe categoria e conta/cartão, e só então lança.</p>
+  <input type="file" id="ocrFile" accept="image/*,application/pdf" onchange="if(this.files[0])lerComprovante(this.files[0]).catch(e=>document.getElementById('ocrMsg').textContent='Não consegui ler: '+(e.message||e))">
+  <p class="note" id="ocrMsg"></p>
+  <div id="ocrPrevia" style="display:none"><h3>Confira antes de lançar</h3><form onsubmit="event.preventDefault();confirmarOcr()">
+   <input type="date" id="oData" required><input id="oDesc" placeholder="Descrição" required>
+   <input id="oValor" type="number" step="0.01" min="0" placeholder="Valor R$" required>
+   <input id="oPagador" placeholder="Pagador"><input id="oRecebedor" placeholder="Recebedor">
+   <select id="oTipo"><option value="despesa">Despesa</option><option value="receita">Receita</option><option value="trafego">Tráfego</option><option value="comissao">Comissão</option><option value="movimentacao">Movimentação</option></select>
+   <input id="oCategoria" placeholder="Categoria (sugerida, pode trocar)">
+   <select id="oConta"><option value="">Conta/cartão… (selecione)</option></select>
+   <select id="oForma"><option value="">Forma</option><option>Pix</option><option>Boleto</option><option>Cartão de crédito</option><option>Cartão de débito</option><option>Transferência</option><option>Dinheiro</option></select>
+   <textarea id="oTexto" rows="4" placeholder="Texto lido do comprovante"></textarea>
+   <button class="btn" type="submit">Confirmar e lançar</button>
+   <button class="btn" type="button" onclick="cancelarOcr()">Cancelar</button>
+  </form></div></section>
  <section class="blk" id="novo"><h2>Novo lançamento</h2><form id="form">
   <input type="date" id="d" required><input id="desc" placeholder="Descrição" required>
   <select id="tipo"><option value="despesa">Despesa</option><option value="receita">Receita</option><option value="trafego">Tráfego</option><option value="comissao">Comissão</option></select>
@@ -262,4 +278,71 @@ const syncBtn=document.getElementById("syncMeta");if(syncBtn)syncBtn.onclick=asy
 const csvBtn=document.getElementById("csv");if(csvBtn)csvBtn.onclick=()=>{const rows=[["data","descricao","categoria","area","tipo","valor","status"],...filtered().map(i=>[i.data,i.desc,i.categoria,i.area,i.tipo,String(i.valor).replace(".",","),i.pago?"pago":"pendente"])];
  const csv=rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(";")).join("\n");
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download="financeiro-leo.csv";a.click();};
+// Importar comprovante: OCR no aparelho, revisão editável, só lança no confirmar
+let ocrTexto="";
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
+async function lerComprovante(file){
+ const msg=document.getElementById("ocrMsg");msg.textContent="Lendo comprovante…";
+ let texto="";
+ if(file.type==="application/pdf"||/\.pdf$/i.test(file.name)){
+   if(!window.pdfjsLib)await loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js");
+   pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+   const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+   for(let p=1;p<=Math.min(pdf.numPages,3);p++){const pg=await pdf.getPage(p);
+     const tc=await pg.getTextContent();texto+=tc.items.map(i=>i.str).join(" ")+"\n";
+     if(texto.replace(/\s/g,"").length<40){const vp=pg.getViewport({scale:2});const cv=document.createElement("canvas");cv.width=vp.width;cv.height=vp.height;
+       await pg.render({canvasContext:cv.getContext("2d"),viewport:vp}).promise;
+       texto+=await ocrImagem(cv);}}
+ } else texto=await ocrImagem(file);
+ ocrTexto=texto;preencherPrevia(texto,file.name);
+ msg.textContent="Confira e ajuste antes de lançar. Nada foi salvo ainda.";
+}
+async function ocrImagem(src){
+ if(!window.Tesseract)await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
+ const r=await Tesseract.recognize(src,"por");return r.data.text||"";
+}
+function parseComprovante(t){
+ const limpo=t.replace(/\s+/g," ");
+ const valores=[...limpo.matchAll(/R\$\s*([\d.]+,\d{2})/g)].map(m=>parseFloat(m[1].replace(/\./g,"").replace(",",".")));
+ const valor=valores.length?Math.max(...valores):"";
+ const dm=limpo.match(/(\d{2})[\/\-](\d{2})[\/\-](\d{4})/);
+ const data=dm?`${dm[3]}-${dm[2]}-${dm[1]}`:new Date().toISOString().slice(0,10);
+ const nome=rot=>{const m=limpo.match(new RegExp(rot+"[:\\s]+(.{2,70}?)(?=\\s+(?:CPF|CNPJ|Banco|Ag\\.|Agência|Conta|Valor|Data|Pix|Chave|Recebedor|Pagador|Favorecido|$))","i"));return m?m[1].replace(/[^A-Za-zÀ-ú.' ]/g,"").trim():"";};
+ const pagador=nome("(?:pagador|remetente|de|origem)")||"";
+ const recebedor=nome("(?:recebedor|favorecido|benefici[aá]rio|para|destino)")||"";
+ const forma=/pix/i.test(limpo)?"Pix":/boleto/i.test(limpo)?"Boleto":/cart[aã]o/i.test(limpo)?"Cartão de crédito":"";
+ const sug=/meta|facebook|instagram|google ads/i.test(limpo)?["trafego","Tráfego / Meta Ads"]:
+   /das|mei|imposto|receita federal/i.test(limpo)?["despesa","Impostos e MEI"]:
+   /aluguel|condom/i.test(limpo)?["despesa","Moradia"]:
+   /mercado|supermercado|ifood|restaurante/i.test(limpo)?["despesa","Alimentação"]:
+   /farm[aá]cia|hospital|cl[ií]nica/i.test(limpo)?["despesa","Saúde"]:
+   /comiss/i.test(limpo)?["comissao","Comissões"]:["despesa","Outros"];
+ return {valor,data,pagador,recebedor,forma,tipo:sug[0],categoria:sug[1]};
+}
+function preencherPrevia(t,arquivo){
+ const p=parseComprovante(t),box=document.getElementById("ocrPrevia");box.style.display="block";
+ oData.value=p.data;oValor.value=p.valor||"";oPagador.value=p.pagador;oRecebedor.value=p.recebedor;
+ oTipo.value=p.tipo;oCategoria.value=p.categoria;oForma.value=p.forma;
+ oDesc.value=(p.recebedor?("Pagamento — "+p.recebedor):"Comprovante "+arquivo).slice(0,120);
+ oTexto.value=t.slice(0,2000);
+ const sel=document.getElementById("oConta");sel.innerHTML='<option value="">Conta/cartão… (selecione)</option>'+
+   (DATA.contas||[]).map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join("");
+ box.scrollIntoView({behavior:"smooth"});
+}
+function cancelarOcr(){document.getElementById("ocrPrevia").style.display="none";
+ document.getElementById("ocrFile").value="";document.getElementById("ocrMsg").textContent="Cancelado. Nada foi lançado.";}
+async function confirmarOcr(){
+ const msg=document.getElementById("ocrMsg");
+ if(!oData.value||!(+oValor.value>0)||!oDesc.value.trim()){msg.textContent="Preencha data, descrição e valor.";return;}
+ if(!oConta.value){msg.textContent="Selecione a categoria/conta/cartão antes de lançar.";return;}
+ msg.textContent="Lançando…";
+ const r=await fetch("/api/financeiro",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
+  body:JSON.stringify({data:oData.value,desc:oDesc.value,tipo:oTipo.value,categoria:oCategoria.value,
+   valor:+oValor.value,pago:true,contaId:oConta.value,
+   contaNome:oConta.selectedOptions[0]?.textContent||"",
+   origem:oPagador.value,destino:oRecebedor.value,forma:oForma.value,
+   comprovante:"OCR comprovante"})});
+ if(r.ok){msg.textContent="Lançado. Recarregando…";location.reload();}
+ else{const d=await r.json().catch(()=>({}));msg.textContent=d.error||"Falhou ao lançar.";}
+}
 </script></body></html>
