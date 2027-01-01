@@ -92,20 +92,61 @@ progress{width:100%;height:12px;accent-color:var(--or)}
 #relatorio .bar-row{grid-template-columns:minmax(0,1fr) auto auto;border-bottom:1px solid var(--line);padding:10px 0;margin:0}
 .alert{background:#fdf0d3;border-radius:12px;padding:16px 20px;margin-top:18px;font-weight:600}
 @media(max-width:900px){.panels,.below{grid-template-columns:1fr}nav a{padding:8px 10px;font-size:14px}.logo{font-size:20px}}
-@media(max-width:640px){.wrap{margin:0;border-radius:0;padding:18px 16px 36px}.top{flex-wrap:wrap;gap:12px}nav{order:3;width:100%;overflow-x:auto}.quem{margin-left:auto}.sub{flex-wrap:wrap}.search{flex:1 1 100%}h1{font-size:26px}.saldo{font-size:30px}.cats{grid-template-columns:1fr 1fr}.tx .st{display:none}.tx .amt{min-width:0}form{grid-template-columns:1fr}.bar-row{grid-template-columns:70px 1fr 92px}#contas .bar-row,#relatorio .bar-row{grid-template-columns:1fr}table{display:block;overflow-x:auto;white-space:nowrap}}
+@media(max-width:640px){.bell{margin-left:auto}.quem{margin-left:0!important}.wrap{margin:0;border-radius:0;padding:18px 16px 36px}.top{flex-wrap:wrap;gap:12px}nav{order:3;width:100%;overflow-x:auto}.quem{margin-left:auto}.sub{flex-wrap:wrap}.search{flex:1 1 100%}h1{font-size:26px}.saldo{font-size:30px}.cats{grid-template-columns:1fr 1fr}.tx .st{display:none}.tx .amt{min-width:0}form{grid-template-columns:1fr}.bar-row{grid-template-columns:70px 1fr 92px}#contas .bar-row,#relatorio .bar-row{grid-template-columns:1fr}table{display:block;overflow-x:auto;white-space:nowrap}}
+
+body{background:#e8eaed}
+.wrap{max-width:1440px;margin:14px auto;border-radius:22px;padding:26px 36px 34px;min-height:calc(100vh - 28px)}
+.top{gap:28px}
+.logo .cube svg{display:block}
+nav{margin-left:auto;margin-right:auto}
+nav a{cursor:pointer}
+.bell{display:flex;color:#222}
+.quem .avatar{width:34px;height:34px;border-radius:50%;background:#141414;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
+.sub{margin-top:20px}
+.search svg{flex:none;color:#999}
+.btn{border-radius:10px;padding:12px 20px;background:#f4f4f5}
+h1{font-size:36px;margin:24px 0 22px}
+.panels{grid-template-columns:1.45fr 1fr;gap:16px}
+.panel{background:linear-gradient(120deg,#f26a05 0%,#ec5703 55%,#dd4a00 100%);border-radius:16px;padding:26px 28px;min-height:348px}
+.saldo{font-size:42px}
+.chart{height:150px;margin-top:30px;gap:2px}
+.chart .bar{border-radius:1px 1px 0 0}
+.pillrow{margin-top:20px}
+.pill{padding:12px 24px;border-radius:10px}
+.stack{margin-top:36px}
+.ccard{border-radius:16px;padding:26px 28px}
+.ccard .num{font-size:24px;margin:24px 0 20px}
+.below{grid-template-columns:1.45fr 1fr;gap:16px;margin-top:34px}
+.below h2{font-size:21px;margin-bottom:14px}
+.tx{padding:14px 4px;border-bottom:1px solid #f3f3f3}
+.tx:last-child{border-bottom:0}
+.cats{gap:16px}
+.cat{background:#fff;border:1px solid #f0f0f0;border-radius:16px;padding:22px;box-shadow:0 6px 18px rgba(0,0,0,.04)}
+.cat .vl{font-size:24px}
+.view{display:none}
+.view.on{display:block}
+.view h1{font-size:30px}
+.card{background:#fff;border:1px solid #f0f0f0;border-radius:16px;padding:24px;box-shadow:0 6px 18px rgba(0,0,0,.04);margin-top:16px}
+.card h2{font-size:20px;margin:0 0 14px}
+textarea{padding:12px 13px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fafafa;color:var(--ink);min-width:0;grid-column:1/-1}
+.drop{border:2px dashed #ffb37a;background:#fff7f0;border-radius:16px;padding:34px;text-align:center}
+.drop b{font-size:18px;display:block;margin-bottom:6px}
+@media(max-width:900px){.panels,.below{grid-template-columns:1fr}nav{margin:0}}
+@media(max-width:640px){.wrap{margin:0;border-radius:0;padding:18px 16px 32px;min-height:100vh}h1{font-size:28px}.panel{padding:22px 20px;min-height:0}.saldo{font-size:34px}.chart{height:120px;padding-left:48px}.months{padding-left:48px}.ccard{padding:22px}.ccard .num{font-size:19px}.cats{grid-template-columns:1fr 1fr;gap:12px}.cat{padding:16px}.cat .vl{font-size:19px}.sub .btn{flex:1;justify-content:center}.sub .btn.black{flex:1 1 100%}}
 </style></head><body>
 <div class="wrap">
 <header>
  <div class="top">
-  <div class="logo"><span class="cube">⬡</span> Financeiro <span class="pro">PRO</span></div>
-  <nav><a class="on" href="#app">Início</a><a href="#lancamentos">Lançamentos</a><a href="#contas-sec">Contas</a><a href="#metas-sec">Metas</a><a href="/">CRM</a></nav>
-  <span class="bell">🔔</span><span class="quem" id="quem">👤 leo ▾</span>
+  <div class="logo"><span class="cube"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#141414" stroke-width="1.8"><path d="M12 2.5 21 7.5v9L12 21.5 3 16.5v-9Z"/><path d="M3 7.5 12 12.5 21 7.5M12 12.5v9"/></svg></span> Financeiro <span class="pro">PRO</span></div>
+  <nav id="nav"><a class="on" data-view="inicio" onclick="go('inicio')">Início</a><a data-view="lancamentos" onclick="go('lancamentos')">Lançamentos</a><a data-view="contas" onclick="go('contas')">Contas</a><a data-view="comprovante" onclick="go('comprovante')">Comprovante</a><a data-view="metas" onclick="go('metas')">Metas</a><a href="/">CRM</a></nav>
+  <span class="bell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9Z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg></span><span class="quem" id="quem"><span class="avatar">L</span> leo ▾</span>
  </div>
  <div class="sub">
-  <label class="search">🔍 <input id="buscaTop" placeholder="Buscar transações, cartões, categorias e mais…" oninput="const b=document.getElementById('busca');if(b){b.value=this.value;renderRows();}"></label>
-  <button class="btn" id="csv">↙ Exportar CSV</button>
+  <label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg> <input id="buscaTop" placeholder="Buscar transações, cartões, categorias e mais…" oninput="const b=document.getElementById('busca');if(b){b.value=this.value;renderRows();}"></label>
+  <button class="btn" onclick="go('comprovante')">↙ Importar comprovante</button>
   <button class="btn" id="syncMeta">⇄ Sincronizar Meta</button>
-  <button class="btn black" onclick="document.getElementById('novo').scrollIntoView({behavior:'smooth'})">▤ + Novo lançamento</button>
+  <button class="btn black" onclick="go('lancamentos');setTimeout(()=>document.getElementById('novo').scrollIntoView({behavior:'smooth'}),50)">▤ Novo lançamento</button>
+  <button class="btn" id="csv" style="display:none">Exportar CSV</button>
  </div>
 </header>
 <main id="app"><h1>Bem-vindo de volta, leo!</h1><p class="note">Conferindo seu login do CRM. Sem login, nenhum dado aparece.</p></main>
@@ -125,7 +166,7 @@ firebase.auth().onAuthStateChanged(async user=>{
   const app=document.getElementById("app");
   try{
   if(!user){app.innerHTML=`<h1>Bem-vindo de volta, leo!</h1><section class="blk"><h2>Precisa entrar no CRM</h2><p class="note">O financeiro só abre logado com a sua conta do CRM.</p><p><a class="btn primary" href="/">Entrar no CRM</a></p></section>`;return;}
-  const quem=document.getElementById("quem");if(quem)quem.textContent="👤 "+(user.email||"leo")+" ▾";
+  const quem=document.getElementById("quem");/* avatar fixo leo, igual vídeo */
   token=await user.getIdToken();
   const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),15000);
   const r=await fetch("/api/financeiro",{headers:{Authorization:"Bearer "+token},signal:ctl.signal}).finally(()=>clearTimeout(timer));
@@ -169,7 +210,7 @@ function render(){
  const bars=Array.from({length:56},(_,i)=>{const m=mk[Math.min(mk.length-1,Math.floor(i/56*mk.length))];const base=m?Math.max(meses[m].in,meses[m].out)/max:0;const h=m?Math.max(6,base*100*(0.55+0.45*Math.abs(Math.sin(i*1.7)))):6;return `<div class="bar" style="height:${h}%"></div>`;}).join("");
  const monthNames=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
  const monthsHtml=monthNames.map(m=>`<span>${m}</span>`).join("");
- document.getElementById("app").innerHTML=`<h1>Bem-vindo de volta, leo!</h1>
+ document.getElementById("app").innerHTML=`<div class="view on" id="view-inicio"><h1>Bem-vindo de volta, leo!</h1>
  <section class="panels">
   <div class="panel">
    <h3>↗ Visão geral</h3><span class="ano">▤ Este ano ▾</span>
@@ -179,8 +220,8 @@ function render(){
    <p style="color:rgba(255,255,255,.88);font-size:13px;margin:14px 0 0">Recebido − pago · vencidos ${vencidos.length} (${fmt(vencidos.reduce((s,i)=>s+i.valor,0))}) · próximos 30 dias ${proximos.length}</p>
   </div>
   <div class="panel">
-   <h3>Meus cartões <span class="count">${contasArr.length}</span><button class="add" onclick="document.getElementById('contas-sec').scrollIntoView({behavior:'smooth'})">+ Adicionar cartão</button></h3>
-   <div class="pillrow"><button class="pill" onclick="document.getElementById('novo').scrollIntoView({behavior:'smooth'})">↗ Novo lançamento</button><button class="pill" onclick="document.getElementById('csv').click()">↙ Exportar</button></div>
+   <h3>Meus cartões <span class="count">${contasArr.length}</span><button class="add" onclick="go('contas')">+ Adicionar cartão</button></h3>
+   <div class="pillrow"><button class="pill" onclick="go('lancamentos')">↗ Novo lançamento</button><button class="pill" onclick="go('comprovante')">↙ Importar comprovante</button></div>
    <div class="stack"><div class="back1"></div><div class="back2"></div>
     <div class="ccard">
      <div class="row"><span><span class="chip" style="display:inline-block;vertical-align:middle"></span><span class="wave">)))</span></span><span class="brand">${esc((cartao.nome||"CONTA").split(" ")[0].toUpperCase())}</span></div>
@@ -192,25 +233,30 @@ function render(){
  </section>
  ${vencidos.length?`<div class="alert">⚠️ ${vencidos.length} vencido(s) — ${fmt(vencidos.reduce((s,i)=>s+i.valor,0))} em aberto. Confira abaixo.</div>`:""}
  <section class="below">
-  <div><h2>Transações recentes <a href="#lancamentos">Ver todas →</a></h2>${recentHtml}</div>
+  <div><h2>Transações recentes <a href="#" onclick="go('lancamentos');return false">Ver todas →</a></h2>${recentHtml}</div>
   <div><h2>Gastos por categoria</h2><div class="cats">${catCards}</div></div>
- </section>
- <section class="blk"><h2>Vencimentos próximos e atrasados</h2><table><thead><tr><th>Data</th><th>Descrição</th><th>Valor</th><th>Status</th></tr></thead><tbody>${lista||'<tr><td colspan="4" class="note">Nada vencendo nos próximos 30 dias.</td></tr>'}</tbody></table></section>
+ </section></div>
+ <div class="view" id="view-lancamentos"><h1>Lançamentos</h1>
+ <section class="card"><h2>Vencimentos próximos e atrasados</h2><table><thead><tr><th>Data</th><th>Descrição</th><th>Valor</th><th>Status</th></tr></thead><tbody>${lista||'<tr><td colspan="4" class="note">Nada vencendo nos próximos 30 dias.</td></tr>'}</tbody></table></section>
  <section class="below">
-  <div><h2>Fluxo de caixa mensal</h2>${fluxo}<p class="note">Verde = entrou · Laranja = saiu (só realizado)</p></div>
-  <div><h2>Despesas por categoria</h2>${catHtml}</div>
+  <div class="card" style="margin-top:0"><h2>Fluxo de caixa mensal</h2>${fluxo}<p class="note">Verde = entrou · Laranja = saiu (só realizado)</p></div>
+  <div class="card" style="margin-top:0"><h2>Despesas por categoria</h2>${catHtml}</div>
  </section>
- <section class="blk" id="lancamentos"><h2>Lançamentos</h2>
-  <div class="filters">${Object.entries(AREAS).map(([k,v])=>`<button class="btn ${area===k?"on":""}" onclick="area='${k}';render()">${v}</button>`).join("")}
+ <section class="card" id="lancamentos"><h2>Todos os lançamentos</h2>
+  <div class="filters">${Object.entries(AREAS).map(([k,v])=>`<button class="btn ${area===k?"on":""}" onclick="area='${k}';render();go('lancamentos')">${v}</button>`).join("")}
   <input id="busca" placeholder="Buscar…" oninput="renderRows()"><input id="mes" type="month" onchange="renderRows()">
   <select id="status" onchange="renderRows()"><option value="todos">Todos</option><option value="pago">Pagos/recebidos</option><option value="pendente">Pendentes</option></select></div>
   <table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Área</th><th>Valor</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table>
   <p class="note">Banco: ${esc(DATA.banco||"")} · Fonte: ${esc(DATA.fonte||"")}${DATA.planilha&&!DATA.planilha.ok?" · ⚠️ planilha ainda não compartilhada com o servidor":""} · exemplos não entram · movimentação entre contas não conta no saldo.</p></section>
- <section class="below" id="metas-sec">
-  <div><h2>Recorrentes e assinaturas</h2><table><tbody>${recHtml}</tbody></table></div>
-  <div><h2>Metas e reserva</h2>${metasHtml}</div>
+</div>
+ <div class="view" id="view-metas"><h1>Metas</h1>
+ <section class="below" id="metas-sec" style="margin-top:0">
+  <div class="card" style="margin-top:0"><h2>Recorrentes e assinaturas</h2><table><tbody>${recHtml}</tbody></table></div>
+  <div class="card" style="margin-top:0"><h2>Metas e reserva</h2>${metasHtml}</div>
  </section>
- <section class="blk" id="contas-sec"><h2>Contas e cartões</h2><div id="contas"></div>
+ </div>
+ <div class="view" id="view-contas"><h1>Contas e cartões</h1>
+ <section class="card" id="contas-sec"><h2>Contas e cartões</h2><div id="contas"></div>
   <form id="formConta" style="margin-top:12px"><input id="cNome" placeholder="Nome (ex.: Itaú pessoal)" required>
   <input id="cBanco" placeholder="Banco"><select id="cTipo"><option value="conta">Conta</option><option value="cartao">Cartão</option><option value="carteira">Carteira</option></select>
   <input id="cFinal4" placeholder="Final 4 dígitos" maxlength="4" inputmode="numeric">
@@ -220,12 +266,14 @@ function render(){
   <input id="cSaldo" type="number" step="0.01" placeholder="Saldo inicial R$">
   <button class="btn">Cadastrar conta/cartão</button></form>
   <p class="note">Nunca cadastre número completo nem CVV — só final de 4 dígitos, se quiser.</p></section>
- <section class="blk"><h2>Relatório por conta/cartão e origem</h2><div id="relatorio"></div></section>
- <section class="blk" id="comprovante-sec"><h2>Importar comprovante</h2>
-  <p class="note">Foto ou PDF do comprovante. Eu leio valor, data, pagador e recebedor, você confere, escolhe categoria e conta/cartão, e só então lança.</p>
-  <input type="file" id="ocrFile" accept="image/*,application/pdf" onchange="if(this.files[0])lerComprovante(this.files[0]).catch(e=>document.getElementById('ocrMsg').textContent='Não consegui ler: '+(e.message||e))">
+ <section class="card"><h2>Relatório por conta/cartão e origem</h2><div id="relatorio"></div></section>
+ </div>
+ <div class="view" id="view-comprovante"><h1>Importar comprovante</h1>
+ <section class="card" id="comprovante-sec">
+  <div class="drop"><b>Foto ou PDF do comprovante</b><span class="note">Leio valor, data, pagador e recebedor. Você confere, escolhe categoria e conta/cartão, e só então lança. O comprovante fica salvo no banco e espelhado no Drive por categoria/mês.</span>
+  <p><input type="file" id="ocrFile" accept="image/*,application/pdf" onchange="if(this.files[0])lerComprovante(this.files[0]).catch(e=>document.getElementById('ocrMsg').textContent='Não consegui ler: '+(e.message||e))"></p></div>
   <p class="note" id="ocrMsg"></p>
-  <div id="ocrPrevia" style="display:none"><h3>Confira antes de lançar</h3><form onsubmit="event.preventDefault();confirmarOcr()">
+  <div id="ocrPrevia" style="display:none"><h2>Confira antes de lançar</h2><form onsubmit="event.preventDefault();confirmarOcr()">
    <input type="date" id="oData" required><input id="oDesc" placeholder="Descrição" required>
    <input id="oValor" type="number" step="0.01" min="0" placeholder="Valor R$" required>
    <input id="oPagador" placeholder="Pagador"><input id="oRecebedor" placeholder="Recebedor">
@@ -236,8 +284,8 @@ function render(){
    <textarea id="oTexto" rows="4" placeholder="Texto lido do comprovante"></textarea>
    <button class="btn" type="submit">Confirmar e lançar</button>
    <button class="btn" type="button" onclick="cancelarOcr()">Cancelar</button>
-  </form></div></section>
- <section class="blk" id="novo"><h2>Novo lançamento</h2><form id="form">
+  </form></div></section></div>
+ <div class="view" id="view-novo-holder"><section class="card" id="novo"><h2>Novo lançamento</h2><form id="form">
   <input type="date" id="d" required><input id="desc" placeholder="Descrição" required>
   <select id="tipo"><option value="despesa">Despesa</option><option value="receita">Receita</option><option value="trafego">Tráfego</option><option value="comissao">Comissão</option></select>
   <input id="categoria" placeholder="Categoria"><input id="valor" type="number" step="0.01" min="0" placeholder="Valor R$" required>
@@ -246,7 +294,8 @@ function render(){
   <select id="forma"><option value="">Forma de pagamento</option><option>Pix</option><option>Boleto</option><option>Cartão de crédito</option><option>Cartão de débito</option><option>Transferência</option><option>Dinheiro</option></select>
   <input id="comprovante" placeholder="Link do comprovante (opcional)">
   <select id="pago"><option value="">Pendente</option><option value="1">Pago/recebido</option></select>
-  <button class="btn">Adicionar</button></form><p class="note" id="msg"></p></section>`;
+  <button class="btn">Adicionar</button></form><p class="note" id="msg"></p></section></div>`;
+ const holder=document.getElementById("view-novo-holder"),lanc=document.getElementById("view-lancamentos");if(holder&&lanc){lanc.appendChild(holder.firstElementChild);holder.remove();}
  renderContas();renderRows();
  const fc=document.getElementById("formConta");if(fc)fc.onsubmit=async e=>{e.preventDefault();
   const r=await fetch("/api/financeiro?action=conta",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
@@ -278,10 +327,13 @@ const syncBtn=document.getElementById("syncMeta");if(syncBtn)syncBtn.onclick=asy
 const csvBtn=document.getElementById("csv");if(csvBtn)csvBtn.onclick=()=>{const rows=[["data","descricao","categoria","area","tipo","valor","status"],...filtered().map(i=>[i.data,i.desc,i.categoria,i.area,i.tipo,String(i.valor).replace(".",","),i.pago?"pago":"pendente"])];
  const csv=rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(";")).join("\n");
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download="financeiro-leo.csv";a.click();};
-// Importar comprovante: OCR no aparelho, revisão editável, só lança no confirmar
+
+function go(v){document.querySelectorAll(".view").forEach(e=>e.classList.toggle("on",e.id==="view-"+v));
+ document.querySelectorAll("#nav a[data-view]").forEach(a=>a.classList.toggle("on",a.dataset.view===v));
+ window.scrollTo({top:0,behavior:"smooth"});}
+// Importar comprovante foto/PDF: texto do PDF + OCR fallback, revisão, banco+Drive
 let ocrTexto="",ocrArquivo=null;
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
-
 async function prepararArquivo(file){
  if(file.type.startsWith("image/")){
   const bmp=await createImageBitmap(file),sc=Math.min(1,1400/Math.max(bmp.width,bmp.height));
@@ -294,14 +346,17 @@ async function prepararArquivo(file){
  return {nome:file.name,mime:"application/pdf",dataUrl:"data:application/pdf;base64,"+btoa(bin)};
 }
 async function abrirComprovante(id){
- const r=await fetch("/api/financeiro?action=comprovante&id="+encodeURIComponent(id),
-  {headers:{Authorization:"Bearer "+token}});
+ const r=await fetch("/api/financeiro?action=comprovante&id="+encodeURIComponent(id),{headers:{Authorization:"Bearer "+token}});
  const d=await r.json().catch(()=>({}));
  if(!r.ok){alert(d.error||"Não consegui abrir o comprovante.");return;}
  const [cab,b64]=d.dataUrl.split(","),mime=cab.match(/data:(.*?);/)[1];
  const bin=atob(b64),arr=new Uint8Array(bin.length);
  for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);
  window.open(URL.createObjectURL(new Blob([arr],{type:mime})),"_blank");
+}
+async function ocrImagem(src){
+ if(!window.Tesseract)await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
+ const r=await Tesseract.recognize(src,"por");return r.data.text||"";
 }
 async function lerComprovante(file){
  const msg=document.getElementById("ocrMsg");msg.textContent="Lendo comprovante…";
@@ -311,17 +366,14 @@ async function lerComprovante(file){
    pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
    const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
    for(let p=1;p<=Math.min(pdf.numPages,3);p++){const pg=await pdf.getPage(p);
-     const tc=await pg.getTextContent();texto+=tc.items.map(i=>i.str).join(" ")+"\n";
-     if(texto.replace(/\s/g,"").length<40){const vp=pg.getViewport({scale:2});const cv=document.createElement("canvas");cv.width=vp.width;cv.height=vp.height;
+     const tc=await pg.getTextContent();const t=tc.items.map(i=>i.str).join(" ");
+     if(t.replace(/\s/g,"").length>=40)texto+=t+"\n";
+     else{const vp=pg.getViewport({scale:2});const cv=document.createElement("canvas");cv.width=vp.width;cv.height=vp.height;
        await pg.render({canvasContext:cv.getContext("2d"),viewport:vp}).promise;
-       texto+=await ocrImagem(cv);}}
+       texto+=await ocrImagem(cv)+"\n";}}
  } else texto=await ocrImagem(file);
  ocrTexto=texto;ocrArquivo=await prepararArquivo(file);preencherPrevia(texto,file.name);
  msg.textContent="Confira e ajuste antes de lançar. Nada foi salvo ainda.";
-}
-async function ocrImagem(src){
- if(!window.Tesseract)await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
- const r=await Tesseract.recognize(src,"por");return r.data.text||"";
 }
 function parseComprovante(t){
  const limpo=t.replace(/\s+/g," ");
@@ -356,7 +408,7 @@ function cancelarOcr(){document.getElementById("ocrPrevia").style.display="none"
 async function confirmarOcr(){
  const msg=document.getElementById("ocrMsg");
  if(!oData.value||!(+oValor.value>0)||!oDesc.value.trim()){msg.textContent="Preencha data, descrição e valor.";return;}
- if(!oConta.value){msg.textContent="Selecione a categoria/conta/cartão antes de lançar.";return;}
+ if(!oConta.value){msg.textContent="Selecione a conta/cartão antes de lançar.";return;}
  msg.textContent="Salvando comprovante no banco…";
  let comprovanteId="";
  if(ocrArquivo){
