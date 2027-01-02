@@ -221,7 +221,26 @@ input[type=file]::file-selector-button{content:"Escolher arquivo";background:#ff
 .bfull,.bwide{grid-column:1/-1!important}
 .ask,.perguntar{width:100%!important}
 @media(max-width:900px){.wrap{grid-template-columns:1fr!important}.kpis{grid-template-columns:1fr 1fr!important}.wrap>header{height:auto!important;max-height:90vh}}
-</style></head><body>
+</style><style id="login-perfeito-fin">
+.lp-fin{position:fixed;inset:0;z-index:1000000;background:linear-gradient(160deg,#141414 0%,#3a2408 55%,#e85d04 135%);display:flex;align-items:center;justify-content:center;padding:18px}
+.lp-card{background:#fff;border-radius:22px;max-width:430px;width:100%;overflow:hidden;padding:0 26px 20px;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.lp-arte{margin:0 -26px 18px;padding:30px 26px 22px;background:radial-gradient(120% 160% at 85% -20%,rgba(244,140,6,.9),transparent 55%),linear-gradient(135deg,#141414,#3a2408);color:#fff;text-align:center}
+.lp-arte .logo-fin{font-size:26px;font-weight:800;letter-spacing:-.03em}.lp-arte .logo-fin span{background:#f48c06;border-radius:6px;padding:1px 7px;font-size:12px;vertical-align:middle}
+.lp-arte h2{margin:12px 0 2px;font-size:22px}.lp-arte p{margin:0;color:rgba(255,255,255,.85);font-size:13px}
+.lp-wrap{position:relative;margin-bottom:10px}
+.lp-selo{position:absolute;top:-9px;right:12px;background:#f48c06;color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;z-index:2;display:none}
+.lp-btn{width:100%;padding:14px;border-radius:12px;font:inherit;font-weight:600;cursor:pointer}
+.lp-google{background:#fff;border:1.5px solid #dadce0;color:#1f1f1f}.lp-google:hover{background:#f8f9fa}
+.lp-email{background:#141414;border:0;color:#fff}
+.lp-entrar{background:#e85d04;border:0;color:#fff}
+.lp-card label{font-size:13px;font-weight:600;display:block;margin:10px 0 4px}
+.lp-card input{width:100%;padding:12px;border:1.5px solid #e2e2e2;border-radius:12px;font:inherit}
+.lp-erro{color:#c0392b;font-size:13px;text-align:center;min-height:18px;margin:8px 0}
+.lp-termos{text-align:center;font-size:12px;color:#8a8a8a;margin:14px 0 0}.lp-termos a{color:#8a8a8a;text-decoration:none}
+.lp-crm{display:block;text-align:center;font-size:13px;color:#8a8a8a;margin-top:8px}
+@media(max-width:640px){.lp-fin{align-items:flex-end;padding:0}.lp-card{max-width:100vw;border-radius:24px 24px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom))}}
+</style>
+</head><body>
 <div class="wrap">
 <header>
  <div class="top">
@@ -249,7 +268,14 @@ const fmt=v=>v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let DATA={items:[],recorrentes:[],metas:[]},area="todas",token="";
 const AREAS={todas:"Tudo",pessoal:"Pessoal",negocio:"Negócio",trafego:"Tráfego",comissoes:"Comissões"};
-function erroLogin(msg){document.getElementById("app").innerHTML=`<h1>Bem-vindo de volta, leo!</h1><section class="blk"><h2>Não consegui confirmar seu login</h2><p class="note">${esc(msg)}</p><p><a class="btn primary" href="/">Entrar no CRM</a> <button class="btn" onclick="location.reload()">Tentar de novo</button></p></section>`;}
+
+function _seloFin(){let m=null;try{m=localStorage.getItem("ultimoMetodoLogin");}catch(e){}const g=document.getElementById("seloGoogleFin"),em=document.getElementById("seloEmailFin");if(g)g.style.display=m==="google"?"block":"none";if(em)em.style.display=m==="email"?"block":"none";if(m==="email")revelarEmailFin();}
+function revelarEmailFin(){const w=document.getElementById("emailWrapFin"),b=document.getElementById("wrapContinuarEmailFin");if(w)w.style.display="block";if(b)b.style.display="none";const e=document.getElementById("emailFin");if(e&&!e.value)setTimeout(()=>e.focus(),60);}
+function _registrarFin(m){try{localStorage.setItem("ultimoMetodoLogin",m);}catch(e){}}
+async function loginGoogleFin(){_registrarFin("google");const erro=document.getElementById("erroFin");try{await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider());}catch(e){if(erro)erro.textContent="Não consegui entrar com Google. Tente de novo ou use e-mail e senha.";}}
+async function loginEmailFin(ev){ev.preventDefault();_registrarFin("email");const erro=document.getElementById("erroFin");try{await firebase.auth().signInWithEmailAndPassword(document.getElementById("emailFin").value.trim(),document.getElementById("senhaFin").value);}catch(e){if(erro)erro.textContent=(e&&e.code==="auth/multi-factor-auth-required")?"Sua conta pede o código do autenticador: entre pelo CRM.":"E-mail ou senha não conferem. Confira e tente de novo.";}}
+function telaLoginFin(msg){document.getElementById("app").innerHTML=`<div class="lp-fin"><div class="lp-card"><div class="lp-arte"><div class="logo-fin">financeiro <span>PRO</span></div><h2>Bem-vindo de volta, leo!</h2><p>Seu dinheiro, num lugar só</p></div>${msg?`<p class="lp-erro">${esc(msg)}</p>`:""}<div class="lp-wrap"><span class="lp-selo" id="seloGoogleFin">Último acesso</span><button class="lp-btn lp-google" type="button" onclick="loginGoogleFin()">G&nbsp; Continuar com Google</button></div><div class="lp-wrap" id="wrapContinuarEmailFin"><span class="lp-selo" id="seloEmailFin">Último acesso</span><button class="lp-btn lp-email" type="button" onclick="revelarEmailFin()">✉&nbsp; Continuar com e-mail</button></div><form id="emailWrapFin" style="display:none" onsubmit="loginEmailFin(event)"><label for="emailFin">E-mail</label><input id="emailFin" type="email" autocomplete="username" placeholder="Seu email"><label for="senhaFin">Senha</label><input id="senhaFin" type="password" autocomplete="current-password" placeholder="Senha"><div class="lp-wrap" style="margin-top:14px"><button class="lp-btn lp-entrar" type="submit">Entrar</button></div></form><p class="lp-erro" id="erroFin"></p><p class="lp-termos">Ao continuar, você concorda com os <a href="/termos.html" target="_blank" rel="noopener">Termos de uso</a> e a <a href="/privacidade.html" target="_blank" rel="noopener">Política de privacidade</a>.</p><a class="lp-crm" href="/">Entrar pelo CRM</a></div></div>`;_seloFin();}
+function erroLogin(msg){telaLoginFin(msg);return;document.getElementById("app").innerHTML=`<h1>Bem-vindo de volta, leo!</h1><section class="blk"><h2>Não consegui confirmar seu login</h2><p class="note">${esc(msg)}</p><p><a class="btn primary" href="/">Entrar no CRM</a> <button class="btn" onclick="location.reload()">Tentar de novo</button></p></section>`;}
 let authResolvido=false;
 setTimeout(()=>{if(!authResolvido)erroLogin("A verificação demorou demais. Entre no CRM nesta mesma aba e volte, ou toque em Tentar de novo.");},9000);
 firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});
@@ -257,7 +283,7 @@ firebase.auth().onAuthStateChanged(async user=>{
   authResolvido=true;
   const app=document.getElementById("app");
   try{
-  if(!user){app.innerHTML=`<h1>Bem-vindo de volta, leo!</h1><section class="blk"><h2>Precisa entrar no CRM</h2><p class="note">O financeiro só abre logado com a sua conta do CRM.</p><p><a class="btn primary" href="/">Entrar no CRM</a></p></section>`;return;}
+  if(!user){telaLoginFin();return;}
   const quem=document.getElementById("quem");/* avatar fixo leo, igual vídeo */
   token=await user.getIdToken();
   const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),15000);
