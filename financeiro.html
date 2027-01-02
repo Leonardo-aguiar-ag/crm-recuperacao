@@ -133,6 +133,12 @@ textarea{padding:12px 13px;border:1px solid var(--line);border-radius:10px;font:
 .drop b{font-size:18px;display:block;margin-bottom:6px}
 @media(max-width:900px){.panels,.below{grid-template-columns:1fr}nav{margin:0}}
 @media(max-width:640px){.wrap{margin:0;border-radius:0;padding:18px 16px 32px;min-height:100vh}h1{font-size:28px}.panel{padding:22px 20px;min-height:0}.saldo{font-size:34px}.chart{height:120px;padding-left:48px}.months{padding-left:48px}.ccard{padding:22px}.ccard .num{font-size:19px}.cats{grid-template-columns:1fr 1fr;gap:12px}.cat{padding:16px}.cat .vl{font-size:19px}.sub .btn{flex:1;justify-content:center}.sub .btn.black{flex:1 1 100%}}
+.kbd{border:1px solid #ddd;border-bottom-width:2px;border-radius:6px;padding:2px 7px;font-size:11px;color:#888;background:#fafafa;white-space:nowrap}
+.relwrap{position:relative}.relwrap .reltip{position:absolute;right:0;top:calc(100% + 8px);background:#141414;color:#fff;font-size:13px;font-weight:600;border-radius:8px;padding:8px 12px;white-space:nowrap;opacity:0;pointer-events:none;transition:.15s;z-index:5}
+.relwrap:hover .reltip,.relwrap:focus-within .reltip{opacity:1}
+.cat.zero{opacity:.55}.cat svg{color:#141414}
+.tx .ic svg{display:block}
+@media(max-width:640px){.kbd{display:none}}
 </style></head><body>
 <div class="wrap">
 <header>
@@ -142,10 +148,12 @@ textarea{padding:12px 13px;border:1px solid var(--line);border-radius:10px;font:
   <span class="bell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9Z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg></span><span class="quem" id="quem"><span class="avatar">L</span> leo ▾</span>
  </div>
  <div class="sub">
-  <label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg> <input id="buscaTop" placeholder="Buscar transações, cartões, categorias e mais…" oninput="const b=document.getElementById('busca');if(b){b.value=this.value;renderRows();}"></label>
-  <button class="btn" onclick="go('comprovante')">↙ Importar comprovante</button>
-  <button class="btn" id="syncMeta">⇄ Sincronizar Meta</button>
-  <button class="btn black" onclick="go('lancamentos');setTimeout(()=>document.getElementById('novo').scrollIntoView({behavior:'smooth'}),50)">▤ Novo lançamento</button>
+  <label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg> <input id="buscaTop" placeholder="Buscar transações, cartões, categorias e mais…" oninput="buscaGlobal(this.value)" onkeydown="if(event.key==='Enter')go('lancamentos')"></label>
+  <span class="kbd">Ctrl + K</span>
+  <button class="btn" onclick="acaoRapida('saque')">↙ Sacar</button>
+  <button class="btn" onclick="acaoRapida('transferencia')">⇄ Transferir</button>
+  <button class="btn" style="background:#fff1e6;color:#c24e00;font-weight:700" onclick="go('comprovante')">↙ Importar comprovante</button>
+  <span class="relwrap"><button class="btn black" id="btnRelatorio" onclick="criarRelatorio()">▤ Criar relatório</button><span class="reltip" id="relTip"></span></span>
   <button class="btn" id="csv" style="display:none">Exportar CSV</button>
  </div>
 </header>
@@ -204,7 +212,9 @@ function render(){
  const recent=[...items].sort((a,b)=>(b.data||"").localeCompare(a.data||"")).slice(0,5);
  const recentHtml=recent.map((i,x)=>`<div class="tx"><div class="ic ${x%2?"alt":""}">${esc((i.desc||"?").trim()[0]||"?").toUpperCase()}</div><div><b>${esc(i.desc)}</b><small>${i.data?i.data.split("-").reverse().join("/"):""} · ${esc(i.categoria||"")}</small></div><span class="st"><span class="tag ${i.pago?"pago":"pend"}">${i.tipo==="movimentacao"?"Movimentação":i.pago?"Concluída":"Em andamento"}</span></span><span class="amt ${i.tipo!=="receita"?"neg":""}">${i.tipo==="receita"?"":"−"}${fmt(i.valor)}</span></div>`).join("")||'<p class="note">Sem transações ainda.</p>';
  const catIcons={"Tráfego":"🛒","Mercado":"🛒","Roupas":"👕","Restaurantes":"🍴","Esporte":"🌐","Negócio":"💼","Pessoal":"👤","Comissões":"🤝"};
- const catCards=Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([c,v])=>`<div class="cat"><div class="ic">${catIcons[c]||"◉"}</div><div class="nm">${esc(c)}</div><div class="vl">${fmt(v)}</div></div>`).join("")||'<div class="cat"><div class="nm">Sem despesas</div><div class="vl">R$ 0,00</div></div>';
+ const catTop=Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,4);
+ ["Mercado","Roupas","Restaurantes","Esporte"].forEach(c=>{if(catTop.length<4&&!catTop.some(([k])=>k===c))catTop.push([c,cats[c]||0]);});
+ const catCards=catTop.slice(0,4).map(([c,v])=>`<div class="cat ${v?"":"zero"}"><div class="ic">${catIcons[c]||"◉"}</div><div class="nm">${esc(c)}</div><div class="vl">${fmt(v)}</div></div>`).join("");
  const contasArr=DATA.contas||[];
  const cartao=contasArr.find(c=>c.tipo==="cartao")||contasArr[0]||{nome:"Conta",final4:"",limite:0,vencimento:0};
  const bars=Array.from({length:56},(_,i)=>{const m=mk[Math.min(mk.length-1,Math.floor(i/56*mk.length))];const base=m?Math.max(meses[m].in,meses[m].out)/max:0;const h=m?Math.max(6,base*100*(0.55+0.45*Math.abs(Math.sin(i*1.7)))):6;return `<div class="bar" style="height:${h}%"></div>`;}).join("");
@@ -215,13 +225,13 @@ function render(){
   <div class="panel">
    <h3>↗ Visão geral</h3><span class="ano">▤ Este ano ▾</span>
    <div class="saldo">${fmt(rec-pag)} <span class="badge">▲ previsão 30d ${fmt(previsao)}</span></div>
-   <div class="chart"><span class="ylab" style="top:0">${fmt(max)}</span><span class="ylab" style="bottom:20px">R$ 0</span>${bars}<span class="tip" style="right:12%;top:-6px">Saldo ${fmt(rec-pag)}</span></div>
+   <div class="chart"><span class="ylab" style="top:0">${fmt(max)}</span><span class="ylab" style="bottom:20px">R$ 0</span>${bars}<span class="tip" style="right:12%;top:-6px">${fmt(rec-pag)} em ${["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"][new Date().getMonth()]}</span></div>
    <div class="months">${monthsHtml}</div>
    <p style="color:rgba(255,255,255,.88);font-size:13px;margin:14px 0 0">Recebido − pago · vencidos ${vencidos.length} (${fmt(vencidos.reduce((s,i)=>s+i.valor,0))}) · próximos 30 dias ${proximos.length}</p>
   </div>
   <div class="panel">
    <h3>Meus cartões <span class="count">${contasArr.length}</span><button class="add" onclick="go('contas')">+ Adicionar cartão</button></h3>
-   <div class="pillrow"><button class="pill" onclick="go('lancamentos')">↗ Novo lançamento</button><button class="pill" onclick="go('comprovante')">↙ Importar comprovante</button></div>
+   <div class="pillrow"><button class="pill" onclick="acaoRapida('deposito')">↗ Depositar</button><button class="pill" onclick="acaoRapida('saque')">↙ Sacar</button><button class="pill" onclick="go('comprovante')">Importar comprovante</button></div>
    <div class="stack"><div class="back1"></div><div class="back2"></div>
     <div class="ccard">
      <div class="row"><span><span class="chip" style="display:inline-block;vertical-align:middle"></span><span class="wave">)))</span></span><span class="brand">${esc((cartao.nome||"CONTA").split(" ")[0].toUpperCase())}</span></div>
@@ -236,7 +246,7 @@ function render(){
   <div><h2>Transações recentes <a href="#" onclick="go('lancamentos');return false">Ver todas →</a></h2>${recentHtml}</div>
   <div><h2>Gastos por categoria</h2><div class="cats">${catCards}</div></div>
  </section></div>
- <div class="view" id="view-lancamentos"><h1>Lançamentos</h1>
+ <div class="view" id="view-lancamentos"><h1>Lançamentos</h1><p><button class="btn" id="syncMeta">⇄ Sincronizar Meta Ads</button> <button class="btn" onclick="document.getElementById('csv').click()">Exportar CSV</button></p>
  <section class="card"><h2>Vencimentos próximos e atrasados</h2><table><thead><tr><th>Data</th><th>Descrição</th><th>Valor</th><th>Status</th></tr></thead><tbody>${lista||'<tr><td colspan="4" class="note">Nada vencendo nos próximos 30 dias.</td></tr>'}</tbody></table></section>
  <section class="below">
   <div class="card" style="margin-top:0"><h2>Fluxo de caixa mensal</h2>${fluxo}<p class="note">Verde = entrou · Laranja = saiu (só realizado)</p></div>
@@ -296,7 +306,7 @@ function render(){
   <select id="pago"><option value="">Pendente</option><option value="1">Pago/recebido</option></select>
   <button class="btn">Adicionar</button></form><p class="note" id="msg"></p></section></div>`;
  const holder=document.getElementById("view-novo-holder"),lanc=document.getElementById("view-lancamentos");if(holder&&lanc){lanc.appendChild(holder.firstElementChild);holder.remove();}
- renderContas();renderRows();
+ renderContas();renderRows();bindSync();
  const fc=document.getElementById("formConta");if(fc)fc.onsubmit=async e=>{e.preventDefault();
   const r=await fetch("/api/financeiro?action=conta",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
    body:JSON.stringify({nome:cNome.value,banco:cBanco.value,tipo:cTipo.value,final4:cFinal4.value,limite:+cLimite.value||0,fechamento:+cFech.value||0,vencimento:+cVenc.value||0,saldoInicial:+cSaldo.value||0})});
@@ -321,13 +331,25 @@ function renderContas(){const el=document.getElementById("contas");if(!el)return
   .map(([k,v])=>`<div class="bar-row"><span>${esc(k)}</span><span>entrou ${fmt(v.in)} · saiu ${fmt(v.out)}</span><span class="note">${v.n} lançamento(s)</span></div>`).join("")||'<p class="note">Sem lançamentos.</p>';}
 async function togglePago(id,pago){await fetch("/api/financeiro",{method:"PATCH",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({id,pago})});location.reload();}
 async function excluir(id){if(!confirm("Excluir este lançamento do banco?"))return;await fetch("/api/financeiro",{method:"DELETE",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({id})});location.reload();}
-const syncBtn=document.getElementById("syncMeta");if(syncBtn)syncBtn.onclick=async()=>{const b=document.getElementById("syncMeta");b.textContent="Sincronizando…";
+function bindSync(){const syncBtn=document.getElementById("syncMeta");if(syncBtn)syncBtn.onclick=async()=>{const b=document.getElementById("syncMeta");b.textContent="Sincronizando…";
  const r=await fetch("/api/financeiro?action=sync-meta",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:"{}"});
- const d=await r.json().catch(()=>({}));alert(r.ok?`Meta sincronizado: ${d.novos} lançamento(s) novo(s). ${d.google||""}`:(d.error||"Falhou a sincronização."));if(r.ok)location.reload();else b.textContent="Sincronizar Meta Ads";};
+ const d=await r.json().catch(()=>({}));alert(r.ok?`Meta sincronizado: ${d.novos} lançamento(s) novo(s). ${d.google||""}`:(d.error||"Falhou a sincronização."));if(r.ok)location.reload();else b.textContent="Sincronizar Meta Ads";};}
 const csvBtn=document.getElementById("csv");if(csvBtn)csvBtn.onclick=()=>{const rows=[["data","descricao","categoria","area","tipo","valor","status"],...filtered().map(i=>[i.data,i.desc,i.categoria,i.area,i.tipo,String(i.valor).replace(".",","),i.pago?"pago":"pendente"])];
  const csv=rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(";")).join("\n");
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download="financeiro-leo.csv";a.click();};
 
+const MESES_PT=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+function relatorioLabel(){return "Relatório de "+MESES_PT[new Date().getMonth()];}
+function criarRelatorio(){const now=new Date(),mes=now.toISOString().slice(0,7);
+ const rows=[["data","descricao","categoria","area","tipo","valor","status"],...DATA.items.filter(i=>(i.data||"").startsWith(mes)).map(i=>[i.data,i.desc,i.categoria,i.area,i.tipo,String(i.valor).replace(".",","),i.pago?"pago":"pendente"])];
+ const csv=rows.map(r=>r.map(c=>`"${String(c??"").replace(/"/g,'""')}"`).join(";")).join("\n");
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download="relatorio-"+mes+".csv";a.click();}
+function acaoRapida(t){go('lancamentos');setTimeout(()=>{const el=document.getElementById('novo');if(el)el.scrollIntoView({behavior:'smooth'});
+ const tp=document.getElementById('tipo');if(tp&&t==='deposito')tp.value='receita';if(tp&&t==='saque')tp.value='despesa';
+ const ds=document.getElementById('desc');if(ds&&t==='transferencia')ds.placeholder='Transferência entre contas (use Movimentação no comprovante ou descreva origem/destino)';},60);}
+function buscaGlobal(q){const b=document.getElementById('busca');if(b){b.value=q;renderRows();}}
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();const i=document.getElementById('buscaTop');if(i){i.focus();i.select();}}});
+(function(){const t=document.getElementById('relTip');if(t)t.textContent=relatorioLabel();const b=document.getElementById('btnRelatorio');if(b)b.title=relatorioLabel();})();
 function go(v){document.querySelectorAll(".view").forEach(e=>e.classList.toggle("on",e.id==="view-"+v));
  document.querySelectorAll("#nav a[data-view]").forEach(a=>a.classList.toggle("on",a.dataset.view===v));
  window.scrollTo({top:0,behavior:"smooth"});}
