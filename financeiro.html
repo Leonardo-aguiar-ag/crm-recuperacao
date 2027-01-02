@@ -155,6 +155,14 @@ body.dark{background:#17181c;color:#eee}body.dark .wrap{background:#22242a;color
 @media(max-width:900px){.kpis{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){.mobilebar{display:flex;position:fixed;left:10px;right:10px;bottom:10px;background:#141414;color:#fff;border-radius:18px;padding:10px;justify-content:space-around;z-index:45}.mobilebar button{background:none;border:0;color:#fff;font:inherit;font-size:12px}.mobilebar .plus{background:#f26a05;width:44px;height:44px;border-radius:50%;font-size:24px}.wrap{padding-bottom:90px}}
 @media print{header,.mobilebar,.btn,nav{display:none!important}.wrap{box-shadow:none;margin:0}}
+
+.ano{cursor:pointer;background:transparent;color:#fff;font-family:inherit}
+.periodoMenu{position:absolute;top:58px;right:24px;background:#fff;color:#141414;border-radius:14px;box-shadow:0 18px 40px rgba(0,0,0,.25);padding:10px;z-index:30;min-width:220px;display:none}
+.periodoMenu.on{display:block}.periodoMenu button{display:block;width:100%;text-align:left;background:none;border:0;padding:11px;border-radius:9px;font:inherit;font-weight:600;cursor:pointer}.periodoMenu button:hover,.periodoMenu button.on{background:#fff1e6;color:#c24e00}
+.periodoMenu label{font-size:12px;color:#777;display:block;margin:8px 4px 3px}.periodoMenu input{width:100%}
+.hidevals .chart,.hidevals .tip,.hidevals .months,.hidevals .spark{filter:blur(8px)}
+.mbox .btn{min-height:44px}.modal .mbox form .btn[type=button]{background:#f0f0f0;color:#141414;justify-content:center}
+@media(max-width:640px){.wrap{padding-bottom:110px}.mobilebar{bottom:calc(10px + env(safe-area-inset-bottom))}#toasts{bottom:96px}}
 </style>
 </head><body>
 <div class="wrap">
@@ -162,13 +170,13 @@ body.dark{background:#17181c;color:#eee}body.dark .wrap{background:#22242a;color
  <div class="top">
   <div class="logo"><span class="cube"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#141414" stroke-width="1.8"><path d="M12 2.5 21 7.5v9L12 21.5 3 16.5v-9Z"/><path d="M3 7.5 12 12.5 21 7.5M12 12.5v9"/></svg></span> Financeiro <span class="pro">PRO</span></div>
   <nav id="nav"><a class="on" data-view="inicio" onclick="go('inicio')">Início</a><a data-view="lancamentos" onclick="go('lancamentos')">Lançamentos</a><a data-view="contas" onclick="go('contas')">Contas</a><a data-view="comprovante" onclick="go('comprovante')">Comprovante</a><a data-view="metas" onclick="go('metas')">Metas</a><a href="/">CRM</a></nav>
-  <span class="bell"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9Z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg></span><span class="quem" id="quem"><span class="avatar">L</span> leo ▾</span>
+  <span class="bell" id="bellOrig" style="display:none"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9Z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg></span><span style="position:relative"><button class="quem" id="quem" style="background:none;border:0;cursor:pointer;font-family:inherit" onclick="toggleMenu('perfilMenu')"><span class="avatar">L</span> leo ▾</button><span class="dropmenu" id="perfilMenu"><a href="/">Minha conta (CRM)</a><button onclick="go('contas');fecharMenus()">Contas e cartões</button><button onclick="go('documentos');fecharMenus()">Documentos</button><button onclick="firebase.auth().signOut().then(()=>location.reload())">Sair</button></span></span>
  </div>
  <div class="sub">
   <label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg> <input id="buscaTop" placeholder="Buscar transações, cartões, categorias e mais…" oninput="buscaGlobal(this.value)" onkeydown="if(event.key==='Enter')go('lancamentos')"></label>
   <span class="kbd">Ctrl + K</span>
-  <button class="btn" onclick="acaoRapida('saque')">↙ Sacar</button>
-  <button class="btn" onclick="acaoRapida('transferencia')">⇄ Transferir</button>
+  <button class="btn" onclick="acaoModal('saque','Sacar')">↙ Sacar</button>
+  <button class="btn" onclick="acaoModal('transferencia','Transferir')">⇄ Transferir</button>
   <button class="btn" style="background:#fff1e6;color:#c24e00;font-weight:700" onclick="go('comprovante')">↙ Importar comprovante</button>
   <span class="relwrap"><button class="btn black" id="btnRelatorio" onclick="criarRelatorio()">▤ Criar relatório</button><span class="reltip" id="relTip"></span></span>
   <button class="btn" id="csv" style="display:none">Exportar CSV</button>
@@ -178,6 +186,8 @@ body.dark{background:#17181c;color:#eee}body.dark .wrap{background:#22242a;color
 </div>
 <script>
 firebase.initializeApp({apiKey:"AIzaSyBif04HjzzagJFkaOQGtrsodkMEpEwPBbs",authDomain:(location.hostname==="crm-recuperacao.vercel.app"?"crm-recuperacao.vercel.app":"crm-recuperacao.firebaseapp.com"),projectId:"crm-recuperacao",storageBucket:"crm-recuperacao.firebasestorage.app",messagingSenderId:"347011763386",appId:"1:347011763386:web:158c1ca6f512a1cde1c683"});
+const hojeISO=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Fortaleza"}).format(new Date());
+const mesISO=()=>hojeISO().slice(0,7);
 const fmt=v=>v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let DATA={items:[],recorrentes:[],metas:[]},area="todas",token="";
@@ -201,7 +211,7 @@ firebase.auth().onAuthStateChanged(async user=>{
   }catch(e){erroLogin(e&&e.name==="AbortError"?"O servidor demorou pra responder. Toque em Tentar de novo.":"Erro ao carregar: "+(e&&e.message||e));}
 });
 function filtered(){const q=(document.getElementById("busca")?.value||"").toLowerCase(),st=document.getElementById("status")?.value||"todos",mes=document.getElementById("mes")?.value||"";
- return DATA.items.filter(i=>(area==="todas"||i.area===area)&&(st==="todos"||(st==="pago")===!!i.pago)&&(!mes||i.data.startsWith(mes))&&(!q||(i.desc+" "+i.categoria).toLowerCase().includes(q)));}
+ return DATA.items.filter(i=>(area==="todas"||i.area===area||(area==="negocio"&&i.area==="trafego"))&&(st==="todos"||(st==="pago")===!!i.pago)&&(!mes||i.data.startsWith(mes))&&(!q||(i.desc+" "+i.categoria).toLowerCase().includes(q)));}
 function render(){
  const items=DATA.items,real=items.filter(i=>i.tipo!=="movimentacao");
  const rec=real.filter(i=>i.tipo==="receita"&&i.pago).reduce((s,i)=>s+i.valor,0);
@@ -232,21 +242,24 @@ function render(){
  const catTop=Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,4);
  const catCards=catTop.slice(0,4).map(([c,v])=>`<div class="cat ${v?"":"zero"}"><div class="ic">${catIcons[c]||"◉"}</div><div class="nm">${esc(c)}</div><div class="vl">${fmt(v)}</div></div>`).join("");
  const contasArr=DATA.contas||[];
- const cartao=contasArr.find(c=>c.tipo==="cartao")||contasArr[0]||{nome:"Conta",final4:"",limite:0,vencimento:0};
+ const cartao=contasArr.find(c=>c.tipo==="cartao")||contasArr.find(c=>c.tipo!=="investimento")||contasArr[0]||{nome:"Conta",final4:"",limite:0,vencimento:0};
  const bars=mk.map(m=>`<div class="bar" title="${m}: entrou ${fmt(meses[m].in)} saiu ${fmt(meses[m].out)}" style="height:${Math.max(2,Math.max(meses[m].in,meses[m].out)/max*100)}%"></div>`).join("")||'<p class="note">Sem dados reais ainda.</p>';
  const monthNames=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
  const monthsHtml=monthNames.map(m=>`<span>${m}</span>`).join("");
  document.getElementById("app").innerHTML=`<div class="view on" id="view-inicio"><h1>Bem-vindo de volta, leo!</h1>
  <section class="panels">
   <div class="panel">
-   <h3>↗ Visão geral</h3><span class="ano">▤ Este ano ▾</span>
+   <h3>↗ Visão geral</h3><button class="ano" onclick="event.stopPropagation();toggleMenu('periodoMenu')">▤ ${{ "7d":"7 dias","30d":"30 dias",mes:"Mês atual",ano:"Este ano",custom:"Personalizado"}[chartPeriodo]||"Este ano"} ▾</button>
+   <div class="periodoMenu" id="periodoMenu">${[["7d","7 dias"],["30d","30 dias"],["mes","Mês atual"],["ano","Este ano"],["custom","Personalizado"]].map(([k,l])=>`<button class="${chartPeriodo===k?"on":""}" onclick="setPeriodo('${k}')">${l}</button>`).join("")}
+   <label>De</label><input type="date" id="pIni" value="${chartIni}"><label>Até</label><input type="date" id="pFim" value="${chartFim}">
+   <button onclick="chartIni=pIni.value;chartFim=pFim.value;LS.set('chartIni',chartIni);LS.set('chartFim',chartFim);setPeriodo('custom')">Aplicar período</button></div>
    <div class="saldo">${fmt(rec-pag)} <span class="badge">▲ previsão 30d ${fmt(previsao)}</span></div>
    <div class="chart"><span class="ylab" style="top:0">${fmt(max)}</span><span class="ylab" style="bottom:20px">R$ 0</span>${bars}<span class="tip" style="right:12%;top:-6px">${fmt(rec-pag)} em ${["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"][new Date().getMonth()]}</span></div>
    <div class="months">${monthsHtml}</div>
    <p style="color:rgba(255,255,255,.88);font-size:13px;margin:14px 0 0">Recebido − pago · vencidos ${vencidos.length} (${fmt(vencidos.reduce((s,i)=>s+i.valor,0))}) · próximos 30 dias ${proximos.length}</p>
   </div>
   <div class="panel">
-   <h3>Meus cartões <span class="count">${contasArr.length}</span><button class="add" onclick="go('contas')">+ Adicionar cartão</button></h3>
+   <h3>Meus cartões <span class="count">${contasArr.filter(c=>c.tipo==="cartao").length}</span><button class="add" onclick="novoCartao()">+ Adicionar cartão</button></h3>
    <div class="pillrow"><button class="pill" onclick="acaoRapida('deposito')">↗ Depositar</button><button class="pill" onclick="acaoRapida('saque')">↙ Sacar</button><button class="pill" onclick="go('comprovante')">Importar comprovante</button></div>
    <div class="stack"><div class="back1"></div><div class="back2"></div>
     <div class="ccard">
@@ -284,7 +297,7 @@ function render(){
  <div class="view" id="view-contas"><h1>Contas e cartões</h1>
  <section class="card" id="contas-sec"><h2>Contas e cartões</h2><div id="contas"></div>
   <form id="formConta" style="margin-top:12px"><input id="cNome" placeholder="Nome (ex.: Itaú pessoal)" required>
-  <input id="cBanco" placeholder="Banco"><select id="cTipo"><option value="conta">Conta</option><option value="cartao">Cartão</option><option value="carteira">Carteira</option></select>
+  <input id="cBanco" placeholder="Banco"><select id="cTipo"><option value="conta">Conta</option><option value="cartao">Cartão</option><option value="carteira">Carteira</option><option value="investimento">Investimento</option></select>
   <input id="cFinal4" placeholder="Final 4 dígitos" maxlength="4" inputmode="numeric">
   <input id="cLimite" type="number" step="0.01" placeholder="Limite R$ (cartão)">
   <input id="cFech" type="number" min="1" max="31" placeholder="Dia fechamento">
@@ -356,7 +369,7 @@ const csvBtn=document.getElementById("csv");if(csvBtn)csvBtn.onclick=()=>{const 
 
 const MESES_PT=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
 function relatorioLabel(){return "Relatório de "+MESES_PT[new Date().getMonth()];}
-function criarRelatorio(){const now=new Date(),mes=now.toISOString().slice(0,7);
+function criarRelatorio(){const now=new Date(),mes=mesISO();
  const rows=[["data","descricao","categoria","area","tipo","valor","status"],...DATA.items.filter(i=>(i.data||"").startsWith(mes)).map(i=>[i.data,i.desc,i.categoria,i.area,i.tipo,String(i.valor).replace(".",","),i.pago?"pago":"pendente"])];
  const csv=rows.map(r=>r.map(c=>`"${String(c??"").replace(/"/g,'""')}"`).join(";")).join("\n");
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download="relatorio-"+mes+".csv";a.click();}
@@ -366,7 +379,7 @@ function acaoRapida(t){go('lancamentos');setTimeout(()=>{const el=document.getEl
 function buscaGlobal(q){const b=document.getElementById('busca');if(b){b.value=q;renderRows();}}
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();const i=document.getElementById('buscaTop');if(i){i.focus();i.select();}}});
 (function(){const t=document.getElementById('relTip');if(t)t.textContent=relatorioLabel();const b=document.getElementById('btnRelatorio');if(b)b.title=relatorioLabel();})();
-function go(v){document.querySelectorAll(".view").forEach(e=>e.classList.toggle("on",e.id==="view-"+v));
+function go(v){fecharMenus();document.querySelectorAll(".view").forEach(e=>e.classList.toggle("on",e.id==="view-"+v));
  document.querySelectorAll("#nav a[data-view]").forEach(a=>a.classList.toggle("on",a.dataset.view===v));
  window.scrollTo({top:0,behavior:"smooth"});}
 // Importar comprovante foto/PDF: texto do PDF + OCR fallback, revisão, banco+Drive
@@ -418,7 +431,7 @@ function parseComprovante(t){
  const valores=[...limpo.matchAll(/R\$\s*([\d.]+,\d{2})/g)].map(m=>parseFloat(m[1].replace(/\./g,"").replace(",",".")));
  const valor=valores.length?Math.max(...valores):"";
  const dm=limpo.match(/(\d{2})[\/\-](\d{2})[\/\-](\d{4})/);
- const data=dm?`${dm[3]}-${dm[2]}-${dm[1]}`:new Date().toISOString().slice(0,10);
+ const data=dm?`${dm[3]}-${dm[2]}-${dm[1]}`:hojeISO();
  const nome=rot=>{const m=limpo.match(new RegExp(rot+"[:\\s]+(.{2,70}?)(?=\\s+(?:CPF|CNPJ|Banco|Ag\\.|Agência|Conta|Valor|Data|Pix|Chave|Recebedor|Pagador|Favorecido|$))","i"));return m?m[1].replace(/[^A-Za-zÀ-ú.' ]/g,"").trim():"";};
  const pagador=nome("(?:pagador|remetente|de|origem)")||"";
  const recebedor=nome("(?:recebedor|favorecido|benefici[aá]rio|para|destino)")||"";
@@ -441,8 +454,7 @@ function preencherPrevia(t,arquivo){
    (DATA.contas||[]).map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join("");
  box.scrollIntoView({behavior:"smooth"});
 }
-function cancelarOcr(){document.getElementById("ocrPrevia").style.display="none";
- document.getElementById("ocrFile").value="";ocrArquivo=null;document.getElementById("ocrMsg").textContent="Cancelado. Nada foi lançado.";}
+function cancelarOcr(){const p=document.getElementById("ocrPrevia");if(p)p.style.display="none";const f=document.getElementById("ocrFile");if(f)f.value="";toast("Importação cancelada — nada foi salvo")}
 async function confirmarOcr(){
  const msg=document.getElementById("ocrMsg");
  if(!oData.value||!(+oValor.value>0)||!oDesc.value.trim()){msg.textContent="Preencha data, descrição e valor.";return;}
@@ -470,7 +482,11 @@ async function confirmarOcr(){
 
 // ===== Melhorias fases 1-3 (dados reais, prefs locais) =====
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem("fin_"+k))??d}catch(e){return d}},set(k,v){localStorage.setItem("fin_"+k,JSON.stringify(v))}};
-let cardIdx=0,chartTipo=LS.get("chartTipo","barras"),chartPeriodo=LS.get("chartPeriodo","ano"),catView=LS.get("catView","grade");
+let cardIdx=0,chartTipo=LS.get("chartTipo","barras"),chartPeriodo=LS.get("chartPeriodo","ano"),catView=LS.get("catView","grade"),chartIni=LS.get("chartIni",""),chartFim=LS.get("chartFim","");
+function setPeriodo(k){chartPeriodo=k;LS.set("chartPeriodo",k);render()}
+function toggleMenu(id){const m=document.getElementById(id);const was=m&&m.classList.contains("on");fecharMenus();if(m&&!was)m.classList.add("on")}
+function fecharMenus(){document.querySelectorAll(".dropmenu,.periodoMenu").forEach(d=>d.classList.remove("on"))}
+document.addEventListener("click",e=>{if(!e.target.closest(".periodoMenu,.dropmenu,#quem,#hdrExtra,.ano"))fecharMenus()});
 function toast(m){let t=document.getElementById("toasts");if(!t){t=document.createElement("div");t.id="toasts";document.body.appendChild(t)}const d=document.createElement("div");d.className="toast";d.textContent=m;t.appendChild(d);setTimeout(()=>d.remove(),4200)}
 function modal(html){let m=document.getElementById("modal");if(!m){m=document.createElement("div");m.id="modal";m.className="modal";m.onclick=e=>{if(e.target===m)m.classList.remove("on")};document.body.appendChild(m)}m.innerHTML=`<div class="mbox">${html}</div>`;m.classList.add("on")}
 function fecharModal(){document.getElementById("modal")?.classList.remove("on")}
@@ -482,7 +498,7 @@ function enhance(){
  document.body.classList.toggle("dark",!!LS.get("dark",false));
  document.body.classList.toggle("hidevals",!!LS.get("hide",false));
  const items=DATA.items||[],real=items.filter(i=>i.tipo!=="movimentacao");
- const now=new Date(),mes=now.toISOString().slice(0,7);
+ const now=new Date(),mes=mesISO();
  const antD=new Date(now.getFullYear(),now.getMonth()-1,1),mesAnt=antD.toISOString().slice(0,7);
  const entrou=somaMes(real,mes,"receita"),saiu=real.filter(i=>i.pago&&i.tipo!=="receita"&&(i.data||"").startsWith(mes)).reduce((s,i)=>s+i.valor,0);
  const entrouAnt=somaMes(real,mesAnt,"receita"),saiuAnt=real.filter(i=>i.pago&&i.tipo!=="receita"&&(i.data||"").startsWith(mesAnt)).reduce((s,i)=>s+i.valor,0);
@@ -508,7 +524,7 @@ function enhance(){
  const estouro=Object.entries(catsMes).find(([c,v])=>budgets[c]&&v>budgets[c]);
  const ins=document.createElement("div");ins.className="insight";
  ins.innerHTML=`<b>Insight:</b> ${estouro?`Você estourou o orçamento de ${esc(estouro[0])} (${fmt(estouro[1])} de ${fmt(budgets[estouro[0]])}).`:maior?`Seu maior gasto do mês foi ${esc(maior[0])}, com ${fmt(maior[1])}.`:"Sem gastos neste mês ainda. Importe um comprovante ou lance manualmente."}
-  <button class="btn" onclick="go('lancamentos')">Ver categoria</button><button class="btn" onclick="ajustarLimite()">Ajustar limite</button><button class="btn" onclick="go('metas')">Criar meta</button>`;
+  <button class="btn" onclick="filtrarCategoria('${esc(maior?maior[0]:"")}')">Ver categoria</button><button class="btn" onclick="ajustarLimite()">Ajustar limite</button><button class="btn" onclick="novaMeta()">Criar meta</button>`;
  kpis.after(ins);
  // orçamento nas categorias + percentual + clique
  const totalCat=Object.values(catsMes).reduce((a,b)=>a+b,0);
@@ -544,11 +560,11 @@ function enhance(){
  const panel=document.querySelector("#view-inicio .panel");
  if(panel){const ctl=document.createElement("div");ctl.style.cssText="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px";
   ctl.innerHTML=["barras","linha","area"].map(t=>`<button class="pill" style="padding:7px 14px;${chartTipo===t?"background:#141414;color:#fff":""}" onclick="chartTipo='${t}';LS.set('chartTipo','${t}');render()">${t}</button>`).join("")+
-   [["7d","7 dias"],["30d","30 dias"],["mes","Mês atual"],["ano","Este ano"]].map(([k,l])=>`<button class="pill" style="padding:7px 14px;${chartPeriodo===k?"background:#141414;color:#fff":""}" onclick="chartPeriodo='${k}';LS.set('chartPeriodo','${k}');render()">${l}</button>`).join("")+
+   [["7d","7 dias"],["30d","30 dias"],["mes","Mês atual"],["ano","Este ano"],["custom","Personalizado"]].map(([k,l])=>`<button class="pill" style="padding:7px 14px;${chartPeriodo===k?"background:#141414;color:#fff":""}" onclick="setPeriodo('${k}')">${l}</button>`).join("")+
    `<button class="pill" style="padding:7px 14px" onclick="exportGrafico()">Exportar CSV</button><button class="pill" style="padding:7px 14px" onclick="window.print()">Imprimir/PDF</button>`;
   panel.appendChild(ctl);desenharGrafico(real)}
  // cartões alternar/limite/fatura/congelar
- const contas=DATA.contas||[];if(contas.length){cardIdx=((cardIdx%contas.length)+contas.length)%contas.length;const c=contas[cardIdx];
+ const contas=(DATA.contas||[]).filter(c=>c.tipo!=="investimento");if(contas.length){cardIdx=((cardIdx%contas.length)+contas.length)%contas.length;const c=contas[cardIdx];
   const frozen=LS.get("frozen",{});const ccard=document.querySelector("#view-inicio .ccard");
   if(ccard){ccard.style.cursor="pointer";ccard.title="Clique alterna cartão (sem número completo/CVV)";
    const brand=ccard.querySelector(".brand");if(brand)brand.textContent=(c.nome||"CONTA").split(" ")[0].toUpperCase();
@@ -578,19 +594,28 @@ function enhance(){
 }
 function desenharGrafico(real){
  const chart=document.querySelector("#view-inicio .chart");if(!chart)return;
- const dias=chartPeriodo==="7d"?7:chartPeriodo==="30d"?30:chartPeriodo==="mes"?30:365;
- const ini=new Date();ini.setDate(ini.getDate()-dias);
- const buckets={};real.filter(i=>i.pago&&new Date(i.data)>=ini).forEach(i=>{const k=chartPeriodo==="ano"?i.data.slice(0,7):i.data;buckets[k]=buckets[k]||{in:0,out:0};if(i.tipo==="receita")buckets[k].in+=i.valor;else buckets[k].out+=i.valor});
- const ks=Object.keys(buckets).sort();if(!ks.length)return;
- const max=Math.max(1,...ks.flatMap(k=>[buckets[k].in,buckets[k].out]));
- const tip=chart.querySelector(".tip"),ylab=chart.querySelectorAll(".ylab");
+ const hoje=hojeISO();let ini,fim=hoje;
+ if(chartPeriodo==="custom"&&chartIni){ini=chartIni;fim=chartFim||hoje}
+ else if(chartPeriodo==="mes"){ini=hoje.slice(0,7)+"-01"}
+ else if(chartPeriodo==="ano"){ini=hoje.slice(0,4)+"-01-01"}
+ else{const d=new Date(hoje+"T12:00");d.setDate(d.getDate()-(chartPeriodo==="7d"?6:29));ini=d.toISOString().slice(0,10)}
+ const buckets={};real.filter(i=>i.pago&&i.data>=ini&&i.data<=fim).forEach(i=>{const k=(chartPeriodo==="ano"||chartPeriodo==="custom")?i.data.slice(0,7):i.data;buckets[k]=buckets[k]||{in:0,out:0};if(i.tipo==="receita")buckets[k].in+=i.valor;else buckets[k].out+=i.valor});
+ const ks=Object.keys(buckets).sort();
+ const vals=ks.map(k=>buckets[k].in-buckets[k].out);
+ const max=Math.max(1,...vals.map(Math.abs));
  chart.querySelectorAll(".bar,svg").forEach(e=>e.remove());
- if(chartTipo==="barras"){ks.forEach(k=>{const b=document.createElement("div");b.className="bar";const v=Math.max(buckets[k].in,buckets[k].out);b.style.height=Math.max(4,v/max*100)+"%";b.title=`${k}: entrou ${fmt(buckets[k].in)} · saiu ${fmt(buckets[k].out)}`;chart.appendChild(b)})}
- else{const pts=ks.map((k,i)=>`${i/(Math.max(1,ks.length-1))*100},${100-Math.max(buckets[k].in,buckets[k].out)/max*92}`).join(" ");
+ const ylab=chart.querySelectorAll(".ylab");if(ylab[0])ylab[0].textContent=fmt(max);if(ylab[1])ylab[1].textContent=fmt(-max);
+ const tip=chart.querySelector(".tip");const saldoPer=vals.reduce((a,b)=>a+b,0);
+ if(tip)tip.textContent=fmt(saldoPer)+" no período";
+ const months=document.querySelector("#view-inicio .months");
+ const MN=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+ if(months)months.innerHTML=ks.map(k=>`<span>${k.length===7?MN[+k.slice(5,7)-1]:k.slice(8,10)+"/"+k.slice(5,7)}</span>`).join("")||"<span>Sem dados no período</span>";
+ if(!ks.length)return;
+ if(chartTipo==="barras"){ks.forEach((k,i)=>{const b=document.createElement("div");b.className="bar";b.style.height=Math.max(4,Math.abs(vals[i])/max*100)+"%";if(vals[i]<0)b.style.background="rgba(20,20,20,.55)";b.title=`${k}: entrou ${fmt(buckets[k].in)} · saiu ${fmt(buckets[k].out)} · saldo ${fmt(vals[i])}`;chart.appendChild(b)})}
+ else{const pts=ks.map((k,i)=>`${ks.length===1?50:i/(ks.length-1)*100},${50-vals[i]/max*46}`).join(" ");
   const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 100 100");svg.setAttribute("preserveAspectRatio","none");svg.style.cssText="flex:1;height:100%";
   svg.innerHTML=(chartTipo==="area"?`<polygon points="0,100 ${pts} 100,100" fill="rgba(255,255,255,.35)"/>`:"")+`<polyline points="${pts}" fill="none" stroke="#fff" stroke-width="2"/>`;
   chart.appendChild(svg)}
- if(ylab[0])ylab[0].textContent="R$ "+(max>=1000?(max/1000).toFixed(1).replace(".",",")+"k":Math.round(max));
 }
 function exportGrafico(){baixar("grafico.csv","text/csv",[["data","descricao","categoria","tipo","valor"],...(DATA.items||[]).map(i=>[i.data,i.desc,i.categoria,i.tipo,i.valor])].map(r=>r.join(";")).join("\n"));toast("CSV do gráfico baixado")}
 function baixar(nome,mime,conteudo){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+conteudo],{type:mime}));a.download=nome;a.click()}
@@ -602,10 +627,10 @@ function montarHeader(venc,estouro){
  const lidas=LS.get("notifLidas",0),n=Math.max(0,notifs.length-lidas);
  wrap.innerHTML=`<button class="btn" title="Ocultar/mostrar saldos" onclick="LS.set('hide',!LS.get('hide',false));render()">👁</button>
   <button class="btn" title="Tema claro/escuro" onclick="LS.set('dark',!LS.get('dark',false));render()">◐</button>
-  <span style="position:relative"><button class="btn" onclick="document.getElementById('notifMenu').classList.toggle('on')">🔔${n?`<span class="badgeN">${n}</span>`:""}</button>
+  <span style="position:relative"><button class="btn" onclick="event.stopPropagation();toggleMenu('notifMenu')">🔔${n?`<span class="badgeN">${n}</span>`:""}</button>
    <span class="dropmenu" id="notifMenu">${notifs.length?notifs.map(x=>`<button>${esc(x)}</button>`).join(""):'<button>Nenhuma notificação</button>'}
    <button onclick="LS.set('notifLidas',${notifs.length});render()">Marcar como lidas</button></span></span>
-  <span style="position:relative"><button class="btn" onclick="document.getElementById('maisMenu').classList.toggle('on')">Mais ▾</button>
+  <span style="position:relative"><button class="btn" onclick="event.stopPropagation();toggleMenu('maisMenu')">Mais ▾</button>
    <span class="dropmenu" id="maisMenu">
     <button onclick="go('lancamentos')">Transações</button><button onclick="go('contas')">Minha carteira / Cartões</button>
     <button onclick="go('metas')">Metas</button><button onclick="go('documentos')">Documentos</button>
@@ -628,7 +653,7 @@ function relatorioMenu(){modal(`<h2>Criar relatório</h2><p class="note">${relat
  <button class="btn" onclick="relatorioFormato('xlsx')">Excel XLSX</button></p>
  <p class="note">Agendamento por e-mail: estrutura pronta, envio depende do servidor — por enquanto baixe aqui.</p>
  <button class="btn" onclick="fecharModal()">Fechar</button>`)}
-function relatorioFormato(f){const mes=new Date().toISOString().slice(0,7),rows=(DATA.items||[]).filter(i=>(i.data||"").startsWith(mes));
+function relatorioFormato(f){const mes=mesISO(),rows=(DATA.items||[]).filter(i=>(i.data||"").startsWith(mes));
  registrarRel("Mensal "+mes,f.toUpperCase());
  if(f==="pdf"){fecharModal();toast("Abrindo impressão — salve como PDF");setTimeout(()=>window.print(),300);return}
  const head=["data","descricao","categoria","tipo","valor","status"];
@@ -640,7 +665,7 @@ function acaoModal(tipo,titulo){
  const contas=(DATA.contas||[]).map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join("");
  modal(`<h2>${titulo}</h2><p class="note">Lançamento manual com revisão — não é pagamento bancário real. Confira antes de confirmar.</p>
  <form onsubmit="event.preventDefault();confirmarAcao('${tipo}')">
-  <input type="date" id="aData" required value="${new Date().toISOString().slice(0,10)}">
+  <input type="date" id="aData" required value="${hojeISO()}">
   <input id="aValor" type="number" step="0.01" min="0" placeholder="Valor R$" required>
   <input id="aDesc" placeholder="${tipo==="pix"?"Chave Pix / recebedor":tipo==="boleto"?"Código de barras / descrição":"Descrição"}" required style="grid-column:1/-1">
   <input id="aCat" placeholder="Categoria">
@@ -659,7 +684,7 @@ async function confirmarAcao(tipo){
    forma:tipo==="pix"?"Pix":tipo==="boleto"?"Boleto":"Manual"})});
  if(r.ok){toast("Lançado: "+fmt(valor));fecharModal();location.reload()}else toast("Falhou ao lançar")}
 function detalheTx(id){const i=(DATA.items||[]).find(x=>x.id===id);if(!i)return;
- modal(`<h2>${esc(i.desc)}</h2><p>${i.data?i.data.split("-").reverse().join("/"):""} · ${esc(i.categoria||"")} · <b>${fmt(i.valor)}</b></p>
+ modal(`<h2>${esc(i.desc)}</h2><p>${i.data?i.data.split("-").reverse().join("/"):""} · ${esc(i.categoria||"")} · <b>${i.tipo==="receita"?"+":"−"}${fmt(i.valor)}</b></p>
  <p class="note">Conta/cartão: ${esc(i.contaNome||"—")} · Origem: ${esc(i.origem||"—")} · Destino: ${esc(i.destino||"—")} · Status: ${i.pago?"Concluída":"Em andamento"}</p>
  <form onsubmit="event.preventDefault();salvarCategoria('${id}')">
   <input id="txCat" value="${esc(i.categoria||"")}" placeholder="Categoria">
@@ -691,12 +716,12 @@ function novaMeta(){modal(`<h2>Nova meta</h2><p class="note">Metas oficiais fica
  <input id="metaNome" placeholder="Nome da meta" required><input id="metaObj" type="number" step="0.01" placeholder="Objetivo R$" required>
  <input type="date"><input placeholder="Ícone/cor">
  <button class="btn black">Criar meta</button><button class="btn" type="button" onclick="fecharModal()">Cancelar</button></form>`)}
+function novoCartao(){go('contas');setTimeout(()=>{const t=document.getElementById('cTipo');if(t)t.value='cartao';const n=document.getElementById('cNome');if(n){n.focus();n.scrollIntoView({behavior:'smooth'})}toast('Preencha o cartão — só final de 4 dígitos')},50)}
+function filtrarCategoria(c){go('lancamentos');const b=document.getElementById('busca');if(b){b.value=c;renderRows()}}
 function novaRecorrente(){acaoModal("despesa","Conta recorrente (lançamento pendente)");toast("Lance como pendente com vencimento — entra em A vencer e no projetado")}
 function congelar(id){const f=LS.get("frozen",{});f[id]=!f[id];LS.set("frozen",f);toast(f[id]?"Cartão congelado (visual)":"Cartão descongelado");render()}
 // busca agrupada + teclado
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){fecharModal();document.querySelectorAll(".dropmenu").forEach(d=>d.classList.remove("on"))}});
 const _busca=buscaGlobal;
-buscaGlobal=function(q){_busca(q);if(!q||q.length<2)return;
- const hits=(DATA.items||[]).filter(i=>(i.desc+" "+i.categoria).toLowerCase().includes(q.toLowerCase())).slice(0,5);
- if(hits.length)toast("Busca: "+hits.map(i=>i.desc).join(" · "))};
+buscaGlobal=function(q){_busca(q)};
 </script></body></html>
