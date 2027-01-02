@@ -37,12 +37,20 @@
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
 <link rel="stylesheet" href="/styles.css?v=20261224-icones-svg" />
 <link rel="stylesheet" href="/assets/css/dashboard-rescue.css" />
+<style id="crm-login-tema-fix">
+/* Tema escuro: overlay rescue usa variaveis claras fixas; sem isto o
+   titulo/texto fica escuro sobre fundo escuro (invisivel). */
+body.dark-mode{--dr-ink:#e6f0f8;--dr-mut:#aec6da;--dr-bg:#101a24;--dr-card:#182635;--dr-line:#2c3f52}
+body.dark-mode h1,body.dark-mode h2,body.dark-mode h3,body.dark-mode h4,body.dark-mode h5,body.dark-mode h6{color:var(--text)}
+body.dark-mode .login-box h3,body.dark-mode .login-box label,body.dark-mode #sessaoVerificandoBox p{color:var(--text)}
+body.dark-mode .card,body.dark-mode .stat-card,body.dark-mode .metric-card,body.dark-mode .kpi-card{color:var(--text)}
+</style>
 <script src="/modules/crm-icones-svg.js?v=20261224-icones-svg"></script>
 </head>
 <body>
 <script>try{var _temaSalvo=localStorage.getItem('theme');if(_temaSalvo==='dark'||_temaSalvo==='oled'||(_temaSalvo==='system'&&window.matchMedia('(prefers-color-scheme:dark)').matches))document.body.classList.add('dark-mode');if(_temaSalvo==='oled')document.body.classList.add('oled');}catch(e){}</script>
 
-<div class="login-screen" id="loginScreen">
+<div class="login-screen sessao-verificando" id="loginScreen">
   <div class="login-box">
     <div class="text-center mb-3"><img data-crm-logo src="/logo-nd-hv.png?v=20261225-logo-limpa" alt="NotreDame Saúde e Hapvida" style="max-height:130px;max-width:min(300px,88vw);width:auto;" /></div>
     <h3 class="text-center mb-2 fw-bold" style="color:var(--text);">CRM Recupera AI</h3>
@@ -87,12 +95,13 @@
 </div>
 
 <script>
-// Sem watchdog/banner de restauracao (24/12, raiz): o formulario fica
-// visivel desde a abertura e a sessao restaura em segundo plano; se o
-// usuario existir, o onAuthStateChanged entra direto. Nada bloqueia o
-// login manual enquanto a verificacao de perfil roda.
+// Abertura em "verificando sessao" (spinner, sem formulario): quem ja
+// esta logado vai direto ao dashboard sem piscar a tela de login; quem
+// nao esta, o onAuthStateChanged (else) revela o formulario. Fallback
+// anti-trava: se o Auth nao responder em 12s, mostra o login manual.
 function _desarmarWatchdogSessao(){}
 function _armarWatchdogSessao(){}
+setTimeout(function(){var t=document.getElementById('loginScreen');if(t&&t.classList.contains('sessao-verificando')&&!window.currentUser)t.classList.remove('sessao-verificando');},12000);
 </script>
 <div class="sidebar" id="sidebar">
   <div class="logo"><img data-crm-logo src="/logo-nd-hv.png?v=20261225-logo-limpa" alt="NotreDame Saúde e Hapvida" style="max-height:112px;max-width:100%;width:auto;" /></div>
@@ -2153,7 +2162,7 @@ auth.onAuthStateChanged(async user=>{ const _seqAuth=++_authEmissaoSeq; const _s
       if(_dadosUidCarregado!==user.uid&&!isLoading)loadAll().then(()=>switchTab(crmTabFromLocation(),{fromRoute:true})).catch(e=>console.warn('loadAll:',e));
       return;
     }
-    _acessoEquipeAtual='verificando';document.body.classList.remove('crm-acesso-ativo');const _telaVerif=document.getElementById('loginScreen');_telaVerif.classList.remove('gate-ativo','sessao-verificando');_telaVerif.style.display='flex';
+    _acessoEquipeAtual='verificando';document.body.classList.remove('crm-acesso-ativo');const _telaVerif=document.getElementById('loginScreen');_telaVerif.classList.remove('gate-ativo');_telaVerif.classList.add('sessao-verificando');_telaVerif.style.display='flex';
     if(await _trocaDeContaSeNecessario(user.uid))return;
     if(_staleAuth())return;
     _limparEstadoConta();
@@ -2192,7 +2201,7 @@ auth.onAuthStateChanged(async user=>{ const _seqAuth=++_authEmissaoSeq; const _s
         if(tentativa===2||!(e&&e.code==='permission-denied')){
           console.warn('perfil:',e);
           if(e&&e.code==='permission-denied')_mostrarAcessoEquipe('sem_acesso',_MSG_ACESSO_EQUIPE.sem_acesso,{nome:user.displayName||nomeGuardado,email:user.email||''});
-          else{document.getElementById('loginScreen').style.display='flex';mostrarErroVerificacao(e);}
+          else{const _te=document.getElementById('loginScreen');_te.classList.remove('sessao-verificando');_te.style.display='flex';mostrarErroVerificacao(e);}
           return;
         }
         await new Promise(r=>setTimeout(r,800*(tentativa+1)));
