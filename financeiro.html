@@ -139,7 +139,24 @@ textarea{padding:12px 13px;border:1px solid var(--line);border-radius:10px;font:
 .cat.zero{opacity:.55}.cat svg{color:#141414}
 .tx .ic svg{display:block}
 @media(max-width:640px){.kbd{display:none}}
-</style></head><body>
+</style>
+<style id="enh-css">
+body.dark{background:#17181c;color:#eee}body.dark .wrap{background:#22242a;color:#eee}body.dark .card,body.dark .cat{background:#2a2c33;border-color:#383a42;color:#eee}body.dark nav a{color:#ddd}body.dark nav a.on{background:#f26a05}body.dark input,body.dark select,body.dark textarea{background:#2a2c33;color:#eee;border-color:#444}body.dark .btn{background:#33363f;color:#eee}body.dark .btn.black{background:#f26a05}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:0 0 18px}.kpi{background:#fff;border:1px solid #f0f0f0;border-radius:16px;padding:18px;box-shadow:0 6px 18px rgba(0,0,0,.04)}body.dark .kpi{background:#2a2c33;border-color:#383a42}.kpi small{color:var(--mut);font-weight:700;text-transform:uppercase;font-size:11px}.kpi b{display:block;font-size:24px;margin:6px 0}.up{color:#2a9d5c}.down{color:#e63946}.spark{height:28px;display:flex;align-items:flex-end;gap:2px}.spark i{flex:1;background:#ffb37a;border-radius:2px}
+.insight{background:#fff1e6;border:1px solid #ffd8b8;border-radius:14px;padding:14px 18px;margin:14px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;color:#7a3500}
+.prog{height:9px;background:#eee;border-radius:99px;overflow:hidden;margin-top:10px}.prog i{display:block;height:100%}.g{background:#2a9d5c}.y{background:#f4b400}.r{background:#e63946}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}.modal.on{display:flex}.mbox{background:#fff;color:#141414;border-radius:18px;padding:24px;max-width:560px;width:100%;max-height:90vh;overflow:auto}.mbox form{grid-template-columns:1fr 1fr}
+#toasts{position:fixed;right:18px;bottom:18px;z-index:60;display:grid;gap:8px}.toast{background:#141414;color:#fff;padding:13px 18px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.skel{height:120px;border-radius:16px;background:linear-gradient(90deg,#eee,#f7f7f7,#eee);background-size:200% 100%;animation:sk 1.2s infinite;margin:12px 0}@keyframes sk{to{background-position:-200% 0}}
+.badgeN{background:#e63946;color:#fff;border-radius:99px;font-size:11px;padding:1px 7px;margin-left:-8px;vertical-align:top}
+.dropmenu{position:absolute;right:0;top:110%;background:#fff;color:#141414;border:1px solid #eee;border-radius:14px;box-shadow:0 18px 40px rgba(0,0,0,.16);padding:10px;min-width:280px;z-index:40;display:none}.dropmenu.on{display:block}.dropmenu button,.dropmenu a{display:block;width:100%;text-align:left;background:none;border:0;padding:10px;border-radius:9px;font:inherit;cursor:pointer;color:#141414;text-decoration:none}.dropmenu button:hover{background:#f5f5f5}
+.hidevals .saldo,.hidevals .amt,.hidevals .kpi b,.hidevals .cat .vl{filter:blur(8px)}
+.mobilebar{display:none}
+@media(max-width:900px){.kpis{grid-template-columns:1fr 1fr}}
+@media(max-width:640px){.mobilebar{display:flex;position:fixed;left:10px;right:10px;bottom:10px;background:#141414;color:#fff;border-radius:18px;padding:10px;justify-content:space-around;z-index:45}.mobilebar button{background:none;border:0;color:#fff;font:inherit;font-size:12px}.mobilebar .plus{background:#f26a05;width:44px;height:44px;border-radius:50%;font-size:24px}.wrap{padding-bottom:90px}}
+@media print{header,.mobilebar,.btn,nav{display:none!important}.wrap{box-shadow:none;margin:0}}
+</style>
+</head><body>
 <div class="wrap">
 <header>
  <div class="top">
@@ -157,7 +174,7 @@ textarea{padding:12px 13px;border:1px solid var(--line);border-radius:10px;font:
   <button class="btn" id="csv" style="display:none">Exportar CSV</button>
  </div>
 </header>
-<main id="app"><h1>Bem-vindo de volta, leo!</h1><p class="note">Conferindo seu login do CRM. Sem login, nenhum dado aparece.</p></main>
+<main id="app"><h1>Bem-vindo de volta, leo!</h1><div class="skel"></div><div class="skel"></div><p class="note">Conferindo seu login do CRM…</p></main>
 </div>
 <script>
 firebase.initializeApp({apiKey:"AIzaSyBif04HjzzagJFkaOQGtrsodkMEpEwPBbs",authDomain:(location.hostname==="crm-recuperacao.vercel.app"?"crm-recuperacao.vercel.app":"crm-recuperacao.firebaseapp.com"),projectId:"crm-recuperacao",storageBucket:"crm-recuperacao.firebasestorage.app",messagingSenderId:"347011763386",appId:"1:347011763386:web:158c1ca6f512a1cde1c683"});
@@ -451,4 +468,236 @@ async function confirmarOcr(){
  if(r.ok){msg.textContent="Lançado. Recarregando…";location.reload();}
  else{const d=await r.json().catch(()=>({}));msg.textContent=d.error||"Falhou ao lançar.";}
 }
+
+// ===== Melhorias fases 1-3 (dados reais, prefs locais) =====
+const LS={get(k,d){try{return JSON.parse(localStorage.getItem("fin_"+k))??d}catch(e){return d}},set(k,v){localStorage.setItem("fin_"+k,JSON.stringify(v))}};
+let cardIdx=0,chartTipo=LS.get("chartTipo","barras"),chartPeriodo=LS.get("chartPeriodo","ano"),catView=LS.get("catView","grade");
+function toast(m){let t=document.getElementById("toasts");if(!t){t=document.createElement("div");t.id="toasts";document.body.appendChild(t)}const d=document.createElement("div");d.className="toast";d.textContent=m;t.appendChild(d);setTimeout(()=>d.remove(),4200)}
+function modal(html){let m=document.getElementById("modal");if(!m){m=document.createElement("div");m.id="modal";m.className="modal";m.onclick=e=>{if(e.target===m)m.classList.remove("on")};document.body.appendChild(m)}m.innerHTML=`<div class="mbox">${html}</div>`;m.classList.add("on")}
+function fecharModal(){document.getElementById("modal")?.classList.remove("on")}
+const _render=render;
+render=function(){_render();try{enhance()}catch(e){console.error(e)}};
+function somaMes(items,mes,tipo){return items.filter(i=>i.pago&&i.tipo===tipo&&(i.data||"").startsWith(mes)).reduce((s,i)=>s+i.valor,0)}
+function enhance(){
+ // tema/ocultar
+ document.body.classList.toggle("dark",!!LS.get("dark",false));
+ document.body.classList.toggle("hidevals",!!LS.get("hide",false));
+ const items=DATA.items||[],real=items.filter(i=>i.tipo!=="movimentacao");
+ const now=new Date(),mes=now.toISOString().slice(0,7);
+ const antD=new Date(now.getFullYear(),now.getMonth()-1,1),mesAnt=antD.toISOString().slice(0,7);
+ const entrou=somaMes(real,mes,"receita"),saiu=real.filter(i=>i.pago&&i.tipo!=="receita"&&(i.data||"").startsWith(mes)).reduce((s,i)=>s+i.valor,0);
+ const entrouAnt=somaMes(real,mesAnt,"receita"),saiuAnt=real.filter(i=>i.pago&&i.tipo!=="receita"&&(i.data||"").startsWith(mesAnt)).reduce((s,i)=>s+i.valor,0);
+ const saldo=real.filter(i=>i.pago).reduce((s,i)=>s+(i.tipo==="receita"?i.valor:-i.valor),0);
+ const pend=real.filter(i=>!i.pago&&i.data),proj=saldo+pend.filter(i=>(i.data||"").startsWith(mes)).reduce((s,i)=>s+(i.tipo==="receita"?i.valor:-i.valor),0);
+ const pct=(a,b)=>b?((a-b)/Math.abs(b)*100):(a?100:0);
+ const comp=(a,b,invert)=>{const p=pct(a,b);return `<span class="${(invert?p<=0:p>=0)?"up":"down"}">${p>=0?"▲":"▼"} ${Math.abs(p).toFixed(1).replace(".",",")}% vs. mês anterior</span>`};
+ const spark=vals=>`<div class="spark">${vals.map(v=>`<i style="height:${Math.max(8,v/Math.max(1,...vals)*100)}%"></i>`).join("")}</div>`;
+ const ult6=[...Array(6)].map((_,k)=>{const d=new Date(now.getFullYear(),now.getMonth()-5+k,1);return d.toISOString().slice(0,7)});
+ const inicio=document.getElementById("view-inicio");if(!inicio)return;
+ const h1=inicio.querySelector("h1");
+ const kpis=document.createElement("div");kpis.className="kpis";
+ kpis.innerHTML=`
+  <div class="kpi"><small>Saldo atual</small><b>${fmt(saldo)}</b>${comp(entrou-saiu,entrouAnt-saiuAnt)}<div class="note">Projetado fim do mês: <b>${fmt(proj)}</b></div>${spark(ult6.map(m=>Math.abs(somaMes(real,m,"receita"))+1))}</div>
+  <div class="kpi"><small>Entrou no mês</small><b>${fmt(entrou)}</b>${comp(entrou,entrouAnt)}${spark(ult6.map(m=>somaMes(real,m,"receita")+1))}</div>
+  <div class="kpi"><small>Saiu no mês</small><b>${fmt(saiu)}</b>${comp(saiu,saiuAnt,true)}${spark(ult6.map(m=>real.filter(i=>i.pago&&i.tipo!=="receita"&&(i.data||"").startsWith(m)).reduce((s,i)=>s+i.valor,0)+1))}</div>
+  <div class="kpi"><small>Fluxo do mês</small><b>${fmt(entrou-saiu)}</b><div class="note">Entrou ${fmt(entrou)} · Saiu ${fmt(saiu)} · Sobrou ${fmt(entrou-saiu)}</div></div>`;
+ h1.after(kpis);
+ // insights
+ const catsMes={};real.filter(i=>i.tipo!=="receita"&&(i.data||"").startsWith(mes)).forEach(i=>catsMes[i.categoria]=(catsMes[i.categoria]||0)+i.valor);
+ const maior=Object.entries(catsMes).sort((a,b)=>b[1]-a[1])[0];
+ const budgets=LS.get("budgets",{});
+ const estouro=Object.entries(catsMes).find(([c,v])=>budgets[c]&&v>budgets[c]);
+ const ins=document.createElement("div");ins.className="insight";
+ ins.innerHTML=`<b>Insight:</b> ${estouro?`Você estourou o orçamento de ${esc(estouro[0])} (${fmt(estouro[1])} de ${fmt(budgets[estouro[0]])}).`:maior?`Seu maior gasto do mês foi ${esc(maior[0])}, com ${fmt(maior[1])}.`:"Sem gastos neste mês ainda. Importe um comprovante ou lance manualmente."}
+  <button class="btn" onclick="go('lancamentos')">Ver categoria</button><button class="btn" onclick="ajustarLimite()">Ajustar limite</button><button class="btn" onclick="go('metas')">Criar meta</button>`;
+ kpis.after(ins);
+ // orçamento nas categorias + percentual + clique
+ const totalCat=Object.values(catsMes).reduce((a,b)=>a+b,0);
+ document.querySelectorAll("#view-inicio .cat").forEach(card=>{
+   const nm=card.querySelector(".nm")?.textContent||"",v=catsMes[nm]||0,lim=budgets[nm]||0;
+   card.style.cursor="pointer";card.onclick=()=>{go("lancamentos");const b=document.getElementById("busca");if(b){b.value=nm;renderRows()}};
+   const extra=document.createElement("div");extra.className="note";
+   extra.innerHTML=`${totalCat?Math.round(v/totalCat*100):0}% do total${lim?` · limite ${fmt(lim)}`:""}`;
+   card.appendChild(extra);
+   if(lim){const p=Math.min(100,v/lim*100);const bar=document.createElement("div");bar.className="prog";bar.innerHTML=`<i class="${p>90?"r":p>=70?"y":"g"}" style="width:${p}%"></i>`;card.appendChild(bar);if(v>lim)card.style.outline="2px solid #e63946"}
+ });
+ // donut opcional + personalizar
+ const catH=[...document.querySelectorAll("#view-inicio h2")].find(e=>e.textContent.includes("Gastos por categoria"));
+ if(catH){const b=document.createElement("button");b.className="btn";b.textContent=catView==="grade"?"◉ Rosca":"▦ Grade";b.onclick=()=>{catView=catView==="grade"?"rosca":"grade";LS.set("catView",catView);render()};catH.appendChild(b);
+  const b2=document.createElement("button");b2.className="btn";b2.textContent="Personalizar";b2.onclick=personalizarCats;catH.appendChild(b2);
+  if(catView==="rosca"){const grid=document.querySelector("#view-inicio .cats");const tot=Math.max(1,totalCat);let acc=0;const cores=["#f26a05","#141414","#2a9d5c","#f4b400","#7c5cff","#00a8cc"];
+   const grad=Object.entries(catsMes).map(([c,v],i)=>{const a=acc/tot*360;acc+=v;return `${cores[i%6]} ${a}deg ${acc/tot*360}deg`}).join(",")||"#eee 0deg 360deg";
+   grid.innerHTML=`<div style="grid-column:1/-1;text-align:center"><div style="width:190px;height:190px;border-radius:50%;margin:auto;background:conic-gradient(${grad});display:flex;align-items:center;justify-content:center"><div style="width:112px;height:112px;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center"><small>Total gasto</small><b>${fmt(totalCat)}</b></div></div>
+   ${Object.entries(catsMes).map(([c,v],i)=>`<p><span style="color:${cores[i%6]}">●</span> ${esc(c)} — ${fmt(v)} (${Math.round(v/tot*100)}%)</p>`).join("")}</div>`}}
+ // vencimentos + metas resumo abaixo
+ const hoje=new Date();hoje.setHours(0,0,0,0);
+ const venc=[...pend].sort((a,b)=>a.data.localeCompare(b.data)).slice(0,6);
+ const metas=DATA.metas||[],aportes=LS.get("aportes",{});
+ const sec=document.createElement("section");sec.className="below";
+ sec.innerHTML=`<div class="card" style="margin-top:0"><h2>A vencer</h2>${venc.length?venc.map(i=>{const dias=Math.round((new Date(i.data+"T12:00")-hoje)/864e5);
+   return `<div class="tx"><div class="ic">${esc((i.desc||"?")[0].toUpperCase())}</div><div><b>${esc(i.desc)}</b><small>${i.data.split("-").reverse().join("/")} · <span class="${dias<0?"down":dias===0?"":""}">${dias<0?"vencida há "+(-dias)+"d":dias===0?"vence hoje":"vence em "+dias+"d"}</span></small></div><span class="amt ${i.tipo!=="receita"?"neg":""}">${fmt(i.valor)}</span><button class="btn" onclick="togglePago('${i.id}',true)">Marcar pago</button></div>`}).join(""):'<p class="note">Nada a vencer. Recorrentes cadastradas entram aqui e no projetado.</p>'}
+   <button class="btn" onclick="novaRecorrente()">+ Conta recorrente</button></div>
+  <div class="card" style="margin-top:0"><h2>Minhas metas</h2>${metas.length?metas.map((m,i)=>{const g=(m.guardado||0)+(aportes[m.nome]||0),p=m.objetivo?Math.min(100,g/m.objetivo*100):0;
+   return `<p><b>${esc(m.nome)}</b> — ${fmt(g)} de ${fmt(m.objetivo)} (${Math.round(p)}%) · faltam ${fmt(Math.max(0,m.objetivo-g))}</p><div class="prog"><i class="g" style="width:${p}%"></i></div><p><button class="btn" onclick="aporteMeta('${esc(m.nome)}')">Adicionar valor</button></p>`}).join(""):'<p class="note">Nenhuma meta ainda.</p>'}
+   <button class="btn" onclick="novaMeta()">+ Nova meta</button></div>`;
+ inicio.appendChild(sec);
+ // gráfico controles
+ const panel=document.querySelector("#view-inicio .panel");
+ if(panel){const ctl=document.createElement("div");ctl.style.cssText="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px";
+  ctl.innerHTML=["barras","linha","area"].map(t=>`<button class="pill" style="padding:7px 14px;${chartTipo===t?"background:#141414;color:#fff":""}" onclick="chartTipo='${t}';LS.set('chartTipo','${t}');render()">${t}</button>`).join("")+
+   [["7d","7 dias"],["30d","30 dias"],["mes","Mês atual"],["ano","Este ano"]].map(([k,l])=>`<button class="pill" style="padding:7px 14px;${chartPeriodo===k?"background:#141414;color:#fff":""}" onclick="chartPeriodo='${k}';LS.set('chartPeriodo','${k}');render()">${l}</button>`).join("")+
+   `<button class="pill" style="padding:7px 14px" onclick="exportGrafico()">Exportar CSV</button><button class="pill" style="padding:7px 14px" onclick="window.print()">Imprimir/PDF</button>`;
+  panel.appendChild(ctl);desenharGrafico(real)}
+ // cartões alternar/limite/fatura/congelar
+ const contas=DATA.contas||[];if(contas.length){cardIdx=((cardIdx%contas.length)+contas.length)%contas.length;const c=contas[cardIdx];
+  const frozen=LS.get("frozen",{});const ccard=document.querySelector("#view-inicio .ccard");
+  if(ccard){ccard.style.cursor="pointer";ccard.title="Clique alterna cartão (sem número completo/CVV)";
+   const brand=ccard.querySelector(".brand");if(brand)brand.textContent=(c.nome||"CONTA").split(" ")[0].toUpperCase();
+   const num=ccard.querySelector(".num");if(num)num.innerHTML=`••••&nbsp; ••••&nbsp; ••••&nbsp; ${esc(c.final4||"••••")}${frozen[c.id]?' <span class="tag venc">🔒 Congelado</span>':""}`;
+   const usado=items.filter(i=>!i.pago&&(i.contaId===c.id||i.contaNome===c.nome)&&i.tipo!=="receita").reduce((s,i)=>s+i.valor,0);
+   const info=document.createElement("div");info.className="note";info.style.marginTop="14px";
+   info.innerHTML=`${c.limite?`Limite ${fmt(c.limite)} · usado/fatura ${fmt(usado)} · disponível ${fmt(Math.max(0,c.limite-usado))}<div class="prog"><i class="${usado/c.limite>0.9?"r":usado/c.limite>=0.7?"y":"g"}" style="width:${Math.min(100,usado/c.limite*100)}%"></i></div>`:`Fatura aberta ${fmt(usado)}`}${c.fechamento?` · fecha dia ${c.fechamento}`:""}${c.vencimento?` · vence dia ${c.vencimento}`:""}
+    <p><button class="btn" onclick="event.stopPropagation();cardIdx++;render()">Alternar cartão</button>
+    <button class="btn" onclick="event.stopPropagation();congelar('${c.id}')">${frozen[c.id]?"Descongelar":"Congelar"}</button>
+    <button class="btn" onclick="event.stopPropagation();acaoModal('boleto','Pagar fatura')">Pagar fatura</button></p>`;
+   ccard.appendChild(info);ccard.onclick=()=>{cardIdx++;render()}}}
+ // transações clicáveis detalhe
+ document.querySelectorAll("#view-inicio .tx").forEach((el,i)=>{const it=[...items].sort((a,b)=>(b.data||"").localeCompare(a.data||""))[i];if(it){el.style.cursor="pointer";el.onclick=()=>detalheTx(it.id)}});
+ // header extras: tema, olho, sino, perfil, mais
+ montarHeader(venc,estouro);
+ // mobile bar
+ if(!document.querySelector(".mobilebar")){const mb=document.createElement("div");mb.className="mobilebar";
+  mb.innerHTML=`<button onclick="go('inicio')">Início</button><button onclick="go('lancamentos')">Transações</button><button class="plus" onclick="acaoModal('despesa','Novo lançamento')">+</button><button onclick="go('contas')">Cartões</button><button onclick="go('comprovante')">Comprovante</button>`;
+  document.body.appendChild(mb)}
+ // documentos view
+ if(!document.getElementById("view-documentos")){const v=document.createElement("div");v.className="view";v.id="view-documentos";
+  const docs=items.filter(i=>i.comprovanteId);
+  v.innerHTML=`<h1>Documentos e comprovantes</h1><section class="card"><input placeholder="Buscar documento…" oninput="this.nextElementSibling.querySelectorAll('.tx').forEach(e=>e.style.display=e.textContent.toLowerCase().includes(this.value.toLowerCase())?'':'none')">
+   <div>${docs.length?docs.map(i=>`<div class="tx"><div class="ic">▤</div><div><b>${esc(i.desc)}</b><small>${i.data||""} · ${esc(i.categoria||"")}</small></div><button class="btn" onclick="abrirComprovante('${i.comprovanteId}')">Abrir</button></div>`).join(""):'<p class="note">Nenhum comprovante salvo ainda. Importe foto/PDF na aba Comprovante.</p>'}</div>
+   <h2 style="margin-top:22px">Histórico de relatórios</h2>${(LS.get("relatorios",[]).map(r=>`<p>${esc(r.quando)} — ${esc(r.tipo)} (${esc(r.formato)})</p>`).join("")||'<p class="note">Nenhum relatório gerado nesta sessão.</p>')}</section>`;
+  document.getElementById("app").appendChild(v)}
+}
+function desenharGrafico(real){
+ const chart=document.querySelector("#view-inicio .chart");if(!chart)return;
+ const dias=chartPeriodo==="7d"?7:chartPeriodo==="30d"?30:chartPeriodo==="mes"?30:365;
+ const ini=new Date();ini.setDate(ini.getDate()-dias);
+ const buckets={};real.filter(i=>i.pago&&new Date(i.data)>=ini).forEach(i=>{const k=chartPeriodo==="ano"?i.data.slice(0,7):i.data;buckets[k]=buckets[k]||{in:0,out:0};if(i.tipo==="receita")buckets[k].in+=i.valor;else buckets[k].out+=i.valor});
+ const ks=Object.keys(buckets).sort();if(!ks.length)return;
+ const max=Math.max(1,...ks.flatMap(k=>[buckets[k].in,buckets[k].out]));
+ const tip=chart.querySelector(".tip"),ylab=chart.querySelectorAll(".ylab");
+ chart.querySelectorAll(".bar,svg").forEach(e=>e.remove());
+ if(chartTipo==="barras"){ks.forEach(k=>{const b=document.createElement("div");b.className="bar";const v=Math.max(buckets[k].in,buckets[k].out);b.style.height=Math.max(4,v/max*100)+"%";b.title=`${k}: entrou ${fmt(buckets[k].in)} · saiu ${fmt(buckets[k].out)}`;chart.appendChild(b)})}
+ else{const pts=ks.map((k,i)=>`${i/(Math.max(1,ks.length-1))*100},${100-Math.max(buckets[k].in,buckets[k].out)/max*92}`).join(" ");
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 100 100");svg.setAttribute("preserveAspectRatio","none");svg.style.cssText="flex:1;height:100%";
+  svg.innerHTML=(chartTipo==="area"?`<polygon points="0,100 ${pts} 100,100" fill="rgba(255,255,255,.35)"/>`:"")+`<polyline points="${pts}" fill="none" stroke="#fff" stroke-width="2"/>`;
+  chart.appendChild(svg)}
+ if(ylab[0])ylab[0].textContent="R$ "+(max>=1000?(max/1000).toFixed(1).replace(".",",")+"k":Math.round(max));
+}
+function exportGrafico(){baixar("grafico.csv","text/csv",[["data","descricao","categoria","tipo","valor"],...(DATA.items||[]).map(i=>[i.data,i.desc,i.categoria,i.tipo,i.valor])].map(r=>r.join(";")).join("\n"));toast("CSV do gráfico baixado")}
+function baixar(nome,mime,conteudo){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+conteudo],{type:mime}));a.download=nome;a.click()}
+function registrarRel(tipo,formato){const h=LS.get("relatorios",[]);h.unshift({quando:new Date().toLocaleString("pt-BR"),tipo,formato});LS.set("relatorios",h.slice(0,30))}
+function montarHeader(venc,estouro){
+ const top=document.querySelector(".top");if(!top||document.getElementById("hdrExtra"))return;
+ const wrap=document.createElement("span");wrap.id="hdrExtra";wrap.style.cssText="display:flex;gap:6px;align-items:center;position:relative";
+ const notifs=[];if(venc.length)notifs.push(`${venc.length} conta(s) a vencer/vencida(s)`);if(estouro)notifs.push(`Orçamento estourado: ${estouro[0]}`);
+ const lidas=LS.get("notifLidas",0),n=Math.max(0,notifs.length-lidas);
+ wrap.innerHTML=`<button class="btn" title="Ocultar/mostrar saldos" onclick="LS.set('hide',!LS.get('hide',false));render()">👁</button>
+  <button class="btn" title="Tema claro/escuro" onclick="LS.set('dark',!LS.get('dark',false));render()">◐</button>
+  <span style="position:relative"><button class="btn" onclick="document.getElementById('notifMenu').classList.toggle('on')">🔔${n?`<span class="badgeN">${n}</span>`:""}</button>
+   <span class="dropmenu" id="notifMenu">${notifs.length?notifs.map(x=>`<button>${esc(x)}</button>`).join(""):'<button>Nenhuma notificação</button>'}
+   <button onclick="LS.set('notifLidas',${notifs.length});render()">Marcar como lidas</button></span></span>
+  <span style="position:relative"><button class="btn" onclick="document.getElementById('maisMenu').classList.toggle('on')">Mais ▾</button>
+   <span class="dropmenu" id="maisMenu">
+    <button onclick="go('lancamentos')">Transações</button><button onclick="go('contas')">Minha carteira / Cartões</button>
+    <button onclick="go('metas')">Metas</button><button onclick="go('documentos')">Documentos</button>
+    <button onclick="relatorioMenu()">Relatórios PDF/CSV/XLSX</button>
+    <button onclick="toast('Premium: análises e relatórios já liberados para você, leo.')">Assinatura Premium</button>
+    <button onclick="toast('Configurações: tema, ocultar saldo e limites ficam salvos neste aparelho.')">Configurações / Ajuda</button>
+    <a href="/">Minha conta (CRM)</a><button onclick="firebase.auth().signOut().then(()=>location.reload())">Sair</button></span></span>`;
+ top.appendChild(wrap);
+ // ações rápidas extras na sub
+ const sub=document.querySelector(".sub");
+ if(sub&&!document.getElementById("acoesExtra")){const sp=document.createElement("span");sp.id="acoesExtra";sp.style.display="contents";
+  sp.innerHTML=`<button class="btn" onclick="acaoModal('receita','Depositar')">Depositar</button>
+   <button class="btn" onclick="acaoModal('pix','Pix')">Pix</button>
+   <button class="btn" onclick="acaoModal('boleto','Pagar boleto')">Boleto</button>`;
+  sub.insertBefore(sp,sub.querySelector(".relwrap"))}
+}
+function relatorioMenu(){modal(`<h2>Criar relatório</h2><p class="note">${relatorioLabel()} · dados reais lançados</p>
+ <p><button class="btn black" onclick="relatorioFormato('pdf')">PDF (imprimir)</button>
+ <button class="btn" onclick="relatorioFormato('csv')">CSV</button>
+ <button class="btn" onclick="relatorioFormato('xlsx')">Excel XLSX</button></p>
+ <p class="note">Agendamento por e-mail: estrutura pronta, envio depende do servidor — por enquanto baixe aqui.</p>
+ <button class="btn" onclick="fecharModal()">Fechar</button>`)}
+function relatorioFormato(f){const mes=new Date().toISOString().slice(0,7),rows=(DATA.items||[]).filter(i=>(i.data||"").startsWith(mes));
+ registrarRel("Mensal "+mes,f.toUpperCase());
+ if(f==="pdf"){fecharModal();toast("Abrindo impressão — salve como PDF");setTimeout(()=>window.print(),300);return}
+ const head=["data","descricao","categoria","tipo","valor","status"];
+ if(f==="csv")baixar("relatorio-"+mes+".csv","text/csv",[head,...rows.map(i=>[i.data,i.desc,i.categoria,i.tipo,String(i.valor).replace(".",","),i.pago?"pago":"pendente"])].map(r=>r.map(c=>`"${String(c??"").replace(/"/g,'""')}"`).join(";")).join("\n"));
+ else{const xml=`<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Relatorio"><Table>${[head,...rows.map(i=>[i.data,i.desc,i.categoria,i.tipo,i.valor,i.pago?"pago":"pendente"])].map(r=>"<Row>"+r.map(c=>`<Cell><Data ss:Type="${typeof c==="number"?"Number":"String"}">${esc(c)}</Data></Cell>`).join("")+"</Row>").join("")}</Table></Worksheet></Workbook>`;
+  baixar("relatorio-"+mes+".xls","application/vnd.ms-excel",xml)}
+ toast("Relatório "+f.toUpperCase()+" gerado");fecharModal()}
+function acaoModal(tipo,titulo){
+ const contas=(DATA.contas||[]).map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join("");
+ modal(`<h2>${titulo}</h2><p class="note">Lançamento manual com revisão — não é pagamento bancário real. Confira antes de confirmar.</p>
+ <form onsubmit="event.preventDefault();confirmarAcao('${tipo}')">
+  <input type="date" id="aData" required value="${new Date().toISOString().slice(0,10)}">
+  <input id="aValor" type="number" step="0.01" min="0" placeholder="Valor R$" required>
+  <input id="aDesc" placeholder="${tipo==="pix"?"Chave Pix / recebedor":tipo==="boleto"?"Código de barras / descrição":"Descrição"}" required style="grid-column:1/-1">
+  <input id="aCat" placeholder="Categoria">
+  <select id="aConta"><option value="">Conta/cartão…</option>${contas}</select>
+  <input id="aOrigem" placeholder="Origem"><input id="aDestino" placeholder="Destino">
+  <button class="btn black" type="submit">Revisar e confirmar</button>
+  <button class="btn" type="button" onclick="fecharModal()">Cancelar</button></form>`)}
+async function confirmarAcao(tipo){
+ const valor=+document.getElementById("aValor").value;
+ if(!confirm(`Confirmar ${tipo} de ${fmt(valor)}? Isso só lança no financeiro.`))return;
+ const mapa={receita:"receita",despesa:"despesa",pix:"despesa",boleto:"despesa",saque:"despesa",transferencia:"movimentacao",deposito:"receita"};
+ const conta=document.getElementById("aConta");
+ const r=await fetch("/api/financeiro",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
+  body:JSON.stringify({data:aData.value,desc:aDesc.value,tipo:mapa[tipo]||"despesa",categoria:aCat.value||(tipo==="pix"?"Pix":tipo==="boleto"?"Boleto":"Outros"),
+   valor,pago:true,contaId:conta.value,contaNome:conta.selectedOptions[0]?.textContent||"",origem:aOrigem.value,destino:aDestino.value,
+   forma:tipo==="pix"?"Pix":tipo==="boleto"?"Boleto":"Manual"})});
+ if(r.ok){toast("Lançado: "+fmt(valor));fecharModal();location.reload()}else toast("Falhou ao lançar")}
+function detalheTx(id){const i=(DATA.items||[]).find(x=>x.id===id);if(!i)return;
+ modal(`<h2>${esc(i.desc)}</h2><p>${i.data?i.data.split("-").reverse().join("/"):""} · ${esc(i.categoria||"")} · <b>${fmt(i.valor)}</b></p>
+ <p class="note">Conta/cartão: ${esc(i.contaNome||"—")} · Origem: ${esc(i.origem||"—")} · Destino: ${esc(i.destino||"—")} · Status: ${i.pago?"Concluída":"Em andamento"}</p>
+ <form onsubmit="event.preventDefault();salvarCategoria('${id}')">
+  <input id="txCat" value="${esc(i.categoria||"")}" placeholder="Categoria">
+  <input id="txObs" placeholder="Observação (local)">
+  <button class="btn black">Salvar categoria</button></form>
+ <p>${i.comprovanteId?`<button class="btn" onclick="abrirComprovante('${i.comprovanteId}')">Ver comprovante</button>`:""}
+ <button class="btn" onclick="acaoModal('despesa','Repetir pagamento')">Repetir</button>
+ <button class="btn" onclick="excluir('${id}')">Excluir</button>
+ <button class="btn" onclick="fecharModal()">Fechar</button></p>`)}
+async function salvarCategoria(id){const cat=document.getElementById("txCat").value;
+ const r=await fetch("/api/financeiro",{method:"PATCH",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({id,categoria:cat})});
+ toast(r.ok?"Categoria atualizada":"Servidor não aceitou editar categoria — lançamento mantido");if(r.ok)location.reload()}
+function ajustarLimite(){const cats=[...new Set((DATA.items||[]).map(i=>i.categoria).filter(Boolean))];
+ modal(`<h2>Limite mensal por categoria</h2><form onsubmit="event.preventDefault();const b=LS.get('budgets',{});b[limCat.value]=+limVal.value||0;LS.set('budgets',b);toast('Limite salvo');fecharModal();render()">
+ <input id="limCat" list="catsList" placeholder="Categoria" required><datalist id="catsList">${cats.map(c=>`<option value="${esc(c)}">`).join("")}</datalist>
+ <input id="limVal" type="number" step="0.01" placeholder="Limite R$" required>
+ <button class="btn black">Salvar limite</button><button class="btn" type="button" onclick="fecharModal()">Cancelar</button></form>`)}
+function personalizarCats(){const custom=LS.get("catsCustom",[]);
+ modal(`<h2>Categorias personalizadas</h2><p class="note">Padrão: Moradia, Transporte, Saúde, Educação, Lazer, Assinaturas, Impostos, Outros.</p>
+ <p>${custom.map(c=>`<span class="tag pago">${esc(c)}</span>`).join(" ")||"Nenhuma personalizada ainda."}</p>
+ <form onsubmit="event.preventDefault();const c=LS.get('catsCustom',[]);c.push(novaCat.value);LS.set('catsCustom',c);toast('Categoria criada');fecharModal()">
+ <input id="novaCat" placeholder="Nova categoria" required><input placeholder="Ícone/emoji (opcional)">
+ <button class="btn black">Criar</button><button class="btn" type="button" onclick="fecharModal()">Fechar</button></form>`)}
+function aporteMeta(nome){modal(`<h2>Aporte — ${esc(nome)}</h2><form onsubmit="event.preventDefault();const a=LS.get('aportes',{});a['${esc(nome)}']=(a['${esc(nome)}']||0)+(+aporteVal.value||0);LS.set('aportes',a);toast('Aporte registrado');fecharModal();render()">
+ <input id="aporteVal" type="number" step="0.01" placeholder="Valor R$" required>
+ <button class="btn black">Confirmar aporte</button><button class="btn" type="button" onclick="fecharModal()">Cancelar</button></form>`)}
+function novaMeta(){modal(`<h2>Nova meta</h2><p class="note">Metas oficiais ficam na planilha/banco. Aqui registro local pra acompanhar.</p>
+ <form onsubmit="event.preventDefault();DATA.metas=DATA.metas||[];DATA.metas.push({nome:metaNome.value,objetivo:+metaObj.value,guardado:0});toast('Meta criada nesta sessão');fecharModal();render()">
+ <input id="metaNome" placeholder="Nome da meta" required><input id="metaObj" type="number" step="0.01" placeholder="Objetivo R$" required>
+ <input type="date"><input placeholder="Ícone/cor">
+ <button class="btn black">Criar meta</button><button class="btn" type="button" onclick="fecharModal()">Cancelar</button></form>`)}
+function novaRecorrente(){acaoModal("despesa","Conta recorrente (lançamento pendente)");toast("Lance como pendente com vencimento — entra em A vencer e no projetado")}
+function congelar(id){const f=LS.get("frozen",{});f[id]=!f[id];LS.set("frozen",f);toast(f[id]?"Cartão congelado (visual)":"Cartão descongelado");render()}
+// busca agrupada + teclado
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){fecharModal();document.querySelectorAll(".dropmenu").forEach(d=>d.classList.remove("on"))}});
+const _busca=buscaGlobal;
+buscaGlobal=function(q){_busca(q);if(!q||q.length<2)return;
+ const hits=(DATA.items||[]).filter(i=>(i.desc+" "+i.categoria).toLowerCase().includes(q.toLowerCase())).slice(0,5);
+ if(hits.length)toast("Busca: "+hits.map(i=>i.desc).join(" · "))};
 </script></body></html>
