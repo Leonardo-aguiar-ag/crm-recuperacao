@@ -164,7 +164,35 @@ body.dark{background:#17181c;color:#eee}body.dark .wrap{background:#22242a;color
 .mbox .btn{min-height:44px}.modal .mbox form .btn[type=button]{background:#f0f0f0;color:#141414;justify-content:center}
 @media(max-width:640px){.wrap{padding-bottom:110px}.mobilebar{bottom:calc(10px + env(safe-area-inset-bottom))}#toasts{bottom:96px}}
 </style>
-</head><body>
+
+<style id="v21fix">
+/* v21 limpeza visual */
+.wrap{grid-template-columns:248px minmax(0,1fr)!important;gap:20px!important;max-width:1500px;margin:0 auto;padding:18px}
+.wrap>header{padding:20px 14px!important;overflow:hidden}
+.wrap>header .btn,.wrap>header button{max-width:100%}
+.wrap>header input{width:100%!important;box-sizing:border-box}
+header .dropmenu{position:static!important;width:100%!important;box-sizing:border-box;margin-top:6px}
+header .toprow,header .hrow{display:flex;flex-wrap:wrap;gap:6px}
+main{min-width:0}
+.kpis{gap:14px!important}
+.kpi{min-height:118px!important;padding:18px!important}
+.kpi .spark{display:flex;align-items:flex-end;gap:3px;height:22px;margin-top:12px;overflow:hidden}
+.kpi .spark i{flex:1;min-height:2px;max-height:22px;border-radius:3px 3px 0 0;background:#f4a261!important}
+.hero,.bhero{border-radius:20px!important}
+.chart{align-items:flex-end!important;justify-content:center;gap:10px!important;padding:0 18px 24px 64px!important}
+.chart .bar{flex:0 1 54px!important;max-width:54px;min-width:14px;border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,#fff,#ffd9b8)!important;opacity:.95}
+.chart .bar.neg{background:linear-gradient(180deg,#7a2d00,#a63d00)!important}
+.ccard .actions .btn:nth-child(-n+3){display:none!important}
+.stack{height:auto!important;margin-top:18px!important;padding-top:26px}
+.stack .mini{position:relative!important;transform:none!important;margin:-14px 10px 0!important;border-radius:14px;padding:16px!important;box-shadow:0 8px 20px rgba(0,0,0,.18)}
+.stack .mini:first-child{margin-top:0!important}
+.bento{gap:14px!important}
+.bcard{padding:20px!important;border-radius:18px!important;min-width:0;overflow:hidden}
+.bcard .big{font-size:clamp(30px,3.2vw,44px)!important;line-height:1.05;white-space:nowrap}
+.bcard p{line-height:1.45}
+@media(max-width:900px){.wrap{grid-template-columns:1fr!important;padding:12px}.bento{grid-template-columns:1fr 1fr!important}.bcard .big{white-space:normal}}
+@media(max-width:560px){.bento{grid-template-columns:1fr!important}.kpis{grid-template-columns:1fr 1fr!important}}
+</style></head><body>
 <div class="wrap">
 <header>
  <div class="top">
@@ -804,7 +832,7 @@ const p=patrimonio(),mes=mesAtual(),ant=prevMes(mes);
 const gasto=gastoMes(mes),gastoAnt=gastoMes(ant),rec=recMes(mes);
 const ritmo=gastoAnt?Math.round((gasto/gastoAnt-1)*100):0;
 const reserva=p.metas+(contas().filter(c=>c.tipo==="investimento").reduce((s,c)=>s+saldoConta(c),0));
-const mesesReserva=gasto?reserva/gasto:0;
+const _g6=(DATA.items||[]).filter(i=>i.pago&&i.valor<0&&i.categoria!=="Transferência/Pró-labore"&&!/Movimenta/.test(i.desc||"")).reduce((a,i)=>a+Math.abs(i.valor),0);const gastoMedio=Math.max(gasto,_g6/6);const mesesReserva=gastoMedio?reserva/gastoMedio:0;
 const cartoes=contas().filter(c=>c.tipo==="cartao");
 const limiteTot=cartoes.reduce((s,c)=>s+(c.limite||0),0),fatTot=cartoes.reduce((s,c)=>s+fatura(c),0);
 const uso=limiteTot?Math.round(fatTot/limiteTot*100):0;
@@ -827,7 +855,7 @@ el.innerHTML=`
 <div class="bcard"><h3>Score financeiro</h3><div class="big">${score}/100</div><div class="bar20"><i style="width:${score}%"></i></div><p>Reserva, limite, patrimônio e fluxo.</p></div>
 <div class="bcard"><h3>Posso gastar hoje</h3><div class="big">${fmt(podeGastar())}</div><p>Sem fechar o mês no vermelho (estimativa).</p></div>
 <div class="bcard"><h3>Ritmo de gasto</h3><div class="big">${ritmo>0?"+":""}${ritmo}%</div><p>${fmt(gasto)} este mês × ${fmt(gastoAnt)} mês anterior.</p></div>
-<div class="bcard"><h3>Reserva</h3><div class="big">${mesesReserva.toFixed(1)} meses</div><p>${fmt(reserva)} guardado/investido.</p></div>
+<div class="bcard"><h3>Reserva</h3><div class="big">${mesesReserva.toFixed(1)} meses</div><p>${fmt(reserva)} guardado/investido · base gasto médio ${fmt(gastoMedio)}/mês.</p></div>
 <div class="bcard"><h3>Uso do limite</h3><div class="big">${uso}%</div><div class="bar20"><i style="width:${Math.min(100,uso)}%"></i></div><p>${fmt(fatTot)} de ${fmt(limiteTot)}</p></div>
 <div class="bcard"><h3>Previsão 90 dias</h3><p>Base: <b>${fmt(prev90)}</b><br>Otimista (+10% receita): <b>${fmt(prev90+rec*.3)}</b><br>Pessimista (+10% gasto): <b>${fmt(prev90-gasto*.3)}</b></p></div>
 <div class="bcard bwide"><h3>Calendário financeiro — ${mes}</h3><div class="cal">${calendario()}</div></div>
