@@ -192,6 +192,35 @@ main{min-width:0}
 .bcard p{line-height:1.45}
 @media(max-width:900px){.wrap{grid-template-columns:1fr!important;padding:12px}.bento{grid-template-columns:1fr 1fr!important}.bcard .big{white-space:normal}}
 @media(max-width:560px){.bento{grid-template-columns:1fr!important}.kpis{grid-template-columns:1fr 1fr!important}}
+</style><style id="v22fix">
+body{background:#f7f3ee!important}
+.wrap{max-width:none!important;margin:0!important;padding:14px!important;grid-template-columns:240px minmax(0,1fr)!important}
+.wrap>header{height:calc(100vh - 28px)!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;scrollbar-width:thin;position:sticky!important;top:14px!important}
+header *{box-sizing:border-box;max-width:100%}
+header .dropmenu,header [class*=menu]{left:0!important;right:auto!important;width:100%!important}
+header input[type=search],header input:not([type=file]){width:100%!important;font-size:13px}
+header kbd{float:right;margin-top:-34px;margin-right:8px;position:relative;background:#eee;border-radius:5px;padding:2px 5px;font-size:10px}
+.kpis{display:grid!important;grid-template-columns:repeat(4,1fr)!important;align-items:stretch}
+.kpi{height:132px!important;display:flex;flex-direction:column;overflow:hidden}
+.kpi .spark{height:18px!important;margin-top:auto!important}
+.kpi .spark i{max-height:18px!important}
+.chart .bar{max-width:46px!important}
+.ccard,.hero{overflow:hidden}
+.stack .mini{margin:0 0 10px!important;transform:none!important}
+.cats .cat{min-height:0!important}
+.donut,svg.rosca{width:150px!important;height:150px!important}
+section,.card,.bcard{height:auto!important;min-height:0!important}
+.bento{align-items:start!important}
+.cal{grid-template-columns:repeat(7,minmax(0,1fr))!important}
+.cal div{min-width:0;overflow:hidden}
+.heat{grid-template-columns:repeat(7,minmax(0,1fr))!important}
+.heat div{min-width:0;padding:10px 2px!important;font-size:11px!important;overflow:hidden}
+table{width:100%;border-collapse:collapse}th,td{padding:8px 6px;text-align:left}td:last-child,th:last-child{text-align:right}
+input[type=file]{color:transparent;width:100%}
+input[type=file]::file-selector-button{content:"Escolher arquivo";background:#ff7a00;color:#fff;border:0;border-radius:9px;padding:9px 14px;font-weight:700;cursor:pointer}
+.bfull,.bwide{grid-column:1/-1!important}
+.ask,.perguntar{width:100%!important}
+@media(max-width:900px){.wrap{grid-template-columns:1fr!important}.kpis{grid-template-columns:1fr 1fr!important}.wrap>header{height:auto!important;max-height:90vh}}
 </style></head><body>
 <div class="wrap">
 <header>
@@ -201,7 +230,7 @@ main{min-width:0}
   <span class="bell" id="bellOrig" style="display:none"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9Z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg></span><span style="position:relative"><button class="quem" id="quem" style="background:none;border:0;cursor:pointer;font-family:inherit" onclick="toggleMenu('perfilMenu')"><span class="avatar">L</span> leo ▾</button><span class="dropmenu" id="perfilMenu"><a href="/">Minha conta (CRM)</a><button onclick="go('contas');fecharMenus()">Contas e cartões</button><button onclick="go('documentos');fecharMenus()">Documentos</button><button onclick="firebase.auth().signOut().then(()=>location.reload())">Sair</button></span></span>
  </div>
  <div class="sub">
-  <label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg> <input id="buscaTop" placeholder="Buscar transações, cartões, categorias e mais…" oninput="buscaGlobal(this.value)" onkeydown="if(event.key==='Enter')go('lancamentos')"></label>
+  <label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg> <input id="buscaTop" placeholder="Buscar… e mais…" oninput="buscaGlobal(this.value)" onkeydown="if(event.key==='Enter')go('lancamentos')"></label>
   <span class="kbd">Ctrl + K</span>
   <button class="btn" onclick="acaoModal('saque','Sacar')">↙ Sacar</button>
   <button class="btn" onclick="acaoModal('transferencia','Transferir')">⇄ Transferir</button>
@@ -239,7 +268,7 @@ firebase.auth().onAuthStateChanged(async user=>{
   }catch(e){erroLogin(e&&e.name==="AbortError"?"O servidor demorou pra responder. Toque em Tentar de novo.":"Erro ao carregar: "+(e&&e.message||e));}
 });
 function filtered(){const q=(document.getElementById("busca")?.value||"").toLowerCase(),st=document.getElementById("status")?.value||"todos",mes=document.getElementById("mes")?.value||"";
- return DATA.items.filter(i=>(area==="todas"||i.area===area||(area==="negocio"&&i.area==="trafego"))&&(st==="todos"||(st==="pago")===!!i.pago)&&(!mes||i.data.startsWith(mes))&&(!q||(i.desc+" "+i.categoria).toLowerCase().includes(q)));}
+ return DATA.items.filter(i=>(area==="todas"||i.area===area||(area==="negócio"&&i.area==="trafego"))&&(st==="todos"||(st==="pago")===!!i.pago)&&(!mes||i.data.startsWith(mes))&&(!q||(i.desc+" "+i.categoria).toLowerCase().includes(q)));}
 function render(){
  const items=DATA.items,real=items.filter(i=>i.tipo!=="movimentacao");
  const rec=real.filter(i=>i.tipo==="receita"&&i.pago).reduce((s,i)=>s+i.valor,0);
@@ -842,7 +871,7 @@ const prev90=p.total+pend30*3;
 const diasSem=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];const heat=[0,0,0,0,0,0,0];
 (DATA.items||[]).filter(i=>i.tipo!=="receita"&&i.tipo!=="movimentacao"&&i.data).forEach(i=>heat[new Date(i.data+"T12:00").getDay()]+=i.valor);
 const hmax=Math.max(1,...heat);
-const dre=["pessoal","negocio","trafego"].map(a=>{const its=(DATA.items||[]).filter(i=>i.pago&&(i.area===a||(a==="negocio"&&i.area==="trafego")));const r=its.filter(i=>i.tipo==="receita").reduce((s,i)=>s+i.valor,0);const d=its.filter(i=>i.tipo!=="receita"&&i.tipo!=="movimentacao").reduce((s,i)=>s+i.valor,0);return`<tr><td>${a}</td><td>${fmt(r)}</td><td>${fmt(d)}</td><td><b>${fmt(r-d)}</b></td></tr>`}).join("");
+const dre=["pessoal","negócio","trafego"].map(a=>{const its=(DATA.items||[]).filter(i=>i.pago&&(i.area===a||(a==="negócio"&&i.area==="trafego")));const r=its.filter(i=>i.tipo==="receita").reduce((s,i)=>s+i.valor,0);const d=its.filter(i=>i.tipo!=="receita"&&i.tipo!=="movimentacao").reduce((s,i)=>s+i.valor,0);return`<tr><td>${a}</td><td>${fmt(r)}</td><td>${fmt(d)}</td><td><b>${fmt(r-d)}</b></td></tr>`}).join("");
 const nec=gasto*.5,des=gasto*.3,inv=gasto*.2;
 const deve=LS.get("deveDevo",[]),parc=LS.get("parcelas",[]);
 const nu=cartoes.find(c=>/nubank/i.test(c.nome))||cartoes[0]||{nome:"Nubank",faturaAberta:0};
