@@ -230,11 +230,10 @@ function render(){
  const recentHtml=recent.map((i,x)=>`<div class="tx"><div class="ic ${x%2?"alt":""}">${esc((i.desc||"?").trim()[0]||"?").toUpperCase()}</div><div><b>${esc(i.desc)}</b><small>${i.data?i.data.split("-").reverse().join("/"):""} · ${esc(i.categoria||"")}</small></div><span class="st"><span class="tag ${i.pago?"pago":"pend"}">${i.tipo==="movimentacao"?"Movimentação":i.pago?"Concluída":"Em andamento"}</span></span><span class="amt ${i.tipo!=="receita"?"neg":""}">${i.tipo==="receita"?"":"−"}${fmt(i.valor)}</span></div>`).join("")||'<p class="note">Sem transações ainda.</p>';
  const catIcons={"Tráfego":"🛒","Mercado":"🛒","Roupas":"👕","Restaurantes":"🍴","Esporte":"🌐","Negócio":"💼","Pessoal":"👤","Comissões":"🤝"};
  const catTop=Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,4);
- ["Mercado","Roupas","Restaurantes","Esporte"].forEach(c=>{if(catTop.length<4&&!catTop.some(([k])=>k===c))catTop.push([c,cats[c]||0]);});
  const catCards=catTop.slice(0,4).map(([c,v])=>`<div class="cat ${v?"":"zero"}"><div class="ic">${catIcons[c]||"◉"}</div><div class="nm">${esc(c)}</div><div class="vl">${fmt(v)}</div></div>`).join("");
  const contasArr=DATA.contas||[];
  const cartao=contasArr.find(c=>c.tipo==="cartao")||contasArr[0]||{nome:"Conta",final4:"",limite:0,vencimento:0};
- const bars=Array.from({length:56},(_,i)=>{const m=mk[Math.min(mk.length-1,Math.floor(i/56*mk.length))];const base=m?Math.max(meses[m].in,meses[m].out)/max:0;const h=m?Math.max(6,base*100*(0.55+0.45*Math.abs(Math.sin(i*1.7)))):6;return `<div class="bar" style="height:${h}%"></div>`;}).join("");
+ const bars=mk.map(m=>`<div class="bar" title="${m}: entrou ${fmt(meses[m].in)} saiu ${fmt(meses[m].out)}" style="height:${Math.max(2,Math.max(meses[m].in,meses[m].out)/max*100)}%"></div>`).join("")||'<p class="note">Sem dados reais ainda.</p>';
  const monthNames=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
  const monthsHtml=monthNames.map(m=>`<span>${m}</span>`).join("");
  document.getElementById("app").innerHTML=`<div class="view on" id="view-inicio"><h1>Bem-vindo de volta, leo!</h1>
@@ -497,9 +496,9 @@ function enhance(){
  const h1=inicio.querySelector("h1");
  const kpis=document.createElement("div");kpis.className="kpis";
  kpis.innerHTML=`
-  <div class="kpi"><small>Saldo atual</small><b>${fmt(saldo)}</b>${comp(entrou-saiu,entrouAnt-saiuAnt)}<div class="note">Projetado fim do mês: <b>${fmt(proj)}</b></div>${spark(ult6.map(m=>Math.abs(somaMes(real,m,"receita"))+1))}</div>
-  <div class="kpi"><small>Entrou no mês</small><b>${fmt(entrou)}</b>${comp(entrou,entrouAnt)}${spark(ult6.map(m=>somaMes(real,m,"receita")+1))}</div>
-  <div class="kpi"><small>Saiu no mês</small><b>${fmt(saiu)}</b>${comp(saiu,saiuAnt,true)}${spark(ult6.map(m=>real.filter(i=>i.pago&&i.tipo!=="receita"&&(i.data||"").startsWith(m)).reduce((s,i)=>s+i.valor,0)+1))}</div>
+  <div class="kpi"><small>Saldo atual</small><b>${fmt(saldo)}</b>${comp(entrou-saiu,entrouAnt-saiuAnt)}<div class="note">Projetado fim do mês: <b>${fmt(proj)}</b></div>${spark(ult6.map(m=>Math.abs(somaMes(real,m,"receita"))))}</div>
+  <div class="kpi"><small>Entrou no mês</small><b>${fmt(entrou)}</b>${comp(entrou,entrouAnt)}${spark(ult6.map(m=>somaMes(real,m,"receita")))}</div>
+  <div class="kpi"><small>Saiu no mês</small><b>${fmt(saiu)}</b>${comp(saiu,saiuAnt,true)}${spark(ult6.map(m=>real.filter(i=>i.pago&&i.tipo!=="receita"&&(i.data||"").startsWith(m)).reduce((s,i)=>s+i.valor,0)))}</div>
   <div class="kpi"><small>Fluxo do mês</small><b>${fmt(entrou-saiu)}</b><div class="note">Entrou ${fmt(entrou)} · Saiu ${fmt(saiu)} · Sobrou ${fmt(entrou-saiu)}</div></div>`;
  h1.after(kpis);
  // insights
