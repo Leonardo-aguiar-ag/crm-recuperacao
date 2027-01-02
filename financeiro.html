@@ -230,7 +230,7 @@ input[type=file]::file-selector-button{content:"Escolher arquivo";background:#ff
   <span class="bell" id="bellOrig" style="display:none"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9Z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg></span><span style="position:relative"><button class="quem" id="quem" style="background:none;border:0;cursor:pointer;font-family:inherit" onclick="toggleMenu('perfilMenu')"><span class="avatar">L</span> leo ▾</button><span class="dropmenu" id="perfilMenu"><a href="/">Minha conta (CRM)</a><button onclick="go('contas');fecharMenus()">Contas e cartões</button><button onclick="go('documentos');fecharMenus()">Documentos</button><button onclick="firebase.auth().signOut().then(()=>location.reload())">Sair</button></span></span>
  </div>
  <div class="sub">
-  <label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg> <input id="buscaTop" placeholder="Buscar lançamento, categoria…" oninput="buscaGlobal(this.value)" onkeydown="if(event.key==='Enter')go('lancamentos')"></label>
+  <label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg> <input id="buscaTop" placeholder="Buscar…" oninput="buscaGlobal(this.value)" onkeydown="if(event.key==='Enter')go('lancamentos')"></label>
   <span class="kbd">Ctrl + K</span>
   <button class="btn" onclick="acaoModal('saque','Sacar')">↙ Sacar</button>
   <button class="btn" onclick="acaoModal('transferencia','Transferir')">⇄ Transferir</button>
@@ -294,7 +294,7 @@ function render(){
  const metasHtml=DATA.metas.length?DATA.metas.map(m=>m.objetivo?`<p><b>${esc(m.nome)}</b> — ${fmt(m.guardado)} de ${fmt(m.objetivo)}${m.porMes?` · guardar ${fmt(m.porMes)}/mês`:""}</p><progress max="${m.objetivo}" value="${m.guardado}"></progress>`:`<p><b>${esc(m.nome)}</b> — guardado ${fmt(m.guardado)}</p>`).join("")+'<p class="note">Total Cofrinhos Mercado Pago: '+fmt(DATA.metas.reduce((s,m)=>s+(m.guardado||0),0))+'</p>':'<p class="note">Nenhuma meta ainda.</p>';
 
  const recent=[...items].sort((a,b)=>(b.data||"").localeCompare(a.data||"")).slice(0,5);
- const recentHtml=recent.map((i,x)=>`<div class="tx"><div class="ic ${x%2?"alt":""}">${esc((i.desc||"?").trim()[0]||"?").toUpperCase()}</div><div><b>${esc(i.desc)}</b><small>${i.data?i.data.split("-").reverse().join("/"):""} · ${esc(i.categoria||"")}</small></div><span class="st"><span class="tag ${i.pago?"pago":"pend"}">${i.tipo==="resumo"?"Resumo":i.tipo==="movimentacao"?"Movimentação":i.pago?"Concluída":"Em andamento"}</span></span><span class="amt ${i.tipo!=="receita"&&!i.entrada?"neg":""}">${i.tipo==="receita"||i.entrada?"":"−"}${fmt(i.valor)}</span></div>`).join("")||'<p class="note">Sem transações ainda.</p>';
+ const recentHtml=recent.map((i,x)=>`<div class="tx"><div class="ic ${x%2?"alt":""}">${esc((i.desc||"?").trim()[0]||"?").toUpperCase()}</div><div><b>${esc(i.desc)}</b><small>${i.data?i.data.split("-").reverse().join("/"):""} · ${esc(i.categoria||"")}</small></div><span class="st"><span class="tag ${i.pago?"pago":"pend"}">${i.tipo==="resumo"?"Resumo":i.tipo==="movimentacao"?"Movimentação":i.pago?"Concluída":"Em andamento"}</span></span><span class="amt ${(i.sinal??(i.tipo==="receita"||i.entrada?1:-1))<0?"neg":""}">${(i.sinal??(i.tipo==="receita"||i.entrada?1:-1))>0?"+":"−"}${fmt(i.valor)}</span></div>`).join("")||'<p class="note">Sem transações ainda.</p>';
  const catIcons={"Tráfego":"🛒","Mercado":"🛒","Roupas":"👕","Restaurantes":"🍴","Esporte":"🌐","Negócio":"💼","Pessoal":"👤","Comissões":"🤝"};
  const catTop=Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,4);
  const catCards=catTop.slice(0,4).map(([c,v])=>`<div class="cat ${v?"":"zero"}"><div class="ic">${catIcons[c]||"◉"}</div><div class="nm">${esc(c)}</div><div class="vl">${fmt(v)}</div></div>`).join("");
@@ -302,7 +302,7 @@ function render(){
  const cartao=contasArr.find(c=>c.tipo==="cartao")||contasArr.find(c=>c.tipo!=="investimento")||contasArr[0]||{nome:"Conta",final4:"",limite:0,vencimento:0};
  const bars=mk.map(m=>`<div class="bar" title="${m}: entrou ${fmt(meses[m].in)} saiu ${fmt(meses[m].out)}" style="height:${Math.max(2,Math.max(meses[m].in,meses[m].out)/max*100)}%"></div>`).join("")||'<p class="note">Sem dados reais ainda.</p>';
  const monthNames=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
- const monthsHtml=monthNames.map(m=>`<span>${m}</span>`).join("");
+ const monthsHtml=mk.map(m=>`<span>${monthNames[+m.slice(5,7)-1]}</span>`).join("");
  document.getElementById("app").innerHTML=`<div class="view on" id="view-inicio"><h1>Bem-vindo de volta, leo!</h1>
  <section class="panels">
   <div class="panel">
@@ -403,16 +403,16 @@ function render(){
   if(r.ok){msg.textContent="Gravado no banco. Recarregando…";location.reload();}else{const dd=await r.json().catch(()=>({}));msg.textContent=dd.error||"Falhou ao gravar.";}};
 }
 function renderRows(){const rows=document.getElementById("rows");if(!rows)return;
- rows.innerHTML=filtered().sort((a,b)=>b.data.localeCompare(a.data)).map(i=>`<tr><td>${i.data?i.data.split("-").reverse().join("/"):"—"}</td><td>${esc(i.desc)}</td><td>${esc(i.categoria)}</td><td>${AREAS[i.area]||i.area}</td><td>${i.tipo==="receita"||i.entrada?"+":"−"} ${fmt(i.valor)}</td><td><span class="tag ${i.pago?"pago":"pend"}">${i.tipo==="resumo"?"resumo":i.tipo==="movimentacao"?"movimentação":i.pago?(i.tipo==="receita"?"recebido":"pago"):"pendente"}</span> <button class="btn" onclick="togglePago('${i.id}',${!i.pago})">${i.pago?"Desmarcar":"Marcar pago"}</button> <button class="btn" onclick="excluir('${i.id}')">Excluir</button>${i.comprovanteId?` <button class="btn" onclick="abrirComprovante('${i.comprovanteId}')">Comprovante</button>`:i.comprovante&&/^https?:/.test(i.comprovante)?` <a class="btn" href="${esc(i.comprovante)}" target="_blank" rel="noopener">Comprovante</a>`:""}</td></tr>`).join("")||'<tr><td colspan="6" class="note">Nada nesse filtro.</td></tr>';}
+ rows.innerHTML=filtered().sort((a,b)=>b.data.localeCompare(a.data)).map(i=>`<tr><td>${i.data?i.data.split("-").reverse().join("/"):"—"}</td><td>${esc(i.desc)}</td><td>${esc(i.categoria)}</td><td>${AREAS[i.area]||i.area}</td><td>${(i.sinal??(i.tipo==="receita"||i.entrada?1:-1))>0?"+":"−"} ${fmt(i.valor)}</td><td><span class="tag ${i.pago?"pago":"pend"}">${i.tipo==="resumo"?"resumo":i.tipo==="movimentacao"?"movimentação":i.pago?(i.tipo==="receita"?"recebido":"pago"):"pendente"}</span> <button class="btn" onclick="togglePago('${i.id}',${!i.pago})">${i.pago?"Desmarcar":"Marcar pago"}</button> <button class="btn" onclick="excluir('${i.id}')">Excluir</button>${i.comprovanteId?` <button class="btn" onclick="abrirComprovante('${i.comprovanteId}')">Comprovante</button>`:i.comprovante&&/^https?:/.test(i.comprovante)?` <a class="btn" href="${esc(i.comprovante)}" target="_blank" rel="noopener">Comprovante</a>`:""}</td></tr>`).join("")||'<tr><td colspan="6" class="note">Nada nesse filtro.</td></tr>';}
 
 function renderContas(){const el=document.getElementById("contas");if(!el)return;
  const sel=document.getElementById("contaSel");
  if(sel)sel.innerHTML='<option value="">Conta/cartão…</option>'+(DATA.contas||[]).map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join("");
- el.innerHTML=(DATA.contas||[]).map(c=>{const mov=DATA.items.filter(i=>i.pago&&(i.contaId===c.id||i.contaNome===c.nome||i.origem===c.nome||i.destino===c.nome));
+ el.innerHTML=(DATA.contas||[]).map(c=>{const mov=DATA.items.filter(i=>!i.agregadoVideo&&i.pago&&(i.contaId===c.id||i.contaNome===c.nome||i.origem===c.nome||i.destino===c.nome));
   const saldo=(c.saldoInicial||0)+mov.reduce((s,i)=>s+(i.tipo==="resumo"?0:i.tipo==="movimentacao"?(i.destino===c.nome?i.valor:-i.valor):i.tipo==="receita"?i.valor:-i.valor),0);
-  const fatura=(c.faturaAberta||0)+DATA.items.filter(i=>!i.pago&&(i.contaId===c.id||i.contaNome===c.nome)&&i.tipo!=="receita").reduce((s,i)=>s+i.valor,0);
+  const fatura=(c.faturaAberta||0)+DATA.items.filter(i=>!i.agregadoVideo&&!i.pago&&(i.contaId===c.id||i.contaNome===c.nome)&&i.tipo!=="receita").reduce((s,i)=>s+i.valor,0);
   return `<div class="bar-row"><span><b>${esc(c.nome)}</b>${c.final4?" •••• "+esc(c.final4):""}<br><span class="note">${c.tipo==="cartao"?"Cartão":c.tipo==="investimento"?"Investimento":"Conta"}${c.limite?" · limite "+fmt(c.limite):""}${c.limiteDisponivel!=null?" · disponível "+fmt(c.limiteDisponivel):""}${c.melhorCompra?" · melhor compra dia "+c.melhorCompra:""}${c.fechamento?" · fecha dia "+c.fechamento:""}${c.vencimento?" · vence dia "+c.vencimento:""}${c.vencimentoTexto?" · vence "+esc(c.vencimentoTexto):""}</span></span><span>${c.tipo==="cartao"?"Fatura aberta: <b>"+fmt(fatura)+"</b>":"Saldo: <b>"+fmt(saldo)+"</b>"}</span><span class="note">${mov.length} lançamento(s)</span></div>`;}).join("")||'<p class="note">Nenhuma conta cadastrada.</p>';
- const por={};DATA.items.forEach(i=>{const k=i.contaNome||i.origem||i.fonte||"Sem origem";por[k]=por[k]||{in:0,out:0,n:0};por[k].n++;if(i.pago){if(i.tipo==="receita")por[k].in+=i.valor;else if(i.tipo!=="movimentacao"&&i.tipo!=="resumo")por[k].out+=i.valor;}});
+ const por={};DATA.items.filter(i=>!i.agregadoVideo).forEach(i=>{const k=i.contaNome||i.origem||i.fonte||"Sem origem";por[k]=por[k]||{in:0,out:0,n:0};por[k].n++;if(i.pago){if(i.tipo==="receita")por[k].in+=i.valor;else if(i.tipo!=="movimentacao"&&i.tipo!=="resumo")por[k].out+=i.valor;}});
  const rel=document.getElementById("relatorio");if(rel)rel.innerHTML=Object.entries(por).sort((a,b)=>(b[1].in+b[1].out)-(a[1].in+a[1].out))
   .map(([k,v])=>`<div class="bar-row"><span>${esc(k)}</span><span>entrou ${fmt(v.in)} · saiu ${fmt(v.out)}</span><span class="note">${v.n} lançamento(s)</span></div>`).join("")||'<p class="note">Sem lançamentos.</p>';}
 async function togglePago(id,pago){await fetch("/api/financeiro",{method:"PATCH",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({id,pago})});location.reload();}
@@ -539,7 +539,7 @@ async function confirmarOcr(){
 
 // ===== Melhorias fases 1-3 (dados reais, prefs locais) =====
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem("fin_"+k))??d}catch(e){return d}},set(k,v){localStorage.setItem("fin_"+k,JSON.stringify(v))}};
-let cardIdx=0,chartTipo=LS.get("chartTipo","barras"),chartPeriodo=LS.get("chartPeriodo","ano"),catView=LS.get("catView","grade"),chartIni=LS.get("chartIni",""),chartFim=LS.get("chartFim","");
+let cardIdx=0,chartTipo=LS.get("chartTipo","barras"),chartPeriodo=LS.get("chartPeriodo","ano"),catView=LS.get("catView","rosca"),chartIni=LS.get("chartIni",""),chartFim=LS.get("chartFim","");
 function setPeriodo(k){chartPeriodo=k;LS.set("chartPeriodo",k);render()}
 function toggleMenu(id){const m=document.getElementById(id);const was=m&&m.classList.contains("on");fecharMenus();if(m&&!was)m.classList.add("on")}
 function fecharMenus(){document.querySelectorAll(".dropmenu,.periodoMenu").forEach(d=>d.classList.remove("on"))}
@@ -741,7 +741,7 @@ async function confirmarAcao(tipo){
    forma:tipo==="pix"?"Pix":tipo==="boleto"?"Boleto":"Manual"})});
  if(r.ok){toast("Lançado: "+fmt(valor));fecharModal();location.reload()}else toast("Falhou ao lançar")}
 function detalheTx(id){const i=(DATA.items||[]).find(x=>x.id===id);if(!i)return;
- modal(`<h2>${esc(i.desc)}</h2><p>${i.data?i.data.split("-").reverse().join("/"):""} · ${esc(i.categoria||"")} · <b>${i.tipo==="receita"?"+":"−"}${fmt(i.valor)}</b></p>
+ modal(`<h2>${esc(i.desc)}</h2><p>${i.data?i.data.split("-").reverse().join("/"):""} · ${esc(i.categoria||"")} · <b>${(i.sinal??(i.tipo==="receita"?1:-1))>0?"+":"−"}${fmt(i.valor)}</b></p>
  <p class="note">Conta/cartão: ${esc(i.contaNome||"—")} · Origem: ${esc(i.origem||"—")} · Destino: ${esc(i.destino||"—")} · Status: ${i.pago?"Concluída":"Em andamento"}</p>
  <form onsubmit="event.preventDefault();salvarCategoria('${id}')">
   <input id="txCat" value="${esc(i.categoria||"")}" placeholder="Categoria">
@@ -818,12 +818,39 @@ body{background:linear-gradient(135deg,#fff7ed,#f3f3f4 45%,#ffe8d6)}
 .bento input,.bento select{width:100%;padding:10px;border:1px solid #ddd;border-radius:10px;margin:4px 0}
 @media(max-width:900px){.wrap{grid-template-columns:1fr;padding-top:74px}.wrap>header{position:fixed;z-index:60;left:-260px;top:0;width:240px;min-height:100vh;transition:.25s;border-radius:0}.wrap>header.open{left:0}.wrap>main{grid-column:1}#hamb{display:block;position:fixed;z-index:61;left:14px;top:14px;background:#141414;color:#fff;border:0;border-radius:12px;padding:12px 14px}.bento{grid-template-columns:1fr 1fr}.bwide{grid-column:span 2}}
 @media(max-width:560px){.bento{grid-template-columns:1fr}.bwide{grid-column:span 1}}
+</style><style id="v24fix">
+body{background:linear-gradient(135deg,#fff7ed,#f3f3f4 50%,#ffe8d6)!important}
+.wrap{padding:10px!important;gap:14px!important;border-radius:0!important;box-shadow:none!important;background:transparent!important}
+.wrap>header{padding:16px 12px!important}
+.top{gap:10px!important}.logo{font-size:20px!important}.logo .pro{background:#f26a05!important}
+#nav{gap:2px!important}#nav a{padding:9px 12px!important;font-size:14px!important}
+.quem .avatar{background:#f26a05!important}
+.sub{gap:8px!important;margin-top:10px!important}
+.sub .search{position:relative!important;width:100%;padding:8px 58px 8px 10px!important}
+.sub .search input{min-width:0!important;width:100%!important}
+.sub .kbd{position:absolute!important;right:20px;margin-top:-38px!important;z-index:2;pointer-events:none}
+.sub .btn{width:100%;justify-content:flex-start!important;padding:10px 12px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panels,.below{align-items:start!important}
+.panel{min-height:0!important}
+.chart{height:140px!important;margin-top:18px!important}
+.chart .bar{min-height:6px!important}
+.months{justify-content:center!important}.months span{flex:0 1 54px!important}
+.pillrow{gap:8px!important}.pill{flex:1;padding:10px 8px!important;white-space:nowrap}
+.stack{padding-top:14px!important;margin-top:14px!important}
+.stack .back1,.stack .back2{left:18px!important;right:18px!important}
+.ccard{padding:20px!important}.brand{font-size:19px!important;text-align:right}
+.chip{background:linear-gradient(135deg,#f6c453,#d99a16)!important}
+.cats{align-items:start!important}.cat{padding:16px!important}
+.bento{align-items:start!important}.bcard{height:auto!important;min-height:0!important}
+.bcard .stack{height:auto!important;display:grid;gap:10px}
+.bcard .scard{position:relative!important;top:auto!important;transform:none!important;height:auto!important;min-height:92px}
+@media(max-width:900px){.wrap{padding:8px!important}.sub .kbd{display:none}}
 </style>
 <script>
 (function(){
 const $=s=>document.querySelector(s);
 function contas(){return DATA.contas||[]}
-function saldoConta(c){return (c.saldoInicial||0)+(DATA.items||[]).filter(i=>i.contaId===c.id||i.contaNome===c.nome||i.origem===c.nome||i.destino===c.nome).reduce((s,i)=>s+(i.tipo==="resumo"?0:i.tipo==="movimentacao"?(i.destino===c.nome?i.valor:-i.valor):i.tipo==="receita"?i.valor:-i.valor),0)}
+function saldoConta(c){return (c.saldoInicial||0)+(DATA.items||[]).filter(i=>!i.agregadoVideo&&(i.contaId===c.id||i.contaNome===c.nome||i.origem===c.nome||i.destino===c.nome)).reduce((s,i)=>s+(i.tipo==="resumo"?0:i.tipo==="movimentacao"?(i.destino===c.nome?i.valor:-i.valor):i.tipo==="receita"?i.valor:-i.valor),0)}
 function fatura(c){return c.faturaAberta||0}
 function patrimonio(){const a=contas().filter(c=>c.tipo!=="cartao").reduce((s,c)=>s+saldoConta(c),0);const metas=(DATA.metas||[]).reduce((s,m)=>s+(m.guardado||0),0);const div=contas().filter(c=>c.tipo==="cartao").reduce((s,c)=>s+fatura(c),0);return{total:a+metas-div,ativos:a,metas,div}}
 function mesAtual(){return mesISO()}
